@@ -1,0 +1,60 @@
+/// Android 前台服务代理测试：ready 握手、状态重放、命令发送在通道未就绪时静默。
+library;
+
+import 'package:echo_core/echo_core.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+import 'package:today_echo/services/android/android_recorder_proxy.dart';
+import 'package:today_echo/services/recorder_status_codec.dart';
+
+void main() {
+  AndroidRecorderConfig configOf() => AndroidRecorderConfig(
+    dataRoot: '/data',
+    vadModelPath: '/models/vad/silero_vad.onnx',
+    silenceTimeoutMinutes: 5,
+    minFreeBytes: 100 * 1024 * 1024,
+  );
+
+  test('init + handleTaskData(状态) → 状态流重放', () async {
+    final proxy = AndroidForegroundRecorderProxy(configProvider: configOf);
+    // 单元测试里插件通道未注册：init 只做纯 Dart 侧注册，不应抛出。
+    proxy.init();
+
+    final statuses = <RecorderStatus>[];
+    final sub = proxy.status.listen(statuses.add);
+    proxy.handleTaskData(
+      encodeRecorderStatus(
+        const RecorderStatus(phase: RecorderPhase.recording, currentRecordingId: 'seg-1'),
+      ),
+    );
+    await Future<void>.delayed(Duration.zero);
+    expect(statuses.single.phase, RecorderPhase.recording);
+    expect(statuses.single.currentRecordingId, 'seg-1');
+    expect(proxy.current.phase, RecorderPhase.recording);
+    await sub.cancel();
+    proxy.dispose();
+  });
+
+  test('ready 握手 + 状态 stopped：不崩溃（服务停止走插件通道，测试中静默）', () async {
+    final proxy = AndroidForegroundRecorderProxy(configProvider: configOf);
+    proxy.init();
+    final statuses = <RecorderStatus>[];
+    final sub = proxy.status.listen(statuses.add);
+
+    proxy.handleTaskData(const {'evt': 'ready'});
+    proxy.handleTaskData(encodeRecorderStatus(RecorderStatus.stopped));
+    await Future<void>.delayed(Duration.zero);
+    expect(statuses.single.phase, RecorderPhase.stopped);
+    await sub.cancel();
+    proxy.dispose();
+  });
+
+  test('AndroidRecorderConfig 命令 map 携带全部引擎配置', () {
+    final map = configOf().buildCommand('startListening');
+    expect(map['cmd'], 'startListening');
+    expect(map['dataRoot'], '/data');
+    expect(map['vadModelPath'], '/models/vad/silero_vad.onnx');
+    expect(map['silenceTimeoutMinutes'], 5);
+    expect(map['minFreeBytes'], 100 * 1024 * 1024);
+  });
+}

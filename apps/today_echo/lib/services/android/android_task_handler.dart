@@ -20,8 +20,8 @@ import 'dart:async';
 import 'package:echo_core/echo_core.dart';
 import 'package:flutter_foreground_task/flutter_foreground_task.dart';
 
-import 'recording_engine.dart';
-import 'recorder_status_codec.dart';
+import '../recording_engine.dart';
+import '../recorder_status_codec.dart';
 
 /// 前台服务回调入口（必须是顶层函数）。
 @pragma('vm:entry-point')

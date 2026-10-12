@@ -7,7 +7,6 @@ library;
 import 'package:echo_core/echo_core.dart';
 import 'package:echo_platform/echo_platform.dart';
 import 'package:flutter/foundation.dart';
-import 'package:flutter/services.dart' show PlatformException;
 
 /// 把 settings.launchAtStartup 应用到系统。
 Future<void> applyLaunchAtLogin(AppSettings settings) async {
@@ -16,7 +15,7 @@ Future<void> applyLaunchAtLogin(AppSettings settings) async {
   }
   try {
     await EchoPlatform.setLaunchAtLogin(settings.launchAtStartup);
-  } on PlatformException {
-    // macOS 13 以下不支持：忽略（设置页仍可开关，重启后不生效）。
+  } on Exception {
+    // macOS 13 以下不支持（或插件未注册）：忽略，重启后不生效。
   }
 }

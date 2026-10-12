@@ -9,6 +9,18 @@ import 'package:echo_summary/echo_summary.dart';
 
 typedef SettingsLoader = Future<AppSettings> Function();
 
+/// 纯函数：由设置与 API key 组装大模型配置（每次生成时现调用）。
+LlmConfig buildLlmConfig(AppSettings settings, String apiKey) =>
+    LlmConfig(baseUrl: settings.llmBaseUrl, model: settings.llmModel, apiKey: apiKey);
+
+/// 纯函数：由设置与 App Secret 组装飞书配置（每次推送时现调用）。
+FeishuConfig buildFeishuConfig(AppSettings settings, String appSecret) => FeishuConfig(
+  appId: settings.feishuAppId,
+  appSecret: appSecret,
+  receiveId: settings.feishuReceiveId,
+  receiveIdType: settings.feishuReceiveIdType,
+);
+
 /// 每次生成时现组装的 [SummaryGenerator]。
 final class DynamicSummaryGenerator implements SummaryGenerator {
   const DynamicSummaryGenerator({required this.loadSettings, required this.secrets});
@@ -27,9 +39,7 @@ final class DynamicSummaryGenerator implements SummaryGenerator {
     if (apiKey == null || apiKey.isEmpty) {
       throw const SummaryException('未配置大模型 API Key，请先在设置中填写');
     }
-    final generator = OpenAiCompatibleSummaryGenerator(
-      config: LlmConfig(baseUrl: settings.llmBaseUrl, model: settings.llmModel, apiKey: apiKey),
-    );
+    final generator = OpenAiCompatibleSummaryGenerator(config: buildLlmConfig(settings, apiKey));
     return generator.generate(day: day, segments: segments, glossary: glossary);
   }
 }
@@ -51,14 +61,7 @@ final class DynamicSummaryPublisher implements SummaryPublisher {
     if (appSecret == null || appSecret.isEmpty) {
       throw const SummaryException('飞书已启用但未配置 App Secret');
     }
-    final publisher = FeishuSummaryPublisher(
-      config: FeishuConfig(
-        appId: settings.feishuAppId,
-        appSecret: appSecret,
-        receiveId: settings.feishuReceiveId,
-        receiveIdType: settings.feishuReceiveIdType,
-      ),
-    );
+    final publisher = FeishuSummaryPublisher(config: buildFeishuConfig(settings, appSecret));
     return publisher.publish(title: title, markdown: markdown);
   }
 }

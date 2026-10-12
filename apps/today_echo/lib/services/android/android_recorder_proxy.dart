@@ -9,10 +9,12 @@ library;
 import 'dart:async';
 
 import 'package:echo_core/echo_core.dart';
+import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:flutter_foreground_task/flutter_foreground_task.dart';
 import 'package:record/record.dart';
 
 import '../recorder_status_codec.dart';
+import 'android_task_handler.dart' show echoRecorderTaskCallback;
 
 /// 服务 isolate 引擎所需的配置（由装配层按当前设置提供，可随设置更新）。
 final class AndroidRecorderConfig {
@@ -28,7 +30,7 @@ final class AndroidRecorderConfig {
   final int silenceTimeoutMinutes;
   final int minFreeBytes;
 
-  Map<String, Object?> _command(String cmd) => <String, Object?>{
+  Map<String, Object?> buildCommand(String cmd) => <String, Object?>{
     'cmd': cmd,
     'dataRoot': dataRoot,
     'vadModelPath': vadModelPath,
@@ -121,7 +123,7 @@ final class AndroidForegroundRecorderProxy implements RecorderController {
     if (!_listenRequested) {
       return;
     }
-    _sendData(_configProvider()._command('reinit'));
+    _sendData(_configProvider().buildCommand('reinit'));
   }
 
   Future<void> _ensureService() async {
@@ -148,7 +150,7 @@ final class AndroidForegroundRecorderProxy implements RecorderController {
   }
 
   void _sendStart() {
-    _sendData(_configProvider()._command('startListening'));
+    _sendData(_configProvider().buildCommand('startListening'));
   }
 
   void _sendData(Object data) {
@@ -158,6 +160,10 @@ final class AndroidForegroundRecorderProxy implements RecorderController {
       // 通道未就绪时忽略（服务重建后会重新握手）。
     }
   }
+
+  /// 测试钩子：直接驱动数据回调（绕过插件通道）。
+  @visibleForTesting
+  void handleTaskData(Object data) => _onTaskData(data);
 
   void _onTaskData(Object data) {
     if (data is Map && data['evt'] == 'ready') {

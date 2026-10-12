@@ -3,11 +3,13 @@
 library;
 
 import 'package:echo_core/echo_core.dart';
+import 'package:flutter/foundation.dart' show defaultTargetPlatform, TargetPlatform;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../../l10n/app_localizations.dart';
+import '../../../platform/android/battery_optimization.dart';
 import '../../providers/providers.dart';
 import '../../widgets/format.dart';
 
@@ -296,6 +298,14 @@ final class _SettingsFormState extends ConsumerState<_SettingsForm> {
                 value: settings.launchAtStartup,
                 onChanged: (v) => _saveAndNotify((s) => s.copyWith(launchAtStartup: v)),
               ),
+              // 国产 ROM 保活入口：只提供入口与说明，不强制。
+              if (defaultTargetPlatform == TargetPlatform.android)
+                ListTile(
+                  key: const Key('ignore-battery-optimization'),
+                  title: Text(l10n.ignoreBatteryOptimization),
+                  trailing: const Icon(LucideIcons.chevronRight),
+                  onTap: () => requestIgnoreBatteryOptimization(),
+                ),
             ],
           ),
         ),

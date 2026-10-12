@@ -24,7 +24,7 @@ final class MethodChannelDiskSpace implements DiskSpace {
   Future<int> freeBytes(String path) async {
     final result = await _channel.invokeMethod<int>(freeDiskSpaceMethod, path);
     if (result == null) {
-      throw const PlatformException(code: 'null_result', message: '原生层未返回磁盘剩余空间');
+      throw PlatformException(code: 'null_result', message: '原生层未返回磁盘剩余空间');
     }
     return result;
   }
