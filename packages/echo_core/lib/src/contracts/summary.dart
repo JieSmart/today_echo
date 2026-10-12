@@ -1,0 +1,74 @@
+/// 每日总结与外发的契约：调用云端大模型、推送飞书、读取密钥。实现在 echo_summary。
+///
+/// 隐私约束：这里的任何实现只允许发送文字，绝不读取或上传音频文件。
+library;
+
+/// 一段带时间与说话人的文字稿，作为总结输入。
+final class SummaryInputSegment {
+  const SummaryInputSegment({required this.startedAt, required this.lines});
+
+  final DateTime startedAt;
+
+  /// 已格式化好的行，如 `[09:30:15] 说话人 1：……`。
+  final List<String> lines;
+}
+
+/// 云端大模型（OpenAI 兼容接口）的连接配置。
+final class LlmConfig {
+  const LlmConfig({
+    this.baseUrl = 'https://open.bigmodel.cn/api/paas/v4',
+    this.model = 'glm-4.7',
+    required this.apiKey,
+  });
+
+  final String baseUrl;
+  final String model;
+  final String apiKey;
+}
+
+/// 根据当天的文字稿生成 Markdown 总结。
+abstract interface class SummaryGenerator {
+  /// [glossary] 为用户的术语表，用于纠正转写中的专有名词拼写。
+  Future<String> generate({
+    required DateTime day,
+    required List<SummaryInputSegment> segments,
+    List<String> glossary = const [],
+  });
+}
+
+/// 飞书自建应用的凭据与接收人。
+final class FeishuConfig {
+  const FeishuConfig({
+    required this.appId,
+    required this.appSecret,
+    required this.receiveId,
+    this.receiveIdType = 'open_id',
+  });
+
+  final String appId;
+  final String appSecret;
+
+  /// 接收消息的用户或群 id。
+  final String receiveId;
+
+  /// `open_id` / `user_id` / `chat_id` / `email` 等。
+  final String receiveIdType;
+}
+
+/// 把总结写成飞书云文档，并给接收人发一条附文档链接的消息。
+abstract interface class SummaryPublisher {
+  /// 返回创建好的云文档链接。
+  Future<String> publish({required String title, required String markdown});
+}
+
+/// 安全存储（钥匙串 / Android Keystore），只用来放 API key 与飞书密钥。
+abstract interface class SecretStore {
+  Future<String?> read(String key);
+  Future<void> write(String key, String? value);
+}
+
+/// [SecretStore] 中使用的键名。
+abstract final class SecretKeys {
+  static const llmApiKey = 'llm.api_key';
+  static const feishuAppSecret = 'feishu.app_secret';
+}

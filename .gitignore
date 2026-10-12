@@ -1,0 +1,12 @@
+.DS_Store
+*.iml
+.idea/
+.dart_tool/
+.flutter-plugins-dependencies
+build/
+coverage/
+.worktrees/
+*.log
+# 运行时下载的模型与测试生成的音频不进仓库
+models/
+*.onnx

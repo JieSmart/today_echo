@@ -1,0 +1,19 @@
+name: today_echo
+description: "今日回响 App：Android + macOS 的界面、后台录音服务与依赖装配。"
+publish_to: none
+resolution: workspace
+version: 0.1.0+1
+
+environment:
+  sdk: ^3.13.5
+
+dependencies:
+  flutter:
+    sdk: flutter
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+
+flutter:
+  uses-material-design: true

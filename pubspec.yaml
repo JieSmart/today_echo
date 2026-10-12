@@ -1,0 +1,20 @@
+# 今日回响 / TodayEcho 的 pub workspace 根。
+# 所有子包共享一个 pubspec.lock；依赖版本在各子包 pubspec 中声明。
+name: today_echo_workspace
+publish_to: none
+
+environment:
+  sdk: ^3.13.5
+
+workspace:
+  - apps/today_echo
+  - packages/echo_core
+  - packages/echo_speech
+  - packages/echo_audio
+  - packages/echo_data
+  - packages/echo_summary
+  - packages/echo_platform
+  - packages/echo_platform/example
+
+dev_dependencies:
+  flutter_lints: ^6.0.0

@@ -1,0 +1,26 @@
+# 全仓共享的静态检查规则；各子包 analysis_options.yaml 通过 include 引用本文件。
+include: package:flutter_lints/flutter.yaml
+
+analyzer:
+  language:
+    strict-casts: true
+    strict-inference: true
+    strict-raw-types: true
+  exclude:
+    - "**/*.g.dart"
+    - "**/build/**"
+    - "**/android/**"
+    - "**/macos/**"
+
+linter:
+  rules:
+    - prefer_final_locals
+    - prefer_single_quotes
+    - always_declare_return_types
+    - avoid_dynamic_calls
+    - unawaited_futures
+    - directives_ordering
+    - sort_pub_dependencies
+
+formatter:
+  page_width: 100

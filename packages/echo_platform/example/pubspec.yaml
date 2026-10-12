@@ -1,0 +1,22 @@
+name: echo_platform_example
+description: "echo_platform 插件的示例宿主，供插件集成测试使用。"
+publish_to: none
+resolution: workspace
+
+environment:
+  sdk: ^3.13.5
+
+dependencies:
+  echo_platform:
+    path: ../
+  flutter:
+    sdk: flutter
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  integration_test:
+    sdk: flutter
+
+flutter:
+  uses-material-design: true
