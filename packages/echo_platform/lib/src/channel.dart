@@ -1,0 +1,27 @@
+/// echo_platform 的平台通道定义：channel 名与方法名常量。
+///
+/// Dart 侧、Swift 原生侧与测试共用这些常量，避免字符串散落各处。
+library;
+
+import 'package:flutter/services.dart';
+
+/// echo_platform 原生插件的 MethodChannel。
+const MethodChannel echoPlatformMethodChannel = MethodChannel('cn.jiedev.echo_platform');
+
+/// 平台方法名常量。
+abstract final class EchoPlatformMethods {
+  /// 创建“阻止系统空闲休眠”断言，参数 `{reason: String}`。
+  static const String acquireSleepAssertion = 'acquireSleepAssertion';
+
+  /// 释放当前持有的休眠断言（未持有时为无操作）。
+  static const String releaseSleepAssertion = 'releaseSleepAssertion';
+
+  /// 查询原生侧是否持有休眠断言，返回 bool。
+  static const String isSleepAssertionActive = 'isSleepAssertionActive';
+
+  /// 设置开机自启动，参数 `{enable: bool}`。
+  static const String setLaunchAtLogin = 'setLaunchAtLogin';
+
+  /// 查询开机自启动是否已启用，返回 bool。
+  static const String isLaunchAtLogin = 'isLaunchAtLogin';
+}
