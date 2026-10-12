@@ -9,9 +9,13 @@ environment:
   flutter: ">=3.47.0"
 
 dependencies:
+  archive: ^4.5.1
+  dio: ^5.11.1
   echo_core: any
   flutter:
     sdk: flutter
+  path: ^1.9.1
+  sherpa_onnx: ^1.13.8
 
 dev_dependencies:
   flutter_test:
