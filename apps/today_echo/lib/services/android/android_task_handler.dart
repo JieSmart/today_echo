@@ -1,0 +1,147 @@
+/// Android 前台服务中的录音引擎一侧（TaskHandler isolate）。
+///
+/// flutter_foreground_task 为前台服务创建**独立 FlutterEngine**，只执行
+/// [echoRecorderTaskCallback] 入口点：引擎（麦克风采集 + VAD + 写盘）整体跑在
+/// 服务 isolate 里，与官方 record_service 示例一致。主 isolate 被 App 划走、
+/// Activity 销毁时服务 isolate 继续录音。
+///
+/// 与主 isolate 的协议（只能传基础类型与 Map/List）：
+/// - 服务 → 主：{'evt': 'ready'}、[encodeRecorderStatus] 的状态 map；
+/// - 主 → 服务：{'cmd': 'startListening' | 'stopListening' | 'reinit'}，
+///   startListening / reinit 的 map 内附带引擎配置字段。
+///
+/// 磁盘空间在服务 isolate 内查不了（独立引擎，主 Activity 的 MethodChannel
+/// 不可达），片段落库也在主 isolate 对账完成 —— 分别由 DiskWatchdog 与
+/// startup_repair 负责。
+library;
+
+import 'dart:async';
+
+import 'package:echo_core/echo_core.dart';
+import 'package:flutter_foreground_task/flutter_foreground_task.dart';
+
+import 'recording_engine.dart';
+import 'recorder_status_codec.dart';
+
+/// 前台服务回调入口（必须是顶层函数）。
+@pragma('vm:entry-point')
+void echoRecorderTaskCallback() {
+  FlutterForegroundTask.setTaskHandler(EchoRecorderTaskHandler());
+}
+
+/// 服务 isolate 内的录音任务。
+final class EchoRecorderTaskHandler extends TaskHandler {
+  RecordingEngine? _engine;
+  StreamSubscription<RecorderStatus>? _subscription;
+
+  /// 引擎配置（startListening / reinit 命令携带）。
+  Map<String, Object?>? _config;
+
+  /// 主 isolate 是否要求监听（配置未就绪时先记住，ready 后再启动引擎）。
+  bool _listenRequested = false;
+
+  @override
+  Future<void> onStart(DateTime timestamp, TaskStarter starter) async {
+    // 通知主 isolate：命令通道已就绪。
+    FlutterForegroundTask.sendDataToMain(const {'evt': 'ready'});
+  }
+
+  @override
+  void onRepeatEvent(DateTime timestamp) {}
+
+  @override
+  void onReceiveData(Object data) {
+    if (data is! Map) {
+      return;
+    }
+    switch (data['cmd']) {
+      case 'startListening':
+        _config = _configOf(data);
+        _listenRequested = true;
+        _ensureEngine();
+      case 'reinit':
+        _config = _configOf(data);
+        if (_listenRequested) {
+          _restartEngine();
+        }
+      case 'stopListening':
+        _listenRequested = false;
+        _teardownEngine();
+    }
+  }
+
+  @override
+  Future<void> onDestroy(DateTime timestamp, bool isTimeout) async {
+    await _teardownEngine();
+    if (_listenRequested) {
+      // 被系统终止时告知主 isolate（用户要求停止的不算）。
+      FlutterForegroundTask.sendDataToMain(
+        encodeRecorderStatus(
+          const RecorderStatus(phase: RecorderPhase.paused, pauseReason: '前台服务被系统终止'),
+        ),
+      );
+    }
+  }
+
+  Map<String, Object?> _configOf(Map data) => <String, Object?>{
+    'dataRoot': data['dataRoot'],
+    'vadModelPath': data['vadModelPath'],
+    'silenceTimeoutMinutes': data['silenceTimeoutMinutes'],
+    'minFreeBytes': data['minFreeBytes'],
+  };
+
+  /// 装配并启动引擎（已运行或缺配置时为空操作）。
+  Future<void> _ensureEngine() async {
+    final config = _config;
+    if (_engine != null || config == null) {
+      return;
+    }
+    final engine = buildRecordingEngine(
+      dataRoot: config['dataRoot'] as String,
+      vadModelPath: config['vadModelPath'] as String,
+      silenceTimeoutMinutes: config['silenceTimeoutMinutes'] as int,
+      minFreeBytes: config['minFreeBytes'] as int,
+      recordings: const NoopRecordingRepository(),
+      diskSpace: const UnavailableDiskSpace(),
+      onError: (error, stackTrace) {
+        FlutterForegroundTask.sendDataToMain({'evt': 'engineError', 'message': '$error'});
+      },
+    );
+    _subscription = engine.recorder.status.listen((status) {
+      FlutterForegroundTask.sendDataToMain(encodeRecorderStatus(status));
+      _updateNotification(status);
+    });
+    _engine = engine;
+    await engine.recorder.startListening();
+  }
+
+  /// 停止当前引擎（收尾片段、释放 VAD）。
+  Future<void> _teardownEngine() async {
+    final engine = _engine;
+    if (engine == null) {
+      return;
+    }
+    _engine = null;
+    final subscription = _subscription;
+    _subscription = null;
+    await subscription?.cancel();
+    await engine.recorder.stopListening();
+    engine.vad.dispose();
+  }
+
+  /// 设置变化后的重建：收尾当前片段，用新配置重启。
+  Future<void> _restartEngine() async {
+    await _teardownEngine();
+    await _ensureEngine();
+  }
+
+  void _updateNotification(RecorderStatus status) {
+    final text = switch (status.phase) {
+      RecorderPhase.listening => '正在聆听，等待人声',
+      RecorderPhase.recording => '正在录音',
+      RecorderPhase.paused => status.pauseReason ?? '监听已暂停',
+      RecorderPhase.stopped => '监听已停止',
+    };
+    FlutterForegroundTask.updateService(notificationText: text);
+  }
+}

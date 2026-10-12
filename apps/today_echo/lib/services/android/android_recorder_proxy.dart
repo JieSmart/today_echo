@@ -1,0 +1,195 @@
+/// 主 isolate 一侧的 Android 录音控制代理与前台服务编排。
+///
+/// [AndroidForegroundRecorderProxy] 实现 [RecorderController]：把
+/// startListening / stopListening 翻译成「启动前台服务 + 向服务 isolate 发命令」，
+/// 并把服务 isolate 回传的状态 map 重放为状态流。ready 握手保证命令不会
+/// 早于 TaskHandler 注册而丢失。
+library;
+
+import 'dart:async';
+
+import 'package:echo_core/echo_core.dart';
+import 'package:flutter_foreground_task/flutter_foreground_task.dart';
+import 'package:record/record.dart';
+
+import '../recorder_status_codec.dart';
+
+/// 服务 isolate 引擎所需的配置（由装配层按当前设置提供，可随设置更新）。
+final class AndroidRecorderConfig {
+  const AndroidRecorderConfig({
+    required this.dataRoot,
+    required this.vadModelPath,
+    required this.silenceTimeoutMinutes,
+    required this.minFreeBytes,
+  });
+
+  final String dataRoot;
+  final String vadModelPath;
+  final int silenceTimeoutMinutes;
+  final int minFreeBytes;
+
+  Map<String, Object?> _command(String cmd) => <String, Object?>{
+    'cmd': cmd,
+    'dataRoot': dataRoot,
+    'vadModelPath': vadModelPath,
+    'silenceTimeoutMinutes': silenceTimeoutMinutes,
+    'minFreeBytes': minFreeBytes,
+  };
+}
+
+/// 主 isolate 的录音控制器代理（仅 Android 使用）。
+final class AndroidForegroundRecorderProxy implements RecorderController {
+  AndroidForegroundRecorderProxy({required this._configProvider});
+
+  final AndroidRecorderConfig Function() _configProvider;
+
+  final _statusController = StreamController<RecorderStatus>.broadcast();
+  RecorderStatus _current = RecorderStatus.stopped;
+  var _listenRequested = false;
+
+  /// 未消费的 ready 标记：服务先于 startListening 起来时置位。
+  var _serviceReady = false;
+
+  @override
+  RecorderStatus get current => _current;
+
+  @override
+  Stream<RecorderStatus> get status => _statusController.stream;
+
+  /// 初始化通信端口与插件配置（App 启动时调用一次），并注册数据回调。
+  void init() {
+    FlutterForegroundTask.initCommunicationPort();
+    FlutterForegroundTask.addTaskDataCallback(_onTaskData);
+    FlutterForegroundTask.init(
+      androidNotificationOptions: AndroidNotificationOptions(
+        channelId: 'today_echo_recorder',
+        channelName: '今日回响监听服务',
+        channelDescription: '后台监听与录音的前台服务通知',
+        channelImportance: NotificationChannelImportance.LOW,
+        onlyAlertOnce: true,
+      ),
+      iosNotificationOptions: const IOSNotificationOptions(showNotification: false),
+      foregroundTaskOptions: ForegroundTaskOptions(
+        eventAction: ForegroundTaskEventAction.nothing(),
+        autoRunOnBoot: false, // Android 14+ 不允许开机启动麦克风前台服务。
+        autoRunOnMyPackageReplaced: false,
+        allowWakeLock: true,
+      ),
+    );
+  }
+
+  @override
+  Future<void> startListening() async {
+    if (_listenRequested) {
+      return;
+    }
+    _listenRequested = true;
+    // 服务 isolate 内的 record 无法弹系统授权框，先在主 isolate 确保麦克风权限。
+    if (!await AudioRecorder().hasPermission(request: true)) {
+      _listenRequested = false;
+      _emit(const RecorderStatus(phase: RecorderPhase.paused, pauseReason: '未授予麦克风权限'));
+      return;
+    }
+    try {
+      await _ensureService();
+    } catch (error) {
+      _listenRequested = false;
+      _emit(RecorderStatus(phase: RecorderPhase.paused, pauseReason: '无法启动前台服务：$error'));
+      return;
+    }
+    if (_serviceReady) {
+      _sendStart();
+    }
+    // 服务尚未 ready 的情况由 _onTaskData 的 ready 握手接手。
+  }
+
+  @override
+  Future<void> stopListening() async {
+    if (!_listenRequested) {
+      _emit(RecorderStatus.stopped);
+      return;
+    }
+    _listenRequested = false;
+    _serviceReady = false;
+    _sendData(const {'cmd': 'stopListening'});
+    _emit(RecorderStatus.stopped);
+    await _stopService();
+  }
+
+  /// 设置变化后重建服务 isolate 内的引擎（监听中会收尾当前片段并重启）。
+  void reconfigure() {
+    if (!_listenRequested) {
+      return;
+    }
+    _sendData(_configProvider()._command('reinit'));
+  }
+
+  Future<void> _ensureService() async {
+    if (await FlutterForegroundTask.isRunningService) {
+      _serviceReady = true;
+      return;
+    }
+    final result = await FlutterForegroundTask.startService(
+      serviceId: 100,
+      notificationTitle: '今日回响',
+      notificationText: '正在启动监听…',
+      callback: echoRecorderTaskCallback,
+      serviceTypes: [ForegroundServiceTypes.microphone],
+    );
+    if (result is ServiceRequestFailure) {
+      throw result.error;
+    }
+  }
+
+  Future<void> _stopService() async {
+    if (await FlutterForegroundTask.isRunningService) {
+      await FlutterForegroundTask.stopService();
+    }
+  }
+
+  void _sendStart() {
+    _sendData(_configProvider()._command('startListening'));
+  }
+
+  void _sendData(Object data) {
+    try {
+      FlutterForegroundTask.sendDataToTask(data);
+    } catch (_) {
+      // 通道未就绪时忽略（服务重建后会重新握手）。
+    }
+  }
+
+  void _onTaskData(Object data) {
+    if (data is Map && data['evt'] == 'ready') {
+      _serviceReady = true;
+      if (_listenRequested) {
+        _sendStart();
+      }
+      return;
+    }
+    if (data is Map && data['evt'] == 'engineError') {
+      // 引擎内部错误已由状态流体现（paused/failed），这里仅留观测点。
+      return;
+    }
+    if (data is Map && data.containsKey('phase')) {
+      final status = decodeRecorderStatus(data);
+      _emit(status);
+      // 服务 isolate 输入源结束等导致的 stopped：停掉前台服务。
+      if (status.phase == RecorderPhase.stopped && _listenRequested) {
+        _listenRequested = false;
+        _stopService();
+      }
+    }
+  }
+
+  void _emit(RecorderStatus status) {
+    _current = status;
+    _statusController.add(status);
+  }
+
+  /// 释放资源（测试用）。
+  void dispose() {
+    FlutterForegroundTask.removeTaskDataCallback(_onTaskData);
+    _statusController.close();
+  }
+}
