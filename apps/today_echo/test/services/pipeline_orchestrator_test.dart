@@ -111,7 +111,6 @@ void main() {
   });
 
   test('磁盘兜底：低于阈值时执行 onBelowThreshold', () async {
-    final recorder = FakeRecorderController();
     int? reported;
     final watchdog = DiskWatchdog(
       diskSpace: const _FixedDiskSpace(100),

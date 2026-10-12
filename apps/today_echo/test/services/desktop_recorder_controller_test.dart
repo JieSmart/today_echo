@@ -110,7 +110,7 @@ void main() {
   });
 
   test('startListening → listening；重复调用不重建引擎', () async {
-    withClock(Clock.fixed(DateTime(2026, 10, 12, 9)), () async {
+    await withClock(Clock.fixed(DateTime(2026, 10, 12, 9)), () async {
       final controller = DesktopRecorderController(engineFactory: engineFactory);
       await controller.startListening();
       expect(controller.current.phase, RecorderPhase.listening);
@@ -124,7 +124,7 @@ void main() {
   });
 
   test('磁盘不足进入 paused；再次 startListening 重建并恢复', () async {
-    withClock(Clock.fixed(DateTime(2026, 10, 12, 9)), () async {
+    await withClock(Clock.fixed(DateTime(2026, 10, 12, 9)), () async {
       disk.bytes = 1024; // 低于默认 100 MB 阈值。
       final controller = DesktopRecorderController(engineFactory: engineFactory);
       await controller.startListening();
@@ -139,7 +139,7 @@ void main() {
   });
 
   test('stopListening → stopped 并释放引擎', () async {
-    withClock(Clock.fixed(DateTime(2026, 10, 12, 9)), () async {
+    await withClock(Clock.fixed(DateTime(2026, 10, 12, 9)), () async {
       final controller = DesktopRecorderController(engineFactory: engineFactory);
       await controller.startListening();
       await controller.stopListening();
@@ -151,7 +151,7 @@ void main() {
   });
 
   test('rebuildEngine：监听中重建（新引擎继续 listening）', () async {
-    withClock(Clock.fixed(DateTime(2026, 10, 12, 9)), () async {
+    await withClock(Clock.fixed(DateTime(2026, 10, 12, 9)), () async {
       final controller = DesktopRecorderController(engineFactory: engineFactory);
       await controller.startListening();
       await controller.rebuildEngine();
