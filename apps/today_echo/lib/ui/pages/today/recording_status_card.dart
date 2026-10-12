@@ -114,6 +114,7 @@ final class _RecordingStatusCardState extends ConsumerState<RecordingStatusCard>
                 ),
                 // 大开关按钮。
                 IconButton.filledTonal(
+                  key: const Key('toggle-listening'),
                   tooltip: status.phase == RecorderPhase.stopped
                       ? l10n.startListening
                       : l10n.stopListening,
