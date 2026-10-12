@@ -1,7 +1,8 @@
 /// Silero VAD 封装：按 512 采样逐帧判断是否有人声，供录音引擎做触发与静音判定。
 ///
-/// 参数已按「防抖交给 echo_core 录音状态机」的分工取宽松默认值，
-/// 这里只做最底层的逐帧检测。
+/// 防抖交给 echo_core 录音状态机，这里只做底层逐帧检测。
+/// minSilenceDuration 取较小值：Silero 在语音结束后会持续报「有人声」直到静音累计到该值，
+/// 若它接近 echo_core 的 0.5 秒触发防抖，短促声响（咳嗽、关门）就会误触发录音。
 library;
 
 import 'dart:typed_data';
@@ -17,7 +18,7 @@ final class SileroVoiceDetector implements VoiceDetector {
   SileroVoiceDetector({
     required String modelPath,
     this.threshold = 0.5,
-    this.minSilenceDuration = 0.5,
+    this.minSilenceDuration = 0.2,
     this.minSpeechDuration = 0.25,
     this.maxSpeechDuration = 20.0,
     int numThreads = 1,

@@ -7,6 +7,7 @@
 /// 影响。
 library;
 
+import 'dart:io';
 import 'dart:isolate';
 import 'dart:typed_data';
 
@@ -69,6 +70,7 @@ final class GtcrnDenoiser implements Denoiser {
         combined.setAll(offset, part);
         offset += part.length;
       }
+      File(outputPath).parent.createSync(recursive: true);
       final ok = sherpa.writeWave(filename: outputPath, samples: combined, sampleRate: targetRate);
       if (!ok) {
         throw StateError('写降噪 WAV 失败：$outputPath');

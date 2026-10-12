@@ -47,6 +47,17 @@ void main() {
       expect(File(path).existsSync(), isTrue);
     });
 
+    test('写出经典 PCM 头（fmt 块 16 字节），sherpa-onnx 等只认基础格式的读取器可解析', () async {
+      final WavSegmentWriter writer = writerAtPath(tempDir.path, DateTime(2026));
+      final String path = await writer.open('rec-fmt');
+      await writer.write(patternSamples(1600));
+      await writer.closeAndTruncate(800);
+      final ByteData bytes = ByteData.sublistView(File(path).readAsBytesSync());
+      expect(String.fromCharCodes(bytes.buffer.asUint8List(12, 4)), 'fmt ');
+      expect(bytes.getUint32(16, Endian.little), 16, reason: 'fmt 块大小');
+      expect(bytes.getUint16(20, Endian.little), 1, reason: 'WAVE_FORMAT_PCM');
+    });
+
     test('月份与日期补零', () async {
       final String path = await writerAtPath(tempDir.path, DateTime(2026, 1, 2)).open('rec-002');
       expect(path, '${tempDir.path}/raw/2026-01-02/rec-002.wav');

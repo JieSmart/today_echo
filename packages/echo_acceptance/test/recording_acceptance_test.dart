@@ -185,34 +185,24 @@ void main() {
   });
 
   group('需求 4：短促声音不触发', () {
-    test(
-      '0.3s 的短促声音 → 0 个片段（触发防抖 0.5s 过滤）',
-      () async {
-        final burst = Float32List(4800); // 0.3 s
-        burst.setAll(0, voice1.sublist(0, 4800));
-        final wavPath = await compose([
-          noise(const Duration(seconds: 10)),
-          burst,
-          noise(const Duration(seconds: 10)),
-        ], 'case4_short_burst');
-        final dataDir = await Directory.systemTemp.createTemp('echo_case4');
-        final session = await runRecording(wavPath, dataDir, t0: t0());
-        try {
-          final all = await session.recordings.all();
-          expect(all, isEmpty, reason: '短于 0.5s 防抖的声音不应触发录音');
-        } finally {
-          await session.dispose();
-          await dataDir.delete(recursive: true);
-        }
-      },
-      skip:
-          '集成问题（实测复现，探针见验收汇报）：SileroVoiceDetector.isSpeech 的段式语义'
-          '会在语音结束后、静音累计到 minSilenceDuration（0.5s）之前持续返回 true，'
-          '0.3s 短促声音实际产生约 0.58s 连续「人声帧」，超过 echo_core AutoRecorder 的 '
-          '0.5s 触发防抖 → 误触发录音。建议修法：echo_speech 为录音引擎提供瞬时帧级'
-          '检测（或把 minSilenceDuration 默认值降到 <0.2s），或 echo_core 把防抖调到'
-          '明显大于 VAD 拖尾。待修复后取消本 skip',
-    );
+    test('0.3s 的短促声音 → 0 个片段（触发防抖 0.5s 过滤）', () async {
+      final burst = Float32List(4800); // 0.3 s
+      burst.setAll(0, voice1.sublist(0, 4800));
+      final wavPath = await compose([
+        noise(const Duration(seconds: 10)),
+        burst,
+        noise(const Duration(seconds: 10)),
+      ], 'case4_short_burst');
+      final dataDir = await Directory.systemTemp.createTemp('echo_case4');
+      final session = await runRecording(wavPath, dataDir, t0: t0());
+      try {
+        final all = await session.recordings.all();
+        expect(all, isEmpty, reason: '短于 0.5s 防抖的声音不应触发录音');
+      } finally {
+        await session.dispose();
+        await dataDir.delete(recursive: true);
+      }
+    });
   });
 
   group('需求 10：异常退出恢复（repairWav）', () {

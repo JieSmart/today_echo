@@ -44,63 +44,50 @@ void main() {
   });
 
   group('需求 5：后处理流水线', () {
-    test(
-      '真实录音片段（AutoRecorder+WavSegmentWriter 产物）→ PostProcessor 完成',
-      () async {
-        // 组装「底噪 30s + 人声 + 静音 40s」，走一遍真实自动录音得到片段文件。
-        final samples = SpeechMaterial.concat([
-          SpeechMaterial.silence(const Duration(seconds: 30)),
-          SpeechMaterial.concat([voice1, voice1]),
-          SpeechMaterial.silence(const Duration(seconds: 40)),
-        ]);
-        final wavPath = await SpeechMaterial.writeWav(
-          root: fixturesDir,
-          name: 'case5_source',
-          samples: samples,
+    test('真实录音片段（AutoRecorder+WavSegmentWriter 产物）→ PostProcessor 完成', () async {
+      // 组装「底噪 30s + 人声 + 静音 40s」，走一遍真实自动录音得到片段文件。
+      final samples = SpeechMaterial.concat([
+        SpeechMaterial.silence(const Duration(seconds: 30)),
+        SpeechMaterial.concat([voice1, voice1]),
+        SpeechMaterial.silence(const Duration(seconds: 40)),
+      ]);
+      final wavPath = await SpeechMaterial.writeWav(
+        root: fixturesDir,
+        name: 'case5_source',
+        samples: samples,
+      );
+      final dataDir = await Directory.systemTemp.createTemp('echo_case5');
+      final session = await runRecording(wavPath, dataDir);
+      final app = AcceptanceApp(dataDir);
+      try {
+        final recorded = (await session.recordings.all()).single;
+        // 把片段登记进独立的验收应用（真实仓储 + 真实三件套）后处理。
+        await app.recordings.upsert(recorded);
+        await app.newProcessor().runNow();
+        final processed = await app.recordings.byId(recorded.id);
+        expect(processed!.status, ProcessingStatus.completed, reason: 'error: ${processed.error}');
+        expect(processed.denoisedPath, isNotNull);
+        expect(File(processed.denoisedPath!).existsSync(), isTrue);
+        final rawInfo = readWav(processed.rawPath);
+        final denInfo = readWav(processed.denoisedPath!);
+        expect(
+          (denInfo.samples.length - rawInfo.samples.length).abs(),
+          lessThanOrEqualTo(1600),
+          reason: '降噪前后时长应一致',
         );
-        final dataDir = await Directory.systemTemp.createTemp('echo_case5');
-        final session = await runRecording(wavPath, dataDir);
-        final app = AcceptanceApp(dataDir);
-        try {
-          final recorded = (await session.recordings.all()).single;
-          // 把片段登记进独立的验收应用（真实仓储 + 真实三件套）后处理。
-          await app.recordings.upsert(recorded);
-          await app.newProcessor().runNow();
-          final processed = await app.recordings.byId(recorded.id);
-          expect(
-            processed!.status,
-            ProcessingStatus.completed,
-            reason: 'error: ${processed.error}',
-          );
-          expect(processed.denoisedPath, isNotNull);
-          expect(File(processed.denoisedPath!).existsSync(), isTrue);
-          final rawInfo = readWav(processed.rawPath);
-          final denInfo = readWav(processed.denoisedPath!);
-          expect(
-            (denInfo.samples.length - rawInfo.samples.length).abs(),
-            lessThanOrEqualTo(1600),
-            reason: '降噪前后时长应一致',
-          );
-          final transcript = await app.transcripts.byRecording(recorded.id);
-          expect(transcript, isNotNull);
-          expect(
-            AcceptanceTexts.keywordAlternatives.any(transcript!.plainText.contains),
-            isTrue,
-            reason: '文字稿应含关键词，实际：${transcript.plainText}',
-          );
-        } finally {
-          await app.dispose();
-          await session.dispose();
-          await dataDir.delete(recursive: true);
-        }
-      },
-      skip:
-          '集成问题：echo_audio WavSegmentWriter 写出 WAVE_FORMAT_EXTENSIBLE（fmt 块 40 字节）'
-          '的 WAV，sherpa-onnx readWave 解析不了（静默返回 0 Hz 空采样），降噪与转写全部失败；'
-          '复现：echo_acceptance 需求 5 用例 / sherpa readWave(fmt40)；建议修法：'
-          'echo_audio _echoWavFormat() 去掉 channelMask 并让 wav_io 写经典 fmt=16 头，'
-          '或 echo_speech 换用可读 extensible 的读取实现。待修复后取消本 skip',
-    );
+        final transcript = await app.transcripts.byRecording(recorded.id);
+        expect(transcript, isNotNull);
+        expect(
+          AcceptanceTexts.keywordAlternatives.any(transcript!.plainText.contains),
+          isTrue,
+          reason: '文字稿应含关键词，实际：${transcript.plainText}',
+        );
+      } finally {
+        await app.dispose();
+        await session.dispose();
+        await dataDir.delete(recursive: true);
+      }
+    });
 
     test('完整后处理（真实降噪/转写/分离/仓储）：降噪时长一致、关键词命中、completed、转写用原始文件', () async {
       final dataDir = await Directory.systemTemp.createTemp('echo_case5b');

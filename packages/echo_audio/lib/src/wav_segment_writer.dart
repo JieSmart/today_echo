@@ -29,7 +29,6 @@ WavFormat _echoWavFormat() {
     16,
     16,
     FormatType.pcm16,
-    channelMask: SPEAKER_FRONT_CENTER,
   );
 }
 
@@ -146,7 +145,7 @@ final class WavSegmentWriter implements SegmentWriter {
     await dir.create(recursive: true);
     final String path = '${dir.path}/$recordingId.wav';
     final RandomAccessFile file = File(path).openSync(mode: FileMode.write);
-    _writer = WavWriter(file, _echoWavFormat(), StorageType.int16);
+    _writer = WavWriter(file, _echoWavFormat(), StorageType.int16, extensible: false);
     _path = path;
     _writtenSamples = 0;
     return path;
@@ -192,7 +191,12 @@ final class WavSegmentWriter implements SegmentWriter {
     final String tmpPath = '$path.tmp';
     final RandomAccessFile dst = File(tmpPath).openSync(mode: FileMode.write);
     try {
-      final ByteData header = writeWavHeader(_echoWavFormat(), StorageType.int16, keep);
+      final ByteData header = writeWavHeader(
+        _echoWavFormat(),
+        StorageType.int16,
+        keep,
+        extensible: false,
+      );
       dst.writeFromSync(header.buffer.asUint8List(header.offsetInBytes, header.lengthInBytes));
       final int dataOffset = _findDataChunkOffsetInFile(src);
       src.setPositionSync(dataOffset);
