@@ -1,7 +1,7 @@
 /// FeishuSummaryPublisher 测试：完整请求序列、权限映射、概览提取与失败步骤。
 library;
 
-import 'package:echo_core/src/contracts/summary.dart';
+import 'package:echo_core/echo_core.dart';
 import 'package:echo_summary/src/feishu/feishu_client.dart';
 import 'package:echo_summary/src/feishu/feishu_summary_publisher.dart';
 import 'package:echo_summary/src/summary_exceptions.dart';

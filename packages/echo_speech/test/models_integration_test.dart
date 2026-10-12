@@ -197,14 +197,14 @@ void main() {
         '分离耗时 ${sw.elapsed}，turns=${turns.length}',
       );
       expect(turns, isNotEmpty);
-      final speakers = turns.map((t) => t.speakerId).toSet();
+      final speakers = turns.map((t) => t.speaker).toSet();
       expect(speakers, hasLength(2));
     }, timeout: Timeout(Duration(minutes: 5)));
 
     test('自动判断人数：默认阈值下得到 2 位说话人', () async {
       final diarizer = SherpaDiarizer(paths: paths);
       final turns = await diarizer.diarize(twoSpeakersWav);
-      final speakers = turns.map((t) => t.speakerId).toSet();
+      final speakers = turns.map((t) => t.speaker).toSet();
       // ignore: avoid_print
       print('自动人数：${speakers.length}');
       expect(speakers, hasLength(2));

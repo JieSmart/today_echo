@@ -11,11 +11,7 @@ library;
 import 'dart:async';
 import 'dart:typed_data';
 
-// 临时措施：直接引用契约文件而非 echo_core 的伞形导出——当前分支上 echo_core
-// 的领域模型（models/）仍在并行开发，伞形导出暂时不可编译；契约本身是稳定
-// 的。等 echo_core 模型合入后应改回伞形导出（详见汇报）。
-// ignore: implementation_imports
-import 'package:echo_core/src/contracts/audio.dart';
+import 'package:echo_core/echo_core.dart';
 import 'package:record/record.dart';
 
 import 'pcm16_decoder.dart';

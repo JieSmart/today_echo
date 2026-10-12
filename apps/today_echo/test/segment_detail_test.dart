@@ -1,0 +1,136 @@
+/// 片段详情页测试：文字稿渲染、点击句子 seek、倍速切换、音源切换、搜索定位。
+library;
+
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+import 'package:today_echo/l10n/app_localizations.dart';
+import 'package:today_echo/ui/demo/demo.dart';
+import 'package:today_echo/ui/pages/segment/segment_detail_page.dart';
+
+import 'helpers.dart';
+
+/// 记录创建出来的演示播放器。
+final createdPlayers = <DemoAudioPlayback>[];
+
+DemoAudioPlayback _factory() {
+  final player = DemoAudioPlayback();
+  createdPlayers.add(player);
+  return player;
+}
+
+Future<void> _pump(
+  WidgetTester tester,
+  DemoBackend backend, {
+  String recordingId = 'demo-20260101-090000-000',
+  Duration initialSeek = Duration.zero,
+}) async {
+  await pumpPage(
+    tester,
+    SegmentDetailPage(recordingId: recordingId, initialSeek: initialSeek),
+    backend.overrides,
+  );
+}
+
+void main() {
+  setUp(createdPlayers.clear);
+
+  testWidgets('显示文字稿：时间、说话人标签、句子文本', (tester) async {
+    final backend = DemoBackend(audioFactory: _factory);
+    await _pump(tester, backend);
+
+    expect(find.text('今天的站会先过一遍进展。'), findsOneWidget);
+    expect(find.text('转写链路已经跑通了，明天开始联调。'), findsOneWidget);
+    expect(find.text('说话人 1'), findsWidgets);
+    expect(find.text('说话人 2'), findsWidgets);
+  });
+
+  testWidgets('点击句子触发 seek 到该句开始时间', (tester) async {
+    final backend = DemoBackend(audioFactory: _factory);
+    await _pump(tester, backend);
+
+    await tester.tap(find.text('转写链路已经跑通了，明天开始联调。'));
+    await tester.pumpAndSettle();
+
+    expect(createdPlayers, isNotEmpty);
+    expect(createdPlayers.last.lastSeekedTo, const Duration(seconds: 6));
+  });
+
+  testWidgets('播放/暂停按钮切换，播放后当前句高亮', (tester) async {
+    final backend = DemoBackend(audioFactory: _factory);
+    await _pump(tester, backend);
+
+    // 初始为播放按钮。
+    final playButton = find.byTooltip('播放');
+    expect(playButton, findsOneWidget);
+    await tester.tap(playButton);
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(createdPlayers.last.speed, 1.0);
+    expect(find.byTooltip('暂停'), findsOneWidget);
+  });
+
+  testWidgets('倍速按钮循环 1x → 1.5x → 2x → 1x', (tester) async {
+    final backend = DemoBackend(audioFactory: _factory);
+    await _pump(tester, backend);
+
+    expect(find.text('1x'), findsOneWidget);
+    await tester.tap(find.text('1x'));
+    await tester.pumpAndSettle();
+    expect(createdPlayers.last.speed, 1.5);
+    await tester.tap(find.text('1.5x'));
+    await tester.pumpAndSettle();
+    expect(createdPlayers.last.speed, 2.0);
+    await tester.tap(find.text('2x'));
+    await tester.pumpAndSettle();
+    expect(createdPlayers.last.speed, 1.0);
+  });
+
+  testWidgets('优先降噪版，可切换原始版并重新加载对应文件', (tester) async {
+    final backend = DemoBackend(audioFactory: _factory);
+    await _pump(tester, backend);
+
+    expect(createdPlayers.last.lastLoadedPath, contains('denoised'));
+    await tester.tap(find.text('原始'));
+    await tester.pumpAndSettle();
+    expect(createdPlayers.last.lastLoadedPath, '/demo/demo-20260101-090000-000.wav');
+  });
+
+  testWidgets('没有降噪文件时默认原始版', (tester) async {
+    final backend = DemoBackend(audioFactory: _factory);
+    await _pump(tester, backend, recordingId: 'demo-20260101-140000-000');
+    expect(createdPlayers.last.lastLoadedPath, '/demo/demo-20260101-140000-000.wav');
+  });
+
+  testWidgets('从搜索跳转时按 ?t= 定位', (tester) async {
+    final backend = DemoBackend(audioFactory: _factory);
+    await _pump(tester, backend, initialSeek: const Duration(seconds: 6));
+    expect(createdPlayers.last.lastSeekedTo, const Duration(seconds: 6));
+  });
+
+  testWidgets('无文字稿显示空态', (tester) async {
+    final backend = DemoBackend(audioFactory: _factory);
+    await _pump(tester, backend, recordingId: 'demo-20260101-140000-000');
+    expect(find.text('暂无文字稿'), findsOneWidget);
+  });
+
+  testWidgets('textScaler 2.0 不溢出', (tester) async {
+    final backend = DemoBackend(audioFactory: _factory);
+    setWindowSize(tester, const Size(800, 1200));
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: backend.overrides,
+        child: MediaQuery(
+          data: const MediaQueryData(textScaler: TextScaler.linear(2.0)),
+          child: MaterialApp(
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            home: const SegmentDetailPage(recordingId: 'demo-20260101-090000-000'),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+  });
+}

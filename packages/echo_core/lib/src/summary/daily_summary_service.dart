@@ -53,7 +53,7 @@ final class DailySummaryService implements SummaryController {
   @override
   Future<DailySummary> generateNow(DateTime day) async {
     final date = DateTime(day.year, day.month, day.day);
-    final dateLabel = formatDate(date);
+    final dateLabel = formatDayLabel(date);
     final settings = await _currentSettings();
 
     final segments = await _buildSegments(date);
@@ -71,17 +71,25 @@ final class DailySummaryService implements SummaryController {
       markdown = '# $title\n\n$body\n';
     }
 
-    var summary = DailySummary(day: date, markdown: markdown, createdAt: clock.now());
-    await _summaries.save(summary);
-
     final filePath = '$_dataDir/summaries/$dateLabel.md';
     var fileError = '';
+    String? localPath;
     try {
       await _files.write(filePath, markdown);
+      localPath = filePath;
     } catch (error, stackTrace) {
       _reportError(error, stackTrace);
-      fileError = '本地文件写入失败';
+      fileError = '（本地文件写入失败）';
     }
+
+    var summary = DailySummary(
+      day: date,
+      markdown: markdown,
+      createdAt: clock.now(),
+      model: segments.isEmpty ? '' : settings.llmModel,
+      localPath: localPath,
+    );
+    await _summaries.save(summary);
 
     var feishuNote = '';
     if (settings.feishuEnabled) {
@@ -122,7 +130,7 @@ final class DailySummaryService implements SummaryController {
         final at = recording.startedAt.add(utterance.start);
         final speaker = utterance.speaker;
         final prefix = speaker == null ? '' : '说话人 $speaker：';
-        lines.add('[${formatClock(at)}] $prefix${utterance.text}');
+        lines.add('[${formatClockLabel(at)}] $prefix${utterance.text}');
       }
       if (lines.isNotEmpty) {
         segments.add(SummaryInputSegment(startedAt: recording.startedAt, lines: lines));
@@ -153,13 +161,13 @@ final class DailySummaryService implements SummaryController {
 }
 
 /// 日期标签：`YYYY-MM-DD`。
-String formatDate(DateTime date) =>
+String formatDayLabel(DateTime date) =>
     '${date.year.toString().padLeft(4, '0')}'
     '-${date.month.toString().padLeft(2, '0')}'
     '-${date.day.toString().padLeft(2, '0')}';
 
 /// 时间标签：`HH:mm:ss`。
-String formatClock(DateTime time) =>
+String formatClockLabel(DateTime time) =>
     '${time.hour.toString().padLeft(2, '0')}:'
     '${time.minute.toString().padLeft(2, '0')}:'
     '${time.second.toString().padLeft(2, '0')}';

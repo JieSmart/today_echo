@@ -4,7 +4,7 @@
 /// [FeishuPublishException]。只发送文字，不读取任何文件。
 library;
 
-import 'package:echo_core/src/contracts/summary.dart';
+import 'package:echo_core/echo_core.dart';
 
 import '../markdown/markdown_to_feishu_blocks.dart';
 import '../summary_exceptions.dart';

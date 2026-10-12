@@ -4,7 +4,7 @@
 /// 不会读取或引用任何文件路径。
 library;
 
-import 'package:echo_core/src/contracts/summary.dart';
+import 'package:echo_core/echo_core.dart';
 
 /// 一次总结的完整提示词计划。
 ///

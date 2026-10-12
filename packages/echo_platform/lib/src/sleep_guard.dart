@@ -7,11 +7,7 @@
 ///   PARTIAL_WAKE_LOCK 处理，不经过本插件。
 library;
 
-// 直接导入契约文件而非 echo_core 的 barrel 导出：当前 worktree 上 echo_core
-// 的 models 尚未提交，barrel 导入会连累本包编译；契约本身无任何依赖。
-// echo_core 模型补齐后可换回 `package:echo_core/echo_core.dart`。
-// ignore: implementation_imports
-import 'package:echo_core/src/contracts/platform.dart' show SleepGuard;
+import 'package:echo_core/echo_core.dart';
 import 'package:flutter/foundation.dart';
 
 import 'channel.dart';

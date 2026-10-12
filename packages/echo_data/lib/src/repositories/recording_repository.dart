@@ -39,7 +39,8 @@ class DriftRecordingRepository implements RecordingRepository {
   /// [day] 本地时区当天的 [00:00, 次日 00:00) 区间（毫秒，闭开转闭闭）。
   (int, int) _dayRange(DateTime day) {
     final start = DateTime(day.year, day.month, day.day);
-    final end = start.add(const Duration(days: 1));
+    // 用日历加一天而非加 24 小时，夏令时切换日也正确。
+    final end = DateTime(day.year, day.month, day.day + 1);
     return (start.millisecondsSinceEpoch, end.millisecondsSinceEpoch - 1);
   }
 
@@ -54,6 +55,13 @@ class DriftRecordingRepository implements RecordingRepository {
       ..where((t) => t.id.equals(id));
     final row = await query.getSingleOrNull();
     return row == null ? null : _map(row);
+  }
+
+  @override
+  Future<List<Recording>> all() {
+    final query = _db.select<$RecordingsTable, RecordingRow>(_db.recordings)
+      ..orderBy([(t) => OrderingTerm.asc(t.startedAtMs)]);
+    return query.get().then((rows) => rows.map(_map).toList());
   }
 
   @override

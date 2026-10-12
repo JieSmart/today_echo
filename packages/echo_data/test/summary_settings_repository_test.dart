@@ -21,7 +21,7 @@ void main() {
     DailySummary makeSummary(DateTime day) => DailySummary(
       day: day,
       markdown: '# 总结',
-      generatedAt: DateTime(2026, 10, 12, 22),
+      createdAt: DateTime(2026, 10, 12, 22),
       model: 'glm-4.7',
       localPath: '/s/2026-10-12.md',
     );
@@ -39,7 +39,7 @@ void main() {
       expect(back.model, 'glm-4.7');
       expect(back.localPath, '/s/2026-10-12.md');
       expect(back.day, DateTime(2026, 10, 12));
-      expect(back.generatedAt, DateTime(2026, 10, 12, 22));
+      expect(back.createdAt, DateTime(2026, 10, 12, 22));
     });
 
     test('同一天再次保存覆盖', () async {
@@ -48,15 +48,15 @@ void main() {
         DailySummary(
           day: DateTime(2026, 10, 12),
           markdown: '# 修订版',
-          generatedAt: DateTime(2026, 10, 12, 23),
+          createdAt: DateTime(2026, 10, 12, 23),
           model: 'glm-4.7',
-          feishuDocUrl: 'https://feishu.cn/doc/x',
+          feishuUrl: 'https://feishu.cn/doc/x',
         ),
       );
 
       final back = await repo.byDay(DateTime(2026, 10, 12));
       expect(back!.markdown, '# 修订版');
-      expect(back.feishuDocUrl, 'https://feishu.cn/doc/x');
+      expect(back.feishuUrl, 'https://feishu.cn/doc/x');
       expect(back.localPath, isNull);
     });
 
@@ -99,7 +99,7 @@ void main() {
         summaryMinute: 30,
         glossary: ['GLM', 'sherpa-onnx'],
         feishuEnabled: true,
-        minFreeDiskMb: 1024,
+        minFreeSpaceMb: 1024,
       );
       await repo.save(s);
 

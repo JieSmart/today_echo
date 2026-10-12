@@ -28,10 +28,10 @@ class DriftSummaryRepository implements SummaryRepository {
         SummariesCompanion.insert(
           day: dayKey(summary.day),
           markdown: summary.markdown,
-          generatedAtMs: summary.generatedAt.millisecondsSinceEpoch,
+          generatedAtMs: summary.createdAt.millisecondsSinceEpoch,
           model: summary.model,
           localPath: Value(summary.localPath),
-          feishuDocUrl: Value(summary.feishuDocUrl),
+          feishuDocUrl: Value(summary.feishuUrl),
         ),
       );
 
@@ -56,9 +56,9 @@ class DriftSummaryRepository implements SummaryRepository {
     // 归一化为当天 00:00，保证只表示日期本身。
     day: DateTime(day.year, day.month, day.day),
     markdown: row.markdown,
-    generatedAt: DateTime.fromMillisecondsSinceEpoch(row.generatedAtMs),
+    createdAt: DateTime.fromMillisecondsSinceEpoch(row.generatedAtMs),
     model: row.model,
     localPath: row.localPath,
-    feishuDocUrl: row.feishuDocUrl,
+    feishuUrl: row.feishuDocUrl,
   );
 }

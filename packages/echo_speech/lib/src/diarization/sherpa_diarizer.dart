@@ -78,7 +78,8 @@ final class SherpaDiarizer implements Diarizer {
           SpeakerTurn(
             start: _secondsToDuration(segment.start),
             end: _secondsToDuration(segment.end),
-            speakerId: segment.speaker,
+            // sherpa-onnx 的说话人编号从 0 开始，领域模型约定从 1 开始。
+            speaker: segment.speaker + 1,
           ),
         );
       }

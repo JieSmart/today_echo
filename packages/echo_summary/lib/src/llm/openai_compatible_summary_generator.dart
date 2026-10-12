@@ -7,7 +7,7 @@ library;
 
 import 'dart:async';
 
-import 'package:echo_core/src/contracts/summary.dart';
+import 'package:echo_core/echo_core.dart';
 import 'package:http/http.dart' as http;
 import 'package:openai_dart/openai_dart.dart';
 

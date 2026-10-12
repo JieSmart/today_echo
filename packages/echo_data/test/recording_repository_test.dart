@@ -36,10 +36,10 @@ void main() {
   test('upsert 同 id 覆盖旧记录', () async {
     final r = makeRecording('r1', DateTime(2026, 10, 12, 9));
     await repo.upsert(r);
-    await repo.upsert(r.copyWith(status: ProcessingStatus.transcribed, denoisedPath: '/d.wav'));
+    await repo.upsert(r.copyWith(status: ProcessingStatus.completed, denoisedPath: '/d.wav'));
 
     final back = await repo.byId('r1');
-    expect(back!.status, ProcessingStatus.transcribed);
+    expect(back!.status, ProcessingStatus.completed);
     expect(back.denoisedPath, '/d.wav');
   });
 
@@ -59,7 +59,7 @@ void main() {
   test('pending 只返回 recorded/denoised/failed 且按开始时间升序', () async {
     final day = DateTime(2026, 10, 12);
     await repo.upsert(
-      makeRecording('a', day.add(const Duration(hours: 3)), status: ProcessingStatus.transcribed),
+      makeRecording('a', day.add(const Duration(hours: 3)), status: ProcessingStatus.completed),
     );
     await repo.upsert(
       makeRecording(

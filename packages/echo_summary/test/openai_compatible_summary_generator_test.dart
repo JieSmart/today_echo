@@ -4,7 +4,7 @@ library;
 
 import 'dart:convert';
 
-import 'package:echo_core/src/contracts/summary.dart';
+import 'package:echo_core/echo_core.dart';
 import 'package:echo_summary/src/llm/openai_compatible_summary_generator.dart';
 import 'package:echo_summary/src/prompt/prompt_builder.dart';
 import 'package:echo_summary/src/summary_exceptions.dart';

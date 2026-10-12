@@ -1,7 +1,7 @@
 /// PromptBuilder 测试：术语表与日期、行顺序、无文件路径、分块边界。
 library;
 
-import 'package:echo_core/src/contracts/summary.dart';
+import 'package:echo_core/echo_core.dart';
 import 'package:echo_summary/src/prompt/prompt_builder.dart';
 import 'package:test/test.dart';
 

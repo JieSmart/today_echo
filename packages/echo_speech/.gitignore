@@ -32,3 +32,4 @@ migrate_working_dir/
 
 # 集成测试下载的真实模型不进仓库（根 .gitignore 的 models/ 不匹配 .models）。
 .models/
+.models

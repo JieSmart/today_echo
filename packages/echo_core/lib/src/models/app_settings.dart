@@ -1,81 +1,170 @@
-/// 应用设置：录音参数调整、总结时间、推送开关与保留策略。JSON 持久化由 echo_data 负责。
+/// 应用设置：录音、总结、大模型、飞书、保留策略与界面偏好（不含密钥，密钥走 SecretStore）。
+///
+/// JSON 持久化由 echo_data 负责；字段缺失或类型不符时回落到默认值，保证升级与脏数据下可读。
 library;
 
-/// 用户可调整的设置项。字段缺失或类型不符时回落到默认值，保证升级与脏数据下的健壮性。
 final class AppSettings {
   const AppSettings({
     this.silenceTimeoutMinutes = 5,
     this.summaryHour = 22,
     this.summaryMinute = 0,
-    this.processOnlyWhenCharging = false,
+    this.glossary = const [],
+    this.llmBaseUrl = 'https://open.bigmodel.cn/api/paas/v4',
+    this.llmModel = 'glm-4.7',
     this.feishuEnabled = false,
+    this.feishuAppId = '',
+    this.feishuReceiveId = '',
+    this.feishuReceiveIdType = 'open_id',
     this.rawRetentionDays = 30,
     this.denoisedRetentionDays = 90,
-    this.glossary = const [],
+    this.minFreeSpaceMb = 2048,
+    this.processOnlyWhenCharging = false,
+    this.launchAtStartup = true,
+    this.followSystemLocale = true,
+    this.languageTag = 'zh',
+    this.onboardingDone = false,
   });
 
-  /// 连续无人声多久结束本段录音（分钟）。
+  /// 连续无人声多久结束本段录音（1–30 分钟）。
   final int silenceTimeoutMinutes;
 
   /// 每天生成总结的时刻（本地时区，24 小时制）。
   final int summaryHour;
+
   final int summaryMinute;
-
-  /// 自动触发的后处理是否仅在充电时执行（手动 runNow 不受限）。
-  final bool processOnlyWhenCharging;
-
-  /// 是否把每日总结推送到飞书。
-  final bool feishuEnabled;
-
-  /// 原始音频保留天数。
-  final int rawRetentionDays;
-
-  /// 降噪音频保留天数。
-  final int denoisedRetentionDays;
 
   /// 术语表：纠正转写中的专有名词拼写，随文字稿一起发给大模型。
   final List<String> glossary;
 
-  static int _readInt(Map<String, Object?> json, String key, int fallback) {
-    final value = json[key];
-    return value is int ? value : fallback;
-  }
+  /// 大模型（OpenAI 兼容接口）的 baseUrl 与模型名；API key 存 SecretStore。
+  final String llmBaseUrl;
 
-  static bool _readBool(Map<String, Object?> json, String key, bool fallback) {
-    final value = json[key];
-    return value is bool ? value : fallback;
-  }
+  final String llmModel;
 
-  factory AppSettings.fromJson(Map<String, Object?> json) => AppSettings(
-    silenceTimeoutMinutes: _readInt(json, 'silenceTimeoutMinutes', 5),
-    summaryHour: _readInt(json, 'summaryHour', 22),
-    summaryMinute: _readInt(json, 'summaryMinute', 0),
-    processOnlyWhenCharging: _readBool(json, 'processOnlyWhenCharging', false),
-    feishuEnabled: _readBool(json, 'feishuEnabled', false),
-    rawRetentionDays: _readInt(json, 'rawRetentionDays', 30),
-    denoisedRetentionDays: _readInt(json, 'denoisedRetentionDays', 90),
-    glossary: _readGlossary(json['glossary']),
+  /// 是否把每日总结推送到飞书（App Secret 存 SecretStore）。
+  final bool feishuEnabled;
+
+  final String feishuAppId;
+
+  final String feishuReceiveId;
+
+  /// `open_id` / `user_id` / `chat_id` / `email`。
+  final String feishuReceiveIdType;
+
+  /// 原始音频保留天数。
+  final int rawRetentionDays;
+
+  /// 降噪音频保留天数。文字稿与总结永久保留。
+  final int denoisedRetentionDays;
+
+  /// 磁盘剩余空间低于此值（MB）时暂停录音。
+  final int minFreeSpaceMb;
+
+  /// 自动触发的后处理是否仅在充电时执行（手动「立即处理」不受限）。
+  final bool processOnlyWhenCharging;
+
+  /// 开机（登录）自启。
+  final bool launchAtStartup;
+
+  /// 界面语言是否跟随系统。
+  final bool followSystemLocale;
+
+  /// 手动选择的语言（`zh` / `en`），followSystemLocale=false 时生效。
+  final String languageTag;
+
+  /// 首次启动引导是否已完成。
+  final bool onboardingDone;
+
+  AppSettings copyWith({
+    int? silenceTimeoutMinutes,
+    int? summaryHour,
+    int? summaryMinute,
+    List<String>? glossary,
+    String? llmBaseUrl,
+    String? llmModel,
+    bool? feishuEnabled,
+    String? feishuAppId,
+    String? feishuReceiveId,
+    String? feishuReceiveIdType,
+    int? rawRetentionDays,
+    int? denoisedRetentionDays,
+    int? minFreeSpaceMb,
+    bool? processOnlyWhenCharging,
+    bool? launchAtStartup,
+    bool? followSystemLocale,
+    String? languageTag,
+    bool? onboardingDone,
+  }) => AppSettings(
+    silenceTimeoutMinutes: silenceTimeoutMinutes ?? this.silenceTimeoutMinutes,
+    summaryHour: summaryHour ?? this.summaryHour,
+    summaryMinute: summaryMinute ?? this.summaryMinute,
+    glossary: glossary ?? this.glossary,
+    llmBaseUrl: llmBaseUrl ?? this.llmBaseUrl,
+    llmModel: llmModel ?? this.llmModel,
+    feishuEnabled: feishuEnabled ?? this.feishuEnabled,
+    feishuAppId: feishuAppId ?? this.feishuAppId,
+    feishuReceiveId: feishuReceiveId ?? this.feishuReceiveId,
+    feishuReceiveIdType: feishuReceiveIdType ?? this.feishuReceiveIdType,
+    rawRetentionDays: rawRetentionDays ?? this.rawRetentionDays,
+    denoisedRetentionDays: denoisedRetentionDays ?? this.denoisedRetentionDays,
+    minFreeSpaceMb: minFreeSpaceMb ?? this.minFreeSpaceMb,
+    processOnlyWhenCharging: processOnlyWhenCharging ?? this.processOnlyWhenCharging,
+    launchAtStartup: launchAtStartup ?? this.launchAtStartup,
+    followSystemLocale: followSystemLocale ?? this.followSystemLocale,
+    languageTag: languageTag ?? this.languageTag,
+    onboardingDone: onboardingDone ?? this.onboardingDone,
   );
 
-  static List<String> _readGlossary(Object? value) {
-    if (value is! List) {
-      return const [];
-    }
-    return [
-      for (final item in value)
-        if (item is String) item,
-    ];
+  factory AppSettings.fromJson(Map<String, Object?> json) {
+    const d = AppSettings();
+    T pick<T>(String key, T fallback) => json[key] is T ? json[key] as T : fallback;
+    final g = json['glossary'];
+    return AppSettings(
+      silenceTimeoutMinutes: pick('silenceTimeoutMinutes', d.silenceTimeoutMinutes),
+      summaryHour: pick('summaryHour', d.summaryHour),
+      summaryMinute: pick('summaryMinute', d.summaryMinute),
+      glossary: g is List
+          ? [
+              for (final item in g)
+                if (item is String) item,
+            ]
+          : d.glossary,
+      llmBaseUrl: pick('llmBaseUrl', d.llmBaseUrl),
+      llmModel: pick('llmModel', d.llmModel),
+      feishuEnabled: pick('feishuEnabled', d.feishuEnabled),
+      feishuAppId: pick('feishuAppId', d.feishuAppId),
+      feishuReceiveId: pick('feishuReceiveId', d.feishuReceiveId),
+      feishuReceiveIdType: pick('feishuReceiveIdType', d.feishuReceiveIdType),
+      rawRetentionDays: pick('rawRetentionDays', d.rawRetentionDays),
+      denoisedRetentionDays: pick('denoisedRetentionDays', d.denoisedRetentionDays),
+      minFreeSpaceMb: pick('minFreeSpaceMb', d.minFreeSpaceMb),
+      processOnlyWhenCharging: pick('processOnlyWhenCharging', d.processOnlyWhenCharging),
+      launchAtStartup: pick('launchAtStartup', d.launchAtStartup),
+      followSystemLocale: pick('followSystemLocale', d.followSystemLocale),
+      languageTag: pick('languageTag', d.languageTag),
+      onboardingDone: pick('onboardingDone', d.onboardingDone),
+    );
   }
 
   Map<String, Object?> toJson() => {
     'silenceTimeoutMinutes': silenceTimeoutMinutes,
     'summaryHour': summaryHour,
     'summaryMinute': summaryMinute,
-    'processOnlyWhenCharging': processOnlyWhenCharging,
+    'glossary': glossary,
+    'llmBaseUrl': llmBaseUrl,
+    'llmModel': llmModel,
     'feishuEnabled': feishuEnabled,
+    'feishuAppId': feishuAppId,
+    'feishuReceiveId': feishuReceiveId,
+    'feishuReceiveIdType': feishuReceiveIdType,
     'rawRetentionDays': rawRetentionDays,
     'denoisedRetentionDays': denoisedRetentionDays,
-    'glossary': glossary,
+    'minFreeSpaceMb': minFreeSpaceMb,
+    'processOnlyWhenCharging': processOnlyWhenCharging,
+    'launchAtStartup': launchAtStartup,
+    'followSystemLocale': followSystemLocale,
+    'languageTag': languageTag,
+    'onboardingDone': onboardingDone,
   };
 
   @override
@@ -84,35 +173,51 @@ final class AppSettings {
       other.silenceTimeoutMinutes == silenceTimeoutMinutes &&
       other.summaryHour == summaryHour &&
       other.summaryMinute == summaryMinute &&
-      other.processOnlyWhenCharging == processOnlyWhenCharging &&
+      other.llmBaseUrl == llmBaseUrl &&
+      other.llmModel == llmModel &&
       other.feishuEnabled == feishuEnabled &&
+      other.feishuAppId == feishuAppId &&
+      other.feishuReceiveId == feishuReceiveId &&
+      other.feishuReceiveIdType == feishuReceiveIdType &&
       other.rawRetentionDays == rawRetentionDays &&
       other.denoisedRetentionDays == denoisedRetentionDays &&
+      other.minFreeSpaceMb == minFreeSpaceMb &&
+      other.processOnlyWhenCharging == processOnlyWhenCharging &&
+      other.launchAtStartup == launchAtStartup &&
+      other.followSystemLocale == followSystemLocale &&
+      other.languageTag == languageTag &&
+      other.onboardingDone == onboardingDone &&
       _listEquals(other.glossary, glossary);
 
   @override
-  int get hashCode => Object.hash(
+  int get hashCode => Object.hashAll([
     silenceTimeoutMinutes,
     summaryHour,
     summaryMinute,
-    processOnlyWhenCharging,
+    Object.hashAll(glossary),
+    llmBaseUrl,
+    llmModel,
     feishuEnabled,
+    feishuAppId,
+    feishuReceiveId,
+    feishuReceiveIdType,
     rawRetentionDays,
     denoisedRetentionDays,
-    Object.hashAll(glossary),
-  );
+    minFreeSpaceMb,
+    processOnlyWhenCharging,
+    launchAtStartup,
+    followSystemLocale,
+    languageTag,
+    onboardingDone,
+  ]);
 
   @override
   String toString() => 'AppSettings(${toJson()})';
 
   static bool _listEquals(List<String> a, List<String> b) {
-    if (a.length != b.length) {
-      return false;
-    }
+    if (a.length != b.length) return false;
     for (var i = 0; i < a.length; i++) {
-      if (a[i] != b[i]) {
-        return false;
-      }
+      if (a[i] != b[i]) return false;
     }
     return true;
   }
