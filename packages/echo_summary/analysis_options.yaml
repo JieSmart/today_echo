@@ -1,1 +1,9 @@
+# echo_summary 的静态检查配置。
 include: ../../analysis_options.yaml
+
+analyzer:
+  errors:
+    # 直接引用 echo_core 的契约文件 src/contracts/summary.dart：
+    # 当前分支 echo_core 的入口 barrel 导出了尚不存在的 models 文件，
+    # 待主分支补齐后可改回 package:echo_core/echo_core.dart。
+    implementation_imports: ignore
