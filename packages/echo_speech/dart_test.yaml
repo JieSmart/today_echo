@@ -1,0 +1,6 @@
+# 本包内声明的测试 tag。真实模型集成测试用 @Tags(['models']) 标记，
+# 模型缓存在包目录的 .models/ 下（已 gitignore，不进仓库）。
+tags:
+  models:
+    description: 需要下载真实模型（约 200 MB）的集成测试
+    timeout: 30m

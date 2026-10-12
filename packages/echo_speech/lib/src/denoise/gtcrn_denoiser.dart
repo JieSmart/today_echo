@@ -1,0 +1,80 @@
+/// GTCRN 降噪实现：读入 WAV，分块送 OfflineSpeechDenoiser，输出 16 kHz WAV。
+///
+/// 分块原因：sherpa_onnx 的 `run()` 按整段处理，60 分钟 16 kHz float 约
+/// 230 MB；按默认 30 秒一块处理，单块原生缓冲峰值仅约 1.9 MB，避免整段
+/// 输入/输出同时在内存里翻倍。边界影响：GTCRN 的感受野很小（约几十毫秒），
+/// 每块独立降噪在块边界可能产生数毫秒级别的细微不连续，对后续转写无实质
+/// 影响。
+library;
+
+import 'dart:isolate';
+import 'dart:typed_data';
+
+import 'package:echo_core/echo_core.dart' show Denoiser;
+import 'package:sherpa_onnx/sherpa_onnx.dart' as sherpa;
+
+import '../model_manifest.dart';
+import '../native_init.dart';
+import 'chunking.dart';
+
+/// 基于 sherpa-onnx OfflineSpeechDenoiser + gtcrn_simple 的降噪器。
+final class GtcrnDenoiser implements Denoiser {
+  GtcrnDenoiser({required this.paths, this.chunkSeconds = 30.0, this.numThreads = 1});
+
+  /// 模型路径。
+  final SpeechModelPaths paths;
+
+  /// 每块时长（秒）。GTCRN 只支持 16 kHz 输入。
+  final double chunkSeconds;
+
+  final int numThreads;
+
+  @override
+  Future<void> denoise({required String inputPath, required String outputPath}) {
+    return Isolate.run(() => _denoiseSync(inputPath, outputPath));
+  }
+
+  void _denoiseSync(String inputPath, String outputPath) {
+    ensureSherpaBindings();
+    final wave = sherpa.readWave(inputPath);
+    const targetRate = 16000;
+    if (wave.sampleRate != targetRate) {
+      throw ArgumentError('GTCRN 只支持 $targetRate Hz 输入，实际 ${wave.sampleRate} Hz：$inputPath');
+    }
+    final denoiser = sherpa.OfflineSpeechDenoiser(
+      sherpa.OfflineSpeechDenoiserConfig(
+        model: sherpa.OfflineSpeechDenoiserModelConfig(
+          gtcrn: sherpa.OfflineSpeechDenoiserGtcrnModelConfig(model: paths.denoiserModel),
+          numThreads: numThreads,
+          debug: false,
+        ),
+      ),
+    );
+    try {
+      final Float32List samples = wave.samples;
+      final chunks = splitChunks(samples.length, (chunkSeconds * 16000).round());
+      final outputs = <Float32List>[];
+      var outputLength = 0;
+      for (final chunk in chunks) {
+        final denoised = denoiser.run(
+          samples: samples.sublist(chunk.startSample, chunk.endSample),
+          sampleRate: targetRate,
+        );
+        outputs.add(denoised.samples);
+        outputLength += denoised.samples.length;
+      }
+      final combined = Float32List(outputLength);
+      var offset = 0;
+      for (final part in outputs) {
+        combined.setAll(offset, part);
+        offset += part.length;
+      }
+      final ok = sherpa.writeWave(filename: outputPath, samples: combined, sampleRate: targetRate);
+      if (!ok) {
+        throw StateError('写降噪 WAV 失败：$outputPath');
+      }
+    } finally {
+      denoiser.free();
+    }
+  }
+}

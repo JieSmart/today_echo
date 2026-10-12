@@ -1,0 +1,255 @@
+/// 真实模型集成测试（tag: models）。
+///
+/// 首次运行会通过 SherpaModelManager 下载约 200 MB 模型到包目录 `.models/`
+/// （已 gitignore）。用 `say` + `afconvert` 生成真实中文语音，覆盖 VAD、
+/// SenseVoice 转写、说话人分离与 GTCRN 降噪，并输出性能计时。
+///
+/// 运行：在 packages/echo_speech 目录下执行 `flutter test`。
+library;
+
+import 'dart:io';
+import 'dart:math';
+import 'dart:typed_data';
+
+import 'package:echo_speech/echo_speech.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:sherpa_onnx/sherpa_onnx.dart' as sherpa;
+
+const modelsRoot = '.models';
+final SpeechModelPaths paths = SpeechModelPaths(modelsRoot);
+
+/// 模型测试音频目录（生成文件，不进仓库）。
+final Directory fixtures = Directory('$modelsRoot/fixtures');
+
+/// 读取 WAV（主 isolate，供拼装测试音频）。
+Float32List readSamples(String path) {
+  ensureSherpaBindings();
+  final wave = sherpa.readWave(path);
+  expect(wave.sampleRate, 16000, reason: path);
+  return wave.samples;
+}
+
+/// 写 16 kHz WAV。
+void writeSamples(String path, Float32List samples) {
+  ensureSherpaBindings();
+  expect(sherpa.writeWave(filename: path, samples: samples, sampleRate: 16000), isTrue);
+}
+
+/// 0.25 s 静音。
+Float32List silence(int samples) => Float32List(samples);
+
+/// 用 macOS `say` 合成语音并用 afconvert 转成 16 kHz 单声道 WAV。
+/// 返回采样数据。
+Float32List synthesizeSpeech({required String voice, required String text}) {
+  final aiff = '${fixtures.path}/tmp.aiff';
+  final wav = '${fixtures.path}/tmp.wav';
+  _run('say', ['-v', voice, '-o', aiff, text]);
+  _run('afconvert', ['-f', 'WAVE', '-d', 'LEI16@16000', '-c', '1', aiff, wav]);
+  File(aiff).deleteSync();
+  return readSamples(wav);
+}
+
+void _run(String executable, List<String> args) {
+  final result = Process.runSync(executable, args);
+  if (result.exitCode != 0) {
+    fail('$executable 失败：${result.stderr}');
+  }
+}
+
+/// 均方根能量。
+double rms(Float32List samples, [int start = 0, int? end]) {
+  final stop = end ?? samples.length;
+  var sum = 0.0;
+  for (var i = start; i < stop; i++) {
+    sum += samples[i] * samples[i];
+  }
+  return sqrt(sum / (stop - start).clamp(1, 1 << 62));
+}
+
+void main() {
+  setUpAll(() async {
+    fixtures.createSync(recursive: true);
+    final manager = SherpaModelManager(modelsRoot: modelsRoot);
+    final sw = Stopwatch()..start();
+    await manager.ensureAll().drain<void>();
+    // ignore: avoid_print
+    print('模型下载/校验（含缓存跳过）耗时 ${sw.elapsed}');
+    expect(await manager.isReady(), isTrue);
+  });
+
+  group('SileroVoiceDetector（真实模型）', () {
+    test('zh.wav：人声帧检出、静音帧不检出、reset 生效', () {
+      final detector = SileroVoiceDetector(modelPath: paths.vadModel);
+      try {
+        final samples = readSamples(
+          '$modelsRoot/asr/sherpa-onnx-sense-voice-zh-en-ja-ko-yue-'
+          'int8-2024-07-17/test_wavs/zh.wav',
+        );
+        var speechFrames = 0;
+        var totalFrames = 0;
+        for (
+          var offset = 0;
+          offset + detector.frameSize <= samples.length;
+          offset += detector.frameSize
+        ) {
+          totalFrames++;
+          if (detector.isSpeech(samples.sublist(offset, offset + detector.frameSize))) {
+            speechFrames++;
+          }
+        }
+        expect(speechFrames, greaterThan(totalFrames ~/ 4), reason: 'zh.wav 大部分时间应在人声中');
+        // 静音帧不检出。
+        detector.reset();
+        expect(detector.isSpeech(Float32List(detector.frameSize)), isFalse);
+      } finally {
+        detector.dispose();
+      }
+    });
+
+    test('frameSize 为 512，帧长不符抛 ArgumentError', () {
+      final detector = SileroVoiceDetector(modelPath: paths.vadModel);
+      try {
+        expect(detector.frameSize, 512);
+        expect(() => detector.isSpeech(Float32List(511)), throwsArgumentError);
+      } finally {
+        detector.dispose();
+      }
+    });
+  });
+
+  group('SenseVoiceTranscriber（真实模型）', () {
+    test('zh.wav 转写：内容正确、时间戳单调、耗时记录', () async {
+      final transcriber = SenseVoiceTranscriber(paths: paths);
+      final sw = Stopwatch()..start();
+      final utterances = await transcriber.transcribe(
+        '$modelsRoot/asr/sherpa-onnx-sense-voice-zh-en-ja-ko-yue-'
+        'int8-2024-07-17/test_wavs/zh.wav',
+      );
+      sw.stop();
+      // ignore: avoid_print
+      print(
+        'zh.wav（约 5 s 音频）转写耗时 ${sw.elapsed}，'
+        '文本：${utterances.map((u) => u.text).join(" / ")}',
+      );
+
+      expect(utterances, isNotEmpty);
+      final text = utterances.map((u) => u.text).join();
+      // zh.wav 实测内容（SenseVoice int8 + use_itn）。
+      expect(text, contains('派饭'));
+      expect(text, contains('早上9点'));
+      expect(text, contains('下午5点'));
+      // 时间戳单调递增且落在音频时长内。
+      final audioSeconds =
+          readSamples(
+            '$modelsRoot/asr/sherpa-onnx-sense-voice-zh-en-ja-ko-yue-'
+            'int8-2024-07-17/test_wavs/zh.wav',
+          ).length /
+          16000;
+      for (final u in utterances) {
+        expect(u.end, lessThanOrEqualTo(Duration(milliseconds: (audioSeconds * 1000).ceil())));
+      }
+      for (var i = 1; i < utterances.length; i++) {
+        expect(utterances[i].start, greaterThanOrEqualTo(utterances[i - 1].start));
+      }
+    }, timeout: Timeout(Duration(minutes: 5)));
+
+    test('en.wav 转写非空', () async {
+      final transcriber = SenseVoiceTranscriber(paths: paths);
+      final utterances = await transcriber.transcribe(
+        '$modelsRoot/asr/sherpa-onnx-sense-voice-zh-en-ja-ko-yue-'
+        'int8-2024-07-17/test_wavs/en.wav',
+      );
+      // ignore: avoid_print
+      print('en.wav 文本：${utterances.map((u) => u.text).join(" / ")}');
+      expect(utterances.map((u) => u.text).join(), isNotEmpty);
+    }, timeout: Timeout(Duration(minutes: 5)));
+  });
+
+  group('SherpaDiarizer（真实模型）', () {
+    late String twoSpeakersWav;
+
+    setUpAll(() {
+      twoSpeakersWav = '${fixtures.path}/two_speakers.wav';
+      if (File(twoSpeakersWav).existsSync()) {
+        return;
+      }
+      final a = synthesizeSpeech(voice: 'Tingting', text: '今天天气真不错，我们一起去公园散步吧，顺便拍几张照片。');
+      // Reed 与 Tingting 的声纹余弦相似度约 0.12（Meijia 高达 0.64，同为
+      // 苹果女声引擎、聚类难分开），更适合做第二说话人。
+      final b = synthesizeSpeech(voice: 'Reed (中文（中国大陆）)', text: '好呀，我顺便带上相机，拍几张风景照，留作纪念。');
+      // 两人之间留 2 s 静音：pyannote 分段才能把两个语音区切开（1 s 以内
+      // 会被合成一个 region，聚类输入只剩 1 个向量）。
+      const gap = 32000;
+      final combined = Float32List(a.length + gap + b.length);
+      combined.setAll(0, a);
+      combined.setAll(a.length + gap, b);
+      writeSamples(twoSpeakersWav, combined);
+    });
+
+    test('已知人数 = 2：两位说话人都出现', () async {
+      final diarizer = SherpaDiarizer(paths: paths);
+      final sw = Stopwatch()..start();
+      final turns = await diarizer.diarize(twoSpeakersWav, numSpeakers: 2);
+      sw.stop();
+      // ignore: avoid_print
+      print(
+        '两说话人（约 ${readSamples(twoSpeakersWav).length / 16000}s）'
+        '分离耗时 ${sw.elapsed}，turns=${turns.length}',
+      );
+      expect(turns, isNotEmpty);
+      final speakers = turns.map((t) => t.speakerId).toSet();
+      expect(speakers, hasLength(2));
+    }, timeout: Timeout(Duration(minutes: 5)));
+
+    test('自动判断人数：默认阈值下得到 2 位说话人', () async {
+      final diarizer = SherpaDiarizer(paths: paths);
+      final turns = await diarizer.diarize(twoSpeakersWav);
+      final speakers = turns.map((t) => t.speakerId).toSet();
+      // ignore: avoid_print
+      print('自动人数：${speakers.length}');
+      expect(speakers, hasLength(2));
+    }, timeout: Timeout(Duration(minutes: 5)));
+  });
+
+  group('GtcrnDenoiser（真实模型）', () {
+    test('降噪：输出长度一致、噪声能量显著下降、耗时记录', () async {
+      final speech = synthesizeSpeech(voice: 'Tingting', text: '这是一段用来验证降噪效果的测试语音。');
+      // 前置 1 s 纯噪声段，用于衡量降噪量。
+      final leadNoise = Float32List(16000);
+      final rng = Random(42);
+      final noisy = Float32List(leadNoise.length + speech.length);
+      for (var i = 0; i < noisy.length; i++) {
+        final noise = (rng.nextDouble() * 2 - 1) * 0.05;
+        final s = i < leadNoise.length ? 0.0 : speech[i - leadNoise.length];
+        noisy[i] = (s + noise).clamp(-1.0, 1.0);
+      }
+      final inputWav = '${fixtures.path}/noisy.wav';
+      final outputWav = '${fixtures.path}/denoised.wav';
+      writeSamples(inputWav, noisy);
+
+      final denoiser = GtcrnDenoiser(paths: paths);
+      final sw = Stopwatch()..start();
+      await denoiser.denoise(inputPath: inputWav, outputPath: outputWav);
+      sw.stop();
+
+      final out = readSamples(outputWav);
+      // ignore: avoid_print
+      print(
+        '降噪（${noisy.length / 16000}s 音频）耗时 ${sw.elapsed}，'
+        '输入 ${noisy.length} 采样，输出 ${out.length} 采样',
+      );
+
+      // 长度基本一致（允许模型帧对齐造成的少量截断）。
+      expect(out.length, lessThan(noisy.length + 1600));
+      expect(out.length, greaterThan(noisy.length - 16000));
+
+      // 纯噪声段的能量应显著下降。
+      final leadEnd = min(leadNoise.length, out.length);
+      final noisyLeadRms = rms(noisy, 0, leadEnd);
+      final denoisedLeadRms = rms(out, 0, leadEnd);
+      // ignore: avoid_print
+      print('噪声段 RMS：输入 $noisyLeadRms → 降噪后 $denoisedLeadRms');
+      expect(denoisedLeadRms, lessThan(noisyLeadRms * 0.6));
+    }, timeout: Timeout(Duration(minutes: 5)));
+  });
+}
