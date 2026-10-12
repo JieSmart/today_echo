@@ -1,0 +1,28 @@
+name: echo_acceptance
+description: 今日回响验收测试：用真实组件（VAD/降噪/转写/分离/drift/总结生成器）搭端到端流水线，以 WAV 文件喂入自动验证产品需求。
+version: 0.1.0
+publish_to: none
+resolution: workspace
+
+environment:
+  sdk: ^3.13.5
+  flutter: ">=3.47.0"
+
+dependencies:
+  clock: ^1.1.3
+  drift: ^2.35.2
+  echo_audio: any
+  echo_core: any
+  echo_data: any
+  echo_speech: any
+  echo_summary: any
+  flutter:
+    sdk: flutter
+  path: ^1.9.1
+  wav: ^1.5.0
+  wav_io: ^3.0.2
+
+dev_dependencies:
+  flutter_lints: ^6.0.0
+  flutter_test:
+    sdk: flutter

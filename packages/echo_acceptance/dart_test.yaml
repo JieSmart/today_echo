@@ -1,0 +1,10 @@
+# 验收测试专用配置。
+# - concurrency 1：真实模型（SenseVoice 约 230 MB）逐文件顺序加载，避免多 isolate
+#   同时占用内存，也让性能用例（RTF）不受并行负载干扰。
+# - tag `acceptance` 标记端到端验收用例，依赖包目录 `.models/` 下的真实模型
+#   与 macOS `say` 语音合成。
+concurrency: 1
+timeout: 10m
+tags:
+  acceptance:
+    description: 端到端验收：真实 sherpa 模型 + 本机 say 语音合成 + drift/总结全链路
