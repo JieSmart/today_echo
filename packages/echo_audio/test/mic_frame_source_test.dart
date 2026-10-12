@@ -1,0 +1,169 @@
+/// MicFrameSource 的单元测试：用 mocktail 替身驱动 record，
+/// 校验启动配置（16k/mono/pcm16/voiceRecognition/关闭 AGC 等）、
+/// 字节流到 float 流的转换（含奇数字节跨事件）、start/stop 生命周期。
+library;
+
+import 'dart:async';
+import 'dart:typed_data';
+
+import 'package:echo_audio/echo_audio.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:mocktail/mocktail.dart';
+import 'package:record/record.dart';
+
+class MockAudioRecorder extends Mock implements AudioRecorder {}
+
+void main() {
+  late MockAudioRecorder recorder;
+  // startStream 每次调用发一个新的单订阅 controller（单订阅流 cancel 后不可再听）。
+  final List<StreamController<Uint8List>> issued = <StreamController<Uint8List>>[];
+  StreamController<Uint8List> raw() => issued.last;
+
+  setUpAll(() {
+    registerFallbackValue(MicFrameSource.buildConfig());
+  });
+
+  setUp(() {
+    recorder = MockAudioRecorder();
+    issued.clear();
+    when(() => recorder.startStream(any())).thenAnswer((_) async {
+      final StreamController<Uint8List> controller = StreamController<Uint8List>();
+      issued.add(controller);
+      return controller.stream;
+    });
+    when(() => recorder.stop()).thenAnswer((_) async => null);
+    when(() => recorder.hasPermission(request: any(named: 'request')))
+        .thenAnswer((_) async => true);
+  });
+
+  tearDown(() {
+    // 不能 await：从未被监听的 StreamController 其 close() future 永不完成。
+    for (final StreamController<Uint8List> controller in issued) {
+      unawaited(controller.close());
+    }
+  });
+
+  group('buildConfig', () {
+    test('16 kHz / 单声道 / PCM16，关闭 AGC、回声消除与降噪', () {
+      final RecordConfig config = MicFrameSource.buildConfig();
+      expect(config.sampleRate, 16000);
+      expect(config.numChannels, 1);
+      expect(config.encoder, AudioEncoder.pcm16bits);
+      expect(config.autoGain, isFalse);
+      expect(config.echoCancel, isFalse);
+      expect(config.noiseSuppress, isFalse);
+    });
+
+    test('Android 音源为 voiceRecognition', () {
+      final RecordConfig config = MicFrameSource.buildConfig();
+      expect(config.androidConfig.audioSource, AndroidAudioSource.voiceRecognition);
+    });
+  });
+
+  group('MicFrameSource', () {
+    test('start 把上述配置传给 recorder.startStream', () async {
+      final MicFrameSource source = MicFrameSource(recorder: recorder);
+      await source.start();
+
+      final List<dynamic> captured = verify(() => recorder.startStream(captureAny())).captured;
+      expect(captured, hasLength(1));
+      final RecordConfig config = captured.single as RecordConfig;
+      expect(config.sampleRate, 16000);
+      expect(config.numChannels, 1);
+      expect(config.encoder, AudioEncoder.pcm16bits);
+      expect(config.autoGain, isFalse);
+      expect(config.echoCancel, isFalse);
+      expect(config.noiseSuppress, isFalse);
+      expect(config.androidConfig.audioSource, AndroidAudioSource.voiceRecognition);
+      await source.stop();
+    });
+
+    test('sampleRate 契约为 16000', () {
+      final MicFrameSource source = MicFrameSource(recorder: recorder);
+      expect(source.sampleRate, 16000);
+    });
+
+    test('字节流转 float：偶数字节事件', () async {
+      final MicFrameSource source = MicFrameSource(recorder: recorder);
+      final Stream<Float32List> stream = await source.start();
+      final List<Float32List> events = <Float32List>[];
+      final Completer<void> done = Completer<void>();
+      stream.listen(events.add, onDone: done.complete);
+
+      raw().add(Uint8List.fromList(<int>[0x00, 0x00, 0xFF, 0x7F]));
+      await raw().close();
+      await done.future;
+
+      expect(events, hasLength(1));
+      expect(events.single.length, 2);
+      expect(events.single[0], 0.0);
+      expect(events.single[1], closeTo(32767 / 32768, 1e-12));
+    });
+
+    test('奇数字节事件跨事件拼接不丢样本', () async {
+      final MicFrameSource source = MicFrameSource(recorder: recorder);
+      final Stream<Float32List> stream = await source.start();
+      final List<double> collected = <double>[];
+      final Completer<void> done = Completer<void>();
+      stream.listen((Float32List e) => collected.addAll(e), onDone: done.complete);
+
+      // 3 字节：1 个完整采样 + 残余 0x02；下一事件首字节 0x03 与之拼接。
+      raw().add(Uint8List.fromList(<int>[0x01, 0x00, 0x02]));
+      raw().add(Uint8List.fromList(<int>[0x03, 0x00, 0x04]));
+      await raw().close();
+      await done.future;
+
+      expect(collected, hasLength(3));
+      expect(collected[0], closeTo(1 / 32768, 1e-12));
+      expect(collected[1], closeTo(0x0302 / 32768, 1e-12));
+      expect(collected[2], closeTo(0x0400 / 32768, 1e-12));
+    });
+
+    test('stop 停止采集并结束采样流', () async {
+      final MicFrameSource source = MicFrameSource(recorder: recorder);
+      final Stream<Float32List> stream = await source.start();
+      final Completer<void> done = Completer<void>();
+      stream.listen(null, onDone: done.complete);
+
+      await source.stop();
+      await done.future;
+      verify(() => recorder.stop()).called(1);
+    });
+
+    test('重复 start 须先 stop，否则抛 StateError', () async {
+      final MicFrameSource source = MicFrameSource(recorder: recorder);
+      await source.start();
+      await expectLater(source.start(), throwsStateError);
+      await source.stop();
+      // stop 之后可以重新 start。
+      final Stream<Float32List> stream = await source.start();
+      expect(stream, isNotNull);
+      await source.stop();
+    });
+
+    test('hasPermission 透传给 recorder', () async {
+      final MicFrameSource source = MicFrameSource(recorder: recorder);
+      expect(await source.hasPermission(request: false), isTrue);
+      verify(() => recorder.hasPermission(request: false)).called(1);
+    });
+
+    test('麦克风错误透传到采样流', () async {
+      final MicFrameSource source = MicFrameSource(recorder: recorder);
+      final Stream<Float32List> stream = await source.start();
+      final Object error = StateError('boom');
+      final Completer<void> errored = Completer<void>();
+      late final Object? received;
+      stream.listen(
+        null,
+        onError: (Object e) {
+          received = e;
+          errored.complete();
+        },
+      );
+      raw().addError(error);
+      await errored.future;
+      expect(received, same(error));
+      await source.stop();
+    });
+  });
+}
