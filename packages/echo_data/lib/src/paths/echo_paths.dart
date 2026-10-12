@@ -1,0 +1,57 @@
+/// 应用数据目录的解析与创建：application support + `AppIdentity.dataDirName`。
+library;
+
+import 'dart:io';
+
+import 'package:echo_core/echo_core.dart';
+import 'package:path/path.dart' as p;
+import 'package:path_provider/path_provider.dart';
+
+import '../db/echo_database.dart';
+
+/// 数据目录布局。根目录下固定五个子目录：
+///
+/// - `raw/` 原始录音 WAV
+/// - `denoised/` 降噪版 WAV
+/// - `summaries/` 每日总结 markdown
+/// - `models/` 本地语音模型
+/// - `db/` SQLite 数据库文件（`echo.sqlite`）
+class EchoPaths {
+  /// 用指定根目录构造（测试注入临时目录用）；不自动创建目录。
+  EchoPaths(this.root);
+
+  /// 基于平台 application support 目录解析（macOS 沙箱下为容器内路径）。
+  static Future<EchoPaths> resolve() async {
+    final support = await getApplicationSupportDirectory();
+    return EchoPaths(Directory(p.join(support.path, AppIdentity.dataDirName)));
+  }
+
+  /// 数据根目录。
+  final Directory root;
+
+  /// 原始录音目录。
+  Directory get raw => Directory(p.join(root.path, 'raw'));
+
+  /// 降噪版目录。
+  Directory get denoised => Directory(p.join(root.path, 'denoised'));
+
+  /// 每日总结目录。
+  Directory get summaries => Directory(p.join(root.path, 'summaries'));
+
+  /// 本地模型目录。
+  Directory get models => Directory(p.join(root.path, 'models'));
+
+  /// 数据库目录。
+  Directory get db => Directory(p.join(root.path, 'db'));
+
+  /// SQLite 数据库文件。
+  File get dbFile => File(p.join(db.path, databaseFileName));
+
+  /// 创建根目录与全部子目录（幂等），返回自身便于链式调用。
+  Future<EchoPaths> ensure() async {
+    for (final dir in [raw, denoised, summaries, models, db]) {
+      await dir.create(recursive: true);
+    }
+    return this;
+  }
+}

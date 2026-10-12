@@ -1,0 +1,118 @@
+/// `TranscriptRepository` 的 drift 实现：文字稿覆盖保存与全文检索。
+library;
+
+import 'package:drift/drift.dart';
+import 'package:echo_core/echo_core.dart';
+
+import '../db/echo_database.dart';
+import '../db/search.dart';
+
+/// 文字稿仓储。检索策略：
+///
+/// - 查询不足 [minTrigramChars] 个字符（中文 1~2 字）时，FTS5 trigram 无法命中，
+///   回退为 `LIKE '%q%'`（转义 `%` `_`，参数绑定防注入）；
+/// - 3 个字符及以上走 FTS MATCH，输入整体加引号成短语，特殊字符按字面量匹配。
+class DriftTranscriptRepository implements TranscriptRepository {
+  /// 绑定数据库实例。
+  DriftTranscriptRepository(this._db);
+
+  final EchoDatabase _db;
+
+  /// 检索共用的 SELECT 主体：句子联录音片段，按片段开始时间倒序、句内序号倒序。
+  /// `{match}` 由调用方按 LIKE / FTS 分支替换；`?` 依次绑定匹配串与 limit。
+  static const String _baseSql = '''
+SELECT u.recording_id AS recording_id, u.idx AS idx,
+       u.start_ms AS start_ms, u.end_ms AS end_ms,
+       u.body AS body, u.speaker AS speaker
+FROM utterances u
+JOIN recordings r ON r.id = u.recording_id
+WHERE {match}
+ORDER BY r.started_at_ms DESC, u.idx DESC
+LIMIT ?''';
+
+  @override
+  Future<void> save(Transcript transcript) => _db.transaction(() async {
+    final deleteOld = _db.delete<$UtterancesTable, UtteranceRow>(_db.utterances)
+      ..where((t) => t.recordingId.equals(transcript.recordingId));
+    await deleteOld.go();
+    if (transcript.utterances.isEmpty) {
+      return;
+    }
+    await _db.batch((b) {
+      for (final (idx, u) in transcript.utterances.indexed) {
+        b.insert<$UtterancesTable, UtteranceRow>(
+          _db.utterances,
+          UtterancesCompanion.insert(
+            recordingId: transcript.recordingId,
+            idx: idx,
+            startMs: u.start.inMilliseconds,
+            endMs: u.end.inMilliseconds,
+            body: u.text,
+            speaker: Value(u.speaker),
+          ),
+        );
+      }
+    });
+  });
+
+  @override
+  Future<Transcript?> byRecording(String recordingId) async {
+    final query = _db.select<$UtterancesTable, UtteranceRow>(_db.utterances)
+      ..where((t) => t.recordingId.equals(recordingId))
+      ..orderBy([(t) => OrderingTerm.asc(t.idx)]);
+    final rows = await query.get();
+    if (rows.isEmpty) {
+      return null;
+    }
+    return Transcript(recordingId: recordingId, utterances: rows.map(_mapUtterance).toList());
+  }
+
+  @override
+  Future<List<TranscriptHit>> search(String query, {int limit = 50}) async {
+    final q = query.trim();
+    if (q.isEmpty || limit <= 0) {
+      return const [];
+    }
+
+    final String sql;
+    final String matchParam;
+    if (supportsTrigram(q)) {
+      sql = _baseSql.replaceFirst(
+        '{match}',
+        'u.rowid IN (SELECT rowid FROM $utterancesFtsName '
+            'WHERE $utterancesFtsName MATCH ?)',
+      );
+      matchParam = ftsPhrase(q);
+    } else {
+      sql = _baseSql.replaceFirst('{match}', "u.body LIKE ? ESCAPE '$likeEscapeChar'");
+      matchParam = likePattern(q);
+    }
+
+    final rows = await _db
+        .customSelect(
+          sql,
+          variables: [Variable<String>(matchParam), Variable<int>(limit)],
+          readsFrom: {_db.utterances, _db.recordings},
+        )
+        .get();
+
+    return rows.map(_mapHit).toList();
+  }
+
+  Utterance _mapUtterance(UtteranceRow row) => Utterance(
+    start: Duration(milliseconds: row.startMs),
+    end: Duration(milliseconds: row.endMs),
+    text: row.body,
+    speaker: row.speaker,
+  );
+
+  TranscriptHit _mapHit(QueryRow row) {
+    final utterance = Utterance(
+      start: Duration(milliseconds: row.read<int>('start_ms')),
+      end: Duration(milliseconds: row.read<int>('end_ms')),
+      text: row.read<String>('body'),
+      speaker: row.readNullable<int>('speaker'),
+    );
+    return TranscriptHit(recordingId: row.read<String>('recording_id'), utterance: utterance);
+  }
+}
