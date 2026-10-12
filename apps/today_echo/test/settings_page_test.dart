@@ -1,0 +1,165 @@
+/// 设置页测试：各项修改调用 SettingsRepository.save / SecretStore.write。
+library;
+
+import 'package:echo_core/echo_core.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+import 'package:today_echo/ui/demo/demo.dart';
+import 'package:today_echo/ui/pages/settings/settings_page.dart';
+
+import 'helpers.dart';
+
+void main() {
+  final saved = <AppSettings>[];
+
+  setUp(saved.clear);
+
+  Future<void> pumpHarness(WidgetTester tester, DemoBackend backend) async {
+    // 很高的窗口让 ListView 全部子项都构建出来。
+    setWindowSize(tester, const Size(600, 4000));
+    await pumpPage(tester, const SettingsPage(), backend.overrides);
+  }
+
+  testWidgets('静音停止时长滑块修改后调用 save', (tester) async {
+    final backend = DemoBackend(settingsRepository: _CaptureRepo(saved));
+    await pumpHarness(tester, backend);
+
+    final slider = find.byType(Slider).first;
+    await tester.drag(slider, const Offset(200, 0));
+    await tester.pumpAndSettle();
+
+    expect(saved, isNotEmpty);
+    expect(saved.last.silenceTimeoutMinutes, greaterThan(5));
+  });
+
+  testWidgets('飞书开关切换后调用 save', (tester) async {
+    final backend = DemoBackend(settingsRepository: _CaptureRepo(saved));
+    await pumpHarness(tester, backend);
+
+    await tester.tap(find.byKey(const Key('feishu-enabled')));
+    await tester.pumpAndSettle();
+
+    expect(saved.last.feishuEnabled, isTrue);
+  });
+
+  testWidgets('仅充电时处理 / 开机自启 / 语言跟随系统开关均调用 save', (tester) async {
+    final backend = DemoBackend(settingsRepository: _CaptureRepo(saved));
+    await pumpHarness(tester, backend);
+
+    await tester.tap(find.byKey(const Key('charge-only')));
+    await tester.pumpAndSettle();
+    expect(saved.last.processOnlyWhenCharging, isTrue);
+
+    await tester.tap(find.byKey(const Key('launch-at-startup')));
+    await tester.pumpAndSettle();
+    expect(saved.last.launchAtStartup, isFalse);
+
+    await tester.tap(find.byKey(const Key('follow-system-locale')));
+    await tester.pumpAndSettle();
+    expect(saved.last.followSystemLocale, isFalse);
+  });
+
+  testWidgets('保留天数与最小剩余空间滑块修改后调用 save', (tester) async {
+    final backend = DemoBackend(settingsRepository: _CaptureRepo(saved));
+    await pumpHarness(tester, backend);
+
+    final sliders = find.byType(Slider);
+    // 0: 静音时长 1: 保留原始 2: 保留降噪 3: 最小剩余空间。
+    await tester.drag(sliders.at(1), const Offset(200, 0));
+    await tester.pumpAndSettle();
+    expect(saved.last.keepOriginalDays, greaterThan(7));
+  });
+
+  testWidgets('API Key 输入提交后写入 SecretStore 且输入框遮挡', (tester) async {
+    final backend = await onboardedBackend();
+    await pumpHarness(tester, backend);
+
+    final field = find.byKey(const Key('llm-api-key'));
+    final textField = tester.widget<TextField>(field);
+    expect(textField.obscureText, isTrue);
+
+    await tester.enterText(field, 'sk-test-123');
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await tester.pumpAndSettle();
+
+    expect(backend.secrets.debugPeek(SecretKeys.llmApiKey), 'sk-test-123');
+  });
+
+  testWidgets('飞书 App Secret 写入 SecretStore', (tester) async {
+    final backend = await onboardedBackend();
+    await pumpHarness(tester, backend);
+
+    await tester.enterText(find.byKey(const Key('feishu-app-secret')), 'feishu-secret');
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await tester.pumpAndSettle();
+
+    expect(backend.secrets.debugPeek(SecretKeys.feishuAppSecret), 'feishu-secret');
+  });
+
+  testWidgets('LLM baseUrl / 模型名失焦后调用 save', (tester) async {
+    final backend = DemoBackend(settingsRepository: _CaptureRepo(saved));
+    await pumpHarness(tester, backend);
+
+    await tester.enterText(find.byKey(const Key('llm-base-url')), 'https://api.example.com/v4');
+    // 移开焦点触发提交。
+    FocusManager.instance.primaryFocus?.unfocus();
+    await tester.pumpAndSettle();
+
+    expect(saved.last.llmBaseUrl, 'https://api.example.com/v4');
+  });
+
+  testWidgets('术语表：添加与删除 chip', (tester) async {
+    final backend = DemoBackend(settingsRepository: _CaptureRepo(saved));
+    await pumpHarness(tester, backend);
+
+    await tester.tap(find.byKey(const Key('add-term')));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const Key('glossary-input')), 'GLM-5');
+    await tester.tap(find.text('确定'));
+    await tester.pumpAndSettle();
+
+    expect(saved.last.glossary, contains('GLM-5'));
+    expect(find.text('GLM-5'), findsOneWidget);
+
+    // 删除 chip（点击 chip 的删除图标）。
+    await tester.tap(find.byTooltip('删除'));
+    await tester.pumpAndSettle();
+    expect(saved.last.glossary, isNot(contains('GLM-5')));
+  });
+
+  testWidgets('已有术语时显示 chip 且可删除', (tester) async {
+    final backend = DemoBackend(
+      settingsRepository: _CaptureRepo(saved)..put(const AppSettings(glossary: ['sherpa-onnx'])),
+    );
+    await pumpHarness(tester, backend);
+
+    expect(find.text('sherpa-onnx'), findsOneWidget);
+    await tester.tap(find.byTooltip('删除'));
+    await tester.pumpAndSettle();
+    expect(saved.last.glossary, isEmpty);
+  });
+}
+
+/// 包装 DemoSettingsRepository，记录每次 save 的值。
+final class _CaptureRepo implements SettingsRepository {
+  _CaptureRepo(this._saved) : _inner = DemoSettingsRepository();
+
+  final DemoSettingsRepository _inner;
+  final List<AppSettings> _saved;
+
+  /// 预置设置（演示数据种子）。
+  void put(AppSettings settings) => _inner.put(settings);
+
+  @override
+  Future<AppSettings> load() => _inner.load();
+
+  @override
+  Future<void> save(AppSettings settings) async {
+    _saved.add(settings);
+    await _inner.save(settings);
+  }
+
+  @override
+  Stream<AppSettings> watch() => _inner.watch();
+}

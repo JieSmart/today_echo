@@ -1,0 +1,55 @@
+/// go_router 路由：4 个 Tab（今日 / 总结 / 搜索 / 设置）+ 片段详情子页面。
+/// 首次启动引导不走路由，由 TodayEchoApp 在 settings.onboardingDone=false 时整体切换。
+library;
+
+import 'package:go_router/go_router.dart';
+
+import 'adaptive/adaptive_scaffold.dart';
+import 'pages/search/search_page.dart';
+import 'pages/segment/segment_detail_page.dart';
+import 'pages/settings/settings_page.dart';
+import 'pages/summary/summary_page.dart';
+import 'pages/today/today_page.dart';
+
+/// 底部导航 / 侧边栏的分支 index。
+abstract final class BranchIndex {
+  static const today = 0;
+  static const summary = 1;
+  static const search = 2;
+  static const settings = 3;
+}
+
+/// 创建 App 的 [GoRouter]。
+GoRouter buildRouter() {
+  return GoRouter(
+    initialLocation: '/',
+    routes: [
+      StatefulShellRoute.indexedStack(
+        builder: (context, state, shell) => AdaptiveScaffold(shell: shell),
+        branches: [
+          StatefulShellBranch(
+            routes: [GoRoute(path: '/', builder: (context, state) => const TodayPage())],
+          ),
+          StatefulShellBranch(
+            routes: [GoRoute(path: '/summary', builder: (context, state) => const SummaryPage())],
+          ),
+          StatefulShellBranch(
+            routes: [GoRoute(path: '/search', builder: (context, state) => const SearchPage())],
+          ),
+          StatefulShellBranch(
+            routes: [GoRoute(path: '/settings', builder: (context, state) => const SettingsPage())],
+          ),
+        ],
+      ),
+      GoRoute(
+        path: '/segment/:id',
+        builder: (context, state) => SegmentDetailPage(
+          recordingId: state.pathParameters['id']!,
+          initialSeek: Duration(
+            milliseconds: int.tryParse(state.uri.queryParameters['t'] ?? '') ?? 0,
+          ),
+        ),
+      ),
+    ],
+  );
+}
