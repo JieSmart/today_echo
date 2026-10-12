@@ -1,0 +1,165 @@
+/// 每日总结服务：组装当天文字稿 → 调用大模型 → 存 markdown → 推送飞书 → 系统通知。
+///
+/// - 输入行格式：`[HH:mm:ss] 说话人 N：文本`（N 从 1 开始；无说话人时省略「说话人 N：」），
+///   时间为片段 startedAt + 句子 start；
+/// - 当天没有任何文字稿时不调用模型，直接生成「今天没有录到对话」的总结；
+/// - markdown 写入 `<dataDir>/summaries/YYYY-MM-DD.md`（通过 [TextFileWriter] 注入，便于测试）；
+/// - 开启飞书且提供了 [SummaryPublisher] 时推送并回填链接；推送失败不影响本地保存，
+///   仅在系统通知里说明；
+/// - 最后通过 [Notifier] 发系统通知。
+library;
+
+import 'package:clock/clock.dart';
+
+import '../contracts/control.dart';
+import '../contracts/platform.dart';
+import '../contracts/storage.dart';
+import '../contracts/summary.dart';
+import '../models/app_settings.dart';
+import '../models/daily_summary.dart';
+import 'text_file_writer.dart';
+
+/// 每日总结控制器实现。
+final class DailySummaryService implements SummaryController {
+  /// 创建每日总结服务。
+  ///
+  /// [loadSettings] 返回当前设置（术语表、飞书开关）；未提供时使用默认设置。
+  /// [publisher] 在飞书未配置时为 null。 [onError] 用于观测推送等非致命异常。
+  DailySummaryService({
+    required this._recordings,
+    required this._transcripts,
+    required this._summaries,
+    required this._generator,
+    required this._dataDir,
+    required this._files,
+    required this._notifier,
+    this._publisher,
+    this._loadSettings,
+    this._onError,
+  });
+
+  final RecordingRepository _recordings;
+  final TranscriptRepository _transcripts;
+  final SummaryRepository _summaries;
+  final SummaryGenerator _generator;
+  final String _dataDir;
+  final TextFileWriter _files;
+  final Notifier _notifier;
+  final SummaryPublisher? _publisher;
+  final Future<AppSettings> Function()? _loadSettings;
+  final void Function(Object error, StackTrace stackTrace)? _onError;
+
+  /// 立即为 [day]（本地时区的某天）生成（或重新生成）总结并按设置推送。
+  @override
+  Future<DailySummary> generateNow(DateTime day) async {
+    final date = DateTime(day.year, day.month, day.day);
+    final dateLabel = formatDate(date);
+    final settings = await _currentSettings();
+
+    final segments = await _buildSegments(date);
+    final title = '今日回响 · $dateLabel';
+
+    final String markdown;
+    if (segments.isEmpty) {
+      markdown = '# $title\n\n今天没有录到对话。\n';
+    } else {
+      final body = await _generator.generate(
+        day: date,
+        segments: segments,
+        glossary: settings.glossary,
+      );
+      markdown = '# $title\n\n$body\n';
+    }
+
+    var summary = DailySummary(day: date, markdown: markdown, createdAt: clock.now());
+    await _summaries.save(summary);
+
+    final filePath = '$_dataDir/summaries/$dateLabel.md';
+    var fileError = '';
+    try {
+      await _files.write(filePath, markdown);
+    } catch (error, stackTrace) {
+      _reportError(error, stackTrace);
+      fileError = '本地文件写入失败';
+    }
+
+    var feishuNote = '';
+    if (settings.feishuEnabled) {
+      final publisher = _publisher;
+      if (publisher == null) {
+        feishuNote = '，但未配置飞书推送';
+      } else {
+        try {
+          final url = await publisher.publish(title: title, markdown: markdown);
+          summary = summary.copyWith(feishuUrl: url);
+          await _summaries.save(summary);
+          feishuNote = '，已推送到飞书';
+        } catch (error, stackTrace) {
+          _reportError(error, stackTrace);
+          feishuNote = '，飞书推送失败（总结已保存在本地）';
+        }
+      }
+    }
+
+    final bodyText = segments.isEmpty
+        ? '今天没有录到对话。$feishuNote$fileError'
+        : '$dateLabel 的总结已生成$feishuNote$fileError';
+    await _notifier.show(title: title, body: bodyText, payload: filePath);
+    return summary;
+  }
+
+  /// 组装总结输入：把每个片段的文字稿句子格式化为 `[HH:mm:ss] 说话人 N：文本`。
+  Future<List<SummaryInputSegment>> _buildSegments(DateTime date) async {
+    final recordings = await _recordings.byDay(date);
+    final segments = <SummaryInputSegment>[];
+    for (final recording in recordings) {
+      final transcript = await _transcripts.byRecording(recording.id);
+      if (transcript == null || transcript.utterances.isEmpty) {
+        continue;
+      }
+      final lines = <String>[];
+      for (final utterance in transcript.utterances) {
+        final at = recording.startedAt.add(utterance.start);
+        final speaker = utterance.speaker;
+        final prefix = speaker == null ? '' : '说话人 $speaker：';
+        lines.add('[${formatClock(at)}] $prefix${utterance.text}');
+      }
+      if (lines.isNotEmpty) {
+        segments.add(SummaryInputSegment(startedAt: recording.startedAt, lines: lines));
+      }
+    }
+    return segments;
+  }
+
+  Future<AppSettings> _currentSettings() async {
+    final loader = _loadSettings;
+    if (loader == null) {
+      return const AppSettings();
+    }
+    try {
+      return await loader();
+    } catch (error, stackTrace) {
+      _reportError(error, stackTrace);
+      return const AppSettings();
+    }
+  }
+
+  void _reportError(Object error, StackTrace stackTrace) {
+    final handler = _onError;
+    if (handler != null) {
+      handler(error, stackTrace);
+    }
+  }
+}
+
+/// 日期标签：`YYYY-MM-DD`。
+String formatDate(DateTime date) =>
+    '${date.year.toString().padLeft(4, '0')}'
+    '-${date.month.toString().padLeft(2, '0')}'
+    '-${date.day.toString().padLeft(2, '0')}';
+
+/// 时间标签：`HH:mm:ss`。
+String formatClock(DateTime time) =>
+    '${time.hour.toString().padLeft(2, '0')}:'
+    '${time.minute.toString().padLeft(2, '0')}:'
+    '${time.second.toString().padLeft(2, '0')}';

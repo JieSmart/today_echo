@@ -1,0 +1,375 @@
+/// 测试共用的内存假件与合成采样工具：音频源、阈值 VAD、内存写盘器、内存仓库等。
+library;
+
+import 'dart:async';
+import 'dart:typed_data';
+
+import 'package:echo_core/echo_core.dart';
+
+/// 测试用的 VAD 帧长（与 Silero 一致）。
+const testFrameSize = 512;
+
+/// 内存仓库里常用的片段开始时刻。
+final testStartedAt = DateTime(2026, 10, 12, 9, 30, 10);
+
+/// 阈值 VAD：帧内任一采样的绝对值超过 [threshold] 即视为有人声。
+final class ThresholdVad implements VoiceDetector {
+  ThresholdVad({this.threshold = 0.1, this.frameSize = testFrameSize});
+
+  final double threshold;
+
+  @override
+  final int frameSize;
+
+  var frameCount = 0;
+  var resetCount = 0;
+
+  @override
+  bool isSpeech(Float32List frame) {
+    frameCount++;
+    for (final sample in frame) {
+      if (sample.abs() > threshold) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  @override
+  void reset() {
+    resetCount++;
+  }
+
+  @override
+  void dispose() {}
+}
+
+/// 内存音频输入源：测试通过 [emit] 注入采样，通过 [close] 模拟输入结束（如 WAV 读完）。
+final class FakeFrameSource implements AudioFrameSource {
+  final _controller = StreamController<Float32List>();
+
+  var started = false;
+  var stopCount = 0;
+
+  @override
+  int get sampleRate => 16000;
+
+  @override
+  Future<Stream<Float32List>> start() async {
+    started = true;
+    return _controller.stream;
+  }
+
+  @override
+  Future<void> stop() async {
+    stopCount++;
+  }
+
+  void emit(Float32List chunk) => _controller.add(chunk);
+
+  Future<void> close() => _controller.close();
+}
+
+/// 内存写盘器：记录每个文件的写入与截断，可注入异常。
+final class MemorySegmentWriter implements SegmentWriter {
+  final openedIds = <String>[];
+  final writtenSamplesPerFile = <String, int>{};
+  final closedKeepSamples = <String, int>{};
+
+  /// 所有文件写入的采样总数（不受截断影响）。
+  var totalWrittenSamples = 0;
+
+  Object? openError;
+  Object? writeError;
+  Object? closeError;
+
+  String? currentId;
+
+  @override
+  Future<String> open(String recordingId) async {
+    final error = openError;
+    if (error != null) {
+      throw error;
+    }
+    currentId = recordingId;
+    openedIds.add(recordingId);
+    writtenSamplesPerFile[recordingId] = 0;
+    return '/data/$recordingId.wav';
+  }
+
+  @override
+  Future<void> write(Float32List samples) async {
+    final error = writeError;
+    if (error != null) {
+      throw error;
+    }
+    final id = currentId!;
+    writtenSamplesPerFile[id] = (writtenSamplesPerFile[id] ?? 0) + samples.length;
+    totalWrittenSamples += samples.length;
+  }
+
+  @override
+  Future<void> closeAndTruncate(int keepSamples) async {
+    final error = closeError;
+    if (error != null) {
+      throw error;
+    }
+    closedKeepSamples[currentId!] = keepSamples;
+    currentId = null;
+  }
+}
+
+/// 内存录音仓库。
+final class MemoryRecordingRepository implements RecordingRepository {
+  final _byId = <String, Recording>{};
+
+  var upsertCount = 0;
+
+  @override
+  Future<void> upsert(Recording recording) async {
+    upsertCount++;
+    _byId[recording.id] = recording;
+  }
+
+  @override
+  Future<Recording?> byId(String id) async => _byId[id];
+
+  @override
+  Future<List<Recording>> byDay(DateTime day) async =>
+      _sorted().where((recording) => _sameDay(recording.startedAt, day)).toList();
+
+  @override
+  Future<List<Recording>> all() async => _sorted();
+
+  @override
+  Future<List<Recording>> pending() async =>
+      _sorted().where((recording) => recording.status != ProcessingStatus.completed).toList();
+
+  @override
+  Stream<List<Recording>> watchDay(DateTime day) => const Stream.empty();
+
+  @override
+  Future<void> delete(String id) async {
+    _byId.remove(id);
+  }
+
+  List<Recording> _sorted() {
+    final list = _byId.values.toList()..sort((a, b) => a.startedAt.compareTo(b.startedAt));
+    return list;
+  }
+
+  static bool _sameDay(DateTime a, DateTime b) =>
+      a.year == b.year && a.month == b.month && a.day == b.day;
+}
+
+/// 内存文字稿仓库。
+final class MemoryTranscriptRepository implements TranscriptRepository {
+  final _byRecording = <String, Transcript>{};
+
+  @override
+  Future<void> save(Transcript transcript) async =>
+      _byRecording[transcript.recordingId] = transcript;
+
+  @override
+  Future<Transcript?> byRecording(String recordingId) async => _byRecording[recordingId];
+
+  @override
+  Future<List<TranscriptHit>> search(String query, {int limit = 50}) async => const [];
+}
+
+/// 内存总结仓库。
+final class MemorySummaryRepository implements SummaryRepository {
+  final _byDay = <DateTime, DailySummary>{};
+
+  @override
+  Future<void> save(DailySummary summary) async => _byDay[_day(summary.day)] = summary;
+
+  @override
+  Future<DailySummary?> byDay(DateTime day) async => _byDay[_day(day)];
+
+  @override
+  Stream<DailySummary?> watchDay(DateTime day) => const Stream.empty();
+
+  static DateTime _day(DateTime d) => DateTime(d.year, d.month, d.day);
+}
+
+/// 固定剩余空间的磁盘查询。
+final class FakeDiskSpace implements DiskSpace {
+  FakeDiskSpace(this.free);
+
+  int free;
+
+  /// 设置后查询会抛错（模拟查询失败）。
+  Object? error;
+
+  @override
+  Future<int> freeBytes(String path) async {
+    final err = error;
+    if (err != null) {
+      throw err;
+    }
+    return free;
+  }
+}
+
+/// 可切换的电源状态假件。
+final class FakePowerState implements PowerState {
+  FakePowerState({this.charging = false});
+
+  var charging = false;
+  var queryCount = 0;
+
+  @override
+  Future<bool> isCharging() async {
+    queryCount++;
+    return charging;
+  }
+
+  @override
+  Stream<bool> watchCharging() => const Stream.empty();
+}
+
+/// 降噪假件：记录调用并按需抛错。
+final class FakeDenoiser implements Denoiser {
+  final calls = <({String inputPath, String outputPath})>[];
+
+  Object? error;
+
+  @override
+  Future<void> denoise({required String inputPath, required String outputPath}) async {
+    final err = error;
+    if (err != null) {
+      throw err;
+    }
+    calls.add((inputPath: inputPath, outputPath: outputPath));
+  }
+}
+
+/// 转写假件：返回预设句子并记录调用，按需抛错。
+final class FakeTranscriber implements Transcriber {
+  FakeTranscriber({List<Utterance>? utterances, this.error}) : utterances = utterances ?? const [];
+
+  final List<Utterance> utterances;
+  final List<String> calls = [];
+  Object? error;
+
+  @override
+  Future<List<Utterance>> transcribe(String wavPath) async {
+    calls.add(wavPath);
+    final err = error;
+    if (err != null) {
+      throw err;
+    }
+    return utterances;
+  }
+}
+
+/// 分离假件：返回预设时间片并记录调用，按需抛错。
+final class FakeDiarizer implements Diarizer {
+  FakeDiarizer({List<SpeakerTurn>? turns, this.error}) : turns = turns ?? const [];
+
+  final List<SpeakerTurn> turns;
+  final List<String> calls = [];
+  Object? error;
+
+  @override
+  Future<List<SpeakerTurn>> diarize(String wavPath, {int? numSpeakers}) async {
+    calls.add(wavPath);
+    final err = error;
+    if (err != null) {
+      throw err;
+    }
+    return turns;
+  }
+}
+
+/// 总结生成假件：记录输入并返回固定 markdown。
+final class FakeSummaryGenerator implements SummaryGenerator {
+  final generated = <({DateTime day, List<SummaryInputSegment> segments, List<String> glossary})>[];
+
+  Object? error;
+
+  @override
+  Future<String> generate({
+    required DateTime day,
+    required List<SummaryInputSegment> segments,
+    List<String> glossary = const [],
+  }) async {
+    final err = error;
+    if (err != null) {
+      throw err;
+    }
+    generated.add((day: day, segments: segments, glossary: glossary));
+    return '# 生成的总结\n\n- 要点一';
+  }
+}
+
+/// 飞书推送假件：记录调用并返回链接，按需抛错。
+final class FakeSummaryPublisher implements SummaryPublisher {
+  final titles = <String>[];
+  Object? error;
+
+  @override
+  Future<String> publish({required String title, required String markdown}) async {
+    final err = error;
+    if (err != null) {
+      throw err;
+    }
+    titles.add(title);
+    return 'https://feishu.example/doc/1';
+  }
+}
+
+/// 系统通知假件。
+final class FakeNotifier implements Notifier {
+  final shown = <({String title, String body, String? payload})>[];
+
+  @override
+  Future<void> show({required String title, required String body, String? payload}) async {
+    shown.add((title: title, body: body, payload: payload));
+  }
+}
+
+/// 内存 markdown 文件写入假件。
+final class MemoryTextFileWriter implements TextFileWriter {
+  final files = <String, String>{};
+  Object? error;
+
+  String? operator [](String path) => files[path];
+
+  @override
+  Future<void> write(String path, String content) async {
+    final err = error;
+    if (err != null) {
+      throw err;
+    }
+    files[path] = content;
+  }
+}
+
+/// 文件删除假件：记录删除并可对指定路径抛错。
+final class FakeFileDeleter implements FileDeleter {
+  final deleted = <String>[];
+  Object? Function(String path)? errorFor;
+
+  @override
+  Future<void> delete(String path) async {
+    final error = errorFor?.call(path);
+    if (error != null) {
+      throw error;
+    }
+    deleted.add(path);
+  }
+}
+
+/// 生成静音采样（全 0）。
+Float32List silenceSamples(int count) => Float32List(count);
+
+/// 生成「人声」采样（幅值 0.5，超过 ThresholdVad 的默认阈值）。
+Float32List speechSamples(int count) {
+  final samples = Float32List(count);
+  for (var i = 0; i < count; i++) {
+    samples[i] = 0.5;
+  }
+  return samples;
+}

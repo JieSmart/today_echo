@@ -16,6 +16,9 @@ abstract interface class RecordingRepository {
   /// 还没处理完的片段（recorded / denoised / failed），按开始时间升序。
   Future<List<Recording>> pending();
 
+  /// 全部片段，按开始时间升序（供保留策略清理使用）。
+  Future<List<Recording>> all();
+
   /// 监听某一天的片段列表变化（供界面时间轴使用）。
   Stream<List<Recording>> watchDay(DateTime day);
 

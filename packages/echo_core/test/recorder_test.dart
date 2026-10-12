@@ -1,0 +1,327 @@
+/// AutoRecorder 的状态机测试：防抖、预录、静音结束、尾部裁剪、切段守恒、磁盘暂停、
+/// 写盘异常与状态流顺序。全部用合成采样 + 阈值 VAD + 内存写盘器做确定性验证。
+library;
+
+import 'dart:typed_data';
+
+import 'package:clock/clock.dart';
+import 'package:echo_core/echo_core.dart';
+import 'package:test/test.dart';
+
+import 'fakes.dart';
+
+const _mb = 1024 * 1024;
+final _fixedNow = DateTime(2026, 10, 12, 9, 0, 0);
+
+class _Harness {
+  _Harness({int freeBytes = 1 << 40})
+    : source = FakeFrameSource(),
+      vad = ThresholdVad(),
+      writer = MemorySegmentWriter(),
+      recordings = MemoryRecordingRepository(),
+      disk = FakeDiskSpace(freeBytes) {
+    recorder = AutoRecorder(
+      source: source,
+      vad: vad,
+      writer: writer,
+      recordings: recordings,
+      diskSpace: disk,
+      dataDir: '/data',
+    );
+  }
+
+  final FakeFrameSource source;
+  final ThresholdVad vad;
+  final MemorySegmentWriter writer;
+  final MemoryRecordingRepository recordings;
+  final FakeDiskSpace disk;
+  late final AutoRecorder recorder;
+  final statuses = <RecorderStatus>[];
+
+  void listenStatus() {
+    recorder.status.listen(statuses.add);
+  }
+}
+
+Future<void> _pump() => pumpEventQueue();
+
+Future<void> _feed(_Harness h, Float32List chunk) async {
+  h.source.emit(chunk);
+  await _pump();
+}
+
+Future<List<Recording>> _saved(_Harness h) => h.recordings.all();
+
+Duration _samplesToDuration(int samples) =>
+    Duration(microseconds: samples * Duration.microsecondsPerSecond ~/ 16000);
+
+void main() {
+  group('触发防抖', () {
+    test('连续 0.4 秒人声不触发', () async {
+      final h = _Harness();
+      h.listenStatus();
+      await h.recorder.startListening();
+      await _feed(h, speechSamples(6400));
+      await _feed(h, silenceSamples(1024));
+      expect(h.recorder.current.phase, RecorderPhase.listening);
+      expect(h.writer.openedIds, isEmpty);
+      expect(h.recorder.current.currentRecordingId, isNull);
+    });
+
+    test('连续 0.6 秒人声触发录音', () async {
+      final h = _Harness();
+      h.listenStatus();
+      await h.recorder.startListening();
+      await _feed(h, speechSamples(9600));
+      expect(h.recorder.current.phase, RecorderPhase.recording);
+      expect(h.recorder.current.currentRecordingId, isNotNull);
+      expect(h.writer.openedIds, hasLength(1));
+    });
+
+    test('重复 startListening 是空操作', () async {
+      final h = _Harness();
+      await h.recorder.startListening();
+      await h.recorder.startListening();
+      expect(h.recorder.current.phase, RecorderPhase.listening);
+      expect(h.source.started, isTrue);
+    });
+  });
+
+  group('预录', () {
+    test('预录不足 5 秒时取实际长度，startedAt = 触发时刻 - 预录时长', () async {
+      final h = _Harness();
+      await withClock(Clock.fixed(_fixedNow), () async {
+        await h.recorder.startListening();
+        await _feed(h, silenceSamples(15872)); // 31 帧
+        await _feed(h, speechSamples(8192)); // 恰好 16 帧，触发在第 47 帧
+        await h.source.close();
+        await _pump();
+      });
+      final saved = await _saved(h);
+      expect(saved, hasLength(1));
+      // 触发前共 47 帧 = 24064 个采样，全部作为预录（不足 5 秒取实际长度）。
+      expect(saved.single.duration, _samplesToDuration(24064));
+      expect(saved.single.startedAt, _fixedNow.subtract(_samplesToDuration(24064)));
+    });
+
+    test('预录超过 5 秒时只保留最近约 5 秒（帧对齐）', () async {
+      final h = _Harness();
+      await h.recorder.startListening();
+      await _feed(h, silenceSamples(80384)); // 157 帧
+      await _feed(h, speechSamples(8192)); // 恰好 16 帧触发
+      await h.source.close();
+      await _pump();
+      final saved = await _saved(h);
+      // 预录为不超过 5 秒的最大帧整数倍：156 帧 = 79872 采样。
+      expect(saved.single.duration, _samplesToDuration(79872));
+    });
+  });
+
+  group('静音结束与尾部裁剪', () {
+    test('连续 4 分 59 秒静音不结束', () async {
+      final h = _Harness();
+      await h.recorder.startListening();
+      await _feed(h, speechSamples(8192));
+      await _feed(h, silenceSamples(9355 * 512 + 448)); // 4:59 内
+      expect(h.recorder.current.phase, RecorderPhase.recording);
+      expect(await _saved(h), isEmpty);
+    });
+
+    test('连续 5 分钟静音结束本段', () async {
+      final h = _Harness();
+      await h.recorder.startListening();
+      await _feed(h, speechSamples(8192)); // 恰好 16 帧触发，无尾随人声
+      await _feed(h, silenceSamples(9374 * 512));
+      expect(h.recorder.current.phase, RecorderPhase.recording);
+      await _feed(h, silenceSamples(512)); // 第 9375 帧，静音正好 5 分钟
+      expect(h.recorder.current.phase, RecorderPhase.listening);
+      final saved = await _saved(h);
+      expect(saved, hasLength(1));
+      // 预录 8192 + 尾部保留 160000（静音 5 分钟 > tailKeep 10 秒）。
+      expect(saved.single.duration, _samplesToDuration(8192 + 160000));
+      expect(saved.single.status, ProcessingStatus.recorded);
+    });
+
+    test('中途有人声会重置静音计时', () async {
+      final h = _Harness();
+      await h.recorder.startListening();
+      await _feed(h, speechSamples(8192));
+      await _feed(h, silenceSamples(7500 * 512)); // 静音 4 分钟
+      await _feed(h, speechSamples(1024)); // 说话，重置计时
+      await _feed(h, silenceSamples(7500 * 512)); // 再静音 4 分钟
+      expect(h.recorder.current.phase, RecorderPhase.recording);
+      await _feed(h, silenceSamples(9375 * 512)); // 满 5 分钟才结束
+      expect(h.recorder.current.phase, RecorderPhase.listening);
+      final saved = await _saved(h);
+      expect(saved, hasLength(1));
+      // 最后一次人声结束位置：8192（触发）+ 3840000（静音）+ 1024（人声）= 3849216。
+      expect(saved.single.duration, _samplesToDuration(3849216 + 160000));
+    });
+
+    test('尾部裁剪长度精确到样本', () async {
+      final h = _Harness();
+      await h.recorder.startListening();
+      await _feed(h, speechSamples(9600));
+      await _feed(h, speechSamples(1024));
+      await _feed(h, silenceSamples(99840)); // 195 帧，小于 tailKeep
+      await h.source.close();
+      await _pump();
+      final id = h.writer.openedIds.single;
+      // 最后一次人声结束于 10240，其后静音 99840 全保留。
+      expect(h.writer.closedKeepSamples[id], 110080);
+      final saved = await _saved(h);
+      expect(saved.single.duration, _samplesToDuration(110080));
+    });
+  });
+
+  group('分段与收尾', () {
+    test('60 分钟无缝切段，总样本数守恒', () async {
+      final h = _Harness();
+      await h.recorder.startListening();
+      // 60 分钟 + 1 分钟连续人声，按 1000 帧一块喂入。
+      for (var i = 0; i < 114; i++) {
+        await _feed(h, speechSamples(512000));
+      }
+      await _feed(h, speechSamples(192000));
+      await h.source.close();
+      await _pump();
+
+      final saved = await _saved(h);
+      expect(saved, hasLength(2));
+      expect(saved[0].duration, _samplesToDuration(57600000)); // 恰好 60 分钟
+      expect(saved[1].duration, _samplesToDuration(960000)); // 剩余 1 分钟
+      expect(saved[1].startedAt.isAfter(saved[0].startedAt), isTrue);
+      // 样本守恒：两个文件保留的采样数之和 == 喂入总数。
+      final kept = h.writer.closedKeepSamples.values.reduce((a, b) => a + b);
+      expect(kept, 58560000);
+      expect(h.writer.writtenSamplesPerFile.values.reduce((a, b) => a + b), 58560000);
+      expect(h.recorder.current.phase, RecorderPhase.stopped);
+    });
+
+    test('输入流结束时收尾当前片段并停止', () async {
+      final h = _Harness();
+      h.listenStatus();
+      await h.recorder.startListening();
+      await _feed(h, speechSamples(9600));
+      expect(h.recorder.current.phase, RecorderPhase.recording);
+      await h.source.close();
+      await _pump();
+      expect(await _saved(h), hasLength(1));
+      expect(h.recorder.current.phase, RecorderPhase.stopped);
+      expect(h.source.stopCount, 1);
+    });
+
+    test('输入流结束且无活动片段时直接停止', () async {
+      final h = _Harness();
+      h.listenStatus();
+      await h.recorder.startListening();
+      await _feed(h, silenceSamples(1024));
+      await h.source.close();
+      await _pump();
+      expect(await _saved(h), isEmpty);
+      expect(h.recorder.current.phase, RecorderPhase.stopped);
+    });
+  });
+
+  group('磁盘空间', () {
+    test('开始监听时磁盘不足则暂停并给出原因，恢复后可继续', () async {
+      final h = _Harness(freeBytes: 50 * _mb);
+      h.listenStatus();
+      await h.recorder.startListening();
+      expect(h.recorder.current.phase, RecorderPhase.paused);
+      expect(h.recorder.current.pauseReason, contains('磁盘'));
+      expect(h.source.started, isFalse);
+
+      h.disk.free = 200 * _mb;
+      await h.recorder.startListening();
+      expect(h.recorder.current.phase, RecorderPhase.listening);
+      expect(h.recorder.current.pauseReason, isNull);
+    });
+
+    test('开新片段前磁盘不足则保存当前片段并暂停', () async {
+      final h = _Harness();
+      await h.recorder.startListening();
+      await _feed(h, speechSamples(8192));
+      h.disk.free = 10 * _mb;
+      await _feed(h, silenceSamples(9375 * 512)); // 结束本段
+      expect((await _saved(h)), hasLength(1));
+      expect(h.recorder.current.phase, RecorderPhase.listening);
+      await _feed(h, speechSamples(9600)); // 再次触发 → 磁盘检查失败 → 暂停
+      expect(h.recorder.current.phase, RecorderPhase.paused);
+      expect(h.recorder.current.pauseReason, contains('磁盘'));
+      expect((await _saved(h)), hasLength(1));
+    });
+
+    test('磁盘查询失败不阻塞录音', () async {
+      final h = _Harness();
+      h.disk.error = 'query failed';
+      h.listenStatus();
+      await h.recorder.startListening();
+      expect(h.recorder.current.phase, RecorderPhase.listening);
+      expect(h.recorder.current.pauseReason, isNull);
+    });
+  });
+
+  group('异常稳妥', () {
+    test('写盘失败：结束本段并标记 failed，不崩溃', () async {
+      final h = _Harness();
+      h.listenStatus();
+      await h.recorder.startListening();
+      h.writer.writeError = 'no space left on device';
+      await _feed(h, speechSamples(9600));
+      expect(h.recorder.current.phase, RecorderPhase.listening);
+      final saved = await _saved(h);
+      expect(saved, hasLength(1));
+      expect(saved.single.status, ProcessingStatus.failed);
+      expect(saved.single.error, contains('写盘失败'));
+      final id = h.writer.openedIds.single;
+      expect(h.writer.closedKeepSamples[id], 512); // 已写入的预录首帧
+      await _feed(h, silenceSamples(1024)); // 后续不再崩溃
+      expect(h.recorder.current.phase, RecorderPhase.listening);
+    });
+
+    test('打开文件失败：放弃本次触发，保持监听', () async {
+      final h = _Harness();
+      final errors = <Object>[];
+      final recorder = AutoRecorder(
+        source: h.source,
+        vad: h.vad,
+        writer: h.writer,
+        recordings: h.recordings,
+        diskSpace: h.disk,
+        dataDir: '/data',
+        onError: (error, _) => errors.add(error),
+      );
+      await recorder.startListening();
+      h.writer.openError = 'io error';
+      await _feed(h, speechSamples(9600));
+      expect(recorder.current.phase, RecorderPhase.listening);
+      expect(h.writer.openedIds, isEmpty);
+      expect(await _saved(h), isEmpty);
+      expect(errors, isNotEmpty);
+      // 恢复后可正常触发。
+      h.writer.openError = null;
+      await _feed(h, speechSamples(9600));
+      expect(recorder.current.phase, RecorderPhase.recording);
+    });
+  });
+
+  test('状态流按 listening → recording → listening → stopped 顺序广播', () async {
+    final h = _Harness();
+    h.listenStatus();
+    await h.recorder.startListening();
+    await _feed(h, speechSamples(8192));
+    await _feed(h, silenceSamples(9375 * 512));
+    await h.source.close();
+    await _pump();
+    expect(h.statuses, [
+      const RecorderStatus(phase: RecorderPhase.listening),
+      isA<RecorderStatus>()
+          .having((s) => s.phase, 'phase', RecorderPhase.recording)
+          .having((s) => s.currentRecordingId, 'id', isNotNull)
+          .having((s) => s.segmentStartedAt, 'startedAt', isNotNull),
+      const RecorderStatus(phase: RecorderPhase.listening),
+      const RecorderStatus(phase: RecorderPhase.stopped),
+    ]);
+  });
+}

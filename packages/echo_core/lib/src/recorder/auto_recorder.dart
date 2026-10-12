@@ -1,0 +1,500 @@
+/// 平台无关的自动录音状态机。
+///
+/// 职责：
+/// - 按 VAD 的 frameSize 切帧；连续人声达到触发防抖（默认 0.5 秒）才开始录音，过滤短促声音；
+/// - 触发时把此前一段预录音频（默认 5 秒）写入文件开头；
+/// - 连续静音超过阈值（默认 5 分钟）结束片段，并裁掉尾部多余静音，只保留最后一次人声后
+///   tailKeep（默认 10 秒，与静音超时取较小值）；
+/// - 单段超过 maxSegment（默认 60 分钟）时无缝切到新文件：不再需要触发防抖，也不丢样本；
+/// - 磁盘剩余空间低于 [minFreeBytes] 时暂停监听并给出原因（开始监听时与每次开新片段前检查）；
+/// - 输入流结束（如 WAV 读完）时收尾当前片段；
+/// - 写盘异常时结束本段并把片段标记为 failed，不崩溃。
+///
+/// 所有计时按采样点数（不按墙钟）累计，保证用 WAV 文件喂入时结果可复现；
+/// 墙钟时间（片段 startedAt）通过 `package:clock` 提供，可在测试中固定。
+/// 音频按帧路由：预录与写盘的粒度都是 VAD 的 frameSize，文件中的采样数是 frameSize 的整数倍。
+library;
+
+import 'dart:async';
+import 'dart:collection';
+import 'dart:math' as math;
+import 'dart:typed_data';
+
+import 'package:clock/clock.dart';
+
+import '../config/recorder_config.dart';
+import '../contracts/audio.dart';
+import '../contracts/control.dart';
+import '../contracts/storage.dart';
+import '../models/recording.dart';
+
+/// 人声触发的自动录音控制器。
+final class AutoRecorder implements RecorderController {
+  /// 创建自动录音器。
+  ///
+  /// [minFreeBytes] 为磁盘剩余空间的暂停阈值；[onError] 用于观测内部捕获的异常
+  /// （写盘失败、打开文件失败等），所有异常都在内部处理，不会向外抛出。
+  AutoRecorder({
+    required this._source,
+    required this._vad,
+    required this._writer,
+    required this._recordings,
+    required this._diskSpace,
+    required this._dataDir,
+    this.config = const RecorderConfig(),
+    this.minFreeBytes = 100 * 1024 * 1024,
+    this.onError,
+  }) {
+    _frameSize = _vad.frameSize;
+    _carry = Float32List(_frameSize);
+    _debounceSamples = config.samplesOf(config.triggerDebounce);
+    _preRollSamplesLimit = config.samplesOf(config.preRoll);
+    _silenceSamplesLimit = config.samplesOf(config.silenceTimeout);
+    _maxSegmentSamples = config.samplesOf(config.maxSegment);
+    _tailKeepSamples = config.samplesOf(config.tailKeep);
+  }
+
+  final AudioFrameSource _source;
+  final VoiceDetector _vad;
+  final SegmentWriter _writer;
+  final RecordingRepository _recordings;
+  final DiskSpace _diskSpace;
+  final String _dataDir;
+
+  /// 录音规则参数。
+  final RecorderConfig config;
+
+  /// 磁盘剩余空间低于该字节数时暂停监听。
+  final int minFreeBytes;
+
+  /// 内部捕获异常的观测回调；未提供时异常被静默吞掉（不崩溃）。
+  final void Function(Object error, StackTrace stackTrace)? onError;
+
+  late final int _frameSize;
+  late final int _debounceSamples;
+  late final int _preRollSamplesLimit;
+  late final int _silenceSamplesLimit;
+  late final int _maxSegmentSamples;
+  late final int _tailKeepSamples;
+
+  late Float32List _carry;
+  var _carryLen = 0;
+
+  final _statusController = StreamController<RecorderStatus>.broadcast(sync: true);
+  var _status = RecorderStatus.stopped;
+
+  var _active = false;
+  StreamSubscription<Float32List>? _subscription;
+  var _chain = Future<void>.value();
+
+  /// 自本次监听开始以来已路由的采样总数（按帧粒度）。
+  var _totalAbs = 0;
+
+  /// 最后一次人声帧结束位置的绝对采样下标。
+  var _lastSpeechEndAbs = 0;
+
+  /// 触发前的连续人声采样数。
+  var _consecutiveSpeechSamples = 0;
+
+  final _preRollQueue = ListQueue<Float32List>();
+  var _preRollSampleCount = 0;
+
+  var _recording = false;
+  String? _segmentId;
+  String? _segmentPath;
+  var _segmentSamples = 0;
+  var _segmentStartAbs = 0;
+  DateTime? _segmentStartedAtWall;
+
+  @override
+  RecorderStatus get current => _status;
+
+  @override
+  Stream<RecorderStatus> get status => _statusController.stream;
+
+  static const _listeningStatus = RecorderStatus(phase: RecorderPhase.listening);
+
+  @override
+  Future<void> startListening() async {
+    if (_active) {
+      return;
+    }
+    final free = await _freeBytes();
+    if (free != null && free < minFreeBytes) {
+      _setStatus(
+        RecorderStatus(
+          phase: RecorderPhase.paused,
+          pauseReason: '磁盘剩余空间不足（剩余 $free 字节，低于阈值 $minFreeBytes 字节）',
+        ),
+      );
+      return;
+    }
+    _resetSession();
+    final Stream<Float32List> stream;
+    try {
+      stream = await _source.start();
+    } catch (error, stackTrace) {
+      _reportError(error, stackTrace);
+      _setStatus(RecorderStatus(phase: RecorderPhase.paused, pauseReason: '无法启动音频输入：$error'));
+      return;
+    }
+    _active = true;
+    _setStatus(_listeningStatus);
+    _subscription = stream.listen(
+      (chunk) {
+        _enqueueChunk(chunk);
+      },
+      onDone: () {
+        _chain = _chain.then((_) => _onSourceDone());
+      },
+      onError: (Object error, StackTrace stackTrace) {
+        _chain = _chain.then((_) => _onSourceError(error, stackTrace));
+      },
+    );
+  }
+
+  @override
+  Future<void> stopListening() async {
+    if (!_active) {
+      _setStatus(RecorderStatus.stopped);
+      return;
+    }
+    _active = false;
+    await _detachSource();
+    await _chain;
+    if (_recording) {
+      await _closeSegment(keepSamples: _keepSamplesFor());
+    }
+    _setStatus(RecorderStatus.stopped);
+  }
+
+  // ---------------------------------------------------------------------------
+  // 采样流处理
+  // ---------------------------------------------------------------------------
+
+  void _enqueueChunk(Float32List chunk) {
+    final next = _chain.then((_) => _processChunk(chunk));
+    _chain = next.catchError((Object error, StackTrace stackTrace) {
+      _reportError(error, stackTrace);
+    });
+  }
+
+  Future<void> _processChunk(Float32List chunk) async {
+    var offset = 0;
+    while (offset < chunk.length && _active) {
+      final take = math.min(_frameSize - _carryLen, chunk.length - offset);
+      _carry.setRange(_carryLen, _carryLen + take, chunk, offset);
+      _carryLen += take;
+      offset += take;
+      if (_carryLen == _frameSize) {
+        await _onFrame(Float32List.fromList(_carry));
+        _carryLen = 0;
+      }
+    }
+  }
+
+  Future<void> _onFrame(Float32List frame) async {
+    if (!_active) {
+      return;
+    }
+    final speech = _vad.isSpeech(frame);
+    final frameEndAbs = _totalAbs + _frameSize;
+    _totalAbs = frameEndAbs;
+
+    if (!_recording) {
+      _bufferPreRoll(frame);
+      if (speech) {
+        _lastSpeechEndAbs = frameEndAbs;
+        _consecutiveSpeechSamples += _frameSize;
+        if (_consecutiveSpeechSamples >= _debounceSamples) {
+          await _startSegment();
+        }
+      } else {
+        _consecutiveSpeechSamples = 0;
+      }
+      return;
+    }
+
+    if (speech) {
+      _lastSpeechEndAbs = frameEndAbs;
+    }
+    final written = await _write(frame);
+    if (!written) {
+      return; // 写盘失败已在 _write 内收尾。
+    }
+    if (_totalAbs - _lastSpeechEndAbs >= _silenceSamplesLimit) {
+      await _endSegment();
+      return;
+    }
+    if (_segmentSamples >= _maxSegmentSamples) {
+      await _rollOver();
+    }
+  }
+
+  /// 把一帧送入预录环形缓冲（ListQueue 实现），只保留最近 preRoll 的采样
+  /// （不超过上限的最大帧整数倍）。
+  void _bufferPreRoll(Float32List frame) {
+    _preRollQueue.addLast(frame);
+    _preRollSampleCount += frame.length;
+    while (_preRollQueue.length > 1 && _preRollSampleCount > _preRollSamplesLimit) {
+      _preRollSampleCount -= _preRollQueue.removeFirst().length;
+    }
+  }
+
+  void _discardPreRoll() {
+    _preRollQueue.clear();
+    _preRollSampleCount = 0;
+  }
+
+  // ---------------------------------------------------------------------------
+  // 片段生命周期
+  // ---------------------------------------------------------------------------
+
+  Future<void> _startSegment() async {
+    if (!await _ensureDiskForNewSegment()) {
+      return;
+    }
+    final id = Recording.idFor(clock.now());
+    final String path;
+    try {
+      path = await _writer.open(id);
+    } catch (error, stackTrace) {
+      _reportError(error, stackTrace);
+      _discardPreRoll();
+      _consecutiveSpeechSamples = 0;
+      return;
+    }
+    final now = clock.now();
+    final preRollFrames = List<Float32List>.of(_preRollQueue);
+    final preRollSamples = _preRollSampleCount;
+    _discardPreRoll();
+    _recording = true;
+    _segmentId = id;
+    _segmentPath = path;
+    _segmentSamples = 0;
+    _segmentStartAbs = _totalAbs - preRollSamples;
+    _segmentStartedAtWall = now.subtract(
+      Duration(microseconds: preRollSamples * Duration.microsecondsPerSecond ~/ config.sampleRate),
+    );
+    _vad.reset();
+    _setStatus(_recordingStatus);
+    for (final frame in preRollFrames) {
+      if (!await _write(frame)) {
+        return; // 写盘失败已在 _write 内收尾。
+      }
+    }
+  }
+
+  Future<void> _endSegment() async {
+    await _closeSegment(keepSamples: _keepSamplesFor());
+    _setStatus(_listeningStatus);
+  }
+
+  /// 达到单段最长时间：结束当前片段（带尾部裁剪），立即无缝开新片段。
+  Future<void> _rollOver() async {
+    await _closeSegment(keepSamples: _keepSamplesFor());
+    if (!_active) {
+      return;
+    }
+    if (!await _ensureDiskForNewSegment()) {
+      return;
+    }
+    final id = Recording.idFor(clock.now());
+    final String path;
+    try {
+      path = await _writer.open(id);
+    } catch (error, stackTrace) {
+      _reportError(error, stackTrace);
+      _setStatus(_listeningStatus);
+      return;
+    }
+    _recording = true;
+    _segmentId = id;
+    _segmentPath = path;
+    _segmentSamples = 0;
+    _segmentStartAbs = _totalAbs;
+    _segmentStartedAtWall = clock.now();
+    _vad.reset();
+    _setStatus(_recordingStatus);
+  }
+
+  /// 结束当前片段：截断尾部静音到 [keepSamples]，片段落库（keep 为 0 表示整段无有效人声，丢弃）。
+  Future<void> _closeSegment({
+    required int keepSamples,
+    ProcessingStatus status = ProcessingStatus.recorded,
+    String? error,
+  }) async {
+    final id = _segmentId!;
+    final startedAt = _segmentStartedAtWall!;
+    final path = _segmentPath!;
+    final samples = _segmentSamples;
+    _recording = false;
+    _segmentId = null;
+    _segmentPath = null;
+    _segmentStartedAtWall = null;
+    _consecutiveSpeechSamples = 0;
+    _discardPreRoll();
+
+    final keep = math.max(0, math.min(keepSamples, samples));
+    try {
+      await _writer.closeAndTruncate(keep);
+    } catch (closeError, stackTrace) {
+      _reportError(closeError, stackTrace);
+      error = error == null ? '关闭写盘失败：$closeError' : '$error；关闭写盘失败：$closeError';
+    }
+    if (keep <= 0) {
+      return;
+    }
+    final recording = Recording(
+      id: id,
+      startedAt: startedAt,
+      duration: Duration(microseconds: keep * Duration.microsecondsPerSecond ~/ config.sampleRate),
+      rawPath: path,
+      status: status,
+      error: error,
+    );
+    try {
+      await _recordings.upsert(recording);
+    } catch (upsertError, stackTrace) {
+      _reportError(upsertError, stackTrace);
+    }
+  }
+
+  /// 结束片段时应保留的采样数：最后一次人声结束位置 + min(其后的静音, tailKeep)。
+  /// 当前片段内没有出现过人声时返回 0（整段丢弃）。
+  int _keepSamplesFor() {
+    final lastSpeechOffset = _lastSpeechEndAbs - _segmentStartAbs;
+    if (lastSpeechOffset <= 0) {
+      return 0;
+    }
+    final silence = _totalAbs - _lastSpeechEndAbs;
+    final keep = lastSpeechOffset + math.min<int>(silence, _tailKeepSamples);
+    return math.min(keep, _segmentSamples);
+  }
+
+  Future<bool> _write(Float32List frame) async {
+    _segmentSamples += frame.length;
+    try {
+      await _writer.write(frame);
+      return true;
+    } catch (error, stackTrace) {
+      _reportError(error, stackTrace);
+      await _closeSegment(
+        keepSamples: _segmentSamples,
+        status: ProcessingStatus.failed,
+        error: '写盘失败：$error',
+      );
+      _setStatus(_listeningStatus);
+      return false;
+    }
+  }
+
+  // ---------------------------------------------------------------------------
+  // 磁盘与暂停
+  // ---------------------------------------------------------------------------
+
+  /// 开新片段（触发或切段）前的磁盘检查；空间不足时结束当前片段并暂停监听。
+  Future<bool> _ensureDiskForNewSegment() async {
+    final free = await _freeBytes();
+    if (free == null || free >= minFreeBytes) {
+      return true;
+    }
+    if (_recording) {
+      await _closeSegment(keepSamples: _keepSamplesFor());
+    }
+    await _pauseListening('磁盘剩余空间不足（剩余 $free 字节，低于阈值 $minFreeBytes 字节）');
+    return false;
+  }
+
+  /// 返回数据目录所在卷的剩余字节数；查询失败时返回 null（不阻塞录音）。
+  Future<int?> _freeBytes() async {
+    try {
+      return await _diskSpace.freeBytes(_dataDir);
+    } catch (error, stackTrace) {
+      _reportError(error, stackTrace);
+      return null;
+    }
+  }
+
+  Future<void> _pauseListening(String reason) async {
+    _active = false;
+    await _detachSource();
+    _setStatus(RecorderStatus(phase: RecorderPhase.paused, pauseReason: reason));
+  }
+
+  Future<void> _detachSource() async {
+    final subscription = _subscription;
+    _subscription = null;
+    await subscription?.cancel();
+    try {
+      await _source.stop();
+    } catch (error, stackTrace) {
+      _reportError(error, stackTrace);
+    }
+  }
+
+  // ---------------------------------------------------------------------------
+  // 输入流收尾
+  // ---------------------------------------------------------------------------
+
+  /// 输入源结束（如 WAV 读完）：收尾当前片段并停止。
+  Future<void> _onSourceDone() async {
+    try {
+      await _source.stop();
+    } catch (error, stackTrace) {
+      _reportError(error, stackTrace);
+    }
+    if (_recording) {
+      await _closeSegment(keepSamples: _keepSamplesFor());
+    }
+    _active = false;
+    _setStatus(RecorderStatus.stopped);
+  }
+
+  /// 输入源出错：收尾当前片段并停止，异常只上报不崩溃。
+  Future<void> _onSourceError(Object error, StackTrace stackTrace) async {
+    _reportError(error, stackTrace);
+    if (_recording) {
+      await _closeSegment(keepSamples: _keepSamplesFor());
+    }
+    _active = false;
+    _setStatus(RecorderStatus.stopped);
+  }
+
+  // ---------------------------------------------------------------------------
+  // 状态与杂项
+  // ---------------------------------------------------------------------------
+
+  RecorderStatus get _recordingStatus => RecorderStatus(
+    phase: RecorderPhase.recording,
+    currentRecordingId: _segmentId,
+    segmentStartedAt: _segmentStartedAtWall,
+  );
+
+  void _setStatus(RecorderStatus status) {
+    _status = status;
+    _statusController.add(status);
+  }
+
+  void _resetSession() {
+    _vad.reset();
+    _carryLen = 0;
+    _totalAbs = 0;
+    _lastSpeechEndAbs = 0;
+    _consecutiveSpeechSamples = 0;
+    _recording = false;
+    _segmentId = null;
+    _segmentPath = null;
+    _segmentSamples = 0;
+    _segmentStartAbs = 0;
+    _segmentStartedAtWall = null;
+    _discardPreRoll();
+  }
+
+  void _reportError(Object error, StackTrace stackTrace) {
+    final handler = onError;
+    if (handler != null) {
+      handler(error, stackTrace);
+    }
+  }
+}

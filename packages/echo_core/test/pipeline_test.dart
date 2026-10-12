@@ -1,0 +1,263 @@
+/// 后处理流水线测试：成功路径、降噪失败不阻断、转写失败标记并继续、充电限制、
+/// 防重入、进度流，以及 assignSpeakers 的各种时间重叠归属情况。
+library;
+
+import 'dart:async';
+
+import 'package:echo_core/echo_core.dart';
+import 'package:test/test.dart';
+
+import 'fakes.dart';
+
+class _Fixture {
+  _Fixture() {
+    processor = PostProcessor(
+      recordings: recordings,
+      transcripts: transcripts,
+      denoiser: denoiser,
+      transcriber: transcriber,
+      diarizer: diarizer,
+      dataDir: '/data',
+      loadSettings: loadSettings,
+      powerState: powerState,
+    );
+  }
+
+  final recordings = MemoryRecordingRepository();
+  final transcripts = MemoryTranscriptRepository();
+  final denoiser = FakeDenoiser();
+  final transcriber = FakeTranscriber(
+    utterances: [
+      const Utterance(start: Duration.zero, end: Duration(seconds: 1), text: '你好'),
+      const Utterance(start: Duration(seconds: 2), end: Duration(seconds: 3), text: '在忙什么'),
+    ],
+  );
+  final diarizer = FakeDiarizer(
+    turns: [const SpeakerTurn(start: Duration.zero, end: Duration(seconds: 3), speaker: 1)],
+  );
+  final powerState = FakePowerState();
+  AppSettings settings = const AppSettings();
+  late final PostProcessor processor;
+
+  Future<AppSettings> loadSettings() async => settings;
+
+  Future<Recording> addRecording(String id) async {
+    final recording = Recording(
+      id: id,
+      startedAt: testStartedAt,
+      duration: const Duration(seconds: 3),
+      rawPath: '/raw/$id.wav',
+    );
+    await recordings.upsert(recording);
+    return recording;
+  }
+}
+
+void main() {
+  group('流水线', () {
+    test('成功路径：降噪 → 转写 → 归属 → 文字稿 → completed', () async {
+      final f = _Fixture();
+      await f.addRecording('r1');
+      await f.processor.runNow();
+
+      final recording = (await f.recordings.byId('r1'))!;
+      expect(recording.status, ProcessingStatus.completed);
+      expect(recording.denoisedPath, '/data/denoised/r1.wav');
+      expect(recording.error, isNull);
+      expect(f.denoiser.calls.single.outputPath, '/data/denoised/r1.wav');
+      // 转写与分离都用原始版。
+      expect(f.transcriber.calls.single, '/raw/r1.wav');
+      expect(f.diarizer.calls.single, '/raw/r1.wav');
+
+      final transcript = await f.transcripts.byRecording('r1');
+      expect(transcript, isNotNull);
+      expect(transcript!.utterances.map((u) => u.speaker), everyElement(1));
+      expect(transcript.utterances.map((u) => u.text), ['你好', '在忙什么']);
+    });
+
+    test('降噪失败不阻断转写，error 记录降噪原因', () async {
+      final f = _Fixture();
+      f.denoiser.error = 'model missing';
+      await f.addRecording('r1');
+      await f.processor.runNow();
+
+      final recording = (await f.recordings.byId('r1'))!;
+      expect(recording.status, ProcessingStatus.completed);
+      expect(recording.denoisedPath, isNull);
+      expect(recording.error, contains('降噪失败'));
+      expect(recording.error, contains('model missing'));
+      expect(await f.transcripts.byRecording('r1'), isNotNull);
+    });
+
+    test('转写失败标记 failed 并继续处理下一个片段', () async {
+      final f = _Fixture();
+      f.transcriber.error = 'asr crashed';
+      await f.addRecording('r1');
+      await f.addRecording('r2');
+      await f.processor.runNow();
+
+      final failed1 = (await f.recordings.byId('r1'))!;
+      expect(failed1.status, ProcessingStatus.failed);
+      expect(failed1.error, contains('转写失败'));
+      // 第一个失败后仍继续处理了第二个。
+      final failed2 = (await f.recordings.byId('r2'))!;
+      expect(failed2.status, ProcessingStatus.failed);
+      expect(f.transcriber.calls, hasLength(2));
+    });
+
+    test('转写失败后修复，下一轮 runNow 重试成功', () async {
+      final f = _Fixture();
+      f.transcriber.error = 'asr crashed';
+      await f.addRecording('r1');
+      await f.processor.runNow();
+      expect((await f.recordings.byId('r1'))!.status, ProcessingStatus.failed);
+
+      f.transcriber.error = null;
+      await f.processor.runNow();
+      expect((await f.recordings.byId('r1'))!.status, ProcessingStatus.completed);
+      // 第一轮已降噪过，第二轮不重复降噪（denoiser 总调用次数不变）。
+      expect(f.denoiser.calls, hasLength(1));
+    });
+
+    test('processPending 受「仅充电时处理」限制，runNow 不受限', () async {
+      final f = _Fixture();
+      f.settings = const AppSettings(processOnlyWhenCharging: true);
+      f.powerState.charging = false;
+      await f.addRecording('r1');
+
+      await f.processor.processPending();
+      expect((await f.recordings.byId('r1'))!.status, ProcessingStatus.recorded);
+      expect(f.powerState.queryCount, 1);
+
+      f.powerState.charging = true;
+      await f.processor.processPending();
+      expect((await f.recordings.byId('r1'))!.status, ProcessingStatus.completed);
+    });
+
+    test('未开启充电限制时 processPending 直接执行', () async {
+      final f = _Fixture();
+      f.settings = const AppSettings(processOnlyWhenCharging: false);
+      f.powerState.charging = false;
+      await f.addRecording('r1');
+      await f.processor.processPending();
+      expect((await f.recordings.byId('r1'))!.status, ProcessingStatus.completed);
+      expect(f.powerState.queryCount, 0);
+    });
+
+    test('处理进行中重复触发是空操作（防重入）', () async {
+      final f = _Fixture();
+      await f.addRecording('r1');
+      final gate = Completer<void>();
+      final unblockedTranscriber = _GatedTranscriber(gate, f.transcriber);
+      final processor = PostProcessor(
+        recordings: f.recordings,
+        transcripts: f.transcripts,
+        denoiser: f.denoiser,
+        transcriber: unblockedTranscriber,
+        diarizer: f.diarizer,
+        dataDir: '/data',
+      );
+
+      final first = processor.runNow();
+      // 等到第一次转写真正开始。
+      await unblockedTranscriber.started.future;
+      await processor.runNow(); // 第二次调用应被防重入忽略
+      gate.complete();
+      await first;
+
+      expect(unblockedTranscriber.calls, hasLength(1));
+    });
+
+    test('进度流依次汇报剩余数量与当前片段', () async {
+      final f = _Fixture();
+      await f.addRecording('r1');
+      await f.addRecording('r2');
+      final events = <PipelineProgress>[];
+      f.processor.progress.listen(events.add);
+      await f.processor.runNow();
+
+      expect(events.first.pending, 2);
+      expect(events.first.currentRecordingId, 'r1');
+      expect(events[1].pending, 1);
+      expect(events[1].currentRecordingId, 'r2');
+      expect(events.last, PipelineProgress.idle);
+    });
+  });
+
+  group('assignSpeakers', () {
+    final turns = [
+      const SpeakerTurn(start: Duration.zero, end: Duration(seconds: 4), speaker: 1),
+      const SpeakerTurn(start: Duration(seconds: 4), end: Duration(seconds: 10), speaker: 2),
+    ];
+
+    test('按最大时间重叠归属', () {
+      final assigned = assignSpeakers([
+        const Utterance(start: Duration.zero, end: Duration(seconds: 10), text: '整段'),
+      ], turns);
+      // 与说话人 1 重叠 4 秒，与说话人 2 重叠 6 秒。
+      expect(assigned.single.speaker, 2);
+    });
+
+    test('完全落在一个时间片内', () {
+      final assigned = assignSpeakers([
+        const Utterance(start: Duration(seconds: 5), end: Duration(seconds: 6), text: '短句'),
+      ], turns);
+      expect(assigned.single.speaker, 2);
+    });
+
+    test('无重叠时取最近的片段（时间片在前）', () {
+      final assigned = assignSpeakers(
+        [const Utterance(start: Duration(seconds: 10), end: Duration(seconds: 12), text: '之后')],
+        [turns[0]],
+      );
+      expect(assigned.single.speaker, 1);
+    });
+
+    test('无重叠时取最近的片段（时间片在后更近）', () {
+      final assigned = assignSpeakers([
+        const Utterance(start: Duration(seconds: 11), end: Duration(seconds: 12), text: '之后'),
+      ], turns);
+      // 与 turn1 结束点距 7 秒，与 turn2 结束点距 1 秒。
+      expect(assigned.single.speaker, 2);
+    });
+
+    test('相接（零重叠）按间距 0 归属，并列时取靠前的', () {
+      final assigned = assignSpeakers([
+        const Utterance(start: Duration(seconds: 4), end: Duration(seconds: 5), text: '接缝'),
+      ], turns);
+      // 与 turn1 相接（gap 0）、与 turn2 重叠 1 秒 → 取重叠。
+      expect(assigned.single.speaker, 2);
+      final touching = assignSpeakers([
+        const Utterance(start: Duration(seconds: 2), end: Duration(seconds: 4), text: '贴边'),
+      ], turns);
+      // 与 turn1 重叠 2 秒、与 turn2 相接 gap 0 → 取重叠的 turn1。
+      expect(touching.single.speaker, 1);
+    });
+
+    test('时间片为空时 speaker 置 null', () {
+      final assigned = assignSpeakers([
+        const Utterance(start: Duration.zero, end: Duration(seconds: 1), text: '无人'),
+      ], const []);
+      expect(assigned.single.speaker, isNull);
+      expect(assigned.single.text, '无人');
+    });
+  });
+}
+
+/// 转写假件包装：用 Completer 挡住完成时机，用于验证防重入。
+class _GatedTranscriber implements Transcriber {
+  _GatedTranscriber(this.gate, this.inner);
+
+  final Completer<void> gate;
+  final Transcriber inner;
+  final calls = <String>[];
+  final started = Completer<void>();
+
+  @override
+  Future<List<Utterance>> transcribe(String wavPath) async {
+    calls.add(wavPath);
+    started.complete();
+    await gate.future;
+    return inner.transcribe(wavPath);
+  }
+}

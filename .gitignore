@@ -8,5 +8,6 @@ coverage/
 .worktrees/
 *.log
 # 运行时下载的模型与测试生成的音频不进仓库
-models/
+# （只匹配包目录下的 models/，避免误伤 lib/src/models/ 下的 Dart 领域模型代码）
+packages/*/models/
 *.onnx

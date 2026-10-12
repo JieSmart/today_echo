@@ -1,0 +1,181 @@
+/// 后处理流水线：降噪 → 转写 → 说话人分离 → 句子归属 → 保存文字稿。
+///
+/// 处理 `RecordingRepository.pending()` 中的片段（recorded / denoised / failed，失败片段会被重试）。
+/// 每个片段串行处理：
+/// - 降噪失败不阻断转写（error 记录在 Recording 上，转写仍用原始版）；
+/// - 转写或分离失败把片段标记为 failed 并继续下一个；
+/// - 说话人归属用纯函数 [assignSpeakers]；
+/// - 单个片段的失败不影响其余片段。
+///
+/// 串行执行且防重入：处理进行中时再次调用 [runNow] / [processPending] 是空操作。
+/// 自动触发入口是 [processPending]（受「仅充电时处理」设置限制）；[runNow] 忽略该限制。
+/// 原始音频已被保留策略清理（rawPath 为空）的片段会被跳过，无法再处理。
+library;
+
+import 'dart:async';
+
+import 'package:clock/clock.dart';
+
+import '../contracts/control.dart';
+import '../contracts/platform.dart';
+import '../contracts/speech.dart';
+import '../contracts/storage.dart';
+import '../models/app_settings.dart';
+import '../models/recording.dart';
+import '../models/transcript.dart';
+import 'assign_speakers.dart';
+
+/// [PostProcessor] 的可配置依赖集合之外的策略注入：
+/// 返回当前的设置（用于读取 processOnlyWhenCharging）。
+typedef SettingsLoader = Future<AppSettings> Function();
+
+/// 离线后处理控制器。
+final class PostProcessor implements PipelineController {
+  /// 创建后处理流水线。
+  ///
+  /// [loadSettings] 与 [powerState] 都提供时，「仅充电时处理」的设置才生效；
+  /// [dataDir] 用于确定降噪文件的输出目录 `<dataDir>/denoised`；
+  /// [onError] 用于观测内部捕获的异常。
+  PostProcessor({
+    required this._recordings,
+    required this._transcripts,
+    required this._denoiser,
+    required this._transcriber,
+    required this._diarizer,
+    required this._dataDir,
+    this._loadSettings,
+    this._powerState,
+    this._onError,
+  });
+
+  final RecordingRepository _recordings;
+  final TranscriptRepository _transcripts;
+  final Denoiser _denoiser;
+  final Transcriber _transcriber;
+  final Diarizer _diarizer;
+  final String _dataDir;
+  final SettingsLoader? _loadSettings;
+  final PowerState? _powerState;
+  final void Function(Object error, StackTrace stackTrace)? _onError;
+
+  final _progressController = StreamController<PipelineProgress>.broadcast(sync: true);
+  var _busy = false;
+
+  @override
+  Stream<PipelineProgress> get progress => _progressController.stream;
+
+  /// 立即处理所有待处理片段，忽略「仅充电时处理」的限制。
+  @override
+  Future<void> runNow() => _run(manual: true);
+
+  /// 自动触发入口：遵守「仅充电时处理」设置（开启且未充电时跳过本次）。
+  Future<void> processPending() => _run(manual: false);
+
+  Future<void> _run({required bool manual}) async {
+    if (_busy) {
+      return;
+    }
+    _busy = true;
+    try {
+      if (!manual && !await _allowedToRun()) {
+        return;
+      }
+      final items = await _recordings.pending();
+      for (var i = 0; i < items.length; i++) {
+        final recording = items[i];
+        _emit(pending: items.length - i, currentId: recording.id);
+        if (recording.rawPath.isEmpty) {
+          continue; // 原始音频已被保留策略清理，无法再处理。
+        }
+        await _processOne(recording);
+      }
+    } finally {
+      _busy = false;
+      _emit(pending: 0, currentId: null);
+    }
+  }
+
+  Future<void> _processOne(Recording recording) async {
+    var error = recording.error;
+    var denoisedPath = recording.denoisedPath;
+
+    // 1. 降噪（生成回放用的降噪版）；失败不阻断转写。
+    if (recording.denoisedPath == null || recording.denoisedPath!.isEmpty) {
+      final output = '$_dataDir/denoised/${recording.id}.wav';
+      try {
+        await _denoiser.denoise(inputPath: recording.rawPath, outputPath: output);
+        denoisedPath = output;
+        await _recordings.upsert(
+          recording.copyWith(status: ProcessingStatus.denoised, error: null, denoisedPath: output),
+        );
+        error = null;
+      } catch (denoiseError, stackTrace) {
+        _reportError(denoiseError, stackTrace);
+        error = '降噪失败：$denoiseError';
+      }
+    }
+
+    // 2. 用原始版转写 → 说话人分离 → 句子归属 → 保存文字稿。
+    try {
+      final utterances = await _transcriber.transcribe(recording.rawPath);
+      final turns = await _diarizer.diarize(recording.rawPath);
+      final assigned = assignSpeakers(utterances, turns);
+      await _transcripts.save(
+        Transcript(recordingId: recording.id, utterances: assigned, savedAt: clock.now()),
+      );
+      await _recordings.upsert(
+        recording.copyWith(
+          status: ProcessingStatus.completed,
+          error: error,
+          denoisedPath: denoisedPath,
+        ),
+      );
+    } catch (pipelineError, stackTrace) {
+      _reportError(pipelineError, stackTrace);
+      error = error == null ? '转写失败：$pipelineError' : '$error；转写失败：$pipelineError';
+      await _recordings.upsert(
+        recording.copyWith(
+          status: ProcessingStatus.failed,
+          error: error,
+          denoisedPath: denoisedPath,
+        ),
+      );
+    }
+  }
+
+  /// 「仅充电时处理」：设置未开启、未注入设置/电源状态，或正在充电时允许运行。
+  Future<bool> _allowedToRun() async {
+    final loadSettings = _loadSettings;
+    final powerState = _powerState;
+    if (loadSettings == null || powerState == null) {
+      return true;
+    }
+    final AppSettings settings;
+    try {
+      settings = await loadSettings();
+    } catch (error, stackTrace) {
+      _reportError(error, stackTrace);
+      return true;
+    }
+    if (!settings.processOnlyWhenCharging) {
+      return true;
+    }
+    try {
+      return await powerState.isCharging();
+    } catch (error, stackTrace) {
+      _reportError(error, stackTrace);
+      return true;
+    }
+  }
+
+  void _emit({required int pending, required String? currentId}) {
+    _progressController.add(PipelineProgress(pending: pending, currentRecordingId: currentId));
+  }
+
+  void _reportError(Object error, StackTrace stackTrace) {
+    final handler = _onError;
+    if (handler != null) {
+      handler(error, stackTrace);
+    }
+  }
+}

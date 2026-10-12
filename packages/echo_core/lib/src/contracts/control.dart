@@ -74,6 +74,18 @@ final class PipelineProgress {
   final String? currentRecordingId;
 
   bool get isBusy => currentRecordingId != null;
+
+  @override
+  bool operator ==(Object other) =>
+      other is PipelineProgress &&
+      other.pending == pending &&
+      other.currentRecordingId == currentRecordingId;
+
+  @override
+  int get hashCode => Object.hash(pending, currentRecordingId);
+
+  @override
+  String toString() => 'PipelineProgress(pending: $pending, current: $currentRecordingId)';
 }
 
 abstract interface class PipelineController {
