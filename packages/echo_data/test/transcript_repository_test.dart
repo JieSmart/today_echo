@@ -1,0 +1,161 @@
+/// 文字稿仓储测试：覆盖保存、检索（LIKE 回退 / FTS trigram / 特殊字符）。
+library;
+
+import 'package:echo_core/echo_core.dart';
+import 'package:echo_data/echo_data.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+import 'helpers.dart';
+
+void main() {
+  late EchoDatabase db;
+  late DriftRecordingRepository recordings;
+  late DriftTranscriptRepository repo;
+
+  setUp(() {
+    db = openTestDb();
+    recordings = DriftRecordingRepository(db);
+    repo = DriftTranscriptRepository(db);
+  });
+  tearDown(() => db.close());
+
+  Future<void> seed() async {
+    // 两条录音：r1 在 09:00，r2 在 10:00（检索倒序时 r2 应在前）。
+    await recordings.upsert(makeRecording('r1', DateTime(2026, 10, 12, 9)));
+    await recordings.upsert(makeRecording('r2', DateTime(2026, 10, 12, 10)));
+    await repo.save(
+      const Transcript(
+        recordingId: 'r1',
+        utterances: [
+          Utterance(start: Duration.zero, end: Duration(seconds: 2), text: '今天开会讨论了 Flutter 项目'),
+          Utterance(start: Duration(seconds: 2), end: Duration(seconds: 4), text: '下午去星巴克'),
+        ],
+      ),
+    );
+    await repo.save(
+      const Transcript(
+        recordingId: 'r2',
+        utterances: [
+          Utterance(start: Duration.zero, end: Duration(seconds: 3), text: '晚饭吃火锅'),
+          Utterance(start: Duration(seconds: 3), end: Duration(seconds: 5), text: '50% 的折扣_off'),
+        ],
+      ),
+    );
+  }
+
+  Utterance utteranceOf(TranscriptHit hit) => hit.utterance;
+
+  test('byRecording 按 idx 升序返回；无文字稿返回 null', () async {
+    await seed();
+
+    final t = await repo.byRecording('r1');
+    expect(t!.utterances.map((u) => u.text).toList(), ['今天开会讨论了 Flutter 项目', '下午去星巴克']);
+    expect(t.utterances[0].speaker, isNull);
+
+    expect(await repo.byRecording('r9'), isNull);
+  });
+
+  test('save 覆盖旧文字稿（事务内删旧插新）', () async {
+    await seed();
+    await repo.save(
+      const Transcript(
+        recordingId: 'r1',
+        utterances: [Utterance(start: Duration.zero, end: Duration(seconds: 1), text: '全新内容')],
+      ),
+    );
+
+    final t = await repo.byRecording('r1');
+    expect(t!.utterances.length, 1);
+    expect(t.utterances.single.text, '全新内容');
+  });
+
+  test('save 空文字稿清空旧内容', () async {
+    await seed();
+    await repo.save(const Transcript(recordingId: 'r1', utterances: []));
+    expect(await repo.byRecording('r1'), isNull);
+  });
+
+  test('说话人信息往返', () async {
+    await recordings.upsert(makeRecording('r1', DateTime(2026)));
+    await repo.save(
+      const Transcript(
+        recordingId: 'r1',
+        utterances: [
+          Utterance(start: Duration.zero, end: Duration(seconds: 1), text: '你好', speaker: 0),
+        ],
+      ),
+    );
+    expect((await repo.byRecording('r1'))!.utterances.single.speaker, 0);
+  });
+
+  group('search', () {
+    test('中文 1 字 / 2 字查询走 LIKE 回退', () async {
+      await seed();
+
+      final one = await repo.search('火');
+      expect(one.map(utteranceOf).map((u) => u.text), ['晚饭吃火锅']);
+
+      final two = await repo.search('讨论');
+      expect(two.single.recordingId, 'r1');
+      expect(two.single.utterance.text, '今天开会讨论了 Flutter 项目');
+    });
+
+    test('3 字以上中文查询走 FTS MATCH', () async {
+      await seed();
+
+      final hits = await repo.search('星巴克');
+      expect(hits.single.recordingId, 'r1');
+      expect(hits.single.utterance.text, '下午去星巴克');
+    });
+
+    test('英文查询不区分大小写', () async {
+      await seed();
+
+      final hits = await repo.search('flutter');
+      expect(hits.single.utterance.text, contains('Flutter'));
+    });
+
+    test('结果按录音开始时间倒序', () async {
+      await seed();
+      // r1、r2 都包含命中词，r2 开始时间更晚，应排在前面。
+      await repo.save(
+        const Transcript(
+          recordingId: 'r2',
+          utterances: [
+            Utterance(start: Duration.zero, end: Duration(seconds: 1), text: '散会后又去了星巴克'),
+          ],
+        ),
+      );
+
+      final hits = await repo.search('星巴克');
+      expect(hits.map((h) => h.recordingId).toList(), ['r2', 'r1']);
+    });
+
+    test('特殊字符 % _ " * 不报错且按字面量匹配', () async {
+      await seed();
+
+      // LIKE 回退路径（1~2 字）：转义后的 % _ 只按字面量匹配，
+      // 若未转义它们会命中全部 4 句，因此断言只命中含该字符的一句。
+      expect((await repo.search('%')).length, 1);
+      expect((await repo.search('_')).length, 1);
+      expect(await repo.search('%'), isNotEmpty);
+      expect(await repo.search('_'), isNotEmpty);
+      expect(await repo.search('50'), isNotEmpty); // LIKE 任意两字
+      // FTS 路径（>= 3 字），引号与通配符按字面量处理，不报错。
+      expect(await repo.search('折扣_off'), isNotEmpty);
+      expect(await repo.search('a"b*c'), isEmpty);
+      expect(await repo.search('50%_x'), isEmpty); // 无此连续子串
+    });
+
+    test('limit 限制返回条数', () async {
+      await seed();
+      final hits = await repo.search('下', limit: 1);
+      expect(hits.length, 1);
+    });
+
+    test('空查询返回空列表', () async {
+      expect(await repo.search(''), isEmpty);
+      expect(await repo.search('   '), isEmpty);
+    });
+  });
+}

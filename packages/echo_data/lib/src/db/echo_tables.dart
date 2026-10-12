@@ -1,0 +1,102 @@
+/// drift 表定义：录音片段、句子（文字稿）、每日总结、设置。
+///
+/// 时间一律以 Unix 毫秒整数存储，避免 drift 对 DateTime 的隐式映射；
+/// 领域模型与行的相互转换在各 repository 中完成。
+library;
+
+import 'package:drift/drift.dart';
+
+import 'package:echo_core/echo_core.dart';
+
+/// 录音片段表。
+@DataClassName('RecordingRow')
+@TableIndex(name: 'idx_recordings_started_at', columns: {#startedAtMs})
+@TableIndex(name: 'idx_recordings_status', columns: {#status})
+class Recordings extends Table {
+  /// 由开始时间生成的唯一 id（如 `20261012-093015-123`）。
+  TextColumn get id => text()();
+
+  /// 第一帧（含预录）的墙钟时间，Unix 毫秒。
+  IntColumn get startedAtMs => integer()();
+
+  /// 实际写入的音频时长，毫秒。
+  IntColumn get durationMs => integer()();
+
+  /// 原始录音 WAV 的绝对路径。
+  TextColumn get rawPath => text()();
+
+  /// 降噪版 WAV 的绝对路径；未生成时为 null。
+  TextColumn get denoisedPath => text().nullable()();
+
+  /// 后处理状态（recorded / denoised / transcribed / failed）。
+  IntColumn get status => intEnum<ProcessingStatus>()();
+
+  /// 失败原因；仅 [ProcessingStatus.failed] 时非空。
+  TextColumn get error => text().nullable()();
+
+  @override
+  Set<Column> get primaryKey => {id};
+}
+
+/// 一句话（文字稿行），主键为 (recordingId, idx)。
+///
+/// 被全文索引 `utterances_fts`（见 echo_database.dart）以触发器同步。
+@DataClassName('UtteranceRow')
+@TableIndex(name: 'idx_utterances_recording', columns: {#recordingId})
+class Utterances extends Table {
+  /// 所属录音片段；删除片段时级联删除全部句子。
+  TextColumn get recordingId => text().references(Recordings, #id, onDelete: KeyAction.cascade)();
+
+  /// 句子在片段内的序号（0 起）。
+  IntColumn get idx => integer()();
+
+  /// 相对片段开头，毫秒。
+  IntColumn get startMs => integer()();
+  IntColumn get endMs => integer()();
+
+  /// 识别出的文字。列名不能叫 `text`：与 drift 的 `text()` DSL 函数同名会导致
+  /// 生成器无法解析；FTS 虚表列名与之保持一致。
+  TextColumn get body => text()();
+
+  /// 说话人编号（0 起）；未做说话人分离时为 null。
+  IntColumn get speaker => integer().nullable()();
+
+  @override
+  Set<Column> get primaryKey => {recordingId, idx};
+}
+
+/// 每日总结，主键为本地日期 `YYYY-MM-DD`。
+@DataClassName('SummaryRow')
+class Summaries extends Table {
+  /// 所属日期（本地时区），格式 `YYYY-MM-DD`。
+  TextColumn get day => text()();
+  TextColumn get markdown => text()();
+
+  /// 生成时间，Unix 毫秒。
+  IntColumn get generatedAtMs => integer()();
+
+  /// 生成所用的模型名，如 `glm-4.7`。
+  TextColumn get model => text()();
+
+  /// 本地 markdown 文件路径。
+  TextColumn get localPath => text().nullable()();
+
+  /// 推送到飞书后得到的云文档链接。
+  TextColumn get feishuDocUrl => text().nullable()();
+
+  @override
+  Set<Column> get primaryKey => {day};
+}
+
+/// 应用设置，单行表（id 恒为 1），[AppSettings] 的 JSON 序列化。
+@DataClassName('SettingsRow')
+class Settings extends Table {
+  /// 恒为 1：保证整表只有一行。
+  IntColumn get id => integer()();
+
+  /// [AppSettings.toJson] 的结果。
+  TextColumn get payload => text()();
+
+  @override
+  Set<Column> get primaryKey => {id};
+}

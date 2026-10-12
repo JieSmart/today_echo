@@ -1,0 +1,109 @@
+/// drift 数据库 `EchoDatabase`：连接打开、schema 版本与迁移、FTS5 全文索引。
+library;
+
+import 'dart:io';
+
+import 'package:drift/drift.dart';
+import 'package:drift_flutter/drift_flutter.dart';
+// 生成代码（part 文件）直接引用 ProcessingStatus，需在本库导入。
+import 'package:echo_core/echo_core.dart';
+import 'package:path/path.dart' as p;
+import 'package:path_provider/path_provider.dart';
+
+import 'echo_tables.dart';
+
+part 'echo_database.g.dart';
+
+/// 数据库文件名（位于 [EchoDatabase.open] 指定的目录内）。
+const String databaseFileName = 'echo.sqlite';
+
+/// 全文索引虚表名：以 utterances 为外部内容表、trigram 分词。
+const String utterancesFtsName = 'utterances_fts';
+
+@DriftDatabase(tables: [Recordings, Utterances, Summaries, Settings])
+class EchoDatabase extends _$EchoDatabase {
+  /// 测试或高级用法：直接注入执行器（如 `NativeDatabase.memory()`）。
+  EchoDatabase(super.executor);
+
+  /// 生产用法：打开 `echo.sqlite`。
+  ///
+  /// [directory] 为数据库所在目录；省略时使用平台的 application support 目录
+  /// （app 层一般传 EchoPaths 的 `db` 子目录，便于统一管理数据目录）。
+  EchoDatabase.open({Directory? directory}) : super(_openConnection(directory));
+
+  static DatabaseConnection _openConnection(Directory? directory) {
+    return driftDatabase(
+      name: p.withoutExtension(databaseFileName),
+      native: DriftNativeOptions(
+        databaseDirectory: () async {
+          if (directory != null) {
+            return directory;
+          }
+          return getApplicationSupportDirectory();
+        },
+      ),
+    );
+  }
+
+  @override
+  int get schemaVersion => 1;
+
+  @override
+  MigrationStrategy get migration => MigrationStrategy(
+    onCreate: (m) async {
+      await m.createAll();
+      await _createFts();
+    },
+    onUpgrade: (m, from, to) async {
+      // schemaVersion 仍为 1，暂无升级路径。
+      // 未来新增版本时，在此按 `from` 逐级执行 `m.createXxx` / `ALTER`，
+      // 并对 FTS 相关变更调用 [rebuildFts] 重建索引。
+      assert(to == 1, '未知的目标 schema 版本 $to，请补充迁移逻辑');
+    },
+    beforeOpen: (details) async {
+      // SQLite 默认不启用外键，级联删除依赖此开关。
+      await customStatement('PRAGMA foreign_keys = ON');
+      // WAL 提升读写并发性能（内存库上无效果，也无副作用）。
+      await customStatement('PRAGMA journal_mode = WAL');
+    },
+  );
+
+  /// 创建全文索引虚表与同步触发器（幂等）。
+  ///
+  /// 采用 external content 模式：索引不冗余存储文字，重建成本低；
+  /// 增删改通过三个触发器与 utterances 保持一致。
+  Future<void> _createFts() async {
+    await customStatement(
+      'CREATE VIRTUAL TABLE IF NOT EXISTS $utterancesFtsName '
+      "USING fts5(body, content='utterances', content_rowid='rowid', "
+      "tokenize='trigram')",
+    );
+    await customStatement('''
+CREATE TRIGGER IF NOT EXISTS utterances_fts_ai AFTER INSERT ON utterances BEGIN
+  INSERT INTO $utterancesFtsName(rowid, body) VALUES (new.rowid, new.body);
+END''');
+    await customStatement('''
+CREATE TRIGGER IF NOT EXISTS utterances_fts_ad AFTER DELETE ON utterances BEGIN
+  INSERT INTO $utterancesFtsName($utterancesFtsName, rowid, body)
+  VALUES ('delete', old.rowid, old.body);
+END''');
+    await customStatement('''
+CREATE TRIGGER IF NOT EXISTS utterances_fts_au AFTER UPDATE OF body ON utterances BEGIN
+  INSERT INTO $utterancesFtsName($utterancesFtsName, rowid, body)
+  VALUES ('delete', old.rowid, old.body);
+  INSERT INTO $utterancesFtsName(rowid, body) VALUES (new.rowid, new.body);
+END''');
+  }
+
+  /// 全量重建全文索引（外部内容表变更但未走触发器时使用，如迁移后）。
+  Future<void> rebuildFts() => customStatement(
+    'INSERT INTO $utterancesFtsName($utterancesFtsName) '
+    "VALUES ('rebuild')",
+  );
+
+  /// 当前 SQLite 版本（测试 trigram 支持与诊断用）。
+  Future<String> sqliteVersion() async {
+    final row = await customSelect('SELECT sqlite_version() AS v').getSingle();
+    return row.read<String>('v');
+  }
+}

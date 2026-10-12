@@ -1,0 +1,107 @@
+/// 录音仓储测试：增删改查、按天边界、pending 过滤与排序、watch 监听。
+library;
+
+import 'package:echo_core/echo_core.dart';
+import 'package:echo_data/echo_data.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+import 'helpers.dart';
+
+void main() {
+  late EchoDatabase db;
+  late DriftRecordingRepository repo;
+
+  setUp(() {
+    db = openTestDb();
+    repo = DriftRecordingRepository(db);
+  });
+  tearDown(() => db.close());
+
+  test('upsert 与 byId 往返', () async {
+    final r = makeRecording(
+      '20261012-090000-000',
+      DateTime(2026, 10, 12, 9),
+      status: ProcessingStatus.failed,
+      error: 'boom',
+      denoisedPath: '/tmp/d.wav',
+    );
+    await repo.upsert(r);
+
+    final back = await repo.byId('20261012-090000-000');
+    expect(back, r);
+
+    expect(await repo.byId('nope'), isNull);
+  });
+
+  test('upsert 同 id 覆盖旧记录', () async {
+    final r = makeRecording('r1', DateTime(2026, 10, 12, 9));
+    await repo.upsert(r);
+    await repo.upsert(r.copyWith(status: ProcessingStatus.transcribed, denoisedPath: '/d.wav'));
+
+    final back = await repo.byId('r1');
+    expect(back!.status, ProcessingStatus.transcribed);
+    expect(back.denoisedPath, '/d.wav');
+  });
+
+  test('byDay 返回本地当天片段，升序，午夜边界正确', () async {
+    final day = DateTime(2026, 10, 12);
+    await repo.upsert(makeRecording('a', DateTime(2026, 10, 12, 23, 59, 59, 999)));
+    await repo.upsert(makeRecording('b', DateTime(2026, 10, 12)));
+    await repo.upsert(makeRecording('c', DateTime(2026, 10, 12, 8)));
+    // 边界外：前一天最后一毫秒、次日第一毫秒。
+    await repo.upsert(makeRecording('prev', DateTime(2026, 10, 11, 23, 59, 59, 999)));
+    await repo.upsert(makeRecording('next', DateTime(2026, 10, 13)));
+
+    final rows = await repo.byDay(day);
+    expect(rows.map((r) => r.id).toList(), ['b', 'c', 'a']);
+  });
+
+  test('pending 只返回 recorded/denoised/failed 且按开始时间升序', () async {
+    final day = DateTime(2026, 10, 12);
+    await repo.upsert(
+      makeRecording('a', day.add(const Duration(hours: 3)), status: ProcessingStatus.transcribed),
+    );
+    await repo.upsert(
+      makeRecording(
+        'b',
+        day.add(const Duration(hours: 1)),
+        status: ProcessingStatus.failed,
+        error: 'x',
+      ),
+    );
+    await repo.upsert(
+      makeRecording('c', day.add(const Duration(hours: 2)), status: ProcessingStatus.denoised),
+    );
+    await repo.upsert(makeRecording('d', day.add(const Duration(hours: 4))));
+
+    final rows = await repo.pending();
+    expect(rows.map((r) => r.id).toList(), ['b', 'c', 'd']);
+  });
+
+  test('watchDay 发出初始值并在写入后更新', () async {
+    final day = DateTime(2026, 10, 12);
+    final emitted = <List<Recording>>[];
+    final sub = repo.watchDay(day).listen(emitted.add);
+    await pumpEventQueue();
+
+    await repo.upsert(makeRecording('a', day.add(const Duration(hours: 1))));
+    await pumpEventQueue();
+    await repo.upsert(makeRecording('b', day.add(const Duration(hours: 2))));
+    await pumpEventQueue();
+    // 不属于当天的写入不触发有效变化（行集不变也可能重发相同快照）。
+    await sub.cancel();
+
+    expect(emitted.first, isEmpty);
+    expect(emitted.last.map((r) => r.id), containsAll(['a', 'b']));
+    expect(emitted.last.length, 2);
+  });
+
+  test('delete 删除指定录音', () async {
+    await repo.upsert(makeRecording('a', DateTime(2026)));
+    await repo.upsert(makeRecording('b', DateTime(2026)));
+    await repo.delete('a');
+
+    expect(await repo.byId('a'), isNull);
+    expect(await repo.byId('b'), isNotNull);
+  });
+}
