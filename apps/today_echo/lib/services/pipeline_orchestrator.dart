@@ -1,0 +1,159 @@
+/// 后处理的自动触发编排与磁盘兜底检查。
+///
+/// 触发时机（三个入口都调 PostProcessor.processPending()，其内部有防重入）：
+/// - 启动时跑一次（补上上次退出后遗留的待处理片段）；
+/// - 录音状态从 recording 回到 listening（一个片段刚写完）；
+/// - 充电状态从非充电变为充电（插上电源即处理积压）。
+///
+/// 另含 [DiskWatchdog]：Android 前台服务 isolate 内查不了磁盘空间（独立
+/// FlutterEngine，主 Activity 的 MethodChannel 不可达），由主 isolate 在
+/// 监听期间周期性检查，低于阈值时停止监听并通知用户。
+library;
+
+import 'dart:async';
+
+import 'package:echo_core/echo_core.dart';
+
+/// 自动触发的后处理入口（PostProcessor.processPending 的函数形态，便于测试替换）。
+typedef AutoPostProcessor = Future<void> Function();
+
+/// 编排器。
+final class PipelineOrchestrator {
+  PipelineOrchestrator({
+    required this._recorder,
+    required this._pipeline,
+    this._powerState,
+    this.diskWatchdog,
+    this._onError,
+  });
+
+  final RecorderController _recorder;
+  final AutoPostProcessor _pipeline;
+  final PowerState? _powerState;
+  final void Function(Object error, StackTrace stackTrace)? _onError;
+
+  /// 可选的磁盘兜底检查（Android 上注入，macOS 由引擎自身检查）。
+  final DiskWatchdog? diskWatchdog;
+
+  final List<StreamSubscription<void>> _subscriptions = [];
+  bool _wasRecording = false;
+  bool _wasCharging = false;
+
+  /// 是否已启动。
+  bool get isRunning => _subscriptions.isNotEmpty;
+
+  /// 启动全部触发源。立即跑一次后处理（启动补跑）。
+  Future<void> start() async {
+    if (isRunning) {
+      return;
+    }
+    _subscriptions.add(_recorder.status.listen(_onRecorderStatus));
+    final powerState = _powerState;
+    if (powerState != null) {
+      _subscriptions.add(
+        powerState.watchCharging().listen(
+          _onChargingChanged,
+          onError: (Object error, StackTrace stackTrace) => _onError?.call(error, stackTrace),
+        ),
+      );
+    }
+    diskWatchdog?.start();
+    await _pipeline();
+  }
+
+  /// 停止全部触发源。
+  Future<void> stop() async {
+    for (final sub in _subscriptions) {
+      await sub.cancel();
+    }
+    _subscriptions.clear();
+    diskWatchdog?.stop();
+  }
+
+  /// 状态切换处理（公开便于直接测试相位映射）。
+  void _onRecorderStatus(RecorderStatus status) {
+    final isRecording = status.phase == RecorderPhase.recording;
+    final justFinished = _wasRecording && status.phase == RecorderPhase.listening;
+    _wasRecording = isRecording;
+    if (justFinished) {
+      _runPostProcessing();
+    }
+  }
+
+  /// 充电状态变化处理（公开便于直接测试）。
+  void _onChargingChanged(bool charging) {
+    final justPluggedIn = charging && !_wasCharging;
+    _wasCharging = charging;
+    if (justPluggedIn) {
+      _runPostProcessing();
+    }
+  }
+
+  void _runPostProcessing() {
+    _pipeline().catchError((Object error, StackTrace stackTrace) {
+      _onError?.call(error, stackTrace);
+    });
+  }
+}
+
+/// 返回当前磁盘阈值字节数（读设置，可随设置变化）。
+typedef MinFreeBytesLoader = Future<int> Function();
+
+/// 监听期间的磁盘空间兜底检查。
+final class DiskWatchdog {
+  DiskWatchdog({
+    required this.diskSpace,
+    required this.dataDir,
+    required this.minFreeBytes,
+    required this.onBelowThreshold,
+    this.interval = const Duration(minutes: 1),
+  });
+
+  /// 磁盘空间查询（主 isolate 的可用实现）。
+  final DiskSpace diskSpace;
+
+  /// 数据目录（其所在卷即录音写盘的卷）。
+  final String dataDir;
+
+  /// 当前阈值字节数（读设置，可随设置变化）。
+  final MinFreeBytesLoader minFreeBytes;
+
+  /// 低于阈值时的动作（通常：停止监听 + 通知用户）。
+  final Future<void> Function(int freeBytes) onBelowThreshold;
+
+  /// 检查间隔。
+  final Duration interval;
+
+  Timer? _timer;
+  var _acting = false;
+
+  bool get isRunning => _timer != null;
+
+  void start() {
+    _timer ??= Timer.periodic(interval, (_) => check());
+  }
+
+  void stop() {
+    _timer?.cancel();
+    _timer = null;
+  }
+
+  /// 立即检查一次（公开便于测试）。异常静默（查不到就下次再查）。
+  Future<void> check() async {
+    if (_acting || _timer == null) {
+      return;
+    }
+    _acting = true;
+    try {
+      final free = await diskSpace.freeBytes(dataDir);
+      final threshold = await minFreeBytes();
+      if (free < threshold) {
+        await onBelowThreshold(free);
+      }
+    } catch (_) {
+      // 查询失败不阻塞录音，等下一轮。
+    } finally {
+      _acting = false;
+    }
+  }
+}

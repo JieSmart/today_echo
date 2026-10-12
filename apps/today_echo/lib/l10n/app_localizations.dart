@@ -519,6 +519,18 @@ abstract class AppLocalizations {
   /// **'开机自启'**
   String get launchAtStartup;
 
+  /// No description provided for @ignoreBatteryOptimization.
+  ///
+  /// In zh, this message translates to:
+  /// **'忽略电池优化（部分国产 ROM 需要白名单才能稳定后台监听）'**
+  String get ignoreBatteryOptimization;
+
+  /// No description provided for @ignoreBatteryOptimizationAction.
+  ///
+  /// In zh, this message translates to:
+  /// **'去设置开启'**
+  String get ignoreBatteryOptimizationAction;
+
   /// No description provided for @followSystemLocale.
   ///
   /// In zh, this message translates to:

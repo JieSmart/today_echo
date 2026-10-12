@@ -236,6 +236,13 @@ class AppLocalizationsEn extends AppLocalizations {
   String get launchAtStartup => 'Launch at startup';
 
   @override
+  String get ignoreBatteryOptimization =>
+      'Ignore battery optimization (needed for reliable background listening on some Android ROMs)';
+
+  @override
+  String get ignoreBatteryOptimizationAction => 'Open settings';
+
+  @override
   String get followSystemLocale => 'Follow system language';
 
   @override

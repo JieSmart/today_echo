@@ -1,0 +1,104 @@
+/// 桌面（macOS）侧的录音控制器：引擎直接跑在主 isolate。
+///
+/// macOS 没有前台服务约束，常驻的是主 isolate 本身；引擎按需装配，
+/// 设置变化（静音超时 / 磁盘阈值）后通过 [rebuildEngine] 重建。
+library;
+
+import 'dart:async';
+
+import 'package:echo_core/echo_core.dart';
+
+import 'recording_engine.dart';
+
+/// 包装一套可重建的录音引擎，实现 [RecorderController]。
+final class DesktopRecorderController implements RecorderController {
+  DesktopRecorderController({required this._engineFactory, this._onError});
+
+  final RecordingEngine Function() _engineFactory;
+  final void Function(Object error, StackTrace stackTrace)? _onError;
+
+  RecordingEngine? _engine;
+  StreamSubscription<RecorderStatus>? _subscription;
+  final _statusController = StreamController<RecorderStatus>.broadcast();
+  RecorderStatus _current = RecorderStatus.stopped;
+  var _rebuilding = false;
+
+  @override
+  RecorderStatus get current => _current;
+
+  @override
+  Stream<RecorderStatus> get status => _statusController.stream;
+
+  /// 是否持有引擎（监听中 / 暂停中为 true）。
+  bool get hasEngine => _engine != null;
+
+  @override
+  Future<void> startListening() async {
+    if (_engine != null) {
+      // 已在监听；暂停态（如磁盘不足恢复后）重试时重建引擎以重新检查。
+      if (_current.phase == RecorderPhase.paused && !_rebuilding) {
+        await rebuildEngine();
+      }
+      return;
+    }
+    await _startEngine();
+  }
+
+  @override
+  Future<void> stopListening() async {
+    await _teardownEngine();
+    _current = RecorderStatus.stopped;
+    _statusController.add(RecorderStatus.stopped);
+  }
+
+  /// 设置变化后重建引擎（监听中会先收尾当前片段再以新配置启动）。
+  Future<void> rebuildEngine() async {
+    if (_engine == null || _rebuilding) {
+      return;
+    }
+    _rebuilding = true;
+    try {
+      await _teardownEngine();
+      await _startEngine();
+    } finally {
+      _rebuilding = false;
+    }
+  }
+
+  Future<void> _startEngine() async {
+    final RecordingEngine engine;
+    try {
+      engine = _engineFactory();
+    } catch (error, stackTrace) {
+      _onError?.call(error, stackTrace);
+      _current = RecorderStatus(phase: RecorderPhase.paused, pauseReason: '无法装配录音引擎：$error');
+      _statusController.add(_current);
+      return;
+    }
+    _subscription = engine.recorder.status.listen((status) {
+      _current = status;
+      _statusController.add(status);
+    });
+    _engine = engine;
+    await engine.recorder.startListening();
+  }
+
+  Future<void> _teardownEngine() async {
+    final engine = _engine;
+    if (engine == null) {
+      return;
+    }
+    _engine = null;
+    final subscription = _subscription;
+    _subscription = null;
+    await subscription?.cancel();
+    await engine.recorder.stopListening();
+    engine.vad.dispose();
+  }
+
+  /// 释放资源（测试用）。
+  Future<void> dispose() async {
+    await _teardownEngine();
+    await _statusController.close();
+  }
+}

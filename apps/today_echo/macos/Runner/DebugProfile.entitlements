@@ -2,7 +2,13 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
+	<!-- Debug 构建不沙箱：集成测试需要读写宿主临时目录的数据根并软链模型。
+	     Release 保持沙箱（上传 App Store / 正常分发不受影响）。 -->
 	<key>com.apple.security.app-sandbox</key>
+	<false/>
+	<key>com.apple.security.device.audio-input</key>
+	<true/>
+	<key>com.apple.security.network.client</key>
 	<true/>
 	<key>com.apple.security.cs.allow-jit</key>
 	<true/>

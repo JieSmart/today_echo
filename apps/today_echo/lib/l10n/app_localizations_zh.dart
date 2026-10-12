@@ -235,6 +235,12 @@ class AppLocalizationsZh extends AppLocalizations {
   String get launchAtStartup => '开机自启';
 
   @override
+  String get ignoreBatteryOptimization => '忽略电池优化（部分国产 ROM 需要白名单才能稳定后台监听）';
+
+  @override
+  String get ignoreBatteryOptimizationAction => '去设置开启';
+
+  @override
   String get followSystemLocale => '语言跟随系统';
 
   @override

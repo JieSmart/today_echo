@@ -28,5 +28,7 @@
 	<string>MainMenu</string>
 	<key>NSPrincipalClass</key>
 	<string>NSApplication</string>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>今日回响需要使用麦克风，以便在本地记录和整理您同意录制的对话（录音不会上传）。</string>
 </dict>
 </plist>
