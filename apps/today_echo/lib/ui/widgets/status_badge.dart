@@ -1,4 +1,5 @@
 /// 片段处理状态徽标：待处理 / 已降噪 / 已转写 / 失败。
+/// 文字徽标为主，已转写才带一点主色底。
 library;
 
 import 'package:echo_core/echo_core.dart';
@@ -18,24 +19,12 @@ final class StatusBadge extends StatelessWidget {
     final l10n = AppLocalizations.of(context)!;
     final scheme = Theme.of(context).colorScheme;
     final (String label, Color bg, Color fg) = switch (status) {
-      ProcessingStatus.recorded => (
-        l10n.statusRecorded,
-        scheme.surfaceContainerHighest,
-        scheme.onSurface,
-      ),
-      ProcessingStatus.denoised => (
-        l10n.statusDenoised,
-        scheme.secondaryContainer,
-        scheme.onSecondaryContainer,
-      ),
-      ProcessingStatus.completed => (
-        l10n.statusTranscribed,
-        scheme.primaryContainer,
-        scheme.onPrimaryContainer,
-      ),
+      ProcessingStatus.recorded => (l10n.statusRecorded, scheme.surfaceContainerHighest, scheme.onSurfaceVariant),
+      ProcessingStatus.denoised => (l10n.statusDenoised, scheme.surfaceContainerHighest, scheme.onSurfaceVariant),
+      ProcessingStatus.completed => (l10n.statusTranscribed, scheme.primaryContainer, scheme.onPrimaryContainer),
       ProcessingStatus.failed => (
         l10n.statusFailed,
-        EchoColors.error.withValues(alpha: 0.15),
+        EchoColors.error.withValues(alpha: 0.12),
         EchoColors.error,
       ),
     };

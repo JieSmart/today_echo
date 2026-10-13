@@ -30,7 +30,7 @@ void main() {
 
     // 第 3 步：环境检查结果与推荐档位。
     expect(find.text('本机语音模型'), findsWidgets);
-    expect(find.text('GitHub · 2.4 MB/s'), findsOneWidget);
+    expect(find.text('GitHub 可用'), findsOneWidget);
     expect(find.text('60.2 GB 可用'), findsOneWidget);
     expect(find.text('24 GB'), findsOneWidget);
     expect(find.text('macOS 26.6 · Apple M4 Pro'), findsOneWidget);

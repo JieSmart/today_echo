@@ -876,8 +876,14 @@ abstract class AppLocalizations {
   /// No description provided for @envNetworkOk.
   ///
   /// In zh, this message translates to:
-  /// **'{source} · {speed}'**
-  String envNetworkOk(String source, String speed);
+  /// **'{source} 可用'**
+  String envNetworkOk(String source);
+
+  /// No description provided for @envNetworkReachable.
+  ///
+  /// In zh, this message translates to:
+  /// **'可用'**
+  String get envNetworkReachable;
 
   /// No description provided for @envNetworkDown.
   ///

@@ -54,8 +54,8 @@ void main() {
     await tester.pump(const Duration(milliseconds: 300));
     await tester.pumpAndSettle();
 
-    // 点击结果卡片（RichText 本身不可命中，点它的 ListTile）。
-    await tester.tap(find.byType(ListTile).first);
+    // 点击结果行：RichText 不可直接命中，用其下方的时间戳行定位父级 InkWell。
+    await tester.tap(find.text('10:30').first);
     await tester.pumpAndSettle();
 
     // 已进入片段详情。

@@ -49,7 +49,8 @@ void main() {
 
     await tester.pump(const Duration(milliseconds: 350)); // demo 300ms 后进入录音
     expect(find.text('录音中'), findsOneWidget);
-    expect(find.textContaining('已录'), findsOneWidget);
+    // 计时数字直接显示在状态行右侧（等宽计时，无「已录」前缀）。
+    expect(find.byKey(const Key('toggle-listening')), findsOneWidget);
 
     // 再点一次 → 停止。
     await tester.tap(find.byTooltip('停止监听'));

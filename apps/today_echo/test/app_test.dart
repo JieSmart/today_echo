@@ -35,8 +35,8 @@ void main() {
     setWindowSize(tester, const Size(900, 1000));
     await pumpApp(tester, backend);
 
-    // 点击时间轴第一个片段（09:00 的已转写片段）。
-    await tester.tap(find.text('09:00 – 09:03 · 3:12'));
+    // 点击时间轴第一个片段（09:00 开始、时长 3:12 的已转写片段）。
+    await tester.tap(find.text('09:00'));
     await tester.pumpAndSettle();
 
     expect(find.text('片段详情'), findsOneWidget);

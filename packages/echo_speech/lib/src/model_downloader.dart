@@ -14,12 +14,9 @@ abstract interface class ModelDownloader {
   /// 期间以「该文件累计已接收字节数」发进度事件；出错或被 [cancel] 时以错误结束流。
   Stream<int> download({required String url, required String savePath});
 
-  /// 测速：下载 [url] 的前 [sampleBytes] 字节，返回字节/秒与首字节耗时；失败时抛出。
-  Future<({double bytesPerSecond, Duration latency})> probe(
-    String url, {
-    int sampleBytes,
-    Duration timeout,
-  });
+  /// 连通性探测：对 [url] 发 1 字节 Range 请求，能拿到 HTTP 响应即算可达，
+  /// 返回往返耗时；连不上或超时抛出。
+  Future<Duration> probe(String url, {Duration timeout});
 
   /// 取消正在进行的下载（已写入的部分保留）。
   void cancel();
@@ -96,31 +93,22 @@ final class DioModelDownloader implements ModelDownloader {
   }
 
   @override
-  Future<({double bytesPerSecond, Duration latency})> probe(
-    String url, {
-    int sampleBytes = 1024 * 1024,
-    Duration timeout = const Duration(seconds: 6),
-  }) async {
+  Future<Duration> probe(String url, {Duration timeout = const Duration(seconds: 10)}) async {
     final watch = Stopwatch()..start();
     final token = CancelToken();
     final timer = Timer(timeout, token.cancel);
     try {
-      final response = await _dio.get<ResponseBody>(
+      // 只取 1 个字节：与 curl 探活同量级，响应头到达即认为网络可达，
+      // 不再依赖短时间内拉满 1MB 的下载速度。
+      await _dio.get<ResponseBody>(
         url,
         cancelToken: token,
         options: Options(
           responseType: ResponseType.stream,
-          headers: {HttpHeaders.rangeHeader: 'bytes=0-${sampleBytes - 1}'},
+          headers: {HttpHeaders.rangeHeader: 'bytes=0-0'},
         ),
       );
-      final latency = watch.elapsed;
-      var got = 0;
-      await for (final chunk in response.data!.stream) {
-        got += chunk.length;
-        if (got >= sampleBytes) break;
-      }
-      final secs = (watch.elapsed - latency).inMicroseconds / 1e6;
-      return (bytesPerSecond: secs <= 0 ? got.toDouble() : got / secs, latency: latency);
+      return watch.elapsed;
     } finally {
       timer.cancel();
       if (!token.isCancelled) token.cancel();

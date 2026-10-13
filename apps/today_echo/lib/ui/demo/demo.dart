@@ -459,16 +459,8 @@ base class DemoModelManager implements ModelManager {
       totalMemoryBytes: 24 << 30,
       freeDiskBytes: 60200000000,
       probes: const [
-        SourceProbe(
-          source: DownloadSource.github,
-          bytesPerSecond: 2400000,
-          latency: Duration(milliseconds: 600),
-        ),
-        SourceProbe(
-          source: DownloadSource.hfMirror,
-          bytesPerSecond: 1900000,
-          latency: Duration(milliseconds: 1400),
-        ),
+        SourceProbe(source: DownloadSource.github, latency: Duration(milliseconds: 600)),
+        SourceProbe(source: DownloadSource.hfMirror, latency: Duration(milliseconds: 1400)),
       ],
       recommended: ModelTier.medium,
       installed: await installedTier(),

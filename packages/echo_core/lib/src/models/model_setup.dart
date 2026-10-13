@@ -46,22 +46,19 @@ enum DownloadSource {
   hfMirror,
 }
 
-/// 一个下载源的测速结果。
+/// 一个下载源的连通性探测结果。
 final class SourceProbe {
-  const SourceProbe({required this.source, this.bytesPerSecond, this.latency, this.error});
+  const SourceProbe({required this.source, this.latency, this.error});
 
   final DownloadSource source;
 
-  /// 实测下载速度；不可达时为 null。
-  final double? bytesPerSecond;
-
-  /// 首字节耗时。
+  /// 探测往返耗时；不可达时为 null。
   final Duration? latency;
 
   /// 不可达的原因（已本地化的简短说明）。
   final String? error;
 
-  bool get reachable => bytesPerSecond != null;
+  bool get reachable => error == null;
 }
 
 /// 单项检查的结论。
@@ -87,7 +84,7 @@ final class EnvironmentReport {
   /// 模型目录所在卷的剩余空间；读取失败时为 null。
   final int? freeDiskBytes;
 
-  /// 各下载源测速，按速度从快到慢排列，不可达的在最后。
+  /// 各下载源连通性，可达的排前面；全部不可达时为 null。
   final List<SourceProbe> probes;
 
   /// 推荐档位。
@@ -96,7 +93,7 @@ final class EnvironmentReport {
   /// 当前已安装的档位。
   final ModelTier? installed;
 
-  /// 最快的可达下载源；全部不可达时为 null。
+  /// 第一个可达的下载源；全部不可达时为 null。
   SourceProbe? get bestSource {
     for (final p in probes) {
       if (p.reachable) return p;

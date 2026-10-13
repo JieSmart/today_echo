@@ -26,19 +26,24 @@ adaptive
 
 ## Capabilities and Constraints
 
-- Flutter 3.47 / Material 3，Android + macOS 优先，将来 iOS/Windows/Linux 并开源（Apache-2.0）。
+- Flutter 3.47 / Material 3 组件语义，Android + macOS 优先，将来 iOS/Windows/Linux 并开源（Apache-2.0）。
 - 界面中英双语（中文为主），Lucide 图标。
 - 产品名集中在 `AppIdentity` 一处配置，尚未最终确定。
 - 未定：飞书与智谱的真实联调。
 
 ## Brand Commitments
 
-- 主色橄榄绿 `#5B7C3E`，录音中状态红橙 `#C9412E`（已获用户批准）。
+- 不用绿色（用户明确不喜欢）；不用双色/多色渐变（圆环、按钮、文字都不用）。
+- 亮色主题 = 暖纸灰底 `#F1EEE8`，暗色主题 = 深夜蓝黑 `#14161A`；界面平时近乎无彩。
+- 红橙 `#C9412E` 只属于「录音中」状态（录制点、波形、计时），是界面里唯一的「正在发生」信号。
+- 靛紫 `#5B5BD6` 只做交互选中态（选中、链接、开关），不做装饰。
+- 视觉语言走「描边块 + 行式列表 + 留白」，不走 Material 默认的投影卡片；模型页保留「回响光环」深夜底（单一紫色强调，无渐变）。
 - 名字「今日回响」的意象：一天的声音在夜里回响成文字。
 
 ## Evidence on Hand
 
 无真实用户、无评测数据；模型准确率只引用上游公开说法，不得编造指标。
+视觉方向经 Pinterest 13 个参考（暗色仪表盘 / 极简录音 / 纸感日记 / 桌面播放器）交叉验证。
 
 ## Product Principles
 

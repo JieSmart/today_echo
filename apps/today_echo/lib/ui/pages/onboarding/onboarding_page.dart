@@ -209,8 +209,7 @@ final class _StepHeader extends StatelessWidget {
                       width: i == current ? 44 : 24,
                       height: 6,
                       decoration: BoxDecoration(
-                        gradient: i <= current ? Aurora.gradient : null,
-                        color: i <= current ? null : Colors.white.withValues(alpha: 0.24),
+                        color: i <= current ? Aurora.violet : Colors.white.withValues(alpha: 0.24),
                         borderRadius: BorderRadius.circular(3),
                       ),
                     ),

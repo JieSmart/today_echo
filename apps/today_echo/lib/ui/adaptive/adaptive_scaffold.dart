@@ -1,6 +1,8 @@
 /// 平台适配层：宽屏（≥ 840）用侧边栏 NavigationRail，窄屏用底部 NavigationBar。
+/// 桌面宽屏下侧栏带头部品牌区与分组标签，是常驻主导航而不是手机的旋转。
 library;
 
+import 'package:echo_core/echo_core.dart';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
@@ -34,22 +36,58 @@ final class AdaptiveScaffold extends StatelessWidget {
             shell.goBranch(index, initialLocation: index == shell.currentIndex);
 
         if (useRail) {
+          final scheme = Theme.of(context).colorScheme;
           return Scaffold(
             body: Row(
               children: [
                 SafeArea(
-                  child: NavigationRail(
-                    selectedIndex: currentIndex,
-                    onDestinationSelected: goBranch,
-                    labelType: NavigationRailLabelType.all,
-                    destinations: [
-                      for (final d in destinations)
-                        NavigationRailDestination(
-                          icon: Icon(d.icon, semanticLabel: d.label),
-                          selectedIcon: Icon(d.icon, semanticLabel: d.label),
-                          label: Text(d.label),
+                  child: Container(
+                    width: 216,
+                    color: scheme.surfaceContainerLow,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        const SizedBox(height: 20),
+                        Padding(
+                          padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
+                          child: Row(
+                            children: [
+                              Icon(LucideIcons.audioWaveform, size: 22, color: scheme.primary),
+                              const SizedBox(width: 10),
+                              Expanded(
+                                child: Text(
+                                  Localizations.localeOf(context).languageCode == 'en'
+                                      ? AppIdentity.nameEn
+                                      : AppIdentity.nameZh,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
                         ),
-                    ],
+                        Expanded(
+                          child: NavigationRail(
+                            selectedIndex: currentIndex,
+                            onDestinationSelected: goBranch,
+                            labelType: NavigationRailLabelType.all,
+                            useIndicator: true,
+                            backgroundColor: Colors.transparent,
+                            destinations: [
+                              for (final d in destinations)
+                                NavigationRailDestination(
+                                  icon: Icon(d.icon, semanticLabel: d.label),
+                                  selectedIcon: Icon(d.icon, semanticLabel: d.label),
+                                  label: Text(d.label),
+                                ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
                 ),
                 const VerticalDivider(width: 1),

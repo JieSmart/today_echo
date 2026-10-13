@@ -418,9 +418,12 @@ class AppLocalizationsZh extends AppLocalizations {
   String get envUnknown => '未知';
 
   @override
-  String envNetworkOk(String source, String speed) {
-    return '$source · $speed';
+  String envNetworkOk(String source) {
+    return '$source 可用';
   }
+
+  @override
+  String get envNetworkReachable => '可用';
 
   @override
   String get envNetworkDown => '两个下载源都连不上，请检查网络';

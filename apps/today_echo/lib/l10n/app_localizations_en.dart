@@ -428,9 +428,12 @@ class AppLocalizationsEn extends AppLocalizations {
   String get envUnknown => 'Unknown';
 
   @override
-  String envNetworkOk(String source, String speed) {
-    return '$source · $speed';
+  String envNetworkOk(String source) {
+    return '$source reachable';
   }
+
+  @override
+  String get envNetworkReachable => 'reachable';
 
   @override
   String get envNetworkDown => 'Neither download source is reachable. Check your connection.';

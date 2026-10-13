@@ -33,7 +33,7 @@ abstract interface class ModelManager {
   /// 各档的下载与占用体积（不联网，来自内置清单）。
   List<ModelTierInfo> tiers();
 
-  /// 环境检查：系统、内存、剩余空间、各下载源测速，并给出推荐档位。
+  /// 环境检查：系统、内存、剩余空间、各下载源连通性，并给出推荐档位。
   Future<EnvironmentReport> checkEnvironment();
 
   /// 下载 [tier] 所需的全部文件。已存在且校验通过的文件跳过；中断后可续传。

@@ -1,4 +1,4 @@
-/// 模型管理实现：环境检查（测速选源、空间、内存）→ 按档逐文件下载（断点续传）→
+/// 模型管理实现：环境检查（连通性选源、空间、内存）→ 按档逐文件下载（断点续传）→
 /// sha256 校验 → 原子落盘 → 清理其他档位的独有文件。
 ///
 /// 目录布局：`<modelsRoot>/<ModelFile.path>`；下载中的文件写在 `<path>.part`，
@@ -172,7 +172,7 @@ final class SherpaModelManager implements ModelManager {
     final probes = await Future.wait([for (final source in DownloadSource.values) _probe(source)]);
     probes.sort((a, b) {
       if (a.reachable != b.reachable) return a.reachable ? -1 : 1;
-      return (b.bytesPerSecond ?? 0).compareTo(a.bytesPerSecond ?? 0);
+      return (a.latency ?? Duration.zero).compareTo(b.latency ?? Duration.zero);
     });
     return probes;
   }
@@ -180,7 +180,7 @@ final class SherpaModelManager implements ModelManager {
   Future<SourceProbe> _probe(DownloadSource source) async {
     try {
       final r = await _downloader.probe(_probeFile.urlFor(source));
-      return SourceProbe(source: source, bytesPerSecond: r.bytesPerSecond, latency: r.latency);
+      return SourceProbe(source: source, latency: r);
     } catch (_) {
       return SourceProbe(source: source, error: '连接失败');
     }

@@ -63,7 +63,7 @@ void main() {
       }
     });
 
-    test('测速文件两个来源都有单文件版本', () {
+    test('探测文件两个来源都有单文件版本', () {
       expect(kProbeFile.github, isNotNull);
     });
   });

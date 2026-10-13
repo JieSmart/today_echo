@@ -18,20 +18,8 @@ final class DateSwitcher extends ConsumerWidget {
 
   DateTime get _startOfDay => DateTime(day.year, day.month, day.day);
 
-  Future<void> _shift(BuildContext context, WidgetRef ref, int days) async {
+  Future<void> _shift(WidgetRef ref, int days) async {
     ref.read(selectedDayProvider.notifier).shift(days);
-  }
-
-  Future<void> _pickDate(BuildContext context, WidgetRef ref) async {
-    final picked = await showDatePicker(
-      context: context,
-      initialDate: _startOfDay,
-      firstDate: DateTime(2020),
-      lastDate: DateTime.now().add(const Duration(days: 1)),
-    );
-    if (picked != null) {
-      ref.read(selectedDayProvider.notifier).set(DateTime(picked.year, picked.month, picked.day));
-    }
   }
 
   @override
@@ -41,21 +29,23 @@ final class DateSwitcher extends ConsumerWidget {
       children: [
         IconButton(
           tooltip: l10n.prevDay,
-          onPressed: () => _shift(context, ref, -1),
+          onPressed: () => _shift(ref, -1),
           icon: const Icon(LucideIcons.chevronLeft, semanticLabel: 'prev'),
         ),
         Expanded(
           child: Center(
-            child: TextButton.icon(
-              onPressed: () => _pickDate(context, ref),
-              icon: const Icon(LucideIcons.calendarDays, size: 18),
-              label: Text(formatDate(_startOfDay, locale: Intl.getCurrentLocale())),
+            child: Text(
+              formatDate(_startOfDay, locale: Intl.getCurrentLocale()),
+              style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                fontWeight: FontWeight.w600,
+                fontFeatures: const [FontFeature.tabularFigures()],
+              ),
             ),
           ),
         ),
         IconButton(
           tooltip: l10n.nextDay,
-          onPressed: () => _shift(context, ref, 1),
+          onPressed: () => _shift(ref, 1),
           icon: const Icon(LucideIcons.chevronRight, semanticLabel: 'next'),
         ),
       ],

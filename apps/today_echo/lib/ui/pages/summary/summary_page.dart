@@ -1,4 +1,5 @@
 /// 总结页：某天的 Markdown 总结 + 重新生成 / 飞书链接 / 空态「立即生成」。
+/// 正文阅读区限制行宽；宽屏左操作栏 + 右正文。
 library;
 
 import 'package:echo_core/echo_core.dart';
@@ -10,6 +11,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../../l10n/app_localizations.dart';
 import '../../providers/providers.dart';
+import '../../widgets/page_layout.dart';
 import '../today/date_switcher.dart';
 import 'summary_day_header.dart';
 
@@ -51,29 +53,28 @@ final class _SummaryPageState extends ConsumerState<SummaryPage> {
 
     return Scaffold(
       appBar: AppBar(title: Text(l10n.tabSummary)),
-      body: Align(
-        alignment: Alignment.topCenter,
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 720),
-          child: ListView(
-            padding: const EdgeInsets.all(16),
-            children: [
-              SummaryDayHeader(day: day),
-              DateSwitcher(day: day),
-              const SizedBox(height: 12),
-              summaryAsync.when(
-                loading: () => const Center(
-                  child: Padding(padding: EdgeInsets.all(24), child: CircularProgressIndicator()),
+      body: SafeArea(
+        child: PageFrame(
+          child: PagePadding(
+            child: ListView(
+              children: [
+                SummaryDayHeader(day: day),
+                DateSwitcher(day: day),
+                const SizedBox(height: 12),
+                summaryAsync.when(
+                  loading: () => const Center(
+                    child: Padding(padding: EdgeInsets.all(24), child: CircularProgressIndicator()),
+                  ),
+                  error: (error, _) => Center(child: Text('${l10n.loadFailed}: $error')),
+                  data: (summary) => _SummaryBody(
+                    summary: summary,
+                    generating: _generating,
+                    generateError: _generateError,
+                    onGenerate: () => _generate(day),
+                  ),
                 ),
-                error: (error, _) => Center(child: Text('${l10n.loadFailed}: $error')),
-                data: (summary) => _SummaryBody(
-                  summary: summary,
-                  generating: _generating,
-                  generateError: _generateError,
-                  onGenerate: () => _generate(day),
-                ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       ),
@@ -180,7 +181,20 @@ final class _SummaryBody extends StatelessWidget {
           ],
         ),
         const SizedBox(height: 8),
-        MarkdownBody(key: const Key('summary-markdown'), data: summary!.markdown, selectable: true),
+        // 阅读行宽：Markdown 正文限制在舒适区间，宽屏不全宽拉满。
+        Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 680),
+            child: SizedBox(
+              width: double.infinity,
+              child: MarkdownBody(
+                key: const Key('summary-markdown'),
+                data: summary!.markdown,
+                selectable: true,
+              ),
+            ),
+          ),
+        ),
       ],
     );
   }

@@ -1,5 +1,6 @@
-/// 顶部录音状态卡：监听中 / 录音中（计时） / 已暂停（原因） / 已停止，
-/// 一个大开关按钮；另有后处理进度「还有 N 段待处理」+「立即处理」。
+/// 顶部录音状态卡：监听中 / 录音中（计时） / 已暂停（原因） / 已停止。
+/// 录音中时整块变成墨黑底 + 红橙录制点 + 白波形与大号计时（「状态即颜色」），
+/// 平时是暖纸上的细描边块。另有后处理「还有 N 段待处理」+「立即处理」。
 library;
 
 import 'dart:async';
@@ -64,75 +65,76 @@ final class _RecordingStatusCardState extends ConsumerState<RecordingStatusCard>
     final status = statusAsync.value ?? RecorderStatus.stopped;
     _ensureTicker(status);
 
+    final recording = status.phase == RecorderPhase.recording;
     final (String title, Color accent) = switch (status.phase) {
       RecorderPhase.stopped => (l10n.recorderStopped, scheme.onSurfaceVariant),
-      RecorderPhase.listening => (l10n.recorderListening, scheme.primary),
+      RecorderPhase.listening => (l10n.recorderListening, scheme.onSurfaceVariant),
       RecorderPhase.recording => (l10n.recorderRecording, EchoColors.recording),
-      RecorderPhase.paused => (l10n.recorderPaused, scheme.tertiary),
+      RecorderPhase.paused => (l10n.recorderPaused, scheme.onSurfaceVariant),
     };
 
-    return Card(
-      color: status.phase == RecorderPhase.recording
-          ? EchoColors.recording.withValues(alpha: 0.08)
-          : null,
+    return Container(
+      decoration: BoxDecoration(
+        color: recording ? EchoColors.paperInk : scheme.surface,
+        borderRadius: BorderRadius.circular(20),
+        border: recording ? null : Border.all(color: scheme.outlineVariant),
+      ),
       child: Padding(
-        padding: const EdgeInsets.all(16),
+        padding: const EdgeInsets.all(20),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Row(
               children: [
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(
-                        children: [
-                          if (status.phase == RecorderPhase.recording)
-                            Padding(
-                              padding: const EdgeInsets.only(right: 8),
-                              child: Icon(LucideIcons.mic, size: 20, color: EchoColors.recording),
-                            ),
-                          Text(title, style: Theme.of(context).textTheme.titleLarge),
-                        ],
-                      ),
-                      if (status.phase == RecorderPhase.recording &&
-                          status.segmentStartedAt != null)
-                        Text(
-                          l10n.elapsed(
-                            formatDuration(DateTime.now().difference(status.segmentStartedAt!)),
-                          ),
-                          style: Theme.of(context).textTheme.bodyLarge
-                              ?.copyWith(color: EchoColors.recording, fontWeight: FontWeight.w600),
-                        ),
-                      if (status.phase == RecorderPhase.paused && status.pauseReason != null)
-                        Text(
-                          l10n.pauseReason(status.pauseReason!),
-                          style: Theme.of(context).textTheme.bodyMedium,
-                        ),
-                    ],
+                // 录制点：录音中红橙呼吸，监听中暖灰常亮。
+                Container(
+                  width: 10,
+                  height: 10,
+                  decoration: BoxDecoration(
+                    color: recording
+                        ? EchoColors.recording
+                        : status.phase == RecorderPhase.listening
+                        ? scheme.onSurfaceVariant
+                        : scheme.outlineVariant,
+                    shape: BoxShape.circle,
                   ),
                 ),
+                const SizedBox(width: 10),
+                Text(
+                  title,
+                  style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                    color: recording ? Colors.white : scheme.onSurface,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                const Spacer(),
+                if (recording && status.segmentStartedAt != null)
+                  Text(
+                    formatDuration(DateTime.now().difference(status.segmentStartedAt!)),
+                    style: Theme.of(context).textTheme.headlineSmall?.copyWith(
+                      color: Colors.white,
+                      fontWeight: FontWeight.w600,
+                      fontFeatures: const [FontFeature.tabularFigures()],
+                    ),
+                  ),
+                const SizedBox(width: 16),
                 // 大开关按钮。
                 IconButton.filledTonal(
                   key: const Key('toggle-listening'),
                   tooltip: status.phase == RecorderPhase.stopped
                       ? l10n.startListening
                       : l10n.stopListening,
-                  iconSize: 36,
                   style: IconButton.styleFrom(
-                    backgroundColor: status.phase == RecorderPhase.stopped
-                        ? scheme.primaryContainer
-                        : EchoColors.recording.withValues(alpha: 0.15),
+                    backgroundColor: recording
+                        ? Colors.white.withValues(alpha: 0.12)
+                        : scheme.primaryContainer,
                   ),
                   onPressed: () => _toggle(controller, status),
                   icon: Icon(
                     status.phase == RecorderPhase.stopped
                         ? LucideIcons.mic
                         : LucideIcons.circleStop,
-                    color: status.phase == RecorderPhase.stopped
-                        ? scheme.primary
-                        : EchoColors.recording,
+                    color: recording ? Colors.white : scheme.primary,
                     semanticLabel: status.phase == RecorderPhase.stopped
                         ? l10n.startListening
                         : l10n.stopListening,
@@ -142,14 +144,30 @@ final class _RecordingStatusCardState extends ConsumerState<RecordingStatusCard>
             ),
             if (status.phase == RecorderPhase.listening ||
                 status.phase == RecorderPhase.recording) ...[
-              const SizedBox(height: 12),
+              const SizedBox(height: 16),
               LiveWaveform(key: ValueKey('waveform-${status.phase.name}')),
+            ],
+            if (status.phase == RecorderPhase.paused && status.pauseReason != null) ...[
+              const SizedBox(height: 12),
+              Text(
+                l10n.pauseReason(status.pauseReason!),
+                style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                  color: recording ? Colors.white70 : scheme.onSurfaceVariant,
+                ),
+              ),
             ],
             if (pipeline.pending > 0) ...[
               const SizedBox(height: 12),
               Row(
                 children: [
-                  Expanded(child: Text(l10n.pendingSegments(pipeline.pending))),
+                  Expanded(
+                    child: Text(
+                      l10n.pendingSegments(pipeline.pending),
+                      style: TextStyle(
+                        color: recording ? Colors.white70 : scheme.onSurfaceVariant,
+                      ),
+                    ),
+                  ),
                   TextButton(
                     key: const Key('process-now'),
                     onPressed: pipeline.isBusy

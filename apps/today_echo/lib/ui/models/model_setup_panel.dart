@@ -287,7 +287,7 @@ final class _TierPill extends StatelessWidget {
           alignment: Alignment.center,
           padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
           decoration: BoxDecoration(
-            gradient: selected ? Aurora.selectedGradient : null,
+            color: selected ? Aurora.violet : null,
             borderRadius: BorderRadius.circular(999),
           ),
           child: Row(
@@ -515,16 +515,13 @@ final class _EnvironmentChecks extends StatelessWidget {
           label: l10n.envNetwork,
           value: best == null
               ? l10n.envNetworkDown
-              : l10n.envNetworkOk(
-                  sourceLabel(best.source, l10n),
-                  formatSpeed(best.bytesPerSecond!),
-                ),
+              : l10n.envNetworkOk(sourceLabel(best.source, l10n)),
           level: report.network,
           detail: best == null
               ? null
               : [
                   for (final p in report.probes.skip(1))
-                    '${sourceLabel(p.source, l10n)} ${p.reachable ? formatSpeed(p.bytesPerSecond!) : (p.error ?? '')}',
+                    '${sourceLabel(p.source, l10n)} ${p.reachable ? l10n.envNetworkReachable : (p.error ?? '')}',
                 ].join(' · '),
         ),
       );

@@ -2,7 +2,6 @@
 library;
 
 import 'package:echo_core/echo_core.dart';
-import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:today_echo/ui/demo/demo.dart';
@@ -18,22 +17,20 @@ void main() {
     final backend = DemoBackend();
     await _pump(tester, backend);
 
-    // 4 个时间轴卡片（RecordingStatusCard 不含 ListTile）。
-    expect(find.byType(ListTile), findsNWidgets(4));
+    // 4 个时间轴行（行式列表不再用 ListTile，用开始时间列定位）。
+    expect(find.text('09:00'), findsOneWidget);
+    expect(find.text('10:30'), findsOneWidget);
+    expect(find.text('14:00'), findsOneWidget);
+    expect(find.text('16:00'), findsOneWidget);
     expect(find.text('已转写'), findsOneWidget);
     expect(find.text('已降噪'), findsOneWidget);
     expect(find.text('待处理'), findsOneWidget);
     expect(find.text('失败'), findsOneWidget);
 
-    // 升序：第一个 tile 的时间早于第二个。
-    final times = find.textContaining('–');
-    expect(times, findsNWidgets(4));
-    final firstTile = tester.widget<ListTile>(find.byType(ListTile).first);
-    final secondTile = tester.widget<ListTile>(find.byType(ListTile).at(1));
-    final firstStart = (firstTile.title! as Text).data!;
-    final secondStart = (secondTile.title! as Text).data!;
-    // 09:00 < 10:30（'0' < '1' 字典序即时间序）。
-    expect(firstStart.compareTo(secondStart), isNegative);
+    // 升序：09:00 行在 10:30 行上方。
+    final firstTop = tester.getTopLeft(find.text('09:00')).dy;
+    final secondTop = tester.getTopLeft(find.text('10:30')).dy;
+    expect(firstTop, lessThan(secondTop));
   });
 
   testWidgets('日期切换到没有录音的一天显示空态', (tester) async {

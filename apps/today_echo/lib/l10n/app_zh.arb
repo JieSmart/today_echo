@@ -193,17 +193,15 @@
     "envMemory": "内存",
     "envSystem": "系统",
     "envUnknown": "未知",
-    "envNetworkOk": "{source} · {speed}",
+    "envNetworkOk": "{source} 可用",
     "@envNetworkOk": {
         "placeholders": {
             "source": {
                 "type": "String"
-            },
-            "speed": {
-                "type": "String"
             }
         }
     },
+    "envNetworkReachable": "可用",
     "envNetworkDown": "两个下载源都连不上，请检查网络",
     "envDiskFree": "{size} 可用",
     "@envDiskFree": {

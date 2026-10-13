@@ -1,7 +1,8 @@
-/// 「回响 · 极光」视觉：模型下载与首次引导专用的深夜底色、极光渐变与粗光环。
+/// 「回响 · 极光」视觉：模型下载与首次引导专用的深夜底色与粗光环。
 ///
-/// 只用在模型下载相关的页面上，App 其余页面仍是橄榄绿主题。光环是进度的唯一载体：
-/// 粗环 + 柔光辉晕 + 渐变大数字；外圈虚线随下载缓慢转动，暗示「声音在扩散」。
+/// 只用在模型下载相关的页面上，App 其余页面仍是靛紫主题。光环是进度的唯一载体：
+/// 粗环 + 柔光辉晕 + 大号百分比数字，单一强调色从头到尾一致；
+/// 外圈虚线随下载缓慢转动，暗示「声音在扩散」。
 /// 系统开启「减少动态效果」时外圈不转。
 library;
 
@@ -14,7 +15,6 @@ abstract final class Aurora {
   static const night = Color(0xFF0B0A1A);
   static const violetGlow = Color(0xFF3B1F8F);
   static const tealGlow = Color(0xFF0E6E8C);
-  static const pink = Color(0xFFFF7AD9);
   static const violet = Color(0xFF8E7BFF);
   static const cyan = Color(0xFF4FD1E8);
   static const ink = Color(0xFFF4F2FF);
@@ -24,15 +24,9 @@ abstract final class Aurora {
   static const warn = Color(0xFFFFC46B);
   static const danger = Color(0xFFFF6B7D);
 
-  static const gradient = LinearGradient(colors: [pink, violet, cyan]);
+  /// 光环与进度数字的单一强调色：不做多色渐变，从头到尾一致。
+  static const ring = Color(0xFF8E7BFF);
 
-  /// 选中态胶囊：比光环更深的紫红，保证上面的白字对比度 ≥ 4.5:1。
-  static const selectedGradient = LinearGradient(colors: [Color(0xFF6A4FE8), Color(0xFFA43FC4)]);
-  static const sweep = SweepGradient(
-    colors: [pink, violet, cyan, pink],
-    stops: [0, 0.45, 0.8, 1],
-    transform: GradientRotation(-math.pi / 2),
-  );
 
   /// 极光页面的主题：在深色底上使用的 Material 组件配色。
   static ThemeData theme(ThemeData base) {
@@ -217,11 +211,6 @@ final class _RingPainter extends CustomPainter {
     final sweep = (progress.clamp(0.0, 1.0)) * 2 * math.pi;
     if (sweep <= 0.001) return;
     final start = indeterminate ? spin * 2 * math.pi * 3 - math.pi / 2 : -math.pi / 2;
-    final shader = SweepGradient(
-      colors: const [Aurora.pink, Aurora.violet, Aurora.cyan, Aurora.pink],
-      stops: const [0, 0.45, 0.8, 1],
-      transform: GradientRotation(start),
-    ).createShader(rect);
 
     // 辉晕。
     canvas.drawArc(
@@ -230,7 +219,7 @@ final class _RingPainter extends CustomPainter {
       sweep,
       false,
       Paint()
-        ..shader = shader
+        ..color = Aurora.ring
         ..style = PaintingStyle.stroke
         ..strokeWidth = stroke
         ..strokeCap = StrokeCap.round
@@ -243,7 +232,7 @@ final class _RingPainter extends CustomPainter {
       sweep,
       false,
       Paint()
-        ..shader = shader
+        ..color = Aurora.ring
         ..style = PaintingStyle.stroke
         ..strokeWidth = stroke
         ..strokeCap = StrokeCap.round,
@@ -255,7 +244,7 @@ final class _RingPainter extends CustomPainter {
       old.progress != progress || old.spin != spin || old.indeterminate != indeterminate;
 }
 
-/// 渐变填色的文字（只用于光环中心的大数字）。
+/// 光环中心的大数字（单一强调色，不用渐变填色）。
 final class AuroraText extends StatelessWidget {
   const AuroraText(this.text, {super.key, required this.style});
 
@@ -264,10 +253,6 @@ final class AuroraText extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return ShaderMask(
-      blendMode: BlendMode.srcIn,
-      shaderCallback: (bounds) => Aurora.gradient.createShader(bounds),
-      child: Text(text, style: style.copyWith(color: Colors.white)),
-    );
+    return Text(text, style: style.copyWith(color: Aurora.ring));
   }
 }

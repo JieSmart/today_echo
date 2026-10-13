@@ -207,7 +207,7 @@ final Map<ModelTier, List<ModelFile>> kTierFiles = {
   ModelTier.high: [_vadV5, _gtcrn, _pyannote, _eres2netv2, ..._qwen3],
 };
 
-/// 测速用的文件：两个来源都有单文件版本，体积适中。
+/// 连通性探测用的文件：两个来源都有单文件版本。
 const ModelFile kProbeFile = _campplus;
 
 /// 某档在本地磁盘上的模型路径，供 VAD/转写/分离/降噪加载模型用。

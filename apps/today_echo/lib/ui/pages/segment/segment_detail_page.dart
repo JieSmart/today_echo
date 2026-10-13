@@ -157,47 +157,49 @@ final class _SegmentDetailPageState extends ConsumerState<SegmentDetailPage> {
 
     return Scaffold(
       appBar: AppBar(title: Text(l10n.segmentDetail)),
-      body: Align(
-        alignment: Alignment.topCenter,
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 720),
-          child: ListView(
-            padding: const EdgeInsets.all(16),
-            children: [
-              _PlayerBar(
-                playing: _playing,
-                position: _position,
-                duration: _duration ?? const Duration(minutes: 1),
-                source: _source,
-                hasDenoised: _recording?.denoisedPath != null,
-                speed: _speed,
-                enabled: _player != null,
-                onTogglePlay: _togglePlay,
-                onSeek: _seekTo,
-                onSourceChanged: _toggleSource,
-                onSpeedChanged: _cycleSpeed,
-              ),
-              const SizedBox(height: 16),
-              transcriptAsync.when(
-                loading: () => const Center(
-                  child: Padding(padding: EdgeInsets.all(24), child: CircularProgressIndicator()),
+      body: SafeArea(
+        child: Align(
+          alignment: Alignment.topCenter,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 760),
+            child: ListView(
+              padding: const EdgeInsets.all(16),
+              children: [
+                _PlayerBar(
+                  playing: _playing,
+                  position: _position,
+                  duration: _duration ?? const Duration(minutes: 1),
+                  source: _source,
+                  hasDenoised: _recording?.denoisedPath != null,
+                  speed: _speed,
+                  enabled: _player != null,
+                  onTogglePlay: _togglePlay,
+                  onSeek: _seekTo,
+                  onSourceChanged: _toggleSource,
+                  onSpeedChanged: _cycleSpeed,
                 ),
-                error: (error, _) => Center(child: Text('${l10n.loadFailed}: $error')),
-                data: (transcript) => transcript == null || transcript.utterances.isEmpty
-                    ? Center(
-                        child: Padding(
-                          padding: const EdgeInsets.all(32),
-                          child: Text(l10n.noTranscript),
+                const SizedBox(height: 16),
+                transcriptAsync.when(
+                  loading: () => const Center(
+                    child: Padding(padding: EdgeInsets.all(24), child: CircularProgressIndicator()),
+                  ),
+                  error: (error, _) => Center(child: Text('${l10n.loadFailed}: $error')),
+                  data: (transcript) => transcript == null || transcript.utterances.isEmpty
+                      ? Center(
+                          child: Padding(
+                            padding: const EdgeInsets.all(32),
+                            child: Text(l10n.noTranscript),
+                          ),
+                        )
+                      : _TranscriptList(
+                          utterances: transcript.utterances,
+                          position: _position,
+                          playing: _playing,
+                          onSeek: _seekTo,
                         ),
-                      )
-                    : _TranscriptList(
-                        utterances: transcript.utterances,
-                        position: _position,
-                        playing: _playing,
-                        onSeek: _seekTo,
-                      ),
-              ),
-            ],
+                ),
+              ],
+            ),
           ),
         ),
       ),
@@ -236,7 +238,11 @@ final class _PlayerBar extends StatelessWidget {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
     final scheme = Theme.of(context).colorScheme;
-    return Card(
+    return Container(
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: scheme.outlineVariant),
+      ),
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
         child: Column(
@@ -354,9 +360,11 @@ final class _TranscriptList extends StatelessWidget {
                   !position.isNegative &&
                   position >= utterance.start &&
                   position < utterance.end;
-              return Card(
-                color: isCurrent ? scheme.primaryContainer.withValues(alpha: 0.6) : null,
-                margin: const EdgeInsets.symmetric(vertical: 3),
+              return Material(
+                color: isCurrent
+                    ? scheme.primaryContainer.withValues(alpha: 0.5)
+                    : Colors.transparent,
+                borderRadius: BorderRadius.circular(12),
                 child: ListTile(
                   onTap: () => onSeek(utterance.start),
                   leading: Text(

@@ -16,14 +16,14 @@ import 'package:path/path.dart' as p;
 const gh = 'https://github.com/k2-fsa/sherpa-onnx/releases/download';
 const hf = 'https://hf-mirror.com';
 
-/// 可编程的假下载器：按 URL 返回内容；可模拟续传、失败、测速结果与暂停。
+/// 可编程的假下载器：按 URL 返回内容；可模拟续传、失败、连通性与暂停。
 final class FakeDownloader implements ModelDownloader {
-  FakeDownloader(this.contents, {this.speeds = const {}});
+  FakeDownloader(this.contents, {this.reachableSources = const {}});
 
   final Map<String, List<int>> contents;
 
-  /// URL 前缀 → 测速结果（字节/秒）；缺失表示该来源不可达。
-  final Map<String, double> speeds;
+  /// URL 前缀 → 是否可达；缺失表示该来源不可达。
+  final Set<String> reachableSources;
 
   final downloads = <String>[];
   final resumedFrom = <String, int>{};
@@ -61,15 +61,9 @@ final class FakeDownloader implements ModelDownloader {
   }
 
   @override
-  Future<({double bytesPerSecond, Duration latency})> probe(
-    String url, {
-    int sampleBytes = 0,
-    Duration timeout = Duration.zero,
-  }) async {
-    for (final e in speeds.entries) {
-      if (url.startsWith(e.key)) {
-        return (bytesPerSecond: e.value, latency: const Duration(milliseconds: 50));
-      }
+  Future<Duration> probe(String url, {Duration timeout = Duration.zero}) async {
+    for (final prefix in reachableSources) {
+      if (url.startsWith(prefix)) return const Duration(milliseconds: 50);
     }
     throw const SocketException('unreachable');
   }
@@ -143,7 +137,7 @@ void main() {
 
   setUp(() async {
     root = await Directory.systemTemp.createTemp('echo_models');
-    downloader = FakeDownloader(contents(), speeds: {gh: 2e6, hf: 1e6});
+    downloader = FakeDownloader(contents(), reachableSources: {gh, hf});
   });
 
   tearDown(() => root.delete(recursive: true));
@@ -159,7 +153,7 @@ void main() {
   File onDisk(Fixture f) => File(p.join(root.path, f.path));
 
   group('环境检查', () {
-    test('测速按速度排序，最快的作为推荐来源', () async {
+    test('可达来源排在前面，第一个可达的作为推荐来源', () async {
       final report = await manager().checkEnvironment();
       expect(report.probes.map((p) => p.source), [DownloadSource.github, DownloadSource.hfMirror]);
       expect(report.bestSource!.source, DownloadSource.github);
@@ -169,7 +163,7 @@ void main() {
     });
 
     test('GitHub 不可达时选镜像；全部不可达时网络为 blocked', () async {
-      downloader = FakeDownloader(contents(), speeds: {hf: 1e6});
+      downloader = FakeDownloader(contents(), reachableSources: {hf});
       expect((await manager().checkEnvironment()).bestSource!.source, DownloadSource.hfMirror);
       downloader = FakeDownloader(contents());
       final report = await manager().checkEnvironment();
@@ -234,7 +228,7 @@ void main() {
       }
     });
 
-    test('自动选最快来源；GitHub 没有单文件的回落到镜像', () async {
+    test('自动选可达来源；GitHub 没有单文件的回落到镜像', () async {
       await manager().install(ModelTier.medium).drain<void>();
       expect(downloader.downloads, contains('$gh/fake/${shared.path}'));
       expect(downloader.downloads, contains('$hf/fake/${midHfOnly.path}'));
