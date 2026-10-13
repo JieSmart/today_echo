@@ -8,6 +8,7 @@ import 'package:go_router/go_router.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../l10n/app_localizations.dart';
+import '../theme/theme.dart';
 
 /// 侧边栏布局的最小宽度。
 const wideLayoutBreakpoint = 840.0;
@@ -37,13 +38,16 @@ final class AdaptiveScaffold extends StatelessWidget {
 
         if (useRail) {
           final scheme = Theme.of(context).colorScheme;
+          final dark = Theme.of(context).brightness == Brightness.dark;
           return Scaffold(
             body: Row(
               children: [
                 SafeArea(
                   child: Container(
                     width: 216,
-                    color: scheme.surfaceContainerLow,
+                    // 中性底色：亮色暖纸（靠描边分层），暗色比夜底略浅半档，
+                    // 不用 surfaceContainerLow 的 Material you 紫灰 tint。
+                    color: dark ? EchoColors.sidebarDark : EchoColors.sidebarLight,
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
