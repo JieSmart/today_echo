@@ -22,8 +22,13 @@ final class GoRouterHolder {
 }
 
 /// App 根组件。
+///
+/// [themeMode] 控制亮/暗主题（默认跟随系统）。注意 AppSettings 目前没有
+/// 主题字段，因此由入口（main_demo、测试等）显式传入。
 final class TodayEchoApp extends ConsumerWidget {
-  const TodayEchoApp({super.key});
+  const TodayEchoApp({super.key, this.themeMode = ThemeMode.system});
+
+  final ThemeMode themeMode;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -53,6 +58,7 @@ final class TodayEchoApp extends ConsumerWidget {
           return MaterialApp(
             theme: EchoTheme.light(),
             darkTheme: EchoTheme.dark(),
+            themeMode: themeMode,
             locale: locale,
             supportedLocales: supportedLocales,
             localizationsDelegates: delegates,
@@ -64,6 +70,7 @@ final class TodayEchoApp extends ConsumerWidget {
         return MaterialApp.router(
           theme: EchoTheme.light(),
           darkTheme: EchoTheme.dark(),
+          themeMode: themeMode,
           locale: locale,
           supportedLocales: supportedLocales,
           localizationsDelegates: delegates,

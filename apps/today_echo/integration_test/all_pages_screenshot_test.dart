@@ -29,7 +29,7 @@ Future<void> _shot(WidgetTester tester, String name) async {
   await File('$dir/$name.png').writeAsBytes(bytes!.buffer.asUint8List());
 }
 
-Future<void> _pump(WidgetTester tester, Widget home, Size size, {ThemeMode mode = ThemeMode.light}) async {
+Future<void> _pump(WidgetTester tester, Size size, {ThemeMode mode = ThemeMode.light}) async {
   tester.view.physicalSize = size * 2;
   tester.view.devicePixelRatio = 2;
   final backend = DemoBackend();
@@ -50,7 +50,7 @@ Future<void> _pump(WidgetTester tester, Widget home, Size size, {ThemeMode mode 
           locale: const Locale('zh'),
           supportedLocales: AppLocalizations.supportedLocales,
           localizationsDelegates: AppLocalizations.localizationsDelegates,
-          home: home,
+          home: TodayEchoApp(themeMode: mode),
         ),
       ),
     ),
@@ -69,7 +69,7 @@ void main() {
 
   testWidgets('截图：桌面宽屏（亮色）', (tester) async {
     const desktop = Size(1280, 800);
-    await _pump(tester, const TodayEchoApp(), desktop);
+    await _pump(tester, desktop);
 
     await _shot(tester, 'desktop-today');
     await _openTab(tester, '总结');
@@ -84,7 +84,7 @@ void main() {
 
   testWidgets('截图：手机窄屏（亮色）', (tester) async {
     const phone = Size(390, 844);
-    await _pump(tester, const TodayEchoApp(), phone);
+    await _pump(tester, phone);
 
     await _shot(tester, 'phone-today');
     await _openTab(tester, '总结');
@@ -97,7 +97,7 @@ void main() {
 
   testWidgets('截图：暗色桌面', (tester) async {
     const desktop = Size(1280, 800);
-    await _pump(tester, const TodayEchoApp(), desktop, mode: ThemeMode.dark);
+    await _pump(tester, desktop, mode: ThemeMode.dark);
     await _shot(tester, 'desktop-today-dark');
   });
 }
