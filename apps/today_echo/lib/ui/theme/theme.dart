@@ -27,6 +27,11 @@ abstract final class EchoColors {
   static const nightInk = Color(0xFFE8E6E1);
   static const nightMuted = Color(0xFF8A8F98);
   static const nightHairline = Color(0x14FFFFFF);
+
+  /// 侧栏 / 分层底色：亮色就是暖纸本体（分层靠描边，不发灰发紫），
+  /// 暗色比 night 略浅半档，替代 Material you 的 surfaceContainerLow 紫灰 tint。
+  static const sidebarLight = paper;
+  static const sidebarDark = Color(0xFF1B1E24);
 }
 
 /// 构建亮/暗两套 [ThemeData]。
@@ -45,6 +50,13 @@ abstract final class EchoTheme {
       onSurface: dark ? EchoColors.nightInk : EchoColors.paperInk,
       onSurfaceVariant: dark ? EchoColors.nightMuted : EchoColors.paperMuted,
       outlineVariant: dark ? EchoColors.nightHairline : EchoColors.paperHairline,
+      // 中和 Material you 的 tonal surface：分层一律用中性灰阶，
+      // 亮色不发灰、暗色不发紫（侧栏等 surfaceContainerLow 消费处直接受益）。
+      surfaceContainerLowest: dark ? EchoColors.night : EchoColors.paper,
+      surfaceContainerLow: dark ? EchoColors.sidebarDark : EchoColors.sidebarLight,
+      surfaceContainer: dark ? EchoColors.sidebarDark : Colors.white,
+      surfaceContainerHigh: dark ? EchoColors.sidebarDark : Colors.white,
+      surfaceContainerHighest: dark ? EchoColors.sidebarDark : Colors.white,
     );
     return ThemeData(
       useMaterial3: true,
@@ -59,7 +71,7 @@ abstract final class EchoTheme {
       ),
       cardTheme: CardThemeData(
         elevation: 0,
-        color: dark ? const Color(0xFF1B1E24) : Colors.white,
+        color: dark ? EchoColors.sidebarDark : Colors.white,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
       ),
       inputDecorationTheme: const InputDecorationTheme(border: OutlineInputBorder()),
