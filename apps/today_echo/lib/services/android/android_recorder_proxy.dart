@@ -46,6 +46,7 @@ final class AndroidForegroundRecorderProxy implements RecorderController {
   final AndroidRecorderConfig Function() _configProvider;
 
   final _statusController = StreamController<RecorderStatus>.broadcast();
+  final _levelController = StreamController<double>.broadcast();
   RecorderStatus _current = RecorderStatus.stopped;
   var _listenRequested = false;
 
@@ -57,6 +58,9 @@ final class AndroidForegroundRecorderProxy implements RecorderController {
 
   @override
   Stream<RecorderStatus> get status => _statusController.stream;
+
+  @override
+  Stream<double> get levels => _levelController.stream;
 
   /// 初始化通信端口与插件配置（App 启动时调用一次），并注册数据回调。
   void init() {
@@ -177,6 +181,11 @@ final class AndroidForegroundRecorderProxy implements RecorderController {
       // 引擎内部错误已由状态流体现（paused/failed），这里仅留观测点。
       return;
     }
+    if (data is Map && data['level'] is double) {
+      // 电平事件高频，直接转发，不进状态编解码。
+      _levelController.add(data['level'] as double);
+      return;
+    }
     if (data is Map && data.containsKey('phase')) {
       final status = decodeRecorderStatus(data);
       _emit(status);
@@ -197,5 +206,6 @@ final class AndroidForegroundRecorderProxy implements RecorderController {
   void dispose() {
     FlutterForegroundTask.removeTaskDataCallback(_onTaskData);
     _statusController.close();
+    _levelController.close();
   }
 }

@@ -1,172 +1,407 @@
-/// 模型管理实现：下载 → 校验大小 → 解压（后台 isolate）→ 原子发布。
+/// 模型管理实现：环境检查（测速选源、空间、内存）→ 按档逐文件下载（断点续传）→
+/// sha256 校验 → 原子落盘 → 清理其他档位的独有文件。
 ///
-/// 目录布局：`<modelsRoot>/<kind.name>/...`；下载与解压先写到
-/// `<modelsRoot>/.tmp/<kind.name>/`，全部就绪后 rename 到目标目录，
-/// 保证中途断电/失败不会留下半个可用目录；失败时清理临时目录。
+/// 目录布局：`<modelsRoot>/<ModelFile.path>`；下载中的文件写在 `<path>.part`，
+/// 校验通过后 rename 为正式文件，因此中途断电或暂停不会留下「看似可用」的坏文件，
+/// 而 `.part` 会在下次下载时续传。当前档位记录在 `<modelsRoot>/tier.txt`。
 library;
 
 import 'dart:async';
 import 'dart:io';
 import 'dart:isolate';
 
-import 'package:archive/archive.dart';
-import 'package:echo_core/echo_core.dart' show ModelDownloadProgress, ModelManager, SpeechModelKind;
+import 'package:crypto/crypto.dart';
+import 'package:echo_core/echo_core.dart';
 import 'package:path/path.dart' as p;
 
 import 'model_downloader.dart';
 import 'model_manifest.dart';
 
-/// 模型下载/校验/解压过程中的失败。
+/// 模型下载/校验过程中的失败（消息为中文，可直接展示）。
 class SpeechModelException implements Exception {
   SpeechModelException(this.message);
 
   final String message;
 
   @override
-  String toString() => 'SpeechModelException: $message';
+  String toString() => message;
 }
 
-/// 基于 sherpa-onnx 官方 release 的 [ModelManager] 实现。
+/// 读取物理内存与剩余空间等平台信息（由 App 层按平台注入）。
+abstract interface class DeviceProbe {
+  /// 例如「macOS 26.6 · Apple M4 Pro」。
+  Future<String> platformLabel();
+  Future<int?> totalMemoryBytes();
+  Future<int?> freeDiskBytes(String path);
+
+  /// 是否为移动设备（影响推荐档位）。
+  bool get isMobile;
+}
+
+/// 基于 sherpa-onnx 模型清单的 [ModelManager] 实现。
 final class SherpaModelManager implements ModelManager {
-  /// [specs] 默认用真实模型清单；测试可注入小体积的假清单。
   SherpaModelManager({
-    required String modelsRoot,
-    Map<SpeechModelKind, SpeechModelSpec>? specs,
+    required this.modelsRoot,
+    required this._device,
+    Map<ModelTier, List<ModelFile>>? tierFiles,
     ModelDownloader? downloader,
-  }) : paths = SpeechModelPaths(modelsRoot),
-       _specs = specs ?? kSpeechModelSpecs,
-       _downloader = downloader ?? DioModelDownloader();
+    ModelFile? probeFile,
+    this.verifyHashes = true,
+    this._speedWindow = const Duration(seconds: 3),
+  }) : _tierFiles = tierFiles ?? kTierFiles,
+       _downloader = downloader ?? DioModelDownloader(),
+       _probeFile = probeFile ?? kProbeFile;
 
-  /// 各模型本地路径（供其他类加载模型）。
-  final SpeechModelPaths paths;
-
-  final Map<SpeechModelKind, SpeechModelSpec> _specs;
-
+  final String modelsRoot;
+  final DeviceProbe _device;
+  final Map<ModelTier, List<ModelFile>> _tierFiles;
   final ModelDownloader _downloader;
+  final ModelFile _probeFile;
+  final Duration _speedWindow;
 
-  /// 某类模型所需文件是否都已就绪。
-  bool isKindReady(SpeechModelKind kind) {
-    final spec = _specs[kind];
-    if (spec == null) {
-      return false;
-    }
-    for (final relative in spec.requiredFiles) {
-      if (!File(p.join(paths.dirOf(kind), relative)).existsSync()) {
-        return false;
-      }
+  /// 下载完成后是否做 sha256 校验（测试可关闭以加快速度）。
+  final bool verifyHashes;
+
+  bool _pauseRequested = false;
+
+  File get _tierMarker => File(p.join(modelsRoot, 'tier.txt'));
+
+  String _abs(ModelFile f) => p.join(modelsRoot, f.path);
+
+  List<ModelFile> _files(ModelTier tier) => _tierFiles[tier] ?? const [];
+
+  /// 某档的模型路径。
+  SpeechModelPaths pathsFor(ModelTier tier) => SpeechModelPaths(modelsRoot, tier);
+
+  bool _filesPresent(ModelTier tier) {
+    final files = _files(tier);
+    if (files.isEmpty) return false;
+    for (final f in files) {
+      final file = File(_abs(f));
+      if (!file.existsSync() || file.lengthSync() != f.bytes) return false;
     }
     return true;
   }
 
   @override
-  Future<bool> isReady() async {
-    for (final kind in _specs.keys) {
-      if (!isKindReady(kind)) {
-        return false;
+  Future<ModelTier?> installedTier() async {
+    final marker = _tierMarker;
+    if (marker.existsSync()) {
+      final name = marker.readAsStringSync().trim();
+      for (final t in ModelTier.values) {
+        if (t.name == name && _filesPresent(t)) return t;
       }
     }
-    return true;
+    // 标记缺失（如手动拷贝模型）时，按「中 → 低 → 高」找一个文件齐全的档位。
+    for (final t in const [ModelTier.medium, ModelTier.low, ModelTier.high]) {
+      if (_filesPresent(t)) return t;
+    }
+    return null;
   }
 
   @override
-  Stream<ModelDownloadProgress> ensureAll() async* {
-    for (final kind in SpeechModelKind.values) {
-      if (!_specs.containsKey(kind) || isKindReady(kind)) {
-        continue;
-      }
-      yield* _ensureKind(kind);
+  Future<bool> isReady() async => await installedTier() != null;
+
+  @override
+  List<ModelTierInfo> tiers() => [
+    for (final t in ModelTier.values)
+      ModelTierInfo(
+        tier: t,
+        downloadBytes: _sum(_files(t)),
+        diskBytes: _sum(_files(t)),
+        supportsGlossary: t == ModelTier.high,
+      ),
+  ];
+
+  /// 从当前状态安装 [tier] 还需下载的字节数（已就绪的文件不计）。
+  int remainingBytesFor(ModelTier tier) {
+    var total = 0;
+    for (final f in _files(tier)) {
+      final done = File(_abs(f));
+      if (done.existsSync() && done.lengthSync() == f.bytes) continue;
+      final part = File('${_abs(f)}.part');
+      total += f.bytes - (part.existsSync() ? part.lengthSync().clamp(0, f.bytes) : 0);
     }
+    return total;
   }
 
-  /// 下载、校验并原子发布单个模型；失败时清理临时目录后重新抛出。
-  Stream<ModelDownloadProgress> _ensureKind(SpeechModelKind kind) async* {
-    final spec = _specs[kind]!;
-    final workDir = Directory(p.join(paths.root, '.tmp', kind.name));
-    if (workDir.existsSync()) {
-      // 清理上一次失败留下的残局。
-      await workDir.delete(recursive: true);
-    }
-    await workDir.create(recursive: true);
+  static int _sum(List<ModelFile> files) => files.fold(0, (s, f) => s + f.bytes);
+
+  @override
+  Future<EnvironmentReport> checkEnvironment() async {
+    Directory(modelsRoot).createSync(recursive: true);
+    final results = await Future.wait([
+      _device.platformLabel(),
+      _device.totalMemoryBytes(),
+      _device.freeDiskBytes(modelsRoot),
+      _probeAll(),
+    ]);
+    final memory = results[1] as int?;
+    final free = results[2] as int?;
+    final probes = results[3]! as List<SourceProbe>;
+    final installed = await installedTier();
+    return EnvironmentReport(
+      platformLabel: results[0]! as String,
+      totalMemoryBytes: memory,
+      freeDiskBytes: free,
+      probes: probes,
+      recommended: recommendTier(
+        memoryBytes: memory,
+        freeDiskBytes: free,
+        isMobile: _device.isMobile,
+      ),
+      installed: installed,
+    );
+  }
+
+  /// 推荐档位：默认中档；内存不足 4GB 或空间不够中档时降到低档。
+  /// 高档体积大、速度慢，只作为用户主动选择的升级，不自动推荐。
+  ModelTier recommendTier({
+    required int? memoryBytes,
+    required int? freeDiskBytes,
+    required bool isMobile,
+  }) {
+    const gib = 1024 * 1024 * 1024;
+    final mediumNeed = _sum(_files(ModelTier.medium)) + EnvironmentReport.reserveBytes;
+    if (freeDiskBytes != null && freeDiskBytes < mediumNeed) return ModelTier.low;
+    if (memoryBytes != null && memoryBytes < (isMobile ? 6 : 4) * gib) return ModelTier.low;
+    return ModelTier.medium;
+  }
+
+  Future<List<SourceProbe>> _probeAll() async {
+    final probes = await Future.wait([for (final source in DownloadSource.values) _probe(source)]);
+    probes.sort((a, b) {
+      if (a.reachable != b.reachable) return a.reachable ? -1 : 1;
+      return (b.bytesPerSecond ?? 0).compareTo(a.bytesPerSecond ?? 0);
+    });
+    return probes;
+  }
+
+  Future<SourceProbe> _probe(DownloadSource source) async {
     try {
-      final downloadedPath = p.join(workDir.path, p.basename(spec.url));
-      final received = _downloader.download(url: spec.url, savePath: downloadedPath);
-      await for (final bytes in received) {
-        yield ModelDownloadProgress(kind, bytes, spec.expectedBytes);
-      }
+      final r = await _downloader.probe(_probeFile.urlFor(source));
+      return SourceProbe(source: source, bytesPerSecond: r.bytesPerSecond, latency: r.latency);
+    } catch (_) {
+      return SourceProbe(source: source, error: '连接失败');
+    }
+  }
 
-      final actualBytes = await File(downloadedPath).length();
-      if (actualBytes != spec.expectedBytes) {
-        throw SpeechModelException(
-          '模型 ${kind.name} 下载大小不符：实际 $actualBytes，'
-          '期望 ${spec.expectedBytes}',
-        );
-      }
+  @override
+  void pause() {
+    _pauseRequested = true;
+    _downloader.cancel();
+  }
 
-      if (spec.isArchive) {
-        final archivePath = downloadedPath;
-        final destination = workDir.path;
-        final root = spec.archiveRoot!;
-        await Isolate.run(
-          () => extractTarBz2(
-            archivePath: archivePath,
-            destinationDir: destination,
-            memberPrefix: root,
-          ),
-        );
-        await File(downloadedPath).delete();
-      }
+  @override
+  Stream<ModelDownloadSnapshot> install(ModelTier tier, {DownloadSource? source}) async* {
+    _pauseRequested = false;
+    final files = _files(tier);
+    final chosen = source ?? (await _probeAll()).firstOrNull?.source ?? DownloadSource.github;
+    final state = <FileProgress>[
+      for (final f in files)
+        FileProgress(
+          kind: f.kind,
+          name: f.name,
+          totalBytes: f.bytes,
+          receivedBytes: _isDone(f) ? f.bytes : _partBytes(f),
+          state: _isDone(f) ? FileState.done : FileState.waiting,
+        ),
+    ];
+    final speed = _SpeedMeter(_speedWindow);
+    ModelDownloadSnapshot snap(DownloadSource s) => ModelDownloadSnapshot(
+      tier: tier,
+      source: s,
+      files: List.unmodifiable(state),
+      bytesPerSecond: speed.rate,
+    );
 
-      for (final relative in spec.requiredFiles) {
-        if (!File(p.join(workDir.path, relative)).existsSync()) {
-          throw SpeechModelException('模型 ${kind.name} 解压后缺少 $relative');
+    yield snap(chosen);
+    for (var i = 0; i < files.length; i++) {
+      final f = files[i];
+      if (state[i].state == FileState.done) continue;
+      // 当前来源失败时换另一个来源重试一次。
+      final order = [chosen, ...DownloadSource.values.where((s) => s != chosen)];
+      Object? lastError;
+      for (final s in order) {
+        try {
+          await for (final received in _downloadOne(f, s)) {
+            speed.add(received - state[i].receivedBytes);
+            state[i] = _with(state[i], received, FileState.downloading);
+            yield snap(s);
+          }
+          state[i] = _with(state[i], f.bytes, FileState.verifying);
+          yield snap(s);
+          await _verifyAndPublish(f);
+          state[i] = _with(state[i], f.bytes, FileState.done);
+          yield snap(s);
+          lastError = null;
+          break;
+        } on DownloadCancelled {
+          if (_pauseRequested) throw const ModelDownloadPaused();
+          lastError = SpeechModelException('下载被中断');
+        } on SpeechModelException catch (e) {
+          lastError = e;
+          state[i] = _with(state[i], 0, FileState.waiting);
+        } catch (e) {
+          if (_pauseRequested) throw const ModelDownloadPaused();
+          lastError = SpeechModelException('下载 ${f.name} 失败：${_describe(e)}');
         }
       }
+      if (lastError != null) throw lastError;
+    }
+    _tierMarker.writeAsStringSync(tier.name);
+    await _removeOthers(tier);
+    speed.reset();
+    yield snap(chosen);
+  }
 
-      // 原子发布：同卷 rename。
-      final targetDir = Directory(paths.dirOf(kind));
-      if (targetDir.existsSync()) {
-        await targetDir.delete(recursive: true);
+  bool _isDone(ModelFile f) {
+    final file = File(_abs(f));
+    return file.existsSync() && file.lengthSync() == f.bytes;
+  }
+
+  int _partBytes(ModelFile f) {
+    final part = File('${_abs(f)}.part');
+    return part.existsSync() ? part.lengthSync().clamp(0, f.bytes) : 0;
+  }
+
+  Stream<int> _downloadOne(ModelFile f, DownloadSource source) {
+    final part = File('${_abs(f)}.part');
+    part.parent.createSync(recursive: true);
+    if (part.existsSync() && part.lengthSync() > f.bytes) part.deleteSync();
+    return _downloader.download(url: f.urlFor(source), savePath: part.path);
+  }
+
+  Future<void> _verifyAndPublish(ModelFile f) async {
+    final part = File('${_abs(f)}.part');
+    final size = part.lengthSync();
+    if (size != f.bytes) {
+      part.deleteSync();
+      throw SpeechModelException('${f.name} 大小不符（${_mb(size)}，应为 ${_mb(f.bytes)}），已删除，将重新下载');
+    }
+    if (verifyHashes) {
+      final path = part.path;
+      final digest = await Isolate.run(() => _sha256File(path));
+      if (digest != f.sha256) {
+        part.deleteSync();
+        throw SpeechModelException('${f.name} 校验失败，文件可能损坏，已删除，将重新下载');
       }
-      await workDir.rename(targetDir.path);
-      yield ModelDownloadProgress(kind, spec.expectedBytes, spec.expectedBytes);
-    } catch (_) {
-      if (workDir.existsSync()) {
-        await workDir.delete(recursive: true);
+    }
+    part.renameSync(_abs(f));
+  }
+
+  /// 删除不属于 [keep] 档位的文件（共用文件保留）。
+  Future<void> _removeOthers(ModelTier keep) async {
+    final keepPaths = {for (final f in _files(keep)) f.path};
+    for (final t in ModelTier.values) {
+      if (t == keep) continue;
+      for (final f in _files(t)) {
+        if (keepPaths.contains(f.path)) continue;
+        for (final path in [_abs(f), '${_abs(f)}.part']) {
+          final file = File(path);
+          if (file.existsSync()) file.deleteSync();
+        }
       }
-      _removeTmpRootIfEmpty();
-      rethrow;
+    }
+    _pruneEmptyDirs(Directory(modelsRoot));
+  }
+
+  @override
+  Future<void> remove(ModelTier tier) async {
+    final installed = await installedTier();
+    final keep = {
+      if (installed != null && installed != tier) ..._files(installed).map((f) => f.path),
+    };
+    for (final f in _files(tier)) {
+      if (keep.contains(f.path)) continue;
+      for (final path in [_abs(f), '${_abs(f)}.part']) {
+        final file = File(path);
+        if (file.existsSync()) file.deleteSync();
+      }
+    }
+    if (_tierMarker.existsSync() && _tierMarker.readAsStringSync().trim() == tier.name) {
+      _tierMarker.deleteSync();
+    }
+    _pruneEmptyDirs(Directory(modelsRoot));
+  }
+
+  void _pruneEmptyDirs(Directory dir) {
+    if (!dir.existsSync()) return;
+    for (final child in dir.listSync().whereType<Directory>()) {
+      _pruneEmptyDirs(child);
+      if (child.listSync().isEmpty) child.deleteSync();
     }
   }
 
-  /// 临时根目录 `.tmp/` 空了就一并删掉，避免失败后留下空壳目录。
-  void _removeTmpRootIfEmpty() {
-    final tmpRoot = Directory(p.join(paths.root, '.tmp'));
-    if (tmpRoot.existsSync() && tmpRoot.listSync().isEmpty) {
-      tmpRoot.deleteSync();
-    }
+  static FileProgress _with(FileProgress f, int received, FileState state) => FileProgress(
+    kind: f.kind,
+    name: f.name,
+    totalBytes: f.totalBytes,
+    receivedBytes: received.clamp(0, f.totalBytes),
+    state: state,
+  );
+
+  static String _mb(int bytes) => '${(bytes / 1e6).toStringAsFixed(1)} MB';
+
+  static String _describe(Object e) {
+    final s = e.toString();
+    if (s.contains('SocketException') || s.contains('connection')) return '网络连接失败';
+    if (s.contains('timeout') || s.contains('Timeout')) return '网络超时';
+    return s.length > 80 ? '${s.substring(0, 80)}…' : s;
   }
 }
 
-/// 解压 tar.bz2 到 [destinationDir]，只保留文件名以 [memberPrefix] 开头的
-/// 成员（防路径穿越）。在后台 isolate 中执行，避免阻塞 UI。
-void extractTarBz2({
-  required String archivePath,
-  required String destinationDir,
-  required String memberPrefix,
-}) {
-  final bz2Bytes = File(archivePath).readAsBytesSync();
-  final tarBytes = BZip2Decoder().decodeBytes(bz2Bytes);
-  final archive = TarDecoder().decodeBytes(tarBytes);
-  for (final entry in archive) {
-    if (!entry.isFile || !entry.name.startsWith(memberPrefix)) {
-      continue;
+String _sha256File(String path) {
+  final sink = _DigestSink();
+  final input = sha256.startChunkedConversion(sink);
+  final raf = File(path).openSync();
+  try {
+    final buffer = List<int>.filled(1 << 20, 0);
+    while (true) {
+      final n = raf.readIntoSync(buffer);
+      if (n <= 0) break;
+      input.add(n == buffer.length ? buffer : buffer.sublist(0, n));
     }
-    final outPath = p.join(destinationDir, entry.name);
-    if (!p.isWithin(destinationDir, p.normalize(outPath))) {
-      continue;
-    }
-    File(outPath)
-      ..createSync(recursive: true)
-      ..writeAsBytesSync(entry.content);
+  } finally {
+    raf.closeSync();
   }
+  input.close();
+  return sink.value.toString();
+}
+
+final class _DigestSink implements Sink<Digest> {
+  late Digest value;
+
+  @override
+  void add(Digest data) => value = data;
+
+  @override
+  void close() {}
+}
+
+/// 滑动窗口下载速度计。
+final class _SpeedMeter {
+  _SpeedMeter(this.window);
+
+  final Duration window;
+  final _samples = <(DateTime, int)>[];
+
+  void add(int bytes) {
+    if (bytes <= 0) return;
+    final now = DateTime.now();
+    _samples.add((now, bytes));
+    _samples.removeWhere((s) => now.difference(s.$1) > window);
+  }
+
+  double get rate {
+    if (_samples.isEmpty) return 0;
+    final now = DateTime.now();
+    _samples.removeWhere((s) => now.difference(s.$1) > window);
+    if (_samples.isEmpty) return 0;
+    final span = now.difference(_samples.first.$1).inMicroseconds / 1e6;
+    final total = _samples.fold(0, (s, e) => s + e.$2);
+    return total / (span < 0.5 ? 0.5 : span);
+  }
+
+  void reset() => _samples.clear();
 }

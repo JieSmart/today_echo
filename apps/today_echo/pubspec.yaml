@@ -9,6 +9,7 @@ environment:
 
 dependencies:
   battery_plus: ^7.1.2
+  device_info_plus: ^13.3.0
   echo_audio: ^0.1.0
   echo_core: any
   echo_data: ^0.1.0

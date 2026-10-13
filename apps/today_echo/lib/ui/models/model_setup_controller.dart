@@ -1,0 +1,194 @@
+/// 模型安装的界面状态：环境检查 → 选择档位 → 下载（暂停 / 继续）→ 完成或失败。
+///
+/// 引导页与设置里的「本机语音模型」页共用同一个控制器，因此在引导里开始的下载，
+/// 进入设置后仍能看到同一份进度。
+library;
+
+import 'dart:async';
+
+import 'package:echo_core/echo_core.dart' hide Notifier;
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../providers/providers.dart';
+
+enum SetupPhase {
+  /// 正在做环境检查。
+  checking,
+
+  /// 检查完成，等待用户开始下载（或已安装，可切换档位）。
+  ready,
+
+  /// 正在下载。
+  downloading,
+
+  /// 用户暂停（已下载部分保留）。
+  paused,
+
+  /// 当前选择的档位已安装完成。
+  done,
+
+  /// 下载失败（可重试）。
+  failed,
+}
+
+final class ModelSetupState {
+  const ModelSetupState({
+    required this.phase,
+    required this.tiers,
+    this.report,
+    this.selected,
+    this.snapshot,
+    this.error,
+  });
+
+  static const initial = ModelSetupState(phase: SetupPhase.checking, tiers: []);
+
+  final SetupPhase phase;
+  final List<ModelTierInfo> tiers;
+  final EnvironmentReport? report;
+
+  /// 用户当前选中的档位（默认 = 已安装档位，否则推荐档位）。
+  final ModelTier? selected;
+
+  /// 最近一次下载进度。
+  final ModelDownloadSnapshot? snapshot;
+  final String? error;
+
+  ModelTier? get installed => report?.installed;
+
+  ModelTierInfo? infoOf(ModelTier tier) {
+    for (final t in tiers) {
+      if (t.tier == tier) return t;
+    }
+    return null;
+  }
+
+  /// 选中档位的磁盘检查结论。
+  CheckLevel? get diskLevel {
+    final r = report;
+    final s = selected;
+    final info = s == null ? null : infoOf(s);
+    if (r == null || info == null) return null;
+    return r.diskFor(info.downloadBytes);
+  }
+
+  /// 是否可以开始下载选中的档位。
+  bool get canStart =>
+      selected != null &&
+      selected != installed &&
+      report?.network != CheckLevel.blocked &&
+      diskLevel != CheckLevel.blocked &&
+      (phase == SetupPhase.ready ||
+          phase == SetupPhase.paused ||
+          phase == SetupPhase.failed ||
+          phase == SetupPhase.done);
+
+  ModelSetupState copyWith({
+    SetupPhase? phase,
+    List<ModelTierInfo>? tiers,
+    EnvironmentReport? report,
+    ModelTier? selected,
+    ModelDownloadSnapshot? snapshot,
+    String? error,
+    bool clearError = false,
+    bool clearSnapshot = false,
+  }) => ModelSetupState(
+    phase: phase ?? this.phase,
+    tiers: tiers ?? this.tiers,
+    report: report ?? this.report,
+    selected: selected ?? this.selected,
+    snapshot: clearSnapshot ? null : (snapshot ?? this.snapshot),
+    error: clearError ? null : (error ?? this.error),
+  );
+}
+
+final class ModelSetupController extends Notifier<ModelSetupState> {
+  StreamSubscription<ModelDownloadSnapshot>? _sub;
+  Future<void>? _checking;
+
+  ModelManager get _manager => ref.read(modelManagerProvider);
+
+  @override
+  ModelSetupState build() {
+    ref.onDispose(() => unawaited(_sub?.cancel()));
+    unawaited(Future.microtask(check));
+    return ModelSetupState.initial.copyWith(tiers: ref.read(modelManagerProvider).tiers());
+  }
+
+  /// 重新做环境检查（下载进行中时不打断；并发调用共享同一次检查）。
+  Future<void> check() {
+    if (state.phase == SetupPhase.downloading) return Future.value();
+    return _checking ??= _check().whenComplete(() => _checking = null);
+  }
+
+  Future<void> _check() async {
+    state = state.copyWith(phase: SetupPhase.checking, clearError: true);
+    try {
+      final report = await _manager.checkEnvironment();
+      final selected = state.selected ?? report.installed ?? report.recommended;
+      state = state.copyWith(
+        phase: report.installed == selected ? SetupPhase.done : SetupPhase.ready,
+        report: report,
+        selected: selected,
+      );
+    } catch (e) {
+      state = state.copyWith(phase: SetupPhase.failed, error: '环境检查失败：$e');
+    }
+  }
+
+  void select(ModelTier tier) {
+    if (state.phase == SetupPhase.downloading) return;
+    state = state.copyWith(
+      selected: tier,
+      phase: tier == state.installed ? SetupPhase.done : SetupPhase.ready,
+      clearSnapshot: true,
+      clearError: true,
+    );
+  }
+
+  void start() {
+    final tier = state.selected;
+    if (tier == null || !state.canStart) return;
+    unawaited(_sub?.cancel());
+    state = state.copyWith(phase: SetupPhase.downloading, clearError: true);
+    _sub = _manager
+        .install(tier, source: state.report?.bestSource?.source)
+        .listen(
+          (snap) => state = state.copyWith(snapshot: snap),
+          onError: (Object e) {
+            state = e is ModelDownloadPaused
+                ? state.copyWith(phase: SetupPhase.paused)
+                : state.copyWith(phase: SetupPhase.failed, error: e.toString());
+          },
+          onDone: () async {
+            if (state.phase != SetupPhase.downloading) return;
+            final installed = await _manager.installedTier();
+            final report = state.report;
+            state = state.copyWith(
+              phase: SetupPhase.done,
+              report: report == null
+                  ? null
+                  : EnvironmentReport(
+                      platformLabel: report.platformLabel,
+                      totalMemoryBytes: report.totalMemoryBytes,
+                      freeDiskBytes: report.freeDiskBytes,
+                      probes: report.probes,
+                      recommended: report.recommended,
+                      installed: installed,
+                    ),
+            );
+            ref.invalidate(modelReadyProvider);
+          },
+          cancelOnError: true,
+        );
+  }
+
+  void pause() {
+    if (state.phase != SetupPhase.downloading) return;
+    _manager.pause();
+  }
+}
+
+final modelSetupProvider = NotifierProvider<ModelSetupController, ModelSetupState>(
+  ModelSetupController.new,
+);

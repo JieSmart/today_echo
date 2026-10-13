@@ -78,6 +78,14 @@ final recorderStatusProvider = StreamProvider<RecorderStatus>(
   (ref) => ref.watch(recorderControllerProvider).status,
 );
 
+/// 输入音频的实时电平流（画「正在收音」的波形）。
+///
+/// 控制器的电平流是稳定的 broadcast 流（引擎重建时由控制器内部转发），
+/// 组件在 initState 里读一次订阅即可，不需要按值响应。
+final recorderLevelStreamProvider = Provider<Stream<double>>(
+  (ref) => ref.watch(recorderControllerProvider).levels,
+);
+
 /// 后处理进度流。
 final pipelineProgressProvider = StreamProvider<PipelineProgress>(
   (ref) => ref.watch(pipelineControllerProvider).progress,
@@ -160,31 +168,4 @@ final searchResultsProvider = FutureProvider.autoDispose.family<List<SearchEntry
     entries.add(SearchEntry(hit: hit, recording: recording));
   }
   return entries;
-});
-
-/// 模型下载进度（进行中时非 null）。
-final modelDownloadProvider = FutureProvider.autoDispose<ModelDownloadProgress?>((ref) {
-  final manager = ref.watch(modelManagerProvider);
-  final completer = Completer<ModelDownloadProgress?>();
-  late final StreamSubscription<ModelDownloadProgress> sub;
-  sub = manager.ensureAll().listen(
-    (progress) {
-      if (!completer.isCompleted) {
-        completer.complete(progress);
-      }
-    },
-    onDone: () {
-      if (!completer.isCompleted) {
-        completer.complete(null);
-      }
-    },
-    onError: (Object error) {
-      if (!completer.isCompleted) {
-        completer.completeError(error);
-      }
-    },
-    cancelOnError: true,
-  );
-  ref.onDispose(() => unawaited(sub.cancel()));
-  return completer.future;
 });

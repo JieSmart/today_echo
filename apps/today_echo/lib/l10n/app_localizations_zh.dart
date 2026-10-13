@@ -343,4 +343,195 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get retry => '重试';
+
+  @override
+  String get modelsTitle => '本机语音模型';
+
+  @override
+  String get modelsSubtitle => '录音只在这台设备上转成文字，模型下载一次即可离线使用。';
+
+  @override
+  String get modelsPrivacy => '录音不出这台设备';
+
+  @override
+  String get tierLow => '低';
+
+  @override
+  String get tierMedium => '中';
+
+  @override
+  String get tierHigh => '高';
+
+  @override
+  String get tierLowDesc => '最省空间，中低端手机也快；标点由独立模型补上。';
+
+  @override
+  String get tierMediumDesc => '准确、快，自带标点，中英混说友好。';
+
+  @override
+  String get tierHighDesc => '最准，能用术语表认出专有名词；体积大、转写慢。';
+
+  @override
+  String get tierRecommended => '推荐';
+
+  @override
+  String get tierInstalled => '已安装';
+
+  @override
+  String get tierGlossary => '支持术语表';
+
+  @override
+  String get qualityLabel => '质量';
+
+  @override
+  String downloadSize(String size) {
+    return '下载 $size';
+  }
+
+  @override
+  String diskSize(String size) {
+    return '占用 $size';
+  }
+
+  @override
+  String get envTitle => '环境检查';
+
+  @override
+  String get envChecking => '正在检查…';
+
+  @override
+  String get envRecheck => '重新检查';
+
+  @override
+  String get envNetwork => '网络';
+
+  @override
+  String get envDisk => '剩余空间';
+
+  @override
+  String get envMemory => '内存';
+
+  @override
+  String get envSystem => '系统';
+
+  @override
+  String get envUnknown => '未知';
+
+  @override
+  String envNetworkOk(String source, String speed) {
+    return '$source · $speed';
+  }
+
+  @override
+  String get envNetworkDown => '两个下载源都连不上，请检查网络';
+
+  @override
+  String envDiskFree(String size) {
+    return '$size 可用';
+  }
+
+  @override
+  String envDiskBlocked(String need, String free) {
+    return '空间不够：需要 $need，只剩 $free';
+  }
+
+  @override
+  String get envDiskLow => '安装后剩余不到 5 GB，录音空间会比较紧张';
+
+  @override
+  String get envMemoryLow => '内存较小，建议选「低」档';
+
+  @override
+  String get sourceGithub => 'GitHub';
+
+  @override
+  String get sourceHfMirror => '国内镜像';
+
+  @override
+  String get ringChecking => '正在检查环境';
+
+  @override
+  String get ringReady => '准备就绪';
+
+  @override
+  String get ringDownloading => '正在下载';
+
+  @override
+  String get ringVerifying => '正在校验文件';
+
+  @override
+  String get ringPaused => '已暂停';
+
+  @override
+  String get ringDone => '模型已就绪';
+
+  @override
+  String get ringFailed => '下载没有完成';
+
+  @override
+  String ringBytes(String received, String total) {
+    return '$received / $total';
+  }
+
+  @override
+  String ringSpeed(String speed, String eta) {
+    return '$speed · 还剩 $eta';
+  }
+
+  @override
+  String get ringEtaUnknown => '正在估算剩余时间';
+
+  @override
+  String startDownload(String size) {
+    return '开始下载 $size';
+  }
+
+  @override
+  String switchTier(String tier, String size) {
+    return '切换到「$tier」· 下载 $size';
+  }
+
+  @override
+  String get pauseDownload => '暂停';
+
+  @override
+  String get resumeDownload => '继续下载';
+
+  @override
+  String get retryDownload => '重试';
+
+  @override
+  String get switchNote => '新档下载完成后，旧档文件会自动删除；下载期间仍用旧档转写。';
+
+  @override
+  String get filesTitle => '文件';
+
+  @override
+  String get kindVad => '人声检测';
+
+  @override
+  String get kindAsr => '语音识别';
+
+  @override
+  String get kindPunctuation => '标点';
+
+  @override
+  String get kindSegmentation => '说话人分段';
+
+  @override
+  String get kindSpeaker => '声纹';
+
+  @override
+  String get kindDenoise => '降噪';
+
+  @override
+  String get modelsManage => '管理';
+
+  @override
+  String modelsCurrent(String tier) {
+    return '当前：$tier 档';
+  }
+
+  @override
+  String get modelsNone => '尚未下载';
 }

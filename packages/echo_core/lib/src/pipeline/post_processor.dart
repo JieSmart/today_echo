@@ -2,7 +2,8 @@
 ///
 /// 处理 `RecordingRepository.pending()` 中的片段（recorded / denoised / failed，失败片段会被重试）。
 /// 每个片段串行处理：
-/// - 降噪失败不阻断转写（error 记录在 Recording 上，转写仍用原始版）；
+/// - 先降噪，转写与说话人分离都优先使用降噪版（回放同理）；降噪失败不阻断，
+///   此时回退原始版（error 记录在 Recording 上）；
 /// - 转写或分离失败把片段标记为 failed 并继续下一个；
 /// - 说话人归属用纯函数 [assignSpeakers]；
 /// - 单个片段的失败不影响其余片段。
@@ -99,7 +100,7 @@ final class PostProcessor implements PipelineController {
     var error = recording.error;
     var denoisedPath = recording.denoisedPath;
 
-    // 1. 降噪（生成回放用的降噪版）；失败不阻断转写。
+    // 1. 降噪：转写与回放都优先用降噪版，减轻环境噪声对识别的影响。
     if (recording.denoisedPath == null || recording.denoisedPath!.isEmpty) {
       final output = '$_dataDir/denoised/${recording.id}.wav';
       try {
@@ -115,10 +116,12 @@ final class PostProcessor implements PipelineController {
       }
     }
 
-    // 2. 用原始版转写 → 说话人分离 → 句子归属 → 保存文字稿。
+    // 2. 降噪版可用则用它转写与分离；降噪失败时回退原始版。
+    final asrPath =
+        (denoisedPath == null || denoisedPath.isEmpty) ? recording.rawPath : denoisedPath;
     try {
-      final utterances = await _transcriber.transcribe(recording.rawPath);
-      final turns = await _diarizer.diarize(recording.rawPath);
+      final utterances = await _transcriber.transcribe(asrPath);
+      final turns = await _diarizer.diarize(asrPath);
       final assigned = assignSpeakers(utterances, turns);
       await _transcripts.save(
         Transcript(recordingId: recording.id, utterances: assigned, savedAt: clock.now()),

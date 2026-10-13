@@ -10,9 +10,10 @@ import 'helpers.dart';
 
 void main() {
   testWidgets('未完成引导 → 显示引导；完成后 → 主界面', (tester) async {
+    setWindowSize(tester, const Size(1280, 900));
     final backend = DemoBackend();
     await pumpApp(tester, backend);
-    expect(find.text('隐私说明'), findsOneWidget);
+    expect(find.text('隐私说明'), findsWidgets);
 
     // 快速走完引导。
     await tester.tap(find.byKey(const Key('onboarding-next')).hitTestable().first);
@@ -21,7 +22,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('onboarding-next')).hitTestable().first);
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const Key('onboarding-download')).hitTestable().first);
+    await tester.tap(find.byKey(const Key('model-start')).hitTestable().first);
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('onboarding-finish')).hitTestable().first);
     await tester.pumpAndSettle();

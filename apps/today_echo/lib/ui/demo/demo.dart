@@ -17,9 +17,18 @@ import '../providers/providers.dart';
 
 /// 演示录音控制器：开始监听后 300ms 进入「录音中」，计时由界面自行计算。
 final class DemoRecorderController implements RecorderController {
+  DemoRecorderController({this.waveform = false});
+
+  /// 是否演示带起伏的电平；false 时保持固定中等电平。
+  final bool waveform;
+
   final _controller = StreamController<RecorderStatus>.broadcast();
+  final _levelController = StreamController<double>.broadcast();
   RecorderStatus _status = RecorderStatus.stopped;
   int _segmentSeq = 0;
+  Timer? _levelTimer;
+  double _currentLevel = 0.0;
+  double _tick = 0;
 
   @override
   RecorderStatus get current => _status;
@@ -27,10 +36,40 @@ final class DemoRecorderController implements RecorderController {
   @override
   Stream<RecorderStatus> get status => _controller.stream;
 
+  @override
+  Stream<double> get levels => _levelController.stream;
+
   void _emit(RecorderStatus status) {
     _status = status;
     _controller.add(status);
+    final active = status.phase == RecorderPhase.listening ||
+        status.phase == RecorderPhase.recording;
+    _currentLevel = active
+        ? (waveform ? (0.25 + 0.55 * (0.5 + 0.5 * _sin(_tick))) : 0.45)
+        : 0.0;
+    _emitLevel(_currentLevel);
+    if (active && _levelTimer == null) {
+      // 监听/录音期间用周期电平驱动波形滚动；dispose 时取消（避免测试悬挂定时器）。
+      _levelTimer = Timer.periodic(const Duration(milliseconds: 100), (_) {
+        if (waveform) {
+          _tick += 0.35;
+          _currentLevel = 0.25 + 0.55 * (0.5 + 0.5 * _sin(_tick));
+        }
+        _emitLevel(_currentLevel);
+      });
+    } else if (!active) {
+      _levelTimer?.cancel();
+      _levelTimer = null;
+    }
   }
+
+  void _emitLevel(double level) {
+    if (!_levelController.isClosed) {
+      _levelController.add(level.clamp(0.0, 1.0));
+    }
+  }
+
+  double _sin(double x) => x - (x * x * x) / 6 + (x * x * x * x * x) / 120;
 
   @override
   Future<void> startListening() async {
@@ -55,8 +94,16 @@ final class DemoRecorderController implements RecorderController {
   /// 测试辅助：直接设置状态。
   void debugSetStatus(RecorderStatus status) => _emit(status);
 
+  /// 测试辅助：直接设置电平。
+  void debugSetLevel(double level) => _emitLevel(level);
+
   /// 测试辅助：关闭流。
-  Future<void> dispose() => _controller.close();
+  Future<void> dispose() async {
+    _levelTimer?.cancel();
+    _levelTimer = null;
+    await _controller.close();
+    await _levelController.close();
+  }
 }
 
 /// 演示后处理进度：初始 2 段待处理，runNow 后每 400ms 消化一段。
@@ -295,28 +342,178 @@ final class DemoSecretStore implements SecretStore {
   String? debugPeek(String key) => _secrets[key];
 }
 
-/// 演示模型管理：默认未就绪，ensureAll 逐个发进度后结束。
-final class DemoModelManager implements ModelManager {
-  DemoModelManager({this.ready = false});
+/// 演示模型管理：环境检查给出固定的测速与空间；install 逐文件模拟下载。
+base class DemoModelManager implements ModelManager {
+  DemoModelManager({this.ready = false, this.tickDelay = const Duration(milliseconds: 10)});
 
   bool ready;
+  ModelTier? _tier;
+  bool _paused = false;
+  final Duration tickDelay;
+
+  static const _sizes = {
+    ModelTier.low: [2313101, 535638, 5992913, 28281138, 81828675, 75352, 75519198, 4207480],
+    ModelTier.medium: [2313101, 535638, 5992913, 28281138, 239233841, 315894],
+    ModelTier.high: [
+      2313101,
+      535638,
+      5992913,
+      71441526,
+      44148281,
+      182491662,
+      755914231,
+      1671853,
+      12487,
+      2776833,
+    ],
+  };
+
+  static const _kinds = {
+    ModelTier.low: [
+      SpeechModelKind.vad,
+      SpeechModelKind.denoise,
+      SpeechModelKind.diarizationSegmentation,
+      SpeechModelKind.speakerEmbedding,
+      SpeechModelKind.asr,
+      SpeechModelKind.asr,
+      SpeechModelKind.punctuation,
+      SpeechModelKind.punctuation,
+    ],
+    ModelTier.medium: [
+      SpeechModelKind.vad,
+      SpeechModelKind.denoise,
+      SpeechModelKind.diarizationSegmentation,
+      SpeechModelKind.speakerEmbedding,
+      SpeechModelKind.asr,
+      SpeechModelKind.asr,
+    ],
+    ModelTier.high: [
+      SpeechModelKind.vad,
+      SpeechModelKind.denoise,
+      SpeechModelKind.diarizationSegmentation,
+      SpeechModelKind.speakerEmbedding,
+      SpeechModelKind.asr,
+      SpeechModelKind.asr,
+      SpeechModelKind.asr,
+      SpeechModelKind.asr,
+      SpeechModelKind.asr,
+      SpeechModelKind.asr,
+    ],
+  };
+
+  static const _names = {
+    ModelTier.low: [
+      'silero_vad_v5.onnx',
+      'gtcrn_simple.onnx',
+      'pyannote-3.0.onnx',
+      'campplus_zh-cn.onnx',
+      'model.int8.onnx',
+      'tokens.txt',
+      'model.int8.onnx',
+      'tokens.json',
+    ],
+    ModelTier.medium: [
+      'silero_vad_v5.onnx',
+      'gtcrn_simple.onnx',
+      'pyannote-3.0.onnx',
+      'campplus_zh-cn.onnx',
+      'model.int8.onnx',
+      'tokens.txt',
+    ],
+    ModelTier.high: [
+      'silero_vad_v5.onnx',
+      'gtcrn_simple.onnx',
+      'pyannote-3.0.onnx',
+      'eres2netv2_zh-cn.onnx',
+      'conv_frontend.onnx',
+      'encoder.int8.onnx',
+      'decoder.int8.onnx',
+      'merges.txt',
+      'tokenizer_config.json',
+      'vocab.json',
+    ],
+  };
+
+  @override
+  Future<ModelTier?> installedTier() async => ready ? (_tier ?? ModelTier.medium) : null;
 
   @override
   Future<bool> isReady() async => ready;
 
   @override
-  Stream<ModelDownloadProgress> ensureAll() async* {
-    if (ready) {
-      return;
-    }
-    const kinds = SpeechModelKind.values;
-    for (final kind in kinds) {
-      for (var i = 1; i <= 5; i++) {
-        yield ModelDownloadProgress(kind, i * 1000, 5000);
-        await Future<void>.delayed(const Duration(milliseconds: 10));
+  List<ModelTierInfo> tiers() => [
+    for (final t in ModelTier.values)
+      ModelTierInfo(
+        tier: t,
+        downloadBytes: _sizes[t]!.fold(0, (a, b) => a + b),
+        diskBytes: _sizes[t]!.fold(0, (a, b) => a + b),
+        supportsGlossary: t == ModelTier.high,
+      ),
+  ];
+
+  @override
+  Future<EnvironmentReport> checkEnvironment() async {
+    await Future<void>.delayed(tickDelay * 5);
+    return EnvironmentReport(
+      platformLabel: 'macOS 26.6 · Apple M4 Pro',
+      totalMemoryBytes: 24 << 30,
+      freeDiskBytes: 60200000000,
+      probes: const [
+        SourceProbe(
+          source: DownloadSource.github,
+          bytesPerSecond: 2400000,
+          latency: Duration(milliseconds: 600),
+        ),
+        SourceProbe(
+          source: DownloadSource.hfMirror,
+          bytesPerSecond: 1900000,
+          latency: Duration(milliseconds: 1400),
+        ),
+      ],
+      recommended: ModelTier.medium,
+      installed: await installedTier(),
+    );
+  }
+
+  @override
+  Stream<ModelDownloadSnapshot> install(ModelTier tier, {DownloadSource? source}) async* {
+    _paused = false;
+    final sizes = _sizes[tier]!;
+    final received = List<int>.filled(sizes.length, 0);
+    ModelDownloadSnapshot snap(int current, FileState currentState) => ModelDownloadSnapshot(
+      tier: tier,
+      source: source ?? DownloadSource.github,
+      bytesPerSecond: 2400000,
+      files: [
+        for (var i = 0; i < sizes.length; i++)
+          FileProgress(
+            kind: _kinds[tier]![i],
+            name: _names[tier]![i],
+            totalBytes: sizes[i],
+            receivedBytes: received[i],
+            state: i < current ? FileState.done : (i == current ? currentState : FileState.waiting),
+          ),
+      ],
+    );
+    for (var i = 0; i < sizes.length; i++) {
+      for (var step = 1; step <= 4; step++) {
+        if (_paused) throw const ModelDownloadPaused();
+        received[i] = sizes[i] * step ~/ 4;
+        yield snap(i, FileState.downloading);
+        await Future<void>.delayed(tickDelay);
       }
     }
     ready = true;
+    _tier = tier;
+    yield snap(sizes.length, FileState.done);
+  }
+
+  @override
+  void pause() => _paused = true;
+
+  @override
+  Future<void> remove(ModelTier tier) async {
+    if (_tier == tier) ready = false;
   }
 }
 
@@ -447,7 +644,9 @@ final class DemoBackend {
     SettingsRepository? settingsRepository,
     AudioPlaybackFactory? audioFactory,
     SummaryController? summaryController,
+    DemoModelManager? models,
   }) : settings = settingsRepository ?? DemoSettingsRepository(initialSettings),
+       models = models ?? DemoModelManager(),
        _customAudioFactory = audioFactory,
        _customSummaryController = summaryController {
     seedRecordings();
@@ -464,7 +663,7 @@ final class DemoBackend {
   final summaries = DemoSummaryRepository();
   late final summaryController = _customSummaryController ?? DemoSummaryController(summaries);
   final secrets = DemoSecretStore();
-  final models = DemoModelManager();
+  final DemoModelManager models;
   final permissions = DemoPermissionGateway();
 
   AudioPlayback playbackFactory() =>

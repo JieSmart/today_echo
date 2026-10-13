@@ -26,6 +26,7 @@ import 'package:window_manager/window_manager.dart' show windowManager;
 import '../platform/android/android_disk_space.dart';
 import '../platform/android/android_power_state.dart';
 import '../platform/desktop/desktop_shell.dart';
+import '../platform/device_probe.dart';
 import '../platform/notifications/flutter_local_notifier.dart';
 import '../platform/permissions/real_permission_gateway.dart';
 import '../services/android/android_recorder_proxy.dart';
@@ -38,6 +39,7 @@ import '../services/recording_engine.dart';
 import '../services/retention_runner.dart';
 import '../services/startup_repair.dart';
 import '../services/summary_assembly.dart';
+import '../services/tiered_speech.dart';
 import '../ui/playback/just_audio_playback.dart';
 import '../ui/providers/providers.dart';
 
@@ -179,14 +181,21 @@ final class AppBootstrap {
     // ------------------------------------------------------------------
     // 模型与后处理（sherpa 各实现内部用 Isolate.run，不阻塞主 isolate）
     // ------------------------------------------------------------------
-    final modelManager = SherpaModelManager(modelsRoot: paths.models.path);
-    final speechPaths = SpeechModelPaths(paths.models.path);
+    final modelManager = SherpaModelManager(
+      modelsRoot: paths.models.path,
+      device: PlatformDeviceProbe(diskSpace: diskSpace),
+    );
+    final speech = TieredSpeechEngines(
+      modelsRoot: paths.models.path,
+      loadTier: modelManager.installedTier,
+      loadSettings: settingsLoader,
+    );
     final processor = PostProcessor(
       recordings: recordings,
       transcripts: transcripts,
-      denoiser: GtcrnDenoiser(paths: speechPaths),
-      transcriber: SenseVoiceTranscriber(paths: speechPaths, language: 'zh'),
-      diarizer: SherpaDiarizer(paths: speechPaths),
+      denoiser: speech.denoiser,
+      transcriber: speech.transcriber,
+      diarizer: speech.diarizer,
       dataDir: paths.root.path,
       loadSettings: settingsLoader,
       powerState: powerState,
@@ -197,7 +206,7 @@ final class AppBootstrap {
     // 录音控制器（分平台）
     // ------------------------------------------------------------------
     final localState = AppLocalState(p.join(paths.root.path, 'state.json'));
-    final vadModelPath = speechPaths.vadModel;
+    final vadModelPath = speech.vadModelPath;
 
     AndroidRecorderConfig androidConfigOf() => AndroidRecorderConfig(
       dataRoot: paths.root.path,

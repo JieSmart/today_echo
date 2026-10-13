@@ -324,4 +324,44 @@ void main() {
       const RecorderStatus(phase: RecorderPhase.stopped),
     ]);
   });
+
+  group('实时电平流', () {
+    test('每 1600 采样发一次窗口峰值电平，安静段为 0', () async {
+      final h = _Harness();
+      final levels = <double>[];
+      h.recorder.levels.listen(levels.add);
+      await h.recorder.startListening();
+      // 2048 = 4 帧：第 4 帧结束时累计 2048 ≥ 1600，发出人声段峰值 0.5。
+      await _feed(h, speechSamples(2048));
+      // 再 4 帧静音：同样越过阈值，发出静音段峰值 0。
+      await _feed(h, silenceSamples(2048));
+      expect(levels, [closeTo(0.5, 1e-6), 0.0]);
+      expect(levels, everyElement(lessThanOrEqualTo(1.0)));
+      expect(levels, everyElement(greaterThanOrEqualTo(0.0)));
+    });
+
+    test('停止监听时补发 0 归零波形', () async {
+      final h = _Harness();
+      final levels = <double>[];
+      h.recorder.levels.listen(levels.add);
+      await h.recorder.startListening();
+      await _feed(h, speechSamples(2048));
+      await h.recorder.stopListening();
+      expect(levels.first, closeTo(0.5, 1e-6)); // 停止前有过非零电平
+      expect(levels.last, 0.0);
+    });
+
+    test('电平不触发录音文件（只有电平无声纹防抖不写盘）', () async {
+      final h = _Harness();
+      await h.recorder.startListening();
+      // 阈值 VAD 下幅值 0.1 低于人声阈值：有电平但不触发。
+      final quiet = Float32List(3200);
+      for (var i = 0; i < quiet.length; i++) {
+        quiet[i] = 0.1;
+      }
+      await _feed(h, quiet);
+      expect(h.recorder.current.phase, RecorderPhase.listening);
+      expect(h.writer.openedIds, isEmpty);
+    });
+  });
 }

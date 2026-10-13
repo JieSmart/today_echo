@@ -1,87 +1,109 @@
-/// 模型清单与路径计算的单元测试。
+/// 模型清单与路径计算的单元测试：三档覆盖完整、体积与校验值格式正确、下载地址可回落。
 library;
 
-import 'package:echo_core/echo_core.dart' show SpeechModelKind;
+import 'package:echo_core/echo_core.dart';
 import 'package:echo_speech/echo_speech.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
-  group('kSpeechModelSpecs', () {
-    test('覆盖全部模型种类', () {
-      expect(kSpeechModelSpecs.keys.toSet(), SpeechModelKind.values.toSet());
-    });
-
-    test('URL 指向 sherpa-onnx 官方 release，且体积为正', () {
-      for (final spec in kSpeechModelSpecs.values) {
-        expect(spec.url, startsWith('https://github.com/k2-fsa/sherpa-onnx'));
-        expect(spec.expectedBytes, greaterThan(0));
-        expect(spec.requiredFiles, isNotEmpty);
+  group('kTierFiles', () {
+    test('三档都包含 VAD、降噪、分段、声纹与识别模型', () {
+      for (final tier in ModelTier.values) {
+        final kinds = kTierFiles[tier]!.map((f) => f.kind).toSet();
+        expect(
+          kinds,
+          containsAll([
+            SpeechModelKind.vad,
+            SpeechModelKind.denoise,
+            SpeechModelKind.diarizationSegmentation,
+            SpeechModelKind.speakerEmbedding,
+            SpeechModelKind.asr,
+          ]),
+          reason: '$tier',
+        );
       }
     });
 
-    test('已知体积与 2026-10 实测一致', () {
-      expect(kSpeechModelSpecs[SpeechModelKind.vad]!.expectedBytes, 643854);
-      expect(kSpeechModelSpecs[SpeechModelKind.asr]!.expectedBytes, 163002883);
-      expect(kSpeechModelSpecs[SpeechModelKind.diarizationSegmentation]!.expectedBytes, 6958444);
-      expect(kSpeechModelSpecs[SpeechModelKind.speakerEmbedding]!.expectedBytes, 28281138);
-      expect(kSpeechModelSpecs[SpeechModelKind.denoise]!.expectedBytes, 535638);
+    test('只有低档带独立标点模型', () {
+      for (final tier in ModelTier.values) {
+        final hasPunct = kTierFiles[tier]!.any((f) => f.kind == SpeechModelKind.punctuation);
+        expect(hasPunct, tier == ModelTier.low, reason: '$tier');
+      }
     });
 
-    test('归档模型带 archiveRoot，单文件模型没有', () {
-      expect(kSpeechModelSpecs[SpeechModelKind.asr]!.isArchive, isTrue);
-      expect(kSpeechModelSpecs[SpeechModelKind.diarizationSegmentation]!.isArchive, isTrue);
-      expect(kSpeechModelSpecs[SpeechModelKind.vad]!.isArchive, isFalse);
-      expect(kSpeechModelSpecs[SpeechModelKind.denoise]!.isArchive, isFalse);
+    test('体积为正、sha256 为 64 位小写十六进制、落盘路径不重复', () {
+      final hex = RegExp(r'^[0-9a-f]{64}$');
+      for (final tier in ModelTier.values) {
+        final files = kTierFiles[tier]!;
+        expect(files.map((f) => f.path).toSet(), hasLength(files.length));
+        for (final f in files) {
+          expect(f.bytes, greaterThan(0), reason: f.path);
+          expect(hex.hasMatch(f.sha256), isTrue, reason: f.path);
+        }
+      }
+    });
+
+    test('体积从小到大：低 < 中 < 高', () {
+      int sum(ModelTier t) => kTierFiles[t]!.fold(0, (s, f) => s + f.bytes);
+      expect(sum(ModelTier.low), lessThan(sum(ModelTier.medium)));
+      expect(sum(ModelTier.medium), lessThan(sum(ModelTier.high)));
+    });
+  });
+
+  group('ModelFile.urlFor', () {
+    test('有 GitHub 单文件版本时用 GitHub，否则回落到镜像', () {
+      for (final f in kTierFiles.values.expand((e) => e)) {
+        final gh = f.urlFor(DownloadSource.github);
+        if (f.github != null) {
+          expect(gh, startsWith('https://github.com/k2-fsa/sherpa-onnx/releases/download/'));
+        } else {
+          expect(gh, startsWith('https://hf-mirror.com/'));
+        }
+        expect(f.urlFor(DownloadSource.hfMirror), startsWith('https://hf-mirror.com/'));
+      }
+    });
+
+    test('测速文件两个来源都有单文件版本', () {
+      expect(kProbeFile.github, isNotNull);
     });
   });
 
   group('SpeechModelPaths', () {
-    const paths = SpeechModelPaths('/models');
-
-    test('目录按 kind.name 组织', () {
-      expect(paths.dirOf(SpeechModelKind.vad), '/models/vad');
-      expect(paths.dirOf(SpeechModelKind.asr), '/models/asr');
+    test('各档识别模型目录不同，共用件路径相同', () {
+      const low = SpeechModelPaths('/m', ModelTier.low);
+      const mid = SpeechModelPaths('/m', ModelTier.medium);
+      const high = SpeechModelPaths('/m', ModelTier.high);
+      expect({low.asrDir, mid.asrDir, high.asrDir}, hasLength(3));
+      expect(low.vadModel, mid.vadModel);
+      expect(mid.denoiserModel, high.denoiserModel);
+      expect(low.segmentationModel, '/m/segmentation/pyannote-3.0.onnx');
     });
 
-    test('具体模型文件路径包含解压目录名', () {
-      expect(paths.vadModel, '/models/vad/silero_vad.onnx');
+    test('高档用 ERes2NetV2 声纹，其余用 CAM++', () {
       expect(
-        paths.asrModel,
-        '/models/asr/sherpa-onnx-sense-voice-zh-en-ja-ko-yue-int8-2024-07-17/'
-        'model.int8.onnx',
+        const SpeechModelPaths('/m', ModelTier.high).speakerEmbeddingModel,
+        contains('eres2netv2'),
       );
       expect(
-        paths.asrTokens,
-        '/models/asr/sherpa-onnx-sense-voice-zh-en-ja-ko-yue-int8-2024-07-17/'
-        'tokens.txt',
+        const SpeechModelPaths('/m', ModelTier.medium).speakerEmbeddingModel,
+        contains('campplus'),
       );
-      expect(
-        paths.segmentationModel,
-        '/models/diarizationSegmentation/'
-        'sherpa-onnx-pyannote-segmentation-3-0/model.onnx',
-      );
-      expect(
-        paths.speakerEmbeddingModel,
-        '/models/speakerEmbedding/'
-        '3dspeaker_speech_campplus_sv_zh-cn_16k-common.onnx',
-      );
-      expect(paths.denoiserModel, '/models/denoise/gtcrn_simple.onnx');
     });
 
-    test('清单要求的文件与路径计算一致', () {
-      // 保证 isReady 检查的相对路径与 SpeechModelPaths 指向同一批文件。
-      for (final kind in SpeechModelKind.values) {
-        final spec = kSpeechModelSpecs[kind]!;
-        for (final relative in spec.requiredFiles) {
-          expect(paths.dirOf(kind), endsWith(kind.name), reason: '$kind 目录名应为 ${kind.name}');
-          expect(relative, isNot(startsWith('/')));
+    test('路径都落在清单声明的文件上', () {
+      for (final tier in ModelTier.values) {
+        final paths = SpeechModelPaths('/m', tier);
+        final declared = kTierFiles[tier]!.map((f) => '/m/${f.path}').toSet();
+        for (final path in [
+          paths.vadModel,
+          paths.denoiserModel,
+          paths.segmentationModel,
+          paths.speakerEmbeddingModel,
+        ]) {
+          expect(declared, contains(path), reason: '$tier $path');
         }
+        expect(declared.any((d) => d.startsWith('${paths.asrDir}/')), isTrue);
       }
-      expect(paths.asrModel, contains(kSpeechModelSpecs[SpeechModelKind.asr]!.archiveRoot!));
-      expect(
-        paths.segmentationModel,
-        contains(kSpeechModelSpecs[SpeechModelKind.diarizationSegmentation]!.archiveRoot!),
-      );
     });
   });
 }

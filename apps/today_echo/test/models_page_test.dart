@@ -1,0 +1,210 @@
+/// 「本机语音模型」页与安装控制器测试：档位切换、空间不足拦截、网络不可达、暂停 / 继续、
+/// 下载失败重试、切换档位提示、格式化函数。
+library;
+
+import 'dart:async';
+
+import 'package:echo_core/echo_core.dart' hide Notifier;
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+import 'package:today_echo/l10n/app_localizations_zh.dart';
+import 'package:today_echo/ui/demo/demo.dart';
+import 'package:today_echo/ui/models/model_setup_controller.dart';
+import 'package:today_echo/ui/models/model_setup_format.dart';
+import 'package:today_echo/ui/models/models_page.dart';
+import 'package:today_echo/ui/providers/providers.dart';
+
+import 'helpers.dart';
+
+/// 可配置环境与失败的模型管理器。
+final class ScriptedModelManager extends DemoModelManager {
+  ScriptedModelManager({
+    this.free,
+    this.reachable = true,
+    this.failFirstInstall = false,
+    super.ready,
+  }) : super(tickDelay: const Duration(milliseconds: 5));
+
+  final int? free;
+  final bool reachable;
+  bool failFirstInstall;
+
+  @override
+  Future<EnvironmentReport> checkEnvironment() async {
+    final base = await super.checkEnvironment();
+    return EnvironmentReport(
+      platformLabel: base.platformLabel,
+      totalMemoryBytes: base.totalMemoryBytes,
+      freeDiskBytes: free ?? base.freeDiskBytes,
+      probes: reachable
+          ? base.probes
+          : const [
+              SourceProbe(source: DownloadSource.github, error: '连接失败'),
+              SourceProbe(source: DownloadSource.hfMirror, error: '连接失败'),
+            ],
+      recommended: base.recommended,
+      installed: base.installed,
+    );
+  }
+
+  @override
+  Stream<ModelDownloadSnapshot> install(ModelTier tier, {DownloadSource? source}) async* {
+    if (failFirstInstall) {
+      failFirstInstall = false;
+      throw Exception('下载 model.int8.onnx 失败：网络连接失败');
+    }
+    yield* super.install(tier, source: source);
+  }
+}
+
+Future<void> pumpModels(
+  WidgetTester tester,
+  DemoModelManager manager, {
+  Size size = const Size(1280, 900),
+}) async {
+  setWindowSize(tester, size);
+  final backend = DemoBackend(models: manager);
+  await pumpPage(tester, const ModelsPage(), backend.overrides);
+}
+
+void main() {
+  group('ModelsPage', () {
+    testWidgets('未安装：默认选中推荐的中档，显示体积与说明', (tester) async {
+      await pumpModels(tester, ScriptedModelManager());
+      expect(find.text('准备就绪'), findsOneWidget);
+      expect(find.text('准确、快，自带标点，中英混说友好。'), findsOneWidget);
+      // 光环中心显示要下载的体积，说明行显示占用。
+      expect(find.text('277 MB'), findsOneWidget);
+      expect(find.text('占用 277 MB'), findsOneWidget);
+      expect(find.text('开始下载 277 MB'), findsOneWidget);
+      expect(find.text('录音不出这台设备'), findsOneWidget);
+    });
+
+    testWidgets('切换到高档显示术语表支持与 1.07 GB', (tester) async {
+      await pumpModels(tester, ScriptedModelManager());
+      await tester.tap(find.byKey(const Key('tier-high')));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('支持术语表'), findsOneWidget);
+      expect(find.text('开始下载 1.07 GB'), findsOneWidget);
+    });
+
+    testWidgets('空间不足：显示需要与剩余，开始按钮禁用', (tester) async {
+      await pumpModels(tester, ScriptedModelManager(free: 800 * 1000 * 1000));
+      expect(find.textContaining('空间不够'), findsOneWidget);
+      await tester.tap(find.byKey(const Key('model-start')));
+      await tester.pumpAndSettle();
+      expect(find.text('准备就绪'), findsOneWidget, reason: '禁用的按钮不应开始下载');
+    });
+
+    testWidgets('两个下载源都不可达：提示检查网络，开始按钮禁用', (tester) async {
+      await pumpModels(tester, ScriptedModelManager(reachable: false));
+      expect(find.text('两个下载源都连不上，请检查网络'), findsOneWidget);
+      await tester.tap(find.byKey(const Key('model-start')));
+      await tester.pumpAndSettle();
+      expect(find.text('准备就绪'), findsOneWidget);
+    });
+
+    testWidgets('下载中显示逐文件清单与暂停；暂停后可继续直到完成', (tester) async {
+      await pumpModels(tester, ScriptedModelManager());
+      await tester.tap(find.byKey(const Key('model-start')));
+      await tester.pump(const Duration(milliseconds: 12));
+      expect(find.text('正在下载'), findsOneWidget);
+      expect(find.text('文件'), findsOneWidget);
+      expect(find.textContaining('人声检测'), findsWidgets);
+      await tester.tap(find.byKey(const Key('model-pause')));
+      await tester.pumpAndSettle();
+      expect(find.text('已暂停'), findsOneWidget);
+      await tester.tap(find.byKey(const Key('model-resume')));
+      await tester.pumpAndSettle();
+      expect(find.text('模型已就绪'), findsOneWidget);
+    });
+
+    testWidgets('下载失败显示原因与重试，重试后完成', (tester) async {
+      await pumpModels(tester, ScriptedModelManager(failFirstInstall: true));
+      await tester.tap(find.byKey(const Key('model-start')));
+      await tester.pumpAndSettle();
+      expect(find.text('下载没有完成'), findsOneWidget);
+      expect(find.byKey(const Key('model-error')), findsOneWidget);
+      await tester.tap(find.byKey(const Key('model-retry')));
+      await tester.pumpAndSettle();
+      expect(find.text('模型已就绪'), findsOneWidget);
+    });
+
+    testWidgets('已安装中档：显示「已安装」；选高档出现切换按钮与旧档删除说明', (tester) async {
+      await pumpModels(tester, ScriptedModelManager(ready: true));
+      expect(find.text('已安装'), findsOneWidget);
+      expect(find.text('模型已就绪'), findsOneWidget);
+      expect(find.byKey(const Key('model-start')), findsNothing);
+      await tester.tap(find.byKey(const Key('tier-high')));
+      await tester.pumpAndSettle();
+      expect(find.text('切换到「高」· 下载 1.07 GB'), findsOneWidget);
+      expect(find.textContaining('旧档文件会自动删除'), findsOneWidget);
+    });
+
+    testWidgets('手机宽度与 2 倍字号下不溢出', (tester) async {
+      tester.platformDispatcher.textScaleFactorTestValue = 2.0;
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      final errors = <FlutterErrorDetails>[];
+      final old = FlutterError.onError;
+      FlutterError.onError = errors.add;
+      await pumpModels(tester, ScriptedModelManager(), size: const Size(390, 844));
+      FlutterError.onError = old;
+      expect(errors.map((e) => e.exceptionAsString()), isEmpty);
+    });
+
+    testWidgets('档位按钮有语义标签，触控区不小于 48', (tester) async {
+      await pumpModels(tester, ScriptedModelManager());
+      final size = tester.getSize(find.byKey(const Key('tier-low')));
+      expect(size.height, greaterThanOrEqualTo(48));
+      expect(find.bySemanticsLabel('中，推荐'), findsOneWidget);
+    });
+  });
+
+  group('ModelSetupController', () {
+    test('下载中不能切换档位，也不能重新检查', () async {
+      final manager = ScriptedModelManager();
+      final container = ProviderContainer(
+        overrides: [modelManagerProvider.overrideWithValue(manager)],
+      );
+      addTearDown(container.dispose);
+      final sub = container.listen(modelSetupProvider, (_, _) {});
+      addTearDown(sub.close);
+      final ctl = container.read(modelSetupProvider.notifier);
+      await ctl.check();
+      expect(container.read(modelSetupProvider).phase, SetupPhase.ready);
+      ctl.start();
+      expect(container.read(modelSetupProvider).phase, SetupPhase.downloading);
+      ctl.select(ModelTier.high);
+      expect(container.read(modelSetupProvider).selected, ModelTier.medium);
+      await ctl.check();
+      expect(container.read(modelSetupProvider).phase, SetupPhase.downloading);
+      final done = Completer<void>();
+      container.listen(modelSetupProvider, (_, s) {
+        if (s.phase == SetupPhase.done && !done.isCompleted) done.complete();
+      });
+      await done.future;
+      expect(container.read(modelSetupProvider).installed, ModelTier.medium);
+    });
+  });
+
+  group('格式化', () {
+    final l10n = AppLocalizationsZh();
+
+    test('体积：十进制 MB/GB，去掉多余的 0', () {
+      expect(formatBytes(512), '512 B');
+      expect(formatBytes(276700000), '277 MB');
+      expect(formatBytes(1060000000), '1.06 GB');
+      expect(formatBytes(1500000000), '1.5 GB');
+      expect(formatBytes(24 << 30, binary: true), '24 GB');
+    });
+
+    test('速度与剩余时间', () {
+      expect(formatSpeed(2400000), '2.4 MB/s');
+      expect(formatEta(const Duration(seconds: 37), l10n), '37 秒');
+      expect(formatEta(const Duration(seconds: 125), l10n), '2 分 5 秒');
+      expect(formatEta(const Duration(minutes: 75), l10n), '1 小时 15 分');
+    });
+  });
+}

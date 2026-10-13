@@ -6,10 +6,13 @@ import 'package:echo_core/echo_core.dart';
 import 'package:flutter/foundation.dart' show defaultTargetPlatform, TargetPlatform;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../../l10n/app_localizations.dart';
 import '../../../platform/android/battery_optimization.dart';
+import '../../models/model_setup_controller.dart';
+import '../../models/model_setup_format.dart';
 import '../../providers/providers.dart';
 import '../../widgets/format.dart';
 
@@ -412,45 +415,30 @@ final class _GlossarySection extends StatelessWidget {
   }
 }
 
-/// 模型区：就绪状态 + 下载进度。
+/// 模型区：当前档位 + 进入「本机语音模型」页。
 final class _ModelSection extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context)!;
-    final readyAsync = ref.watch(modelReadyProvider);
-    final downloadAsync = ref.watch(modelDownloadProvider);
+    final setup = ref.watch(modelSetupProvider);
+    final installed = setup.installed;
+    final downloading = setup.phase == SetupPhase.downloading;
+    final subtitle = downloading
+        ? '${l10n.ringDownloading} ${((setup.snapshot?.fraction ?? 0) * 100).floor()}%'
+        : installed == null
+        ? l10n.modelsNone
+        : l10n.modelsCurrent(tierLabel(installed, l10n));
     return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: readyAsync.when(
-          loading: () => const Center(child: CircularProgressIndicator()),
-          error: (error, _) => Text('${l10n.loadFailed}: $error'),
-          data: (ready) {
-            final downloading = downloadAsync.value;
-            return Row(
-              children: [
-                Icon(
-                  ready ? LucideIcons.check : LucideIcons.download,
-                  color: ready ? Theme.of(context).colorScheme.primary : null,
-                ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: Text(
-                    downloading == null
-                        ? (ready ? l10n.modelReady : l10n.modelMissing)
-                        : l10n.downloadingModel(downloading.kind.name),
-                  ),
-                ),
-                if (!ready && downloading == null)
-                  FilledButton(
-                    key: const Key('download-models'),
-                    onPressed: () => ref.invalidate(modelDownloadProvider),
-                    child: Text(l10n.downloadModels),
-                  ),
-              ],
-            );
-          },
+      child: ListTile(
+        key: const Key('open-models'),
+        leading: Icon(
+          installed == null ? LucideIcons.download : LucideIcons.audioWaveform,
+          color: installed == null ? null : Theme.of(context).colorScheme.primary,
         ),
+        title: Text(l10n.modelsTitle),
+        subtitle: Text(subtitle),
+        trailing: const Icon(LucideIcons.chevronRight),
+        onTap: () => context.push('/models'),
       ),
     );
   }

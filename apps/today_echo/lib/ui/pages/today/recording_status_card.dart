@@ -13,6 +13,7 @@ import '../../../l10n/app_localizations.dart';
 import '../../providers/providers.dart';
 import '../../theme/theme.dart';
 import '../../widgets/format.dart';
+import '../../widgets/live_waveform.dart';
 
 /// 录音状态卡。
 final class RecordingStatusCard extends ConsumerStatefulWidget {
@@ -139,6 +140,11 @@ final class _RecordingStatusCardState extends ConsumerState<RecordingStatusCard>
                 ),
               ],
             ),
+            if (status.phase == RecorderPhase.listening ||
+                status.phase == RecorderPhase.recording) ...[
+              const SizedBox(height: 12),
+              LiveWaveform(key: ValueKey('waveform-${status.phase.name}')),
+            ],
             if (pipeline.pending > 0) ...[
               const SizedBox(height: 12),
               Row(

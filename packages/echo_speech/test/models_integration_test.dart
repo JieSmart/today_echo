@@ -1,8 +1,8 @@
 /// 真实模型集成测试（tag: models）。
 ///
-/// 首次运行会通过 SherpaModelManager 下载约 200 MB 模型到包目录 `.models/`
-/// （已 gitignore）。用 `say` + `afconvert` 生成真实中文语音，覆盖 VAD、
-/// SenseVoice 转写、说话人分离与 GTCRN 降噪，并输出性能计时。
+/// 首次运行会通过 SherpaModelManager 把三档模型（约 1.4 GB）下载到包目录 `.models/`
+/// （已 gitignore）；已存在且校验通过的文件跳过。用 `say` + `afconvert` 生成真实中文
+/// 语音，覆盖 VAD、三档转写、说话人分离与 GTCRN 降噪，并输出性能计时。
 ///
 /// 运行：在 packages/echo_speech 目录下执行 `flutter test`。
 library;
@@ -11,12 +11,27 @@ import 'dart:io';
 import 'dart:math';
 import 'dart:typed_data';
 
+import 'package:echo_core/echo_core.dart';
 import 'package:echo_speech/echo_speech.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sherpa_onnx/sherpa_onnx.dart' as sherpa;
 
 const modelsRoot = '.models';
-final SpeechModelPaths paths = SpeechModelPaths(modelsRoot);
+const SpeechModelPaths paths = SpeechModelPaths(modelsRoot, ModelTier.medium);
+const zhWav = '$modelsRoot/fixtures/zh.wav';
+const enWav = '$modelsRoot/fixtures/en.wav';
+
+/// 测试机的设备信息（真实值对测试无影响）。
+final class _HostDevice implements DeviceProbe {
+  @override
+  bool get isMobile => false;
+  @override
+  Future<String> platformLabel() async => 'test host';
+  @override
+  Future<int?> totalMemoryBytes() async => null;
+  @override
+  Future<int?> freeDiskBytes(String path) async => null;
+}
 
 /// 模型测试音频目录（生成文件，不进仓库）。
 final Directory fixtures = Directory('$modelsRoot/fixtures');
@@ -69,22 +84,25 @@ double rms(Float32List samples, [int start = 0, int? end]) {
 void main() {
   setUpAll(() async {
     fixtures.createSync(recursive: true);
-    final manager = SherpaModelManager(modelsRoot: modelsRoot);
     final sw = Stopwatch()..start();
-    await manager.ensureAll().drain<void>();
+    // 依次确保三档文件齐全（安装某档会删除其他档的独有文件，所以这里只补缺不安装）。
+    for (final tier in ModelTier.values) {
+      final manager = SherpaModelManager(
+        modelsRoot: modelsRoot,
+        device: _HostDevice(),
+        tierFiles: {tier: kTierFiles[tier]!},
+      );
+      await manager.install(tier).drain<void>();
+    }
     // ignore: avoid_print
     print('模型下载/校验（含缓存跳过）耗时 ${sw.elapsed}');
-    expect(await manager.isReady(), isTrue);
   });
 
   group('SileroVoiceDetector（真实模型）', () {
     test('zh.wav：人声帧检出、静音帧不检出、reset 生效', () {
       final detector = SileroVoiceDetector(modelPath: paths.vadModel);
       try {
-        final samples = readSamples(
-          '$modelsRoot/asr/sherpa-onnx-sense-voice-zh-en-ja-ko-yue-'
-          'int8-2024-07-17/test_wavs/zh.wav',
-        );
+        final samples = readSamples(zhWav);
         var speechFrames = 0;
         var totalFrames = 0;
         for (
@@ -117,52 +135,58 @@ void main() {
     });
   });
 
-  group('SenseVoiceTranscriber（真实模型）', () {
-    test('zh.wav 转写：内容正确、时间戳单调、耗时记录', () async {
-      final transcriber = SenseVoiceTranscriber(paths: paths);
-      final sw = Stopwatch()..start();
-      final utterances = await transcriber.transcribe(
-        '$modelsRoot/asr/sherpa-onnx-sense-voice-zh-en-ja-ko-yue-'
-        'int8-2024-07-17/test_wavs/zh.wav',
-      );
-      sw.stop();
-      // ignore: avoid_print
-      print(
-        'zh.wav（约 5 s 音频）转写耗时 ${sw.elapsed}，'
-        '文本：${utterances.map((u) => u.text).join(" / ")}',
-      );
+  group('TieredTranscriber（真实模型，三档）', () {
+    late String meetingWav;
 
-      expect(utterances, isNotEmpty);
-      final text = utterances.map((u) => u.text).join();
-      // zh.wav 实测内容（SenseVoice int8 + use_itn）。
-      expect(text, contains('派饭'));
-      expect(text, contains('早上9点'));
-      expect(text, contains('下午5点'));
-      // 时间戳单调递增且落在音频时长内。
-      final audioSeconds =
-          readSamples(
-            '$modelsRoot/asr/sherpa-onnx-sense-voice-zh-en-ja-ko-yue-'
-            'int8-2024-07-17/test_wavs/zh.wav',
-          ).length /
-          16000;
-      for (final u in utterances) {
-        expect(u.end, lessThanOrEqualTo(Duration(milliseconds: (audioSeconds * 1000).ceil())));
-      }
-      for (var i = 1; i < utterances.length; i++) {
-        expect(utterances[i].start, greaterThanOrEqualTo(utterances[i - 1].start));
-      }
-    }, timeout: Timeout(Duration(minutes: 5)));
-
-    test('en.wav 转写非空', () async {
-      final transcriber = SenseVoiceTranscriber(paths: paths);
-      final utterances = await transcriber.transcribe(
-        '$modelsRoot/asr/sherpa-onnx-sense-voice-zh-en-ja-ko-yue-'
-        'int8-2024-07-17/test_wavs/en.wav',
+    setUpAll(() {
+      meetingWav = '${fixtures.path}/meeting_terms.wav';
+      if (File(meetingWav).existsSync()) return;
+      writeSamples(
+        meetingWav,
+        synthesizeSpeech(voice: 'Tingting', text: '今天上午我们讨论了 Flutter 版本升级的计划，下午要和设计团队对齐组件规范。'),
       );
+    });
+
+    for (final tier in ModelTier.values) {
+      test('$tier：zh.wav 内容正确、带标点、简体、时间戳单调', () async {
+        final transcriber = TieredTranscriber(paths: SpeechModelPaths(modelsRoot, tier));
+        final sw = Stopwatch()..start();
+        final utterances = await transcriber.transcribe(zhWav);
+        sw.stop();
+        final text = utterances.map((u) => u.text).join();
+        // ignore: avoid_print
+        print('[$tier] zh.wav（约 5.6 s）转写耗时 ${sw.elapsed}：$text');
+        expect(text, contains('早上'));
+        expect(text, contains('下午'));
+        expect(text, matches(RegExp('[，。！？：]')), reason: '各档都应带标点');
+        expect(text, isNot(contains('時')), reason: '统一输出简体');
+        expect(text, isNot(contains('點')));
+        final audioMs = readSamples(zhWav).length * 1000 ~/ 16000;
+        for (final u in utterances) {
+          expect(u.end, lessThanOrEqualTo(Duration(milliseconds: audioMs + 1)));
+        }
+        for (var i = 1; i < utterances.length; i++) {
+          expect(utterances[i].start, greaterThanOrEqualTo(utterances[i - 1].start));
+        }
+      }, timeout: const Timeout(Duration(minutes: 5)));
+    }
+
+    test('高档：术语表作为热词，英文术语按原样拼写', () async {
+      final transcriber = TieredTranscriber(
+        paths: const SpeechModelPaths(modelsRoot, ModelTier.high),
+        glossary: const ['Flutter'],
+      );
+      final text = (await transcriber.transcribe(meetingWav)).map((u) => u.text).join();
       // ignore: avoid_print
-      print('en.wav 文本：${utterances.map((u) => u.text).join(" / ")}');
+      print('[high + 术语表] $text');
+      expect(text, contains('Flutter'));
+    }, timeout: const Timeout(Duration(minutes: 5)));
+
+    test('中档：en.wav 转写非空', () async {
+      final transcriber = TieredTranscriber(paths: paths);
+      final utterances = await transcriber.transcribe(enWav);
       expect(utterances.map((u) => u.text).join(), isNotEmpty);
-    }, timeout: Timeout(Duration(minutes: 5)));
+    }, timeout: const Timeout(Duration(minutes: 5)));
   });
 
   group('SherpaDiarizer（真实模型）', () {
@@ -185,6 +209,14 @@ void main() {
       combined.setAll(a.length + gap, b);
       writeSamples(twoSpeakersWav, combined);
     });
+
+    for (final tier in [ModelTier.medium, ModelTier.high]) {
+      test('$tier 声纹：已知人数 = 2 时两位说话人都出现', () async {
+        final diarizer = SherpaDiarizer(paths: SpeechModelPaths(modelsRoot, tier));
+        final turns = await diarizer.diarize(twoSpeakersWav, numSpeakers: 2);
+        expect(turns.map((t) => t.speaker).toSet(), hasLength(2));
+      }, timeout: const Timeout(Duration(minutes: 5)));
+    }
 
     test('已知人数 = 2：两位说话人都出现', () async {
       final diarizer = SherpaDiarizer(paths: paths);

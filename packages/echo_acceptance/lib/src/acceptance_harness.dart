@@ -35,16 +35,26 @@ abstract final class AcceptanceHarness {
   /// 模型根目录：包目录下的 `.models` 软链接（指向主仓库模型缓存）。
   static const String modelsRoot = '.models';
 
-  /// 真实模型路径集合。
-  static final SpeechModelPaths paths = SpeechModelPaths(modelsRoot);
+  /// 验收使用的模型档位：默认中档（产品默认推荐），可用环境变量 `ECHO_TIER=low|high` 切换。
+  static final ModelTier tier = ModelTier.values.firstWhere(
+    (t) => t.name == Platform.environment['ECHO_TIER'],
+    orElse: () => ModelTier.medium,
+  );
 
-  /// 确保全部模型就绪（已就绪时直接跳过）。
+  /// 真实模型路径集合。
+  static final SpeechModelPaths paths = SpeechModelPaths(modelsRoot, tier);
+
+  /// 确保验收档位的模型就绪（已存在且大小正确的文件跳过）。
+  ///
+  /// 只补齐该档的文件，不调用会删除其他档位文件的完整安装流程。
   static Future<void> ensureModels() async {
-    final manager = SherpaModelManager(modelsRoot: modelsRoot);
-    if (!await manager.isReady()) {
-      await manager.ensureAll().drain<void>();
-    }
-    if (!await manager.isReady()) {
+    final manager = SherpaModelManager(
+      modelsRoot: modelsRoot,
+      device: const _HostDevice(),
+      tierFiles: {tier: kTierFiles[tier]!},
+    );
+    await manager.install(tier).drain<void>();
+    if (await manager.installedTier() != tier) {
       throw StateError('模型未就绪：请确认 .models 软链接指向有效的模型目录');
     }
   }
@@ -55,11 +65,25 @@ abstract final class AcceptanceHarness {
   /// 真实 GTCRN 降噪器。
   static GtcrnDenoiser newDenoiser() => GtcrnDenoiser(paths: paths);
 
-  /// 真实 SenseVoice 转写器。
-  static SenseVoiceTranscriber newTranscriber() => SenseVoiceTranscriber(paths: paths);
+  /// 真实转写器（按 [tier] 选择识别模型）。
+  static TieredTranscriber newTranscriber() => TieredTranscriber(paths: paths);
 
-  /// 真实 pyannote + CAMPPlus 说话人分离器。
+  /// 真实 pyannote + 声纹说话人分离器。
   static SherpaDiarizer newDiarizer() => SherpaDiarizer(paths: paths);
+}
+
+/// 验收机器的设备信息（环境检查结果不影响验收）。
+final class _HostDevice implements DeviceProbe {
+  const _HostDevice();
+
+  @override
+  bool get isMobile => false;
+  @override
+  Future<String> platformLabel() async => 'acceptance host';
+  @override
+  Future<int?> totalMemoryBytes() async => null;
+  @override
+  Future<int?> freeDiskBytes(String path) async => null;
 }
 
 /// 验收语音素材的句子内容（宽松匹配关键词随句子一起给出）。

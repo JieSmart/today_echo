@@ -19,7 +19,10 @@ final class DesktopRecorderController implements RecorderController {
 
   RecordingEngine? _engine;
   StreamSubscription<RecorderStatus>? _subscription;
+  StreamSubscription<double>? _levelSubscription;
   final _statusController = StreamController<RecorderStatus>.broadcast();
+  // 电平流：无引擎时立即给出 0（界面据此清空波形），有引擎时转发引擎的电平。
+  final _levelController = StreamController<double>.broadcast();
   RecorderStatus _current = RecorderStatus.stopped;
   var _rebuilding = false;
 
@@ -28,6 +31,9 @@ final class DesktopRecorderController implements RecorderController {
 
   @override
   Stream<RecorderStatus> get status => _statusController.stream;
+
+  @override
+  Stream<double> get levels => _levelController.stream;
 
   /// 是否持有引擎（监听中 / 暂停中为 true）。
   bool get hasEngine => _engine != null;
@@ -79,6 +85,7 @@ final class DesktopRecorderController implements RecorderController {
       _current = status;
       _statusController.add(status);
     });
+    _levelSubscription = engine.recorder.levels.listen(_levelController.add);
     _engine = engine;
     await engine.recorder.startListening();
   }
@@ -92,13 +99,18 @@ final class DesktopRecorderController implements RecorderController {
     final subscription = _subscription;
     _subscription = null;
     await subscription?.cancel();
+    final levelSubscription = _levelSubscription;
+    _levelSubscription = null;
+    await levelSubscription?.cancel();
     await engine.recorder.stopListening();
     engine.vad.dispose();
+    _levelController.add(0.0);
   }
 
   /// 释放资源（测试用）。
   Future<void> dispose() async {
     await _teardownEngine();
     await _statusController.close();
+    await _levelController.close();
   }
 }

@@ -1,0 +1,171 @@
+/// 按质量档位离线转写：整段 WAV 先经 Silero VAD 切分，再逐段送对应档位的识别模型，
+/// 得到带相对文件开头时间戳的句子。计算放在后台 isolate，主 isolate 不卡 UI。
+///
+/// - 低：Paraformer small（无标点）+ CT-Transformer 标点模型补标点；
+/// - 中：SenseVoice（自带标点与逆文本正则化）；
+/// - 高：Qwen3-ASR 0.6B（自带标点，支持术语表热词；输出统一转为简体）。
+library;
+
+import 'dart:isolate';
+import 'dart:typed_data';
+
+import 'package:echo_core/echo_core.dart' show ModelTier, Transcriber, Utterance;
+import 'package:path/path.dart' as p;
+import 'package:sherpa_onnx/sherpa_onnx.dart' as sherpa;
+
+import '../model_manifest.dart';
+import '../native_init.dart';
+import '../vad/silero_voice_detector.dart';
+import '../vad/speech_segmenter.dart';
+import 'traditional_to_simplified.dart';
+import 'utterance_builder.dart';
+
+/// 根据 [SpeechModelPaths.tier] 选择识别模型的转写器。
+final class TieredTranscriber implements Transcriber {
+  TieredTranscriber({
+    required this.paths,
+    this.glossary = const [],
+    this.numThreads = 2,
+    this.maxSpeechDuration = 30.0,
+  });
+
+  final SpeechModelPaths paths;
+
+  /// 术语表；只有高档模型会用到（作为热词）。
+  final List<String> glossary;
+
+  final int numThreads;
+
+  /// VAD 最大语音段长（秒）。
+  final double maxSpeechDuration;
+
+  @override
+  Future<List<Utterance>> transcribe(String wavPath) {
+    final paths = this.paths;
+    final glossary = List<String>.of(this.glossary);
+    final numThreads = this.numThreads;
+    final maxSpeech = maxSpeechDuration;
+    return Isolate.run(() => _transcribeSync(wavPath, paths, glossary, numThreads, maxSpeech));
+  }
+}
+
+List<Utterance> _transcribeSync(
+  String wavPath,
+  SpeechModelPaths paths,
+  List<String> glossary,
+  int numThreads,
+  double maxSpeechDuration,
+) {
+  ensureSherpaBindings();
+  final wave = sherpa.readWave(wavPath);
+  if (wave.sampleRate != SileroVoiceDetector.kSampleRate) {
+    throw ArgumentError('只支持 16 kHz WAV，实际 ${wave.sampleRate} Hz：$wavPath');
+  }
+  final spans = splitSpeechSegments(
+    wave.samples,
+    vadModelPath: paths.vadModel,
+    maxSpeechDuration: maxSpeechDuration,
+  );
+  if (spans.isEmpty) return const [];
+
+  final recognizer = sherpa.OfflineRecognizer(
+    sherpa.OfflineRecognizerConfig(model: recognizerModelConfig(paths, glossary, numThreads)),
+  );
+  sherpa.OfflinePunctuation? punctuation;
+  if (paths.tier == ModelTier.low) {
+    punctuation = sherpa.OfflinePunctuation(
+      config: sherpa.OfflinePunctuationConfig(
+        model: sherpa.OfflinePunctuationModelConfig(
+          ctTransformer: p.join(paths.punctuationDir, 'model.int8.onnx'),
+          numThreads: 1,
+          debug: false,
+        ),
+      ),
+    );
+  }
+  final recognized = <RecognizedSpan>[];
+  try {
+    for (final span in spans) {
+      final stream = recognizer.createStream();
+      stream.acceptWaveform(samples: span.samples, sampleRate: SileroVoiceDetector.kSampleRate);
+      recognizer.decode(stream);
+      final raw = recognizer.getResult(stream).text;
+      stream.free();
+      recognized.add(
+        RecognizedSpan(
+          startSample: span.startSample,
+          sampleCount: span.samples.length,
+          text: postProcessText(raw, paths.tier, punctuation?.addPunct),
+        ),
+      );
+    }
+  } finally {
+    recognizer.free();
+    punctuation?.free();
+  }
+  return buildUtterances(recognized);
+}
+
+/// 各档的识别模型配置。
+sherpa.OfflineModelConfig recognizerModelConfig(
+  SpeechModelPaths paths,
+  List<String> glossary,
+  int numThreads,
+) {
+  final dir = paths.asrDir;
+  return switch (paths.tier) {
+    ModelTier.low => sherpa.OfflineModelConfig(
+      tokens: p.join(dir, 'tokens.txt'),
+      paraformer: sherpa.OfflineParaformerModelConfig(model: p.join(dir, 'model.int8.onnx')),
+      numThreads: numThreads,
+      debug: false,
+    ),
+    ModelTier.medium => sherpa.OfflineModelConfig(
+      tokens: p.join(dir, 'tokens.txt'),
+      senseVoice: sherpa.OfflineSenseVoiceModelConfig(
+        model: p.join(dir, 'model.int8.onnx'),
+        language: 'zh',
+        useInverseTextNormalization: true,
+      ),
+      numThreads: numThreads,
+      debug: false,
+    ),
+    ModelTier.high => sherpa.OfflineModelConfig(
+      tokens: '',
+      qwen3Asr: sherpa.OfflineQwen3AsrModelConfig(
+        convFrontend: p.join(dir, 'conv_frontend.onnx'),
+        encoder: p.join(dir, 'encoder.int8.onnx'),
+        decoder: p.join(dir, 'decoder.int8.onnx'),
+        tokenizer: p.join(dir, 'tokenizer'),
+        hotwords: hotwordsFrom(glossary),
+      ),
+      // LLM 解码较重，多给线程。
+      numThreads: numThreads < 4 ? 4 : numThreads,
+      debug: false,
+    ),
+  };
+}
+
+/// Qwen3-ASR 热词格式：英文逗号分隔；术语里的逗号会破坏格式，替换为空格。
+String hotwordsFrom(List<String> glossary) => glossary
+    .map((t) => t.replaceAll(',', ' ').replaceAll('，', ' ').trim())
+    .where((t) => t.isNotEmpty)
+    .join(',');
+
+/// 识别结果的后处理：低档补标点，高档繁转简。
+String postProcessText(String raw, ModelTier tier, String Function(String)? addPunct) {
+  final text = raw.trim();
+  if (text.isEmpty) return text;
+  return switch (tier) {
+    ModelTier.low => addPunct == null ? text : addPunct(text),
+    ModelTier.medium => text,
+    ModelTier.high => toSimplified(text),
+  };
+}
+
+/// 供测试与上层诊断使用：读取 WAV 并返回其采样率。
+({int sampleRate, Float32List samples}) readWaveInfo(String wavPath) {
+  ensureSherpaBindings();
+  final wave = sherpa.readWave(wavPath);
+  return (sampleRate: wave.sampleRate, samples: wave.samples);
+}

@@ -10,6 +10,7 @@ environment:
 
 dependencies:
   archive: ^4.5.1
+  crypto: ^3.0.7
   dio: ^5.11.1
   echo_core: any
   flutter:

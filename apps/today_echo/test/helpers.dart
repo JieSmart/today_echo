@@ -26,7 +26,9 @@ Future<void> pumpApp(
 }) async {
   tester.platformDispatcher
     ..localeTestValue = const Locale('zh')
-    ..localesTestValue = const [Locale('zh')];
+    ..localesTestValue = const [Locale('zh')]
+    // 极光光环在「减少动态效果」下不转，pumpAndSettle 才能结束。
+    ..accessibilityFeaturesTestValue = const FakeAccessibilityFeatures(disableAnimations: true);
   addTearDown(tester.platformDispatcher.clearAllTestValues);
   await tester.pumpWidget(
     ProviderScope(overrides: [...backend.overrides, ...extra], child: const TodayEchoApp()),
@@ -41,6 +43,10 @@ Future<void> pumpPage(
   List<Override> overrides, {
   Locale locale = const Locale('zh'),
 }) async {
+  tester.platformDispatcher.accessibilityFeaturesTestValue = const FakeAccessibilityFeatures(
+    disableAnimations: true,
+  );
+  addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
   await tester.pumpWidget(
     ProviderScope(
       overrides: overrides,

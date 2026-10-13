@@ -2,7 +2,7 @@
 ///
 /// 覆盖产品需求：
 /// 5. 片段经 PostProcessor：降噪文件存在且时长一致；文字稿含关键词（宽松匹配）；
-///    状态 completed；转写使用原始文件（诱饵文件间接验证）；
+///    状态 completed；转写优先使用降噪文件（诱饵文件间接验证）；
 /// 6. 双人对话（Tingting 与 Grandpa 交替，间隔 ≥2s）→ 文字稿出现 2 个从 1 开始的说话人编号；
 /// 11. 1 分钟音频整条后处理（降噪+转写+分离）RTF < 0.5。
 ///
@@ -103,8 +103,8 @@ void main() {
             SpeechMaterial.silence(const Duration(seconds: 5)),
           ]),
         );
-        // 片段 B：诱饵验证「转写用原始文件」——rawPath 是团建句，
-        // 预填的 denoisedPath 是另一句话（关键句）；若实现误用降噪版转写，
+        // 片段 B：诱饵验证「转写优先用降噪版」——rawPath 是团建句（诱饵），
+        // 预填的 denoisedPath 是关键句；实现应转写降噪版，
         // 结果会出现「升级」而不是「团建」。
         final rawB = await SpeechMaterial.writeWav(
           root: fixturesDir,
@@ -174,18 +174,18 @@ void main() {
           reason: '文字稿应含关键词，实际：${transcriptA.plainText}',
         );
 
-        // 片段 B：文字稿来自原始文件（诱饵句），而不是预填的降噪版（关键句）。
+        // 片段 B：文字稿来自预填的降噪版（关键句），而不是原始诱饵句。
         final transcriptB = await app.transcripts.byRecording('case5b-b');
         expect(transcriptB, isNotNull);
         expect(
-          AcceptanceTexts.decoyAlternatives.any(transcriptB!.plainText.contains),
+          AcceptanceTexts.keywordAlternatives.any(transcriptB!.plainText.contains),
           isTrue,
-          reason: '应转写原始文件（团建句），实际：${transcriptB.plainText}',
+          reason: '应转写降噪版文件（关键句），实际：${transcriptB.plainText}',
         );
         expect(
-          AcceptanceTexts.keywordAlternatives.any(transcriptB.plainText.contains),
+          AcceptanceTexts.decoyAlternatives.any(transcriptB.plainText.contains),
           isFalse,
-          reason: '不应转写预填的降噪版文件（关键句），实际：${transcriptB.plainText}',
+          reason: '不应转写原始诱饵文件（团建句），实际：${transcriptB.plainText}',
         );
         expect(transcriptB.utterances.every((u) => u.speaker != null), isTrue);
         expect(

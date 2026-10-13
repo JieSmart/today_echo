@@ -65,9 +65,9 @@ void main() {
       expect(recording.denoisedPath, '/data/denoised/r1.wav');
       expect(recording.error, isNull);
       expect(f.denoiser.calls.single.outputPath, '/data/denoised/r1.wav');
-      // 转写与分离都用原始版。
-      expect(f.transcriber.calls.single, '/raw/r1.wav');
-      expect(f.diarizer.calls.single, '/raw/r1.wav');
+      // 转写与分离都用降噪版（注意降噪）。
+      expect(f.transcriber.calls.single, '/data/denoised/r1.wav');
+      expect(f.diarizer.calls.single, '/data/denoised/r1.wav');
 
       final transcript = await f.transcripts.byRecording('r1');
       expect(transcript, isNotNull);
@@ -75,7 +75,7 @@ void main() {
       expect(transcript.utterances.map((u) => u.text), ['你好', '在忙什么']);
     });
 
-    test('降噪失败不阻断转写，error 记录降噪原因', () async {
+    test('降噪失败时回退原始版转写，error 记录降噪原因', () async {
       final f = _Fixture();
       f.denoiser.error = 'model missing';
       await f.addRecording('r1');
@@ -86,6 +86,9 @@ void main() {
       expect(recording.denoisedPath, isNull);
       expect(recording.error, contains('降噪失败'));
       expect(recording.error, contains('model missing'));
+      // 无降噪版可用 → 转写退回原始版。
+      expect(f.transcriber.calls.single, '/raw/r1.wav');
+      expect(f.diarizer.calls.single, '/raw/r1.wav');
       expect(await f.transcripts.byRecording('r1'), isNotNull);
     });
 

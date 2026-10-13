@@ -154,5 +154,147 @@
     "languageManual": "Choose language manually",
     "loading": "Loading…",
     "loadFailed": "Failed to load",
-    "retry": "Retry"
+    "retry": "Retry",
+    "modelsTitle": "On-device speech models",
+    "modelsSubtitle": "Recordings are transcribed on this device. Download the models once and work offline.",
+    "modelsPrivacy": "Audio never leaves this device",
+    "tierLow": "Low",
+    "tierMedium": "Medium",
+    "tierHigh": "High",
+    "tierLowDesc": "Smallest and fastest, good on budget phones; punctuation added by a separate model.",
+    "tierMediumDesc": "Accurate and fast, built-in punctuation, handles mixed Chinese and English.",
+    "tierHighDesc": "Most accurate, uses your glossary for names and terms; large and slower.",
+    "tierRecommended": "Recommended",
+    "tierInstalled": "Installed",
+    "tierGlossary": "Glossary support",
+    "qualityLabel": "Quality",
+    "downloadSize": "Download {size}",
+    "@downloadSize": {
+        "placeholders": {
+            "size": {
+                "type": "String"
+            }
+        }
+    },
+    "diskSize": "Uses {size}",
+    "@diskSize": {
+        "placeholders": {
+            "size": {
+                "type": "String"
+            }
+        }
+    },
+    "envTitle": "Environment check",
+    "envChecking": "Checking…",
+    "envRecheck": "Check again",
+    "envNetwork": "Network",
+    "envDisk": "Free space",
+    "envMemory": "Memory",
+    "envSystem": "System",
+    "envUnknown": "Unknown",
+    "envNetworkOk": "{source} · {speed}",
+    "@envNetworkOk": {
+        "placeholders": {
+            "source": {
+                "type": "String"
+            },
+            "speed": {
+                "type": "String"
+            }
+        }
+    },
+    "envNetworkDown": "Neither download source is reachable. Check your connection.",
+    "envDiskFree": "{size} free",
+    "@envDiskFree": {
+        "placeholders": {
+            "size": {
+                "type": "String"
+            }
+        }
+    },
+    "envDiskBlocked": "Not enough space: needs {need}, only {free} free",
+    "@envDiskBlocked": {
+        "placeholders": {
+            "need": {
+                "type": "String"
+            },
+            "free": {
+                "type": "String"
+            }
+        }
+    },
+    "envDiskLow": "Less than 5 GB will be left for recordings",
+    "envMemoryLow": "Low memory: the Low tier is recommended",
+    "sourceGithub": "GitHub",
+    "sourceHfMirror": "China mirror",
+    "ringChecking": "Checking environment",
+    "ringReady": "Ready",
+    "ringDownloading": "Downloading",
+    "ringVerifying": "Verifying files",
+    "ringPaused": "Paused",
+    "ringDone": "Models ready",
+    "ringFailed": "Download incomplete",
+    "ringBytes": "{received} / {total}",
+    "@ringBytes": {
+        "placeholders": {
+            "received": {
+                "type": "String"
+            },
+            "total": {
+                "type": "String"
+            }
+        }
+    },
+    "ringSpeed": "{speed} · {eta} left",
+    "@ringSpeed": {
+        "placeholders": {
+            "speed": {
+                "type": "String"
+            },
+            "eta": {
+                "type": "String"
+            }
+        }
+    },
+    "ringEtaUnknown": "Estimating time left",
+    "startDownload": "Download {size}",
+    "@startDownload": {
+        "placeholders": {
+            "size": {
+                "type": "String"
+            }
+        }
+    },
+    "switchTier": "Switch to {tier} · {size}",
+    "@switchTier": {
+        "placeholders": {
+            "tier": {
+                "type": "String"
+            },
+            "size": {
+                "type": "String"
+            }
+        }
+    },
+    "pauseDownload": "Pause",
+    "resumeDownload": "Resume",
+    "retryDownload": "Retry",
+    "switchNote": "The old tier is removed after the new one finishes. Transcription keeps using it until then.",
+    "filesTitle": "Files",
+    "kindVad": "Voice detection",
+    "kindAsr": "Speech recognition",
+    "kindPunctuation": "Punctuation",
+    "kindSegmentation": "Speaker segmentation",
+    "kindSpeaker": "Voiceprint",
+    "kindDenoise": "Noise reduction",
+    "modelsManage": "Manage",
+    "modelsCurrent": "Current: {tier}",
+    "@modelsCurrent": {
+        "placeholders": {
+            "tier": {
+                "type": "String"
+            }
+        }
+    },
+    "modelsNone": "Not downloaded"
 }

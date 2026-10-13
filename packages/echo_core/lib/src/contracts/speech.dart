@@ -1,6 +1,7 @@
 /// 离线语音处理的契约：降噪、转写、说话人分离、模型管理。实现在 echo_speech（sherpa-onnx）。
 library;
 
+import '../models/model_setup.dart';
 import '../models/transcript.dart';
 
 /// 离线降噪：读入原始 WAV，生成降噪后的 WAV（GTCRN）。
@@ -8,7 +9,7 @@ abstract interface class Denoiser {
   Future<void> denoise({required String inputPath, required String outputPath});
 }
 
-/// 离线转写：把一段 WAV 转成带时间戳的句子（SenseVoice，自带标点）。
+/// 离线转写：把一段 WAV 转成带时间戳的句子。
 abstract interface class Transcriber {
   Future<List<Utterance>> transcribe(String wavPath);
 }
@@ -19,25 +20,39 @@ abstract interface class Diarizer {
   Future<List<SpeakerTurn>> diarize(String wavPath, {int? numSpeakers});
 }
 
-/// 模型的种类，每种对应一个需要下载的模型包。
-enum SpeechModelKind { vad, asr, diarizationSegmentation, speakerEmbedding, denoise }
-
-/// 模型下载进度。
-final class ModelDownloadProgress {
-  const ModelDownloadProgress(this.kind, this.receivedBytes, this.totalBytes);
-
-  final SpeechModelKind kind;
-  final int receivedBytes;
-
-  /// 未知时为 -1。
-  final int totalBytes;
-}
-
-/// 模型管理：首次启动时下载，之后从本地目录加载。模型不进代码仓库。
+/// 模型管理：环境检查、按质量档下载（自动选源、断点续传）、切换档位与清理旧档。
+///
+/// 模型不进代码仓库，首次启动时下载到本机。
 abstract interface class ModelManager {
-  /// 所有模型是否都已就绪。
+  /// 当前已完整安装的档位；一个都没有时为 null。
+  Future<ModelTier?> installedTier();
+
+  /// 是否已有可用的档位。
   Future<bool> isReady();
 
-  /// 下载并解压缺失的模型，逐步汇报进度。已存在的跳过。
-  Stream<ModelDownloadProgress> ensureAll();
+  /// 各档的下载与占用体积（不联网，来自内置清单）。
+  List<ModelTierInfo> tiers();
+
+  /// 环境检查：系统、内存、剩余空间、各下载源测速，并给出推荐档位。
+  Future<EnvironmentReport> checkEnvironment();
+
+  /// 下载 [tier] 所需的全部文件。已存在且校验通过的文件跳过；中断后可续传。
+  ///
+  /// 流结束即安装完成；完成后若存在其他档位的独有文件，会自动删除。
+  /// 调用 [pause] 后流以 [ModelDownloadPaused] 结束（不算错误）。
+  Stream<ModelDownloadSnapshot> install(ModelTier tier, {DownloadSource? source});
+
+  /// 暂停正在进行的下载（已下载部分保留，下次 [install] 续传）。
+  void pause();
+
+  /// 删除 [tier] 的独有文件（不影响其他档位共用的文件）。
+  Future<void> remove(ModelTier tier);
+}
+
+/// 下载被用户暂停时，[ModelManager.install] 的流以此异常结束。
+final class ModelDownloadPaused implements Exception {
+  const ModelDownloadPaused();
+
+  @override
+  String toString() => 'ModelDownloadPaused';
 }

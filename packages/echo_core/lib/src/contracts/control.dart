@@ -59,6 +59,13 @@ final class RecorderStatus {
 abstract interface class RecorderController {
   RecorderStatus get current;
   Stream<RecorderStatus> get status;
+
+  /// 输入音频的实时电平流（0..1，按约 10 Hz 节流；停止 / 暂停时补发 0）。
+  ///
+  /// 供界面画「正在收音」的实时波形；跨 isolate 实现（Android 前台服务）
+  /// 由代理转发服务侧引擎的同名流。
+  Stream<double> get levels;
+
   Future<void> startListening();
   Future<void> stopListening();
 }

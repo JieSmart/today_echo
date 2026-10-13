@@ -81,7 +81,17 @@ final class AutoRecorder implements RecorderController {
   var _carryLen = 0;
 
   final _statusController = StreamController<RecorderStatus>.broadcast(sync: true);
+  final _levelController = StreamController<double>.broadcast(sync: true);
   var _status = RecorderStatus.stopped;
+
+  /// 距上次发出电平已累计的采样数（用于约 [levelInterval] 发一次）。
+  var _samplesSinceLevel = 0;
+
+  /// 单次采样的瞬时峰值，帧结束时取均方根。
+  var _framePeak = 0.0;
+
+  /// 电平发射间隔（采样数）：约 10 Hz，够界面画平滑波形且不刷屏。
+  static const _levelInterval = 1600;
 
   var _active = false;
   StreamSubscription<Float32List>? _subscription;
@@ -111,6 +121,9 @@ final class AutoRecorder implements RecorderController {
 
   @override
   Stream<RecorderStatus> get status => _statusController.stream;
+
+  @override
+  Stream<double> get levels => _levelController.stream;
 
   static const _listeningStatus = RecorderStatus(phase: RecorderPhase.listening);
 
@@ -165,7 +178,37 @@ final class AutoRecorder implements RecorderController {
     if (_recording) {
       await _closeSegment(keepSamples: _keepSamplesFor());
     }
+    _emitZeroLevel();
     _setStatus(RecorderStatus.stopped);
+  }
+
+  // ---------------------------------------------------------------------------
+  // 实时电平
+  // ---------------------------------------------------------------------------
+
+  /// 逐帧累计峰值，每 [levelInterval] 采样发出一次归一化电平（0..1）。
+  void _trackLevel(Float32List frame) {
+    for (final sample in frame) {
+      final magnitude = sample.abs();
+      if (magnitude > _framePeak) {
+        _framePeak = magnitude;
+      }
+    }
+    _samplesSinceLevel += frame.length;
+    if (_samplesSinceLevel < _levelInterval) {
+      return;
+    }
+    final level = _framePeak.clamp(0.0, 1.0);
+    _framePeak = 0.0;
+    _samplesSinceLevel = 0;
+    _levelController.add(level);
+  }
+
+  /// 停止 / 暂停监听时归零波形。
+  void _emitZeroLevel() {
+    _framePeak = 0.0;
+    _samplesSinceLevel = 0;
+    _levelController.add(0.0);
   }
 
   // ---------------------------------------------------------------------------
@@ -200,6 +243,7 @@ final class AutoRecorder implements RecorderController {
     final speech = _vad.isSpeech(frame);
     final frameEndAbs = _totalAbs + _frameSize;
     _totalAbs = frameEndAbs;
+    _trackLevel(frame);
 
     if (!_recording) {
       _bufferPreRoll(frame);
@@ -419,6 +463,7 @@ final class AutoRecorder implements RecorderController {
   Future<void> _pauseListening(String reason) async {
     _active = false;
     await _detachSource();
+    _emitZeroLevel();
     _setStatus(RecorderStatus(phase: RecorderPhase.paused, pauseReason: reason));
   }
 
@@ -448,6 +493,7 @@ final class AutoRecorder implements RecorderController {
       await _closeSegment(keepSamples: _keepSamplesFor());
     }
     _active = false;
+    _emitZeroLevel();
     _setStatus(RecorderStatus.stopped);
   }
 
@@ -458,6 +504,7 @@ final class AutoRecorder implements RecorderController {
       await _closeSegment(keepSamples: _keepSamplesFor());
     }
     _active = false;
+    _emitZeroLevel();
     _setStatus(RecorderStatus.stopped);
   }
 
@@ -482,6 +529,8 @@ final class AutoRecorder implements RecorderController {
     _totalAbs = 0;
     _lastSpeechEndAbs = 0;
     _consecutiveSpeechSamples = 0;
+    _framePeak = 0.0;
+    _samplesSinceLevel = 0;
     _recording = false;
     _segmentId = null;
     _segmentPath = null;

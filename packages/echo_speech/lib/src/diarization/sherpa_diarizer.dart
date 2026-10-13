@@ -1,4 +1,4 @@
-/// 说话人分离实现：pyannote 分段 + CAMPPlus 声纹 + 快速聚类。
+/// 说话人分离实现：pyannote 分段 + 声纹（低/中档 CAM++，高档 ERes2NetV2）+ 快速聚类。
 /// 计算放在后台 isolate；已知人数用 numClusters，否则用聚类阈值。
 library;
 

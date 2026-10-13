@@ -97,5 +97,49 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(find.text('录音中'), findsOneWidget);
+    // 收尾：回到 stopped 取消演示电平定时器，避免悬挂。
+    backend.recorder.debugSetStatus(RecorderStatus.stopped);
+    await tester.pumpAndSettle();
+  });
+
+  testWidgets('监听/录音中显示实时波形，停止后隐藏', (tester) async {
+    final backend = DemoBackend();
+    await _pump(tester, backend);
+
+    // 停止时无波形。
+    expect(find.byKey(const Key('live-waveform')), findsNothing);
+
+    await tester.tap(find.byTooltip('开始监听'));
+    await tester.pump(); // listening
+    expect(find.byKey(const Key('live-waveform')), findsOneWidget);
+
+    await tester.pump(const Duration(milliseconds: 350)); // 进入录音
+    expect(find.byKey(const Key('live-waveform')), findsOneWidget);
+
+    await tester.tap(find.byTooltip('停止监听'));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('live-waveform')), findsNothing);
+  });
+
+  testWidgets('电平流驱动波形滚动（非零电平到达后仍在界面）', (tester) async {
+    final backend = DemoBackend();
+    await _pump(tester, backend);
+    backend.recorder.debugSetStatus(
+      RecorderStatus(
+        phase: RecorderPhase.recording,
+        currentRecordingId: 'x',
+        segmentStartedAt: DateTime.now(),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    // 演示控制器持续发 0.45 的电平：波形存在且不断重绘不报错。
+    backend.recorder.debugSetLevel(0.9);
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('live-waveform')), findsOneWidget);
+
+    // 收尾：回到 stopped 取消演示电平定时器，避免悬挂。
+    backend.recorder.debugSetStatus(RecorderStatus.stopped);
+    await tester.pumpAndSettle();
   });
 }

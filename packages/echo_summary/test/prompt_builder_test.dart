@@ -20,6 +20,16 @@ void main() {
       expect(system, contains('待办'));
     });
 
+    test('待办事项要求三级判别，非任务直接丢弃', () {
+      final system = builder.buildSystemPrompt();
+      expect(system, contains('三级判别'));
+      expect(system, contains('【肯定】'));
+      expect(system, contains('【疑似】'));
+      expect(system, contains('【非任务】'));
+      expect(system, contains('丢弃'));
+      expect(system, contains('拿不准时归入【疑似】'));
+    });
+
     test('包含术语表', () {
       final system = builder.buildSystemPrompt(glossary: ['EchoCore', 'sherpa-onnx']);
       expect(system, contains('EchoCore'));

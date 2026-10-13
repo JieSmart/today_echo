@@ -33,6 +33,7 @@ void echoRecorderTaskCallback() {
 final class EchoRecorderTaskHandler extends TaskHandler {
   RecordingEngine? _engine;
   StreamSubscription<RecorderStatus>? _subscription;
+  StreamSubscription<double>? _levelSubscription;
 
   /// 引擎配置（startListening / reinit 命令携带）。
   Map<String, Object?>? _config;
@@ -111,6 +112,10 @@ final class EchoRecorderTaskHandler extends TaskHandler {
       FlutterForegroundTask.sendDataToMain(encodeRecorderStatus(status));
       _updateNotification(status);
     });
+    // 实时电平转发给主 isolate（界面波形）；约 10 Hz，开销可忽略。
+    _levelSubscription = engine.recorder.levels.listen((level) {
+      FlutterForegroundTask.sendDataToMain(<String, Object?>{'level': level});
+    });
     _engine = engine;
     await engine.recorder.startListening();
   }
@@ -125,6 +130,9 @@ final class EchoRecorderTaskHandler extends TaskHandler {
     final subscription = _subscription;
     _subscription = null;
     await subscription?.cancel();
+    final levelSubscription = _levelSubscription;
+    _levelSubscription = null;
+    await levelSubscription?.cancel();
     await engine.recorder.stopListening();
     engine.vad.dispose();
   }

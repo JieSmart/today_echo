@@ -1,10 +1,11 @@
-/// go_router 路由：4 个 Tab（今日 / 总结 / 搜索 / 设置）+ 片段详情子页面。
+/// go_router 路由：4 个 Tab（今日 / 总结 / 搜索 / 设置）+ 片段详情与本机语音模型子页面。
 /// 首次启动引导不走路由，由 TodayEchoApp 在 settings.onboardingDone=false 时整体切换。
 library;
 
 import 'package:go_router/go_router.dart';
 
 import 'adaptive/adaptive_scaffold.dart';
+import 'models/models_page.dart';
 import 'pages/search/search_page.dart';
 import 'pages/segment/segment_detail_page.dart';
 import 'pages/settings/settings_page.dart';
@@ -41,6 +42,7 @@ GoRouter buildRouter() {
           ),
         ],
       ),
+      GoRoute(path: '/models', builder: (context, state) => const ModelsPage()),
       GoRoute(
         path: '/segment/:id',
         builder: (context, state) => SegmentDetailPage(

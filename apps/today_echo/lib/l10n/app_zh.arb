@@ -155,5 +155,147 @@
     "languageManual": "手动选择语言",
     "loading": "加载中…",
     "loadFailed": "加载失败",
-    "retry": "重试"
+    "retry": "重试",
+    "modelsTitle": "本机语音模型",
+    "modelsSubtitle": "录音只在这台设备上转成文字，模型下载一次即可离线使用。",
+    "modelsPrivacy": "录音不出这台设备",
+    "tierLow": "低",
+    "tierMedium": "中",
+    "tierHigh": "高",
+    "tierLowDesc": "最省空间，中低端手机也快；标点由独立模型补上。",
+    "tierMediumDesc": "准确、快，自带标点，中英混说友好。",
+    "tierHighDesc": "最准，能用术语表认出专有名词；体积大、转写慢。",
+    "tierRecommended": "推荐",
+    "tierInstalled": "已安装",
+    "tierGlossary": "支持术语表",
+    "qualityLabel": "质量",
+    "downloadSize": "下载 {size}",
+    "@downloadSize": {
+        "placeholders": {
+            "size": {
+                "type": "String"
+            }
+        }
+    },
+    "diskSize": "占用 {size}",
+    "@diskSize": {
+        "placeholders": {
+            "size": {
+                "type": "String"
+            }
+        }
+    },
+    "envTitle": "环境检查",
+    "envChecking": "正在检查…",
+    "envRecheck": "重新检查",
+    "envNetwork": "网络",
+    "envDisk": "剩余空间",
+    "envMemory": "内存",
+    "envSystem": "系统",
+    "envUnknown": "未知",
+    "envNetworkOk": "{source} · {speed}",
+    "@envNetworkOk": {
+        "placeholders": {
+            "source": {
+                "type": "String"
+            },
+            "speed": {
+                "type": "String"
+            }
+        }
+    },
+    "envNetworkDown": "两个下载源都连不上，请检查网络",
+    "envDiskFree": "{size} 可用",
+    "@envDiskFree": {
+        "placeholders": {
+            "size": {
+                "type": "String"
+            }
+        }
+    },
+    "envDiskBlocked": "空间不够：需要 {need}，只剩 {free}",
+    "@envDiskBlocked": {
+        "placeholders": {
+            "need": {
+                "type": "String"
+            },
+            "free": {
+                "type": "String"
+            }
+        }
+    },
+    "envDiskLow": "安装后剩余不到 5 GB，录音空间会比较紧张",
+    "envMemoryLow": "内存较小，建议选「低」档",
+    "sourceGithub": "GitHub",
+    "sourceHfMirror": "国内镜像",
+    "ringChecking": "正在检查环境",
+    "ringReady": "准备就绪",
+    "ringDownloading": "正在下载",
+    "ringVerifying": "正在校验文件",
+    "ringPaused": "已暂停",
+    "ringDone": "模型已就绪",
+    "ringFailed": "下载没有完成",
+    "ringBytes": "{received} / {total}",
+    "@ringBytes": {
+        "placeholders": {
+            "received": {
+                "type": "String"
+            },
+            "total": {
+                "type": "String"
+            }
+        }
+    },
+    "ringSpeed": "{speed} · 还剩 {eta}",
+    "@ringSpeed": {
+        "placeholders": {
+            "speed": {
+                "type": "String"
+            },
+            "eta": {
+                "type": "String"
+            }
+        }
+    },
+    "ringEtaUnknown": "正在估算剩余时间",
+    "startDownload": "开始下载 {size}",
+    "@startDownload": {
+        "placeholders": {
+            "size": {
+                "type": "String"
+            }
+        }
+    },
+    "switchTier": "切换到「{tier}」· 下载 {size}",
+    "@switchTier": {
+        "placeholders": {
+            "tier": {
+                "type": "String"
+            },
+            "size": {
+                "type": "String"
+            }
+        }
+    },
+    "pauseDownload": "暂停",
+    "resumeDownload": "继续下载",
+    "retryDownload": "重试",
+    "switchNote": "新档下载完成后，旧档文件会自动删除；下载期间仍用旧档转写。",
+    "filesTitle": "文件",
+    "kindVad": "人声检测",
+    "kindAsr": "语音识别",
+    "kindPunctuation": "标点",
+    "kindSegmentation": "说话人分段",
+    "kindSpeaker": "声纹",
+    "kindDenoise": "降噪",
+    "modelsManage": "管理",
+    "modelsCurrent": "当前：{tier} 档",
+    "@modelsCurrent": {
+        "placeholders": {
+            "tier": {
+                "type": "String"
+            }
+        }
+    },
+    "modelsNone": "尚未下载"
 }

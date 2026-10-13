@@ -349,4 +349,200 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get retry => 'Retry';
+
+  @override
+  String get modelsTitle => 'On-device speech models';
+
+  @override
+  String get modelsSubtitle =>
+      'Recordings are transcribed on this device. Download the models once and work offline.';
+
+  @override
+  String get modelsPrivacy => 'Audio never leaves this device';
+
+  @override
+  String get tierLow => 'Low';
+
+  @override
+  String get tierMedium => 'Medium';
+
+  @override
+  String get tierHigh => 'High';
+
+  @override
+  String get tierLowDesc =>
+      'Smallest and fastest, good on budget phones; punctuation added by a separate model.';
+
+  @override
+  String get tierMediumDesc =>
+      'Accurate and fast, built-in punctuation, handles mixed Chinese and English.';
+
+  @override
+  String get tierHighDesc =>
+      'Most accurate, uses your glossary for names and terms; large and slower.';
+
+  @override
+  String get tierRecommended => 'Recommended';
+
+  @override
+  String get tierInstalled => 'Installed';
+
+  @override
+  String get tierGlossary => 'Glossary support';
+
+  @override
+  String get qualityLabel => 'Quality';
+
+  @override
+  String downloadSize(String size) {
+    return 'Download $size';
+  }
+
+  @override
+  String diskSize(String size) {
+    return 'Uses $size';
+  }
+
+  @override
+  String get envTitle => 'Environment check';
+
+  @override
+  String get envChecking => 'Checking…';
+
+  @override
+  String get envRecheck => 'Check again';
+
+  @override
+  String get envNetwork => 'Network';
+
+  @override
+  String get envDisk => 'Free space';
+
+  @override
+  String get envMemory => 'Memory';
+
+  @override
+  String get envSystem => 'System';
+
+  @override
+  String get envUnknown => 'Unknown';
+
+  @override
+  String envNetworkOk(String source, String speed) {
+    return '$source · $speed';
+  }
+
+  @override
+  String get envNetworkDown => 'Neither download source is reachable. Check your connection.';
+
+  @override
+  String envDiskFree(String size) {
+    return '$size free';
+  }
+
+  @override
+  String envDiskBlocked(String need, String free) {
+    return 'Not enough space: needs $need, only $free free';
+  }
+
+  @override
+  String get envDiskLow => 'Less than 5 GB will be left for recordings';
+
+  @override
+  String get envMemoryLow => 'Low memory: the Low tier is recommended';
+
+  @override
+  String get sourceGithub => 'GitHub';
+
+  @override
+  String get sourceHfMirror => 'China mirror';
+
+  @override
+  String get ringChecking => 'Checking environment';
+
+  @override
+  String get ringReady => 'Ready';
+
+  @override
+  String get ringDownloading => 'Downloading';
+
+  @override
+  String get ringVerifying => 'Verifying files';
+
+  @override
+  String get ringPaused => 'Paused';
+
+  @override
+  String get ringDone => 'Models ready';
+
+  @override
+  String get ringFailed => 'Download incomplete';
+
+  @override
+  String ringBytes(String received, String total) {
+    return '$received / $total';
+  }
+
+  @override
+  String ringSpeed(String speed, String eta) {
+    return '$speed · $eta left';
+  }
+
+  @override
+  String get ringEtaUnknown => 'Estimating time left';
+
+  @override
+  String startDownload(String size) {
+    return 'Download $size';
+  }
+
+  @override
+  String switchTier(String tier, String size) {
+    return 'Switch to $tier · $size';
+  }
+
+  @override
+  String get pauseDownload => 'Pause';
+
+  @override
+  String get resumeDownload => 'Resume';
+
+  @override
+  String get retryDownload => 'Retry';
+
+  @override
+  String get switchNote =>
+      'The old tier is removed after the new one finishes. Transcription keeps using it until then.';
+
+  @override
+  String get filesTitle => 'Files';
+
+  @override
+  String get kindVad => 'Voice detection';
+
+  @override
+  String get kindAsr => 'Speech recognition';
+
+  @override
+  String get kindPunctuation => 'Punctuation';
+
+  @override
+  String get kindSegmentation => 'Speaker segmentation';
+
+  @override
+  String get kindSpeaker => 'Voiceprint';
+
+  @override
+  String get kindDenoise => 'Noise reduction';
+
+  @override
+  String get modelsManage => 'Manage';
+
+  @override
+  String modelsCurrent(String tier) {
+    return 'Current: $tier';
+  }
+
+  @override
+  String get modelsNone => 'Not downloaded';
 }

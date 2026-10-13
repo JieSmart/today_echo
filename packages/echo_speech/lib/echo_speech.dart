@@ -5,7 +5,8 @@
 /// `ensureSherpaBindings()`（每个 isolate 一次）。
 library;
 
-export 'src/asr/sense_voice_transcriber.dart';
+export 'src/asr/tiered_transcriber.dart';
+export 'src/asr/traditional_to_simplified.dart';
 export 'src/asr/utterance_builder.dart';
 export 'src/denoise/chunking.dart';
 export 'src/denoise/gtcrn_denoiser.dart';

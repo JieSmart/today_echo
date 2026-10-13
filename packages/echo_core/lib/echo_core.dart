@@ -14,6 +14,7 @@ export 'src/contracts/storage.dart';
 export 'src/contracts/summary.dart';
 export 'src/models/app_settings.dart';
 export 'src/models/daily_summary.dart';
+export 'src/models/model_setup.dart';
 export 'src/models/recording.dart';
 export 'src/models/transcript.dart';
 export 'src/pipeline/assign_speakers.dart';

@@ -734,6 +734,348 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'重试'**
   String get retry;
+
+  /// No description provided for @modelsTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'本机语音模型'**
+  String get modelsTitle;
+
+  /// No description provided for @modelsSubtitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'录音只在这台设备上转成文字，模型下载一次即可离线使用。'**
+  String get modelsSubtitle;
+
+  /// No description provided for @modelsPrivacy.
+  ///
+  /// In zh, this message translates to:
+  /// **'录音不出这台设备'**
+  String get modelsPrivacy;
+
+  /// No description provided for @tierLow.
+  ///
+  /// In zh, this message translates to:
+  /// **'低'**
+  String get tierLow;
+
+  /// No description provided for @tierMedium.
+  ///
+  /// In zh, this message translates to:
+  /// **'中'**
+  String get tierMedium;
+
+  /// No description provided for @tierHigh.
+  ///
+  /// In zh, this message translates to:
+  /// **'高'**
+  String get tierHigh;
+
+  /// No description provided for @tierLowDesc.
+  ///
+  /// In zh, this message translates to:
+  /// **'最省空间，中低端手机也快；标点由独立模型补上。'**
+  String get tierLowDesc;
+
+  /// No description provided for @tierMediumDesc.
+  ///
+  /// In zh, this message translates to:
+  /// **'准确、快，自带标点，中英混说友好。'**
+  String get tierMediumDesc;
+
+  /// No description provided for @tierHighDesc.
+  ///
+  /// In zh, this message translates to:
+  /// **'最准，能用术语表认出专有名词；体积大、转写慢。'**
+  String get tierHighDesc;
+
+  /// No description provided for @tierRecommended.
+  ///
+  /// In zh, this message translates to:
+  /// **'推荐'**
+  String get tierRecommended;
+
+  /// No description provided for @tierInstalled.
+  ///
+  /// In zh, this message translates to:
+  /// **'已安装'**
+  String get tierInstalled;
+
+  /// No description provided for @tierGlossary.
+  ///
+  /// In zh, this message translates to:
+  /// **'支持术语表'**
+  String get tierGlossary;
+
+  /// No description provided for @qualityLabel.
+  ///
+  /// In zh, this message translates to:
+  /// **'质量'**
+  String get qualityLabel;
+
+  /// No description provided for @downloadSize.
+  ///
+  /// In zh, this message translates to:
+  /// **'下载 {size}'**
+  String downloadSize(String size);
+
+  /// No description provided for @diskSize.
+  ///
+  /// In zh, this message translates to:
+  /// **'占用 {size}'**
+  String diskSize(String size);
+
+  /// No description provided for @envTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'环境检查'**
+  String get envTitle;
+
+  /// No description provided for @envChecking.
+  ///
+  /// In zh, this message translates to:
+  /// **'正在检查…'**
+  String get envChecking;
+
+  /// No description provided for @envRecheck.
+  ///
+  /// In zh, this message translates to:
+  /// **'重新检查'**
+  String get envRecheck;
+
+  /// No description provided for @envNetwork.
+  ///
+  /// In zh, this message translates to:
+  /// **'网络'**
+  String get envNetwork;
+
+  /// No description provided for @envDisk.
+  ///
+  /// In zh, this message translates to:
+  /// **'剩余空间'**
+  String get envDisk;
+
+  /// No description provided for @envMemory.
+  ///
+  /// In zh, this message translates to:
+  /// **'内存'**
+  String get envMemory;
+
+  /// No description provided for @envSystem.
+  ///
+  /// In zh, this message translates to:
+  /// **'系统'**
+  String get envSystem;
+
+  /// No description provided for @envUnknown.
+  ///
+  /// In zh, this message translates to:
+  /// **'未知'**
+  String get envUnknown;
+
+  /// No description provided for @envNetworkOk.
+  ///
+  /// In zh, this message translates to:
+  /// **'{source} · {speed}'**
+  String envNetworkOk(String source, String speed);
+
+  /// No description provided for @envNetworkDown.
+  ///
+  /// In zh, this message translates to:
+  /// **'两个下载源都连不上，请检查网络'**
+  String get envNetworkDown;
+
+  /// No description provided for @envDiskFree.
+  ///
+  /// In zh, this message translates to:
+  /// **'{size} 可用'**
+  String envDiskFree(String size);
+
+  /// No description provided for @envDiskBlocked.
+  ///
+  /// In zh, this message translates to:
+  /// **'空间不够：需要 {need}，只剩 {free}'**
+  String envDiskBlocked(String need, String free);
+
+  /// No description provided for @envDiskLow.
+  ///
+  /// In zh, this message translates to:
+  /// **'安装后剩余不到 5 GB，录音空间会比较紧张'**
+  String get envDiskLow;
+
+  /// No description provided for @envMemoryLow.
+  ///
+  /// In zh, this message translates to:
+  /// **'内存较小，建议选「低」档'**
+  String get envMemoryLow;
+
+  /// No description provided for @sourceGithub.
+  ///
+  /// In zh, this message translates to:
+  /// **'GitHub'**
+  String get sourceGithub;
+
+  /// No description provided for @sourceHfMirror.
+  ///
+  /// In zh, this message translates to:
+  /// **'国内镜像'**
+  String get sourceHfMirror;
+
+  /// No description provided for @ringChecking.
+  ///
+  /// In zh, this message translates to:
+  /// **'正在检查环境'**
+  String get ringChecking;
+
+  /// No description provided for @ringReady.
+  ///
+  /// In zh, this message translates to:
+  /// **'准备就绪'**
+  String get ringReady;
+
+  /// No description provided for @ringDownloading.
+  ///
+  /// In zh, this message translates to:
+  /// **'正在下载'**
+  String get ringDownloading;
+
+  /// No description provided for @ringVerifying.
+  ///
+  /// In zh, this message translates to:
+  /// **'正在校验文件'**
+  String get ringVerifying;
+
+  /// No description provided for @ringPaused.
+  ///
+  /// In zh, this message translates to:
+  /// **'已暂停'**
+  String get ringPaused;
+
+  /// No description provided for @ringDone.
+  ///
+  /// In zh, this message translates to:
+  /// **'模型已就绪'**
+  String get ringDone;
+
+  /// No description provided for @ringFailed.
+  ///
+  /// In zh, this message translates to:
+  /// **'下载没有完成'**
+  String get ringFailed;
+
+  /// No description provided for @ringBytes.
+  ///
+  /// In zh, this message translates to:
+  /// **'{received} / {total}'**
+  String ringBytes(String received, String total);
+
+  /// No description provided for @ringSpeed.
+  ///
+  /// In zh, this message translates to:
+  /// **'{speed} · 还剩 {eta}'**
+  String ringSpeed(String speed, String eta);
+
+  /// No description provided for @ringEtaUnknown.
+  ///
+  /// In zh, this message translates to:
+  /// **'正在估算剩余时间'**
+  String get ringEtaUnknown;
+
+  /// No description provided for @startDownload.
+  ///
+  /// In zh, this message translates to:
+  /// **'开始下载 {size}'**
+  String startDownload(String size);
+
+  /// No description provided for @switchTier.
+  ///
+  /// In zh, this message translates to:
+  /// **'切换到「{tier}」· 下载 {size}'**
+  String switchTier(String tier, String size);
+
+  /// No description provided for @pauseDownload.
+  ///
+  /// In zh, this message translates to:
+  /// **'暂停'**
+  String get pauseDownload;
+
+  /// No description provided for @resumeDownload.
+  ///
+  /// In zh, this message translates to:
+  /// **'继续下载'**
+  String get resumeDownload;
+
+  /// No description provided for @retryDownload.
+  ///
+  /// In zh, this message translates to:
+  /// **'重试'**
+  String get retryDownload;
+
+  /// No description provided for @switchNote.
+  ///
+  /// In zh, this message translates to:
+  /// **'新档下载完成后，旧档文件会自动删除；下载期间仍用旧档转写。'**
+  String get switchNote;
+
+  /// No description provided for @filesTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'文件'**
+  String get filesTitle;
+
+  /// No description provided for @kindVad.
+  ///
+  /// In zh, this message translates to:
+  /// **'人声检测'**
+  String get kindVad;
+
+  /// No description provided for @kindAsr.
+  ///
+  /// In zh, this message translates to:
+  /// **'语音识别'**
+  String get kindAsr;
+
+  /// No description provided for @kindPunctuation.
+  ///
+  /// In zh, this message translates to:
+  /// **'标点'**
+  String get kindPunctuation;
+
+  /// No description provided for @kindSegmentation.
+  ///
+  /// In zh, this message translates to:
+  /// **'说话人分段'**
+  String get kindSegmentation;
+
+  /// No description provided for @kindSpeaker.
+  ///
+  /// In zh, this message translates to:
+  /// **'声纹'**
+  String get kindSpeaker;
+
+  /// No description provided for @kindDenoise.
+  ///
+  /// In zh, this message translates to:
+  /// **'降噪'**
+  String get kindDenoise;
+
+  /// No description provided for @modelsManage.
+  ///
+  /// In zh, this message translates to:
+  /// **'管理'**
+  String get modelsManage;
+
+  /// No description provided for @modelsCurrent.
+  ///
+  /// In zh, this message translates to:
+  /// **'当前：{tier} 档'**
+  String modelsCurrent(String tier);
+
+  /// No description provided for @modelsNone.
+  ///
+  /// In zh, this message translates to:
+  /// **'尚未下载'**
+  String get modelsNone;
 }
 
 class _AppLocalizationsDelegate extends LocalizationsDelegate<AppLocalizations> {
