@@ -22,16 +22,16 @@ void main() {
     await pumpPage(tester, const SettingsPage(), backend.overrides);
   }
 
-  testWidgets('静音停止时长滑块修改后调用 save', (tester) async {
+  testWidgets('静音停止时长 stepper：+ 调整后调用 save', (tester) async {
     final backend = DemoBackend(settingsRepository: _CaptureRepo(saved));
     await pumpHarness(tester, backend);
 
-    final slider = find.byType(Slider).first;
-    await tester.drag(slider, const Offset(200, 0));
+    // 默认 5 分钟，+ 一步 → 6。
+    await tester.tap(find.byKey(const Key('silence-timeout-plus')));
     await tester.pumpAndSettle();
 
     expect(saved, isNotEmpty);
-    expect(saved.last.silenceTimeoutMinutes, greaterThan(5));
+    expect(saved.last.silenceTimeoutMinutes, 6);
   });
 
   testWidgets('飞书开关切换后调用 save', (tester) async {
@@ -61,15 +61,24 @@ void main() {
     expect(saved.last.followSystemLocale, isFalse);
   });
 
-  testWidgets('保留天数与最小剩余空间滑块修改后调用 save', (tester) async {
+  testWidgets('保留天数与最小剩余空间 stepper 调整后调用 save', (tester) async {
     final backend = DemoBackend(settingsRepository: _CaptureRepo(saved));
     await pumpHarness(tester, backend);
 
-    final sliders = find.byType(Slider);
-    // 0: 静音时长 1: 保留原始 2: 保留降噪 3: 最小剩余空间。
-    await tester.drag(sliders.at(1), const Offset(200, 0));
+    // 原始音频保留默认 30 天，+ 一步（15）→ 45。
+    await tester.tap(find.byKey(const Key('keep-original-days-plus')));
     await tester.pumpAndSettle();
-    expect(saved.last.rawRetentionDays, greaterThan(7));
+    expect(saved.last.rawRetentionDays, 45);
+
+    // 降噪音频保留默认 90 天，− 一步（15）→ 75。
+    await tester.tap(find.byKey(const Key('keep-denoised-days-minus')));
+    await tester.pumpAndSettle();
+    expect(saved.last.denoisedRetentionDays, 75);
+
+    // 磁盘阈值默认 2048 MB，+ 一步（256）→ 2304。
+    await tester.tap(find.byKey(const Key('min-free-space-plus')));
+    await tester.pumpAndSettle();
+    expect(saved.last.minFreeSpaceMb, 2304);
   });
 
   testWidgets('最近删除保留 stepper：+/- 调整并写入设置', (tester) async {
@@ -122,7 +131,9 @@ void main() {
     expect(find.byKey(const Key('privacy-flow')), findsOneWidget);
     expect(find.text('麦克风'), findsOneWidget);
     expect(find.text('你配置的大模型'), findsOneWidget);
-    expect(find.text('大模型接口 · 仅总结时使用'), findsOneWidget);
+    // 大模型接口分组：标题去掉「仅总结时使用」限定，说明改为「判定与总结共用」。
+    expect(find.text('大模型接口'), findsOneWidget);
+    expect(find.text('判定与总结共用，只发送文字'), findsOneWidget);
     expect(find.text('Anthropic Messages 协议兼容端点'), findsOneWidget);
   });
 

@@ -105,7 +105,9 @@
     "sectionRecording": "Recording",
     "sectionSummary": "Summary",
     "sectionGlossary": "Glossary",
-    "sectionLlm": "LLM API · Used only for summaries",
+    "sectionLlm": "LLM Endpoint",
+    "llmSectionDesc": "Used for triage and summaries; only text is sent",
+    "llmApiKeyDesc": "Stored in the system secure storage, never in the database",
     "sectionFeishu": "Feishu",
     "sectionStorage": "Storage",
     "sectionModel": "Models",
@@ -426,6 +428,17 @@
             },
             "text": {
                 "type": "String"
+            }
+        }
+    },
+    "sidebarPrivacyNote": "Recording and transcription happen on this device; audio never leaves it.",
+    "searchTryLabel": "Try:",
+    "searchSuggestions": "contract,Jinzhong,miaoda,digital human,hiking,portrait license",
+    "unitMB": "{n} MB",
+    "@unitMB": {
+        "placeholders": {
+            "n": {
+                "type": "int"
             }
         }
     }

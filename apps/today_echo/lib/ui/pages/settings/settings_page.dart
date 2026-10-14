@@ -1,6 +1,8 @@
 /// 设置页：录音、总结时间、术语表、大模型（API key 走 SecretStore）、飞书、存储、
 /// 模型下载、语言与隐私说明。所有修改立即调用 SettingsRepository.save。
-/// 版式：分组描边块（无投影卡片）；宽屏两组分栏吃满横向空间。
+/// 版式对齐原型 screens-settings.jsx：小节头（组外）+ 描边块（radius 16），
+/// 块内是行式条目——左 label（w500）+ 说明小字，右值/控件；行间发丝线。
+/// 数值统一用 Stepper（− 值 +，mono 数字），开关用琥珀 on 态主题化 Switch。
 library;
 
 import 'package:echo_core/echo_core.dart';
@@ -15,6 +17,7 @@ import '../../../platform/android/battery_optimization.dart';
 import '../../models/model_setup_controller.dart';
 import '../../models/model_setup_format.dart';
 import '../../providers/providers.dart';
+import '../../theme/theme.dart';
 import '../../widgets/format.dart';
 import '../../widgets/page_layout.dart';
 import '../../widgets/privacy_flow.dart';
@@ -43,38 +46,209 @@ final class SettingsPage extends ConsumerWidget {
   }
 }
 
-/// 一个设置分组：标题 + 细描边块。宽屏时两组并排。
+/// 一个设置分组：小节头（标题 + 可选说明，组外）+ 细描边块（radius 16）。
 final class _SettingsSection extends StatelessWidget {
-  const _SettingsSection({required this.title, required this.children});
+  const _SettingsSection({required this.title, this.desc, required this.children});
 
   final String title;
+  final String? desc;
   final List<Widget> children;
 
   @override
   Widget build(BuildContext context) {
     final text = Theme.of(context).textTheme;
+    final scheme = Theme.of(context).colorScheme;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Padding(
           padding: const EdgeInsets.only(top: 24, bottom: 8),
-          child: Text(
-            title,
-            style: text.titleSmall?.copyWith(
-              color: Theme.of(context).colorScheme.onSurfaceVariant,
-              fontWeight: FontWeight.w600,
-            ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                title,
+                style: text.labelLarge?.copyWith(
+                  color: scheme.onSurfaceVariant,
+                  fontWeight: FontWeight.w600,
+                  letterSpacing: 0.08,
+                ),
+              ),
+              if (desc != null) ...[
+                const SizedBox(height: 2),
+                Text(desc!, style: text.labelSmall?.copyWith(color: scheme.onSurfaceVariant)),
+              ],
+            ],
           ),
         ),
         Container(
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(16),
-            border: Border.all(color: Theme.of(context).colorScheme.outlineVariant),
+            border: Border.all(color: scheme.outlineVariant),
           ),
           child: Column(children: children),
         ),
       ],
     );
+  }
+}
+
+/// 一个行式条目（原型 .set-row）：左 label（w500）+ 说明小字下一行，
+/// 右值/控件；行间发丝线（最后一条不加）。
+final class _SettingsRow extends StatelessWidget {
+  const _SettingsRow({
+    super.key,
+    required this.title,
+    this.desc,
+    this.trailing,
+    this.onTap,
+    this.isLast = false,
+  });
+
+  final String title;
+  final String? desc;
+  final Widget? trailing;
+  final VoidCallback? onTap;
+  final bool isLast;
+
+  @override
+  Widget build(BuildContext context) {
+    final text = Theme.of(context).textTheme;
+    final scheme = Theme.of(context).colorScheme;
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    final row = Container(
+      padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 13),
+      decoration: BoxDecoration(
+        border: isLast
+            ? null
+            : Border(bottom: BorderSide(color: dark ? EchoColors.lineSoft : scheme.outlineVariant)),
+      ),
+      child: Row(
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(title, style: text.bodyMedium?.copyWith(fontWeight: FontWeight.w500)),
+                if (desc != null) ...[
+                  const SizedBox(height: 1),
+                  Text(desc!, style: text.labelSmall?.copyWith(color: scheme.onSurfaceVariant)),
+                ],
+              ],
+            ),
+          ),
+          if (trailing != null) ...[const SizedBox(width: 14), trailing!],
+        ],
+      ),
+    );
+    if (onTap == null) {
+      return row;
+    }
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(onTap: onTap, child: row),
+    );
+  }
+}
+
+/// 步进器（原型 .stepper）：− 值 + 胶囊，mono 数字。
+final class _Stepper extends StatelessWidget {
+  const _Stepper({
+    required this.value,
+    required this.step,
+    required this.min,
+    required this.max,
+    required this.format,
+    required this.onChanged,
+    this.minusKey,
+    this.plusKey,
+  });
+
+  final int value;
+  final int step;
+  final int min;
+  final int max;
+  final String Function(int value) format;
+  final ValueChanged<int> onChanged;
+  final Key? minusKey;
+  final Key? plusKey;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    final borderColor = dark ? EchoColors.line : scheme.outlineVariant;
+    return Container(
+      decoration: BoxDecoration(
+        border: Border.all(color: borderColor),
+        borderRadius: BorderRadius.circular(8),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          _stepButton(
+            context,
+            key: minusKey,
+            icon: LucideIcons.minus,
+            // 允许「当前值 + 步长」不整除边界：只要不在下限之下就可用，
+            // 变化量 clamp 到边界（与旧 Slider 行为一致）。
+            enabled: value > min,
+            onPressed: () => onChanged((value - step).clamp(min, max)),
+          ),
+          ConstrainedBox(
+            constraints: const BoxConstraints(minWidth: 74),
+            child: Text(
+              format(value),
+              textAlign: TextAlign.center,
+              style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                fontFamily: EchoFonts.mono,
+                fontFamilyFallback: EchoFonts.monoFallback,
+                fontFeatures: const [FontFeature.tabularFigures()],
+              ),
+            ),
+          ),
+          _stepButton(
+            context,
+            key: plusKey,
+            icon: LucideIcons.plus,
+            enabled: value < max,
+            onPressed: () => onChanged((value + step).clamp(min, max)),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _stepButton(
+    BuildContext context, {
+    Key? key,
+    required IconData icon,
+    required bool enabled,
+    required VoidCallback onPressed,
+  }) {
+    return IconButton(
+      key: key,
+      onPressed: enabled ? onPressed : null,
+      icon: Icon(icon),
+      iconSize: 14,
+      padding: EdgeInsets.zero,
+      constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
+      color: Theme.of(context).colorScheme.onSurfaceVariant,
+    );
+  }
+}
+
+/// 主题化的行内开关：琥珀 on 态（SwitchTheme 已在 theme.dart 配好）。
+final class _EchoSwitch extends StatelessWidget {
+  const _EchoSwitch({required this.value, required this.onChanged, this.switchKey});
+
+  final Key? switchKey;
+  final bool value;
+  final ValueChanged<bool> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    return Switch(key: switchKey, value: value, onChanged: onChanged);
   }
 }
 
@@ -152,52 +326,70 @@ final class _SettingsFormState extends ConsumerState<_SettingsForm> {
     final l10n = AppLocalizations.of(context)!;
     final settings = widget.settings;
 
-    final recordingGroup = _SettingsSection(title: l10n.sectionRecording, children: [
-      ListTile(
-        key: const Key('silence-timeout'),
-        title: Text(l10n.silenceTimeout),
-        subtitle: Slider(
-          value: settings.silenceTimeoutMinutes.clamp(1, 30).toDouble(),
-          min: 1,
-          max: 30,
-          divisions: 29,
-          label: l10n.minutes(settings.silenceTimeoutMinutes),
-          onChanged: (v) =>
-              _save((s) => s.copyWith(silenceTimeoutMinutes: v.round())).then((_) {
-                if (mounted) _showSaved();
-              }),
+    final recordingGroup = _SettingsSection(
+      title: l10n.sectionRecording,
+      children: [
+        _SettingsRow(
+          key: const Key('silence-timeout'),
+          title: l10n.silenceTimeout,
+          trailing: _Stepper(
+            value: settings.silenceTimeoutMinutes.clamp(1, 30),
+            step: 1,
+            min: 1,
+            max: 30,
+            format: l10n.minutes,
+            minusKey: const Key('silence-timeout-minus'),
+            plusKey: const Key('silence-timeout-plus'),
+            onChanged: (v) => _save((s) => s.copyWith(silenceTimeoutMinutes: v)).then((_) {
+              if (mounted) _showSaved();
+            }),
+          ),
         ),
-        trailing: Text(
-          l10n.minutes(settings.silenceTimeoutMinutes),
-          style: const TextStyle(fontFeatures: [FontFeature.tabularFigures()]),
-        ),
-      ),
-    ]);
+      ],
+    );
 
-    final summaryGroup = _SettingsSection(title: l10n.sectionSummary, children: [
-      ListTile(
-        key: const Key('summary-time'),
-        title: Text(l10n.summaryTime),
-        trailing: Text(
-          formatClock(DateTime(2026, 1, 1, settings.summaryHour, settings.summaryMinute)),
-          style: const TextStyle(fontFeatures: [FontFeature.tabularFigures()]),
-        ),
-        onTap: () async {
-          final picked = await showTimePicker(
-            context: context,
-            initialTime: TimeOfDay(hour: settings.summaryHour, minute: settings.summaryMinute),
-          );
-          if (picked != null) {
-            await _save(
-              (s) => s.copyWith(summaryHour: picked.hour, summaryMinute: picked.minute),
+    final summaryGroup = _SettingsSection(
+      title: l10n.sectionSummary,
+      children: [
+        _SettingsRow(
+          key: const Key('summary-time'),
+          title: l10n.summaryTime,
+          trailing: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                formatClock(DateTime(2026, 1, 1, settings.summaryHour, settings.summaryMinute)),
+                style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                  fontFamily: EchoFonts.mono,
+                  fontFamilyFallback: EchoFonts.monoFallback,
+                  fontFeatures: const [FontFeature.tabularFigures()],
+                ),
+              ),
+              const SizedBox(width: 6),
+              Icon(
+                LucideIcons.chevronRight,
+                size: 14,
+                color: Theme.of(context).colorScheme.onSurfaceVariant,
+              ),
+            ],
+          ),
+          onTap: () async {
+            final picked = await showTimePicker(
+              context: context,
+              initialTime: TimeOfDay(hour: settings.summaryHour, minute: settings.summaryMinute),
             );
-            if (context.mounted) {
-              _showSaved();
+            if (picked != null) {
+              await _save(
+                (s) => s.copyWith(summaryHour: picked.hour, summaryMinute: picked.minute),
+              );
+              if (context.mounted) {
+                _showSaved();
+              }
             }
-          }
-        },
-      ),
-    ]);
+          },
+        ),
+      ],
+    );
 
     final glossaryGroup = _GlossarySection(
       settings: settings,
@@ -206,228 +398,254 @@ final class _SettingsFormState extends ConsumerState<_SettingsForm> {
           _save((s) => s.copyWith(glossary: s.glossary.where((t) => t != term).toList())),
     );
 
-    final llmGroup = _SettingsSection(title: l10n.sectionLlm, children: [
-      Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          children: [
-            _TextField(
-              textFieldKey: const Key('llm-base-url'),
-              label: l10n.llmBaseUrl,
-              helperText: l10n.llmBaseUrlDesc,
-              initialValue: settings.llmBaseUrl,
-              onSubmit: (v) => _save((s) => s.copyWith(llmBaseUrl: v.trim())),
-            ),
-            const SizedBox(height: 12),
-            _TextField(
-              textFieldKey: const Key('llm-model'),
-              label: l10n.llmModel,
-              initialValue: settings.llmModel,
-              onSubmit: (v) => _save((s) => s.copyWith(llmModel: v.trim())),
-            ),
-            const SizedBox(height: 12),
-            _TextField(
-              textFieldKey: const Key('llm-api-key'),
-              label: l10n.llmApiKey,
-              initialValue: null,
-              obscureText: true,
-              onSubmit: (v) async {
-                await _writeSecret(SecretKeys.llmApiKey, v.isEmpty ? null : v);
-                if (context.mounted) {
-                  _showSaved();
-                }
-              },
-            ),
-          ],
-        ),
-      ),
-    ]);
-
-    final feishuGroup = _SettingsSection(title: l10n.sectionFeishu, children: [
-      Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          children: [
-            SwitchListTile(
-              key: const Key('feishu-enabled'),
-              title: Text(l10n.feishuEnabled),
-              contentPadding: EdgeInsets.zero,
-              value: settings.feishuEnabled,
-              onChanged: (v) => _saveAndNotify((s) => s.copyWith(feishuEnabled: v)),
-            ),
-            _TextField(
-              textFieldKey: const Key('feishu-app-id'),
-              label: l10n.feishuAppId,
-              initialValue: settings.feishuAppId,
-              onSubmit: (v) => _save((s) => s.copyWith(feishuAppId: v.trim())),
-            ),
-            const SizedBox(height: 12),
-            _TextField(
-              textFieldKey: const Key('feishu-receive-id'),
-              label: l10n.feishuReceiveId,
-              initialValue: settings.feishuReceiveId,
-              onSubmit: (v) => _save((s) => s.copyWith(feishuReceiveId: v.trim())),
-            ),
-            const SizedBox(height: 12),
-            DropdownButtonFormField<String>(
-              key: const Key('feishu-receive-id-type'),
-              initialValue: settings.feishuReceiveIdType,
-              decoration: InputDecoration(labelText: l10n.feishuReceiveIdType),
-              items: const [
-                DropdownMenuItem(value: 'open_id', child: Text('open_id')),
-                DropdownMenuItem(value: 'user_id', child: Text('user_id')),
-                DropdownMenuItem(value: 'chat_id', child: Text('chat_id')),
-                DropdownMenuItem(value: 'email', child: Text('email')),
-              ],
-              onChanged: (v) {
-                if (v != null) {
-                  _save((s) => s.copyWith(feishuReceiveIdType: v)).then((_) {
-                    if (mounted) _showSaved();
-                  });
-                }
-              },
-            ),
-            const SizedBox(height: 12),
-            _TextField(
-              textFieldKey: const Key('feishu-app-secret'),
-              label: l10n.feishuAppSecret,
-              initialValue: null,
-              obscureText: true,
-              onSubmit: (v) async {
-                await _writeSecret(SecretKeys.feishuAppSecret, v.isEmpty ? null : v);
-                if (context.mounted) {
-                  _showSaved();
-                }
-              },
-            ),
-          ],
-        ),
-      ),
-    ]);
-
-    final storageGroup = _SettingsSection(title: l10n.sectionStorage, children: [
-      ListTile(
-        key: const Key('keep-original-days'),
-        title: Text(l10n.keepOriginalDays),
-        trailing: Text(
-          '${settings.rawRetentionDays}',
-          style: const TextStyle(fontFeatures: [FontFeature.tabularFigures()]),
-        ),
-        subtitle: Slider(
-          value: settings.rawRetentionDays.clamp(1, 365).toDouble(),
-          min: 1,
-          max: 365,
-          onChanged: (v) => _save((s) => s.copyWith(rawRetentionDays: v.round())),
-        ),
-      ),
-      ListTile(
-        key: const Key('keep-denoised-days'),
-        title: Text(l10n.keepDenoisedDays),
-        trailing: Text(
-          '${settings.denoisedRetentionDays}',
-          style: const TextStyle(fontFeatures: [FontFeature.tabularFigures()]),
-        ),
-        subtitle: Slider(
-          value: settings.denoisedRetentionDays.clamp(1, 365).toDouble(),
-          min: 1,
-          max: 365,
-          onChanged: (v) => _save((s) => s.copyWith(denoisedRetentionDays: v.round())),
-        ),
-      ),
-      // 最近删除保留（原型 Stepper：1–90 天，步进 5）。
-      ListTile(
-        key: const Key('trash-retention'),
-        title: Text(l10n.keepTrashDays),
-        trailing: FittedBox(
-          fit: BoxFit.scaleDown,
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              IconButton(
-                key: const Key('trash-retention-minus'),
-                tooltip: '−',
-                onPressed: settings.trashRetentionDays > 1
-                    ? () => _saveAndNotify(
-                        (s) =>
-                            s.copyWith(trashRetentionDays: (s.trashRetentionDays - 5).clamp(1, 90)),
-                      )
-                    : null,
-                icon: const Icon(LucideIcons.minus, size: 16),
-              ),
-              Text(
-                l10n.trashDaysUnit(settings.trashRetentionDays),
-                style: const TextStyle(fontFeatures: [FontFeature.tabularFigures()]),
-              ),
-              IconButton(
-                key: const Key('trash-retention-plus'),
-                tooltip: '+',
-                onPressed: settings.trashRetentionDays < 90
-                    ? () => _saveAndNotify(
-                        (s) =>
-                            s.copyWith(trashRetentionDays: (s.trashRetentionDays + 5).clamp(1, 90)),
-                      )
-                    : null,
-                icon: const Icon(LucideIcons.plus, size: 16),
-              ),
-            ],
+    final llmGroup = _SettingsSection(
+      title: l10n.sectionLlm,
+      desc: l10n.llmSectionDesc,
+      children: [
+        _SettingsRow(
+          title: l10n.llmBaseUrl,
+          desc: l10n.llmBaseUrlDesc,
+          trailing: _InlineTextField(
+            textFieldKey: const Key('llm-base-url'),
+            label: l10n.llmBaseUrl,
+            initialValue: settings.llmBaseUrl,
+            onSubmit: (v) => _save((s) => s.copyWith(llmBaseUrl: v.trim())),
           ),
         ),
-      ),
-      ListTile(
-        key: const Key('min-free-space'),
-        title: Text(l10n.minFreeSpace),
-        trailing: Text(
-          '${settings.minFreeSpaceMb}',
-          style: const TextStyle(fontFeatures: [FontFeature.tabularFigures()]),
+        _SettingsRow(
+          title: l10n.llmModel,
+          trailing: _InlineTextField(
+            textFieldKey: const Key('llm-model'),
+            label: l10n.llmModel,
+            initialValue: settings.llmModel,
+            onSubmit: (v) => _save((s) => s.copyWith(llmModel: v.trim())),
+          ),
         ),
-        subtitle: Slider(
-          value: settings.minFreeSpaceMb.clamp(128, 8192).toDouble(),
-          min: 128,
-          max: 8192,
-          onChanged: (v) => _save((s) => s.copyWith(minFreeSpaceMb: v.round())),
+        _SettingsRow(
+          isLast: true,
+          title: l10n.llmApiKey,
+          desc: l10n.llmApiKeyDesc,
+          trailing: _InlineTextField(
+            textFieldKey: const Key('llm-api-key'),
+            label: l10n.llmApiKey,
+            initialValue: null,
+            obscureText: true,
+            onSubmit: (v) async {
+              await _writeSecret(SecretKeys.llmApiKey, v.isEmpty ? null : v);
+              if (context.mounted) {
+                _showSaved();
+              }
+            },
+          ),
         ),
-      ),
-      SwitchListTile(
-        key: const Key('charge-only'),
-        title: Text(l10n.chargeOnly),
-        value: settings.processOnlyWhenCharging,
-        onChanged: (v) => _saveAndNotify((s) => s.copyWith(processOnlyWhenCharging: v)),
-      ),
-      SwitchListTile(
-        key: const Key('launch-at-startup'),
-        title: Text(l10n.launchAtStartup),
-        value: settings.launchAtStartup,
-        onChanged: (v) => _saveAndNotify((s) => s.copyWith(launchAtStartup: v)),
-      ),
-      // 国产 ROM 保活入口：只提供入口与说明，不强制。
-      if (defaultTargetPlatform == TargetPlatform.android)
-        ListTile(
-          key: const Key('ignore-battery-optimization'),
-          title: Text(l10n.ignoreBatteryOptimization),
-          trailing: const Icon(LucideIcons.chevronRight),
-          onTap: () => requestIgnoreBatteryOptimization(),
-        ),
-    ]);
+      ],
+    );
 
-    final modelGroup = _SettingsSection(title: l10n.sectionModel, children: [
-      const _ModelSection(),
-    ]);
-    final languageGroup = _SettingsSection(title: l10n.sectionLanguage, children: [
-      SwitchListTile(
-        key: const Key('follow-system-locale'),
-        title: Text(l10n.followSystemLocale),
-        value: settings.followSystemLocale,
-        onChanged: (v) => _saveAndNotify((s) => s.copyWith(followSystemLocale: v)),
-      ),
-    ]);
+    final feishuGroup = _SettingsSection(
+      title: l10n.sectionFeishu,
+      children: [
+        _SettingsRow(
+          title: l10n.feishuEnabled,
+          trailing: _EchoSwitch(
+            switchKey: const Key('feishu-enabled'),
+            value: settings.feishuEnabled,
+            onChanged: (v) => _saveAndNotify((s) => s.copyWith(feishuEnabled: v)),
+          ),
+        ),
+        _SettingsRow(
+          title: l10n.feishuAppId,
+          trailing: _InlineTextField(
+            textFieldKey: const Key('feishu-app-id'),
+            label: l10n.feishuAppId,
+            initialValue: settings.feishuAppId,
+            onSubmit: (v) => _save((s) => s.copyWith(feishuAppId: v.trim())),
+          ),
+        ),
+        _SettingsRow(
+          title: l10n.feishuReceiveId,
+          trailing: _InlineTextField(
+            textFieldKey: const Key('feishu-receive-id'),
+            label: l10n.feishuReceiveId,
+            initialValue: settings.feishuReceiveId,
+            onSubmit: (v) => _save((s) => s.copyWith(feishuReceiveId: v.trim())),
+          ),
+        ),
+        _SettingsRow(
+          title: l10n.feishuReceiveIdType,
+          // ConstrainedBox 而非固定宽：文字放大时输入行内部内容按需变宽，
+          // 不产生 RenderFlex 溢出；常规字号下按 240 上限撑满。
+          trailing: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 240),
+            child: SizedBox(
+              width: double.infinity,
+              child: DropdownButtonFormField<String>(
+                key: const Key('feishu-receive-id-type'),
+                initialValue: settings.feishuReceiveIdType,
+                style: Theme.of(context).textTheme.labelMedium
+                    ?.copyWith(color: Theme.of(context).colorScheme.onSurface),
+                decoration: const InputDecoration(
+                  isDense: true,
+                  border: OutlineInputBorder(),
+                  contentPadding: EdgeInsets.symmetric(horizontal: 10, vertical: 9),
+                ),
+                items: const [
+                  DropdownMenuItem(value: 'open_id', child: Text('open_id')),
+                  DropdownMenuItem(value: 'user_id', child: Text('user_id')),
+                  DropdownMenuItem(value: 'chat_id', child: Text('chat_id')),
+                  DropdownMenuItem(value: 'email', child: Text('email')),
+                ],
+                onChanged: (v) {
+                  if (v != null) {
+                    _save((s) => s.copyWith(feishuReceiveIdType: v)).then((_) {
+                      if (mounted) _showSaved();
+                    });
+                  }
+                },
+              ),
+            ),
+          ),
+        ),
+        _SettingsRow(
+          isLast: true,
+          title: l10n.feishuAppSecret,
+          trailing: _InlineTextField(
+            textFieldKey: const Key('feishu-app-secret'),
+            label: l10n.feishuAppSecret,
+            initialValue: null,
+            obscureText: true,
+            onSubmit: (v) async {
+              await _writeSecret(SecretKeys.feishuAppSecret, v.isEmpty ? null : v);
+              if (context.mounted) {
+                _showSaved();
+              }
+            },
+          ),
+        ),
+      ],
+    );
 
-    final privacyGroup = _SettingsSection(title: l10n.sectionPrivacy, children: [
-      Padding(
-        padding: const EdgeInsets.fromLTRB(16, 16, 16, 4),
-        child: PrivacyFlowWidget(compact: !isWideContent(context)),
-      ),
-      ListTile(leading: const Icon(LucideIcons.check), title: Text(l10n.privacyNote)),
-    ]);
+    final storageGroup = _SettingsSection(
+      title: l10n.sectionStorage,
+      children: [
+        _SettingsRow(
+          key: const Key('keep-original-days'),
+          title: l10n.keepOriginalDays,
+          trailing: _Stepper(
+            value: settings.rawRetentionDays.clamp(7, 365),
+            step: 15,
+            min: 7,
+            max: 365,
+            format: l10n.trashDaysUnit,
+            minusKey: const Key('keep-original-days-minus'),
+            plusKey: const Key('keep-original-days-plus'),
+            onChanged: (v) => _saveAndNotify((s) => s.copyWith(rawRetentionDays: v)),
+          ),
+        ),
+        _SettingsRow(
+          key: const Key('keep-denoised-days'),
+          title: l10n.keepDenoisedDays,
+          trailing: _Stepper(
+            value: settings.denoisedRetentionDays.clamp(7, 365),
+            step: 15,
+            min: 7,
+            max: 365,
+            format: l10n.trashDaysUnit,
+            minusKey: const Key('keep-denoised-days-minus'),
+            plusKey: const Key('keep-denoised-days-plus'),
+            onChanged: (v) => _saveAndNotify((s) => s.copyWith(denoisedRetentionDays: v)),
+          ),
+        ),
+        // 最近删除保留（原型 Stepper：1–90 天，步进 5）。
+        _SettingsRow(
+          key: const Key('trash-retention'),
+          title: l10n.keepTrashDays,
+          trailing: _Stepper(
+            value: settings.trashRetentionDays.clamp(1, 90),
+            step: 5,
+            min: 1,
+            max: 90,
+            format: l10n.trashDaysUnit,
+            minusKey: const Key('trash-retention-minus'),
+            plusKey: const Key('trash-retention-plus'),
+            onChanged: (v) => _saveAndNotify((s) => s.copyWith(trashRetentionDays: v)),
+          ),
+        ),
+        // 磁盘阈值：改 Stepper（原型同形态），步进 256 MB。
+        _SettingsRow(
+          key: const Key('min-free-space'),
+          title: l10n.minFreeSpace,
+          trailing: _Stepper(
+            value: settings.minFreeSpaceMb.clamp(128, 8192),
+            step: 256,
+            min: 128,
+            max: 8192,
+            format: l10n.unitMB,
+            minusKey: const Key('min-free-space-minus'),
+            plusKey: const Key('min-free-space-plus'),
+            onChanged: (v) => _saveAndNotify((s) => s.copyWith(minFreeSpaceMb: v)),
+          ),
+        ),
+        _SettingsRow(
+          title: l10n.chargeOnly,
+          trailing: _EchoSwitch(
+            switchKey: const Key('charge-only'),
+            value: settings.processOnlyWhenCharging,
+            onChanged: (v) => _saveAndNotify((s) => s.copyWith(processOnlyWhenCharging: v)),
+          ),
+        ),
+        _SettingsRow(
+          isLast: defaultTargetPlatform != TargetPlatform.android,
+          title: l10n.launchAtStartup,
+          trailing: _EchoSwitch(
+            switchKey: const Key('launch-at-startup'),
+            value: settings.launchAtStartup,
+            onChanged: (v) => _saveAndNotify((s) => s.copyWith(launchAtStartup: v)),
+          ),
+        ),
+        // 国产 ROM 保活入口：只提供入口与说明，不强制。
+        if (defaultTargetPlatform == TargetPlatform.android)
+          _SettingsRow(
+            isLast: true,
+            key: const Key('ignore-battery-optimization'),
+            title: l10n.ignoreBatteryOptimization,
+            onTap: () => requestIgnoreBatteryOptimization(),
+            trailing: Icon(
+              LucideIcons.chevronRight,
+              size: 16,
+              color: Theme.of(context).colorScheme.onSurfaceVariant,
+            ),
+          ),
+      ],
+    );
+
+    final modelGroup = _SettingsSection(
+      title: l10n.sectionModel,
+      children: [const _ModelSection()],
+    );
+    final languageGroup = _SettingsSection(
+      title: l10n.sectionLanguage,
+      children: [
+        _SettingsRow(
+          isLast: true,
+          title: l10n.followSystemLocale,
+          trailing: _EchoSwitch(
+            switchKey: const Key('follow-system-locale'),
+            value: settings.followSystemLocale,
+            onChanged: (v) => _saveAndNotify((s) => s.copyWith(followSystemLocale: v)),
+          ),
+        ),
+      ],
+    );
+
+    final privacyGroup = _SettingsSection(
+      title: l10n.sectionPrivacy,
+      children: [
+        Padding(
+          padding: const EdgeInsets.all(16),
+          child: PrivacyFlowWidget(compact: !isWideContent(context)),
+        ),
+      ],
+    );
 
     return ListView(
       padding: EdgeInsets.zero,
@@ -492,9 +710,10 @@ final class _GlossarySection extends StatelessWidget {
               Expanded(
                 child: Text(
                   l10n.sectionGlossary,
-                  style: text.titleSmall?.copyWith(
+                  style: text.labelLarge?.copyWith(
                     color: Theme.of(context).colorScheme.onSurfaceVariant,
                     fontWeight: FontWeight.w600,
+                    letterSpacing: 0.08,
                   ),
                 ),
               ),
@@ -564,32 +783,30 @@ final class _ModelSection extends ConsumerWidget {
   }
 }
 
-/// 带标签的文本输入行：失焦或回车时提交。
+/// 行内紧凑文本输入（原型 .set-row input）：panel 底、1px 描边、radius 8、
+/// 聚焦琥珀描边、无浮动 label（label 作为占位提示）。
+/// 失焦或回车时提交。
 /// [textFieldKey] 转给内部 TextField（key 不放在包装组件上，便于测试 finder 唯一命中）。
-final class _TextField extends StatefulWidget {
-  const _TextField({
+final class _InlineTextField extends StatefulWidget {
+  const _InlineTextField({
     required this.label,
     required this.onSubmit,
     this.initialValue,
     this.obscureText = false,
     this.textFieldKey,
-    this.helperText,
   });
 
   final String label;
   final String? initialValue;
   final bool obscureText;
   final Key? textFieldKey;
-
-  /// 输入框下方的说明小字（如协议兼容性说明）。
-  final String? helperText;
   final Future<void> Function(String value) onSubmit;
 
   @override
-  State<_TextField> createState() => _TextFieldState();
+  State<_InlineTextField> createState() => _InlineTextFieldState();
 }
 
-final class _TextFieldState extends State<_TextField> {
+final class _InlineTextFieldState extends State<_InlineTextField> {
   late final TextEditingController _controller = TextEditingController(text: widget.initialValue);
   final FocusNode _focus = FocusNode();
 
@@ -612,13 +829,34 @@ final class _TextFieldState extends State<_TextField> {
 
   @override
   Widget build(BuildContext context) {
-    return TextField(
-      key: widget.textFieldKey,
-      controller: _controller,
-      focusNode: _focus,
-      obscureText: widget.obscureText,
-      decoration: InputDecoration(labelText: widget.label, helperText: widget.helperText),
-      onSubmitted: (v) => widget.onSubmit(v),
+    final scheme = Theme.of(context).colorScheme;
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    final border = BorderSide(color: dark ? EchoColors.line : scheme.outlineVariant);
+    OutlineInputBorder roundBorder(BorderSide side) =>
+        OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: side);
+    return SizedBox(
+      width: 240,
+      child: TextField(
+        key: widget.textFieldKey,
+        controller: _controller,
+        focusNode: _focus,
+        obscureText: widget.obscureText,
+        style: Theme.of(context).textTheme.labelMedium
+            ?.copyWith(color: scheme.onSurface, fontFeatures: const [FontFeature.tabularFigures()]),
+        decoration: InputDecoration(
+          isDense: true,
+          hintText: widget.label,
+          hintStyle: Theme.of(context).textTheme.labelMedium
+              ?.copyWith(color: scheme.onSurfaceVariant),
+          filled: true,
+          fillColor: dark ? EchoColors.night : Colors.white,
+          contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
+          border: roundBorder(border),
+          enabledBorder: roundBorder(border),
+          focusedBorder: roundBorder(BorderSide(color: EchoColors.recording, width: 1.2)),
+        ),
+        onSubmitted: (v) => widget.onSubmit(v),
+      ),
     );
   }
 }
