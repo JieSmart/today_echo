@@ -39,4 +39,35 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('请输入至少 1 个字符'), findsOneWidget);
   });
+
+  testWidgets('侧栏徽标：有待确认片段时「今天」显示数字徽标', (tester) async {
+    final backend = await onboardedBackend();
+    setWindowSize(tester, const Size(1200, 800));
+    await pumpApp(tester, backend);
+
+    // demo 种子数据含 1 段待确认（40 天前）→ 徽标显示 1。
+    expect(find.descendant(of: find.byType(Badge), matching: find.text('1')), findsOneWidget);
+    // 今天已有总结（种子数据）→「总结」tab 不显示已确认徽标。
+    expect(find.byType(Badge), findsOneWidget);
+  });
+
+  testWidgets('底栏徽标：窄屏同样显示待确认数字徽标', (tester) async {
+    final backend = await onboardedBackend();
+    setWindowSize(tester, const Size(600, 900));
+    await pumpApp(tester, backend);
+
+    expect(find.descendant(of: find.byType(Badge), matching: find.text('1')), findsOneWidget);
+    expect(find.byType(Badge), findsOneWidget);
+  });
+
+  testWidgets('徽标：当天没有总结时「总结」显示已确认段数徽标', (tester) async {
+    final backend = await onboardedBackend();
+    // 清掉种子总结 →「总结」tab 显示已确认段数（demo 有 1 段已确认）。
+    backend.summaries.debugClear();
+    setWindowSize(tester, const Size(1200, 800));
+    await pumpApp(tester, backend);
+
+    // 待确认 1 + 已确认 1（当天无总结）→ 两个徽标，都显示 1。
+    expect(find.descendant(of: find.byType(Badge), matching: find.text('1')), findsNWidgets(2));
+  });
 }
