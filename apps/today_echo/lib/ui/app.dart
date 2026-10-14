@@ -25,10 +25,13 @@ final class GoRouterHolder {
 ///
 /// [themeMode] 控制亮/暗主题（默认跟随系统）。注意 AppSettings 目前没有
 /// 主题字段，因此由入口（main_demo、测试等）显式传入。
+/// [locale] 显式指定界面语言（如演示入口强制中文）；不传时按
+/// AppSettings.followSystemLocale 决定跟随系统还是用用户选择的语言。
 final class TodayEchoApp extends ConsumerWidget {
-  const TodayEchoApp({super.key, this.themeMode = ThemeMode.system});
+  const TodayEchoApp({super.key, this.themeMode = ThemeMode.system, this.locale});
 
   final ThemeMode themeMode;
+  final Locale? locale;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -52,7 +55,9 @@ final class TodayEchoApp extends ConsumerWidget {
           GlobalCupertinoLocalizations.delegate,
         ];
         final supportedLocales = const [Locale('zh'), Locale('en')];
-        final locale = settings.followSystemLocale ? null : Locale(settings.languageTag);
+        final locale =
+            this.locale ??
+            (settings.followSystemLocale ? null : Locale(settings.languageTag));
 
         if (!settings.onboardingDone) {
           return MaterialApp(

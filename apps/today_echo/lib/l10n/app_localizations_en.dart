@@ -155,6 +155,19 @@ class AppLocalizationsEn extends AppLocalizations {
   String get searchTooShort => 'Enter at least 1 character';
 
   @override
+  String searchHitCount(int count) {
+    return '$count matches';
+  }
+
+  @override
+  String searchExpandHits(int count) {
+    return 'Show all $count matches';
+  }
+
+  @override
+  String get searchCollapseHits => 'Collapse';
+
+  @override
   String get sectionRecording => 'Recording';
 
   @override

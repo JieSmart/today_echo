@@ -15,12 +15,12 @@ void main() {
     expect(EchoTheme.dark().scaffoldBackgroundColor, EchoColors.night);
   });
 
-  test('两套主题都启用 Material 3 且主色系为靛紫（不是绿色）', () {
+  test('两套主题都启用 Material 3 且主色系为琥珀（不是绿色、也不是旧靛紫）', () {
     for (final theme in [EchoTheme.light(), EchoTheme.dark()]) {
       expect(theme.useMaterial3, isTrue);
       final hsl = HSLColor.fromColor(theme.colorScheme.primary);
-      // 靛紫：色相 220–280；明确排除绿色（60–180）。
-      expect(hsl.hue, inInclusiveRange(220, 280), reason: '主色应落在靛紫区间');
+      // 琥珀：色相 30–50；明确排除绿色（60–180）与靛紫（220–280）。
+      expect(hsl.hue, inInclusiveRange(30, 50), reason: '主色应落在琥珀区间');
     }
   });
 
@@ -31,9 +31,9 @@ void main() {
     expect(hsl.lightness, greaterThan(0.5), reason: '青瓷应足够亮（暗底上对比度 ≥ 7:1）');
   });
 
-  test('录音/主动色为琥珀 #E2A75C，交互主色为靛紫 #5B5BD6，确认色为青瓷 #8FBBA9', () {
+  test('录音/主动色与交互主色同为琥珀 #E2A75C，确认色为青瓷 #8FBBA9', () {
     expect(EchoColors.recording, const Color(0xFFE2A75C));
-    expect(EchoColors.seed, const Color(0xFF5B5BD6));
+    expect(EchoColors.seed, const Color(0xFFE2A75C));
     expect(EchoColors.jade, const Color(0xFF8FBBA9));
   });
 

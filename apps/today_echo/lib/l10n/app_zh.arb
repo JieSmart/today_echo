@@ -86,6 +86,23 @@
     "searchHint": "搜索文字稿…",
     "searchEmpty": "没有找到相关内容",
     "searchTooShort": "请输入至少 1 个字符",
+    "searchHitCount": "{count} 处命中",
+    "@searchHitCount": {
+        "placeholders": {
+            "count": {
+                "type": "int"
+            }
+        }
+    },
+    "searchExpandHits": "展开全部 {count} 处命中",
+    "@searchExpandHits": {
+        "placeholders": {
+            "count": {
+                "type": "int"
+            }
+        }
+    },
+    "searchCollapseHits": "收起",
     "sectionRecording": "录音",
     "sectionSummary": "总结",
     "sectionGlossary": "术语表",

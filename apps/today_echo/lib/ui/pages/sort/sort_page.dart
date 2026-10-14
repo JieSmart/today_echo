@@ -289,7 +289,7 @@ final class _TrashCardState extends ConsumerState<_TrashCard> {
                   key: const Key('recover-clip'),
                   onPressed: () => ref.read(triageActionsProvider).recover(recording.id),
                   icon: const Icon(LucideIcons.undo2, size: 12),
-                  label: Text(l10n.recoverClipDone),
+                  label: Text(l10n.recoverClip),
                 ),
                 OutlinedButton.icon(
                   key: const Key('purge-clip'),

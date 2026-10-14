@@ -78,6 +78,35 @@ void main() {
     verify(() => controller.generateNow(any())).called(1);
   });
 
+  testWidgets('重新生成有可见反馈：立即出现 sum-steps 三步动画，完成后回到总结', (tester) async {
+    // 复现审查项「Regenerate 点击无任何可见反馈」：用挂起的 Future 模拟
+    // 较慢的生成，点击后应立即切换到生成中三步动画而不是停在原总结。
+    final completer = Completer<DailySummary>();
+    final controller = _MockSummaryController();
+    when(() => controller.generateNow(any())).thenAnswer((_) => completer.future);
+    final backend = DemoBackend(summaryController: controller);
+
+    await pumpPage(tester, const SummaryPage(), backend.overrides);
+
+    // demo 种子数据已含今天的总结 → 完成态；点击「重新生成」。
+    await tester.tap(find.byKey(const Key('regenerate')));
+    await tester.pump();
+    expect(find.byKey(const Key('sum-steps')), findsOneWidget);
+    expect(find.textContaining('组装今天的文字稿'), findsOneWidget);
+
+    // 生成完成 → 回到完成态渲染新总结。
+    final saved = DailySummary(
+      day: DateTime.now(),
+      markdown: '## 重新生成的总结',
+      createdAt: DateTime.now(),
+    );
+    completer.complete(saved);
+    await backend.summaries.save(saved);
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('sum-steps')), findsNothing);
+    expect(find.textContaining('重新生成的总结'), findsWidgets);
+  });
+
   testWidgets('空态：无 confirmed 片段且无总结时显示空态文案与「回今天看看」', (tester) async {
     final backend = await onboardedBackend();
     // 切到昨天（没有总结、也没有 confirmed 片段）。

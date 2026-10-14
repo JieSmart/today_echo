@@ -109,16 +109,24 @@ final class PrivacyFlowWidget extends StatelessWidget {
         children: [mic, audioArrow, local, textArrow, remote],
       );
     }
-    return Row(
+    // 横向版式：节点用固定宽度（而不是 Expanded 平分），再交给横向滚动。
+    // 之前嵌在设置页右列（约 500px）时三节点被压到各 ~150px，中文说明
+    // 一字一行；固定宽度后最窄也保持可读，放不下时横向滚动查看。
+    return SingleChildScrollView(
       key: const Key('privacy-flow'),
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Expanded(child: mic),
-        audioArrow,
-        Expanded(flex: 2, child: local),
-        textArrow,
-        Expanded(child: remote),
-      ],
+      scrollDirection: Axis.horizontal,
+      child: IntrinsicHeight(
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            SizedBox(width: 200, child: mic),
+            audioArrow,
+            SizedBox(width: 300, child: local),
+            textArrow,
+            SizedBox(width: 200, child: remote),
+          ],
+        ),
+      ),
     );
   }
 }

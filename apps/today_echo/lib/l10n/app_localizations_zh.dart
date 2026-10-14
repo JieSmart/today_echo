@@ -154,6 +154,19 @@ class AppLocalizationsZh extends AppLocalizations {
   String get searchTooShort => '请输入至少 1 个字符';
 
   @override
+  String searchHitCount(int count) {
+    return '$count 处命中';
+  }
+
+  @override
+  String searchExpandHits(int count) {
+    return '展开全部 $count 处命中';
+  }
+
+  @override
+  String get searchCollapseHits => '收起';
+
+  @override
   String get sectionRecording => '录音';
 
   @override

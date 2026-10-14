@@ -16,7 +16,8 @@ import '../providers/providers.dart';
 // 契约的假实现。
 // ---------------------------------------------------------------------------
 
-/// 演示录音控制器：开始监听后 300ms 进入「录音中」，计时由界面自行计算。
+/// 演示录音控制器：初始即「监听中」（产品常驻形态），模拟检测到人声后
+/// 300ms 进入「录音中」；停止监听回到「监听中」（模拟持续监听，不落回停止）。
 final class DemoRecorderController implements RecorderController {
   DemoRecorderController({this.waveform = false});
 
@@ -25,7 +26,7 @@ final class DemoRecorderController implements RecorderController {
 
   final _controller = StreamController<RecorderStatus>.broadcast();
   final _levelController = StreamController<double>.broadcast();
-  RecorderStatus _status = RecorderStatus.stopped;
+  RecorderStatus _status = const RecorderStatus(phase: RecorderPhase.listening);
   int _segmentSeq = 0;
   Timer? _levelTimer;
   double _currentLevel = 0.0;
@@ -34,8 +35,13 @@ final class DemoRecorderController implements RecorderController {
   @override
   RecorderStatus get current => _status;
 
+  /// 状态流：先补发当前值再接广播流（broadcast 流不回放，
+  /// 初始「监听中」靠这里让晚订阅的界面立即看到）。
   @override
-  Stream<RecorderStatus> get status => _controller.stream;
+  Stream<RecorderStatus> get status async* {
+    yield _status;
+    yield* _controller.stream;
+  }
 
   @override
   Stream<double> get levels => _levelController.stream;
@@ -89,7 +95,8 @@ final class DemoRecorderController implements RecorderController {
 
   @override
   Future<void> stopListening() async {
-    _emit(RecorderStatus.stopped);
+    // 模拟持续监听：停止录音后回到「监听中」，而不是「已停止」。
+    _emit(const RecorderStatus(phase: RecorderPhase.listening));
   }
 
   /// 测试辅助：直接设置状态。
@@ -324,6 +331,12 @@ final class DemoSummaryRepository implements SummaryRepository {
 
   /// 测试辅助：关闭流。
   Future<void> dispose() => _controller.close();
+
+  /// 测试辅助：清空全部演示总结（如验证「当天无总结」的徽标/待生成态）。
+  void debugClear() {
+    _summaries.clear();
+    _controller.add(null);
+  }
 }
 
 /// 演示总结控制器：延迟 300ms 生成一份演示 Markdown。
@@ -727,6 +740,7 @@ final class DemoBackend {
           status: ProcessingStatus.denoised,
           rawPath: '/demo/$rec2Id.wav',
           denoisedPath: '/demo/$rec2Id.denoised.wav',
+          title: '术语表勘误 · sherpa-onnx 修正提醒',
         ),
       )
       ..put(
