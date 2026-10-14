@@ -1,8 +1,8 @@
-/// 搜索页：搜索框 → 文字稿全文检索（300ms 防抖），命中词高亮；
-/// 结果对齐原型 screens-search.jsx：按天分组，组内按片段聚合卡片
-/// （片段标题 + 时长/说话人 + 命中句预览 + 展开全部 + 「N 处命中」），
-/// 点击命中句进片段详情并定位（?t=positionMs）。
-/// 宽屏（≥ 840）左固定搜索栏、右结果列表；窄屏上下排。
+/// 搜索页：搜索框 → 文字稿全文检索（300ms 防抖），命中词琥珀高亮；
+/// 空态给「试一试」建议 chips（点击填入搜索）；结果对齐原型 screens-search.jsx：
+/// 按天分组，组内按片段聚合卡片（片段标题 + 时长/说话人 + 命中句预览 +
+/// 展开全部 + 「N 处命中」），点击命中句进片段详情并定位（?t=positionMs）。
+/// 单列版式（内容 max-width ~720 居中），与今天页同构。
 library;
 
 import 'dart:async';
@@ -32,6 +32,14 @@ final class SearchPage extends ConsumerStatefulWidget {
 final class _SearchPageState extends ConsumerState<SearchPage> {
   Timer? _debounce;
   String _query = '';
+  final TextEditingController _fieldController = TextEditingController();
+
+  @override
+  void dispose() {
+    _debounce?.cancel();
+    _fieldController.dispose();
+    super.dispose();
+  }
 
   void _onChanged(String value) {
     _debounce?.cancel();
@@ -42,52 +50,122 @@ final class _SearchPageState extends ConsumerState<SearchPage> {
     });
   }
 
-  @override
-  void dispose() {
+  /// 建议 chip 点击：直接填入并立即检索（不走防抖）。
+  void _applySuggestion(String term) {
     _debounce?.cancel();
-    super.dispose();
+    _fieldController.text = term;
+    setState(() => _query = term);
   }
 
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
-    final wide = isWideContent(context);
+    final scheme = Theme.of(context).colorScheme;
+    final dark = Theme.of(context).brightness == Brightness.dark;
 
+    // 一体化胶囊搜索框（原型 .searchbox）：大圆角、描边、聚焦琥珀描边、
+    // 前置搜索图标，无浮动 label。
     final field = TextField(
       key: const Key('search-field'),
+      controller: _fieldController,
+      style: Theme.of(context).textTheme.bodyMedium,
       decoration: InputDecoration(
         hintText: l10n.searchHint,
-        prefixIcon: const Icon(Icons.search, semanticLabel: 'search'),
-        border: const OutlineInputBorder(),
+        prefixIcon: const Icon(Icons.search, semanticLabel: 'search', size: 18),
+        prefixIconColor: scheme.onSurfaceVariant,
+        isDense: true,
+        filled: true,
+        fillColor: dark ? EchoColors.night : Colors.white,
+        contentPadding: const EdgeInsets.symmetric(horizontal: 15, vertical: 13),
+        border: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(12),
+          borderSide: BorderSide(color: dark ? EchoColors.line : scheme.outlineVariant),
+        ),
+        enabledBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(12),
+          borderSide: BorderSide(color: dark ? EchoColors.line : scheme.outlineVariant),
+        ),
+        focusedBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(12),
+          borderSide: const BorderSide(color: EchoColors.recording),
+        ),
       ),
       onChanged: _onChanged,
     );
 
-    final results = _query.isEmpty
-        ? Center(child: Text(l10n.searchTooShort))
-        : _SearchResults(query: _query);
+    final Widget results;
+    if (_query.isEmpty) {
+      // 空态：试一试建议 chips（原型 .sugg）。
+      results = Padding(
+        padding: const EdgeInsets.only(top: 12),
+        child: Wrap(
+          key: const Key('search-suggestions'),
+          crossAxisAlignment: WrapCrossAlignment.center,
+          spacing: 8,
+          runSpacing: 8,
+          children: [
+            Text(
+              l10n.searchTryLabel,
+              style: Theme.of(
+                context,
+              ).textTheme.labelSmall?.copyWith(color: scheme.onSurfaceVariant),
+            ),
+            for (final term in l10n.searchSuggestions.split(RegExp('[、,]')))
+              _SuggestionChip(label: term, onTap: () => _applySuggestion(term)),
+          ],
+        ),
+      );
+    } else {
+      results = _SearchResults(query: _query);
+    }
 
     return Scaffold(
       appBar: AppBar(title: Text(l10n.tabSearch)),
       body: SafeArea(
         child: PageFrame(
+          maxWidth: 720,
           child: PagePadding(
-            child: wide
-                ? Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      SizedBox(width: 380, child: field),
-                      const SizedBox(width: 32),
-                      Expanded(child: results),
-                    ],
-                  )
-                : Column(
-                    children: [
-                      field,
-                      const SizedBox(height: 16),
-                      Expanded(child: results),
-                    ],
-                  ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                field,
+                const SizedBox(height: 8),
+                Expanded(child: results),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// 「试一试」建议 chip（原型 .sugg .fchip）：描边圆角胶囊，点击填入搜索。
+final class _SuggestionChip extends StatelessWidget {
+  const _SuggestionChip({required this.label, required this.onTap});
+
+  final String label;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        borderRadius: BorderRadius.circular(999),
+        onTap: onTap,
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(999),
+            border: Border.all(color: scheme.outlineVariant),
+          ),
+          child: Text(
+            label,
+            style: Theme.of(
+              context,
+            ).textTheme.labelSmall?.copyWith(color: scheme.onSurfaceVariant),
           ),
         ),
       ),
@@ -274,7 +352,12 @@ final class _ClipHitCardState extends ConsumerState<_ClipHitCard> {
                             title,
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
-                            style: text.bodyMedium?.copyWith(fontWeight: FontWeight.w500),
+                            // 片段标题用衬线（与今天页 ClipCard 统一）。
+                            style: text.bodyMedium?.copyWith(
+                              fontWeight: FontWeight.w500,
+                              fontFamily: EchoFonts.serif,
+                              fontFamilyFallback: EchoFonts.serifFallback,
+                            ),
                           ),
                           const SizedBox(height: 2),
                           Text(
@@ -373,6 +456,13 @@ final class _HighlightedText extends StatelessWidget {
   Widget build(BuildContext context) {
     final lowerText = text.toLowerCase();
     final lowerQuery = query.toLowerCase();
+    // 命中高亮（原型 mark）：琥珀淡底 + 琥珀字加粗，不再用主色纯字。
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    final highlightStyle = TextStyle(
+      color: dark ? EchoColors.recording : EchoColors.recordingInk,
+      fontWeight: FontWeight.bold,
+      backgroundColor: EchoColors.recording.withValues(alpha: dark ? 0.28 : 0.18),
+    );
     final spans = <TextSpan>[];
     var start = 0;
     while (true) {
@@ -387,10 +477,7 @@ final class _HighlightedText extends StatelessWidget {
       spans.add(
         TextSpan(
           text: text.substring(index, index + query.length),
-          style: TextStyle(
-            color: Theme.of(context).colorScheme.primary,
-            fontWeight: FontWeight.bold,
-          ),
+          style: highlightStyle,
         ),
       );
       start = index + query.length;

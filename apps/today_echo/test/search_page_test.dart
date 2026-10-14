@@ -23,17 +23,53 @@ Future<void> _pumpWithRouter(WidgetTester tester, DemoBackend backend) async {
 }
 
 void main() {
+  testWidgets('单列版式：不再有左 380 搜索栏，内容限宽 ~720 居中', (tester) async {
+    final backend = await onboardedBackend();
+    setWindowSize(tester, const Size(1200, 1000));
+    await pumpApp(tester, backend);
+    await tester.tap(find.text('搜索'));
+    await tester.pumpAndSettle();
+
+    // 结构断言：不再有「左 380 固定宽搜索栏」双栏版式。
+    expect(
+      find.byWidgetPredicate((w) => w is SizedBox && w.width == 380),
+      findsNothing,
+    );
+    expect(
+      find.byWidgetPredicate(
+        (w) => w is ConstrainedBox && w.constraints.maxWidth == 720,
+      ),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('空态给「试一试」建议 chips，点击直接填入并检索', (tester) async {
+    final backend = await onboardedBackend();
+    await _pumpWithRouter(tester, backend);
+
+    // 查询为空时显示建议行。
+    expect(find.text('试一试：'), findsOneWidget);
+    expect(find.text('数字人'), findsOneWidget);
+
+    // 点击建议 chip：立即检索（不走防抖）。demo 种子数据里有「数字人」的转写。
+    await tester.tap(find.text('数字人'));
+    await tester.pumpAndSettle();
+    expect(find.text('试一试：'), findsNothing);
+    expect(find.textContaining('命中'), findsWidgets);
+  });
+
   testWidgets('输入未满 300ms 时不触发检索，防抖后出现结果', (tester) async {
     final backend = await onboardedBackend();
     await _pumpWithRouter(tester, backend);
 
     await tester.enterText(find.byKey(const Key('search-field')), '转写');
-    // 防抖期内（< 300ms）仍是提示文案。
+    // 防抖期内（< 300ms）仍显示空态建议（结果未刷新）。
     await tester.pump(const Duration(milliseconds: 100));
-    expect(find.text('请输入至少 1 个字符'), findsOneWidget);
+    expect(find.text('试一试：'), findsOneWidget);
 
     await tester.pump(const Duration(milliseconds: 300));
     await tester.pumpAndSettle();
+    expect(find.text('试一试：'), findsNothing);
     expect(find.textContaining('转写'), findsWidgets);
   });
 
