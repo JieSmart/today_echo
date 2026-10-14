@@ -21,17 +21,27 @@ abstract final class EchoColors {
   /// 琥珀的深一档（选中态描边、按下态）。
   static const recordingDeep = Color(0xFFC98F45);
 
+  /// 琥珀的亮色文本变体：暗色直接用 [recording]（对 night 8.0:1），
+  /// 亮色暖纸底上琥珀仅 1.8:1，文本/徽标用这一档（对 paper 4.8:1）。
+  static const recordingInk = Color(0xFF8A5F26);
+
   /// 监听 · 确认色：青瓷（正向状态：监听中、已确认正事、成功）。
   static const jade = Color(0xFF8FBBA9);
 
-  /// 青瓷深一档（亮色主题下的确认按钮文字/描边，保对比度）。
-  static const jadeDeep = Color(0xFF4E7D6B);
+  /// 青瓷深一档（亮色主题下的确认按钮文字/描边，对 paper 4.6:1）。
+  static const jadeDeep = Color(0xFF477462);
 
   /// 处理中色：青灰（降噪就绪中、处理中胶囊）。
   static const slate = Color(0xFF97A1B2);
 
+  /// 青灰的亮色文本变体（对 paper 4.6:1）。
+  static const slateInk = Color(0xFF626C7D);
+
   /// 最近删除 / 危险色。
   static const danger = Color(0xFFB58585);
+
+  /// 危险色的亮色文本变体（对 paper 5.1:1）。
+  static const dangerInk = Color(0xFF945151);
 
   /// 失败徽标用的红（错误信息）。
   static const error = Color(0xFFB3261E);
@@ -57,6 +67,17 @@ abstract final class EchoColors {
   /// 侧栏 / 分层底色：亮色就是暖纸本体（分层靠描边，不发灰发紫），
   /// 暗色为夜墨族分层。
   static const sidebarLight = paper;
+
+  /// 说话人标签五色循环（原型 .spk1–.spk5，低饱和不抢状态色）。
+  /// 按 DESIGN.md §6.6，品牌色只允许在 EchoColors/Aurora 定义——这组
+  /// 色板属于品牌色定义，集中在此，页面代码只取用不新造。
+  static const speakerPalette = <Color>[
+    Color(0xFF9FB4C7),
+    Color(0xFFA9C4B4),
+    Color(0xFFC9B48A),
+    Color(0xFFB7A9C7),
+    Color(0xFFC7A9A9),
+  ];
 }
 
 /// 构建亮/暗两套 [ThemeData]。

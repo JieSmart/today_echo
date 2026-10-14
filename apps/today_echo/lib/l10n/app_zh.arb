@@ -135,7 +135,7 @@
     "onboardingBack": "上一步",
     "onboardingDone": "完成",
     "onboardingPrivacyTitle": "隐私说明",
-    "onboardingPrivacyBody": "所有录音只保存在你的设备上。App 只会把转写出的文字发送给你自己配置的大模型，用于生成每日总结。",
+    "onboardingPrivacyBody": "所有录音只保存在你的设备上。判定每段是否正事、生成每日总结时，App 只会把转写出的文字发送给你自己配置的大模型。",
     "onboardingMicTitle": "麦克风权限",
     "onboardingMicBody": "自动录音需要麦克风权限。系统会弹出授权对话框，请选择允许。",
     "onboardingMicGranted": "麦克风已授权",
@@ -303,7 +303,7 @@
     "statusConfirmed": "已确认 · 正事",
     "statusTrashed": "最近删除",
     "statusRetrying": "重试中",
-    "sortSubtitle": "录完的每段对话都会在本机判定「是不是正事」：不是的进最近删除，疑似正事的等你确认，肯定的直接参与总结。",
+    "sortSubtitle": "录完的每段对话都会自动判定「是不是正事」（只发送文字）：不是的进最近删除，疑似正事的等你确认，肯定的直接参与总结。",
     "sortTabPending": "待确认",
     "sortTabTrash": "最近删除",
     "sortPendingEmpty": "没有待确认的片段了",
@@ -464,8 +464,8 @@
     "privacyFlowMicDesc": "监听环境音，检测到人声才开始录，触发前 5 秒已预录",
     "privacyFlowLocalTitle": "本机",
     "privacyFlowAudioOnlyHere": "音频只到这里",
-    "privacyFlowLocalDesc": "实时降噪 → 实时转写 → 区分说话人 → 判断是否正事。音频文件永远保存在本机，到期自动清理。",
-    "privacyFlowLocalDescCompact": "降噪 · 转写 · 区分说话人 · 判断是否正事，全部在这台设备上完成",
+    "privacyFlowLocalDesc": "实时降噪 → 实时转写 → 区分说话人，全部在本机完成。音频文件永远保存在本机，到期自动清理；判定与总结只发送文字。",
+    "privacyFlowLocalDescCompact": "降噪 · 转写 · 区分说话人，全部在这台设备上完成；判定与总结只发送文字",
     "privacyFlowOnlyText": "仅文字",
     "privacyFlowWhenSummary": "判定每段自动 · 总结在你点击时",
     "privacyFlowRemoteTitle": "你配置的大模型",
@@ -474,5 +474,24 @@
     "onboardLead": "一天的声音，在夜里回响成文字。它安安静静地听，只把正事留给你。",
     "onboardTrashNote": "被判定「不是正事」的片段不会凭空消失——先进「最近删除」，30 天内随时可反悔。文字稿与总结永久保留，音频按你的保留策略到期自动清理。",
     "onboardMinutes": "接下来需要 2 分钟",
-    "onboardingPrivacyBody": "所有录音只保存在你的设备上。判定每段是否正事、生成每日总结时，App 只会把转写出的文字发送给你自己配置的大模型。"
+    "recoverClipAction": "恢复",
+    "speakerLabel": "说话人 {n}",
+    "speakerLine": "说话人 {n}：{text}",
+    "@speakerLabel": {
+        "placeholders": {
+            "n": {
+                "type": "int"
+            }
+        }
+    },
+    "@speakerLine": {
+        "placeholders": {
+            "n": {
+                "type": "int"
+            },
+            "text": {
+                "type": "String"
+            }
+        }
+    }
 }

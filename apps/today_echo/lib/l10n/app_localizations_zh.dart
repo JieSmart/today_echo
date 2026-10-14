@@ -560,7 +560,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get statusRetrying => '重试中';
 
   @override
-  String get sortSubtitle => '录完的每段对话都会在本机判定「是不是正事」：不是的进最近删除，疑似正事的等你确认，肯定的直接参与总结。';
+  String get sortSubtitle => '录完的每段对话都会自动判定「是不是正事」（只发送文字）：不是的进最近删除，疑似正事的等你确认，肯定的直接参与总结。';
 
   @override
   String get sortTabPending => '待确认';
@@ -788,10 +788,10 @@ class AppLocalizationsZh extends AppLocalizations {
   String get privacyFlowAudioOnlyHere => '音频只到这里';
 
   @override
-  String get privacyFlowLocalDesc => '实时降噪 → 实时转写 → 区分说话人 → 判断是否正事。音频文件永远保存在本机，到期自动清理。';
+  String get privacyFlowLocalDesc => '实时降噪 → 实时转写 → 区分说话人，全部在本机完成。音频文件永远保存在本机，到期自动清理；判定与总结只发送文字。';
 
   @override
-  String get privacyFlowLocalDescCompact => '降噪 · 转写 · 区分说话人 · 判断是否正事，全部在这台设备上完成';
+  String get privacyFlowLocalDescCompact => '降噪 · 转写 · 区分说话人，全部在这台设备上完成；判定与总结只发送文字';
 
   @override
   String get privacyFlowOnlyText => '仅文字';
@@ -817,4 +817,17 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get onboardMinutes => '接下来需要 2 分钟';
+
+  @override
+  String get recoverClipAction => '恢复';
+
+  @override
+  String speakerLabel(int n) {
+    return '说话人 $n';
+  }
+
+  @override
+  String speakerLine(int n, String text) {
+    return '说话人 $n：$text';
+  }
 }

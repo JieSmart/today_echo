@@ -115,7 +115,7 @@ class DriftRecordingRepository implements RecordingRepository {
     final rows = await _db.customSelect(
       'SELECT * FROM $recordingsTableName '
       'WHERE triage = ? '
-      "AND trashed_at_ms IS NOT NULL AND "
+      'AND trashed_at_ms IS NOT NULL AND '
       'trashed_at_ms + COALESCE(trash_retention_days, 30) * 86400000 <= ? '
       'ORDER BY started_at_ms ASC',
       variables: [

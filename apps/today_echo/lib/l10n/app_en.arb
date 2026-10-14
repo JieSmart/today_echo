@@ -302,7 +302,7 @@
     "statusConfirmed": "Confirmed · work",
     "statusTrashed": "Recently deleted",
     "statusRetrying": "Retrying",
-    "sortSubtitle": "Every clip is classified on-device as work or not: non-work goes to Recently Deleted, maybes wait for your confirmation, definite work joins the summary.",
+    "sortSubtitle": "Every clip is automatically classified as work or not (text only): non-work goes to Recently Deleted, maybes wait for your confirmation, definite work joins the summary.",
     "sortTabPending": "To confirm",
     "sortTabTrash": "Recently deleted",
     "sortPendingEmpty": "Nothing waiting for confirmation",
@@ -370,8 +370,8 @@
     "privacyFlowMicDesc": "Listens for voice; recording starts on speech, with the previous 5 seconds pre-recorded",
     "privacyFlowLocalTitle": "On this device",
     "privacyFlowAudioOnlyHere": "Audio never leaves here",
-    "privacyFlowLocalDesc": "Denoise → transcribe → separate speakers → decide work-or-not. Audio stays on this device and expires automatically.",
-    "privacyFlowLocalDescCompact": "Denoise, transcribe, separate speakers and classify — all on this device",
+    "privacyFlowLocalDesc": "Denoise → transcribe → separate speakers, all on this device. Audio never leaves it and expires automatically; classification and summary send text only.",
+    "privacyFlowLocalDescCompact": "Denoise, transcribe and separate speakers on this device; classification and summary send text only",
     "privacyFlowOnlyText": "Text only",
     "privacyFlowWhenSummary": "Classification per clip · summary on your tap",
     "privacyFlowRemoteTitle": "Your LLM",
@@ -380,5 +380,25 @@
     "onboardLead": "A day of sound, echoed into words at night. It listens quietly and keeps only the work.",
     "onboardTrashNote": "Clips judged not-work don't vanish — they land in Recently Deleted, recoverable for 30 days. Transcripts and summaries are kept forever; audio expires per your policy.",
     "onboardMinutes": "Takes about 2 minutes",
-    "settingsSaved": "Saved"
+    "settingsSaved": "Saved",
+    "recoverClipAction": "Recover",
+    "speakerLabel": "Speaker {n}",
+    "speakerLine": "Speaker {n}: {text}",
+    "@speakerLabel": {
+        "placeholders": {
+            "n": {
+                "type": "int"
+            }
+        }
+    },
+    "@speakerLine": {
+        "placeholders": {
+            "n": {
+                "type": "int"
+            },
+            "text": {
+                "type": "String"
+            }
+        }
+    }
 }

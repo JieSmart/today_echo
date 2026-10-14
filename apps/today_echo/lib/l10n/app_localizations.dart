@@ -1128,7 +1128,7 @@ abstract class AppLocalizations {
   /// No description provided for @sortSubtitle.
   ///
   /// In zh, this message translates to:
-  /// **'录完的每段对话都会在本机判定「是不是正事」：不是的进最近删除，疑似正事的等你确认，肯定的直接参与总结。'**
+  /// **'录完的每段对话都会自动判定「是不是正事」（只发送文字）：不是的进最近删除，疑似正事的等你确认，肯定的直接参与总结。'**
   String get sortSubtitle;
 
   /// No description provided for @sortTabPending.
@@ -1536,13 +1536,13 @@ abstract class AppLocalizations {
   /// No description provided for @privacyFlowLocalDesc.
   ///
   /// In zh, this message translates to:
-  /// **'实时降噪 → 实时转写 → 区分说话人 → 判断是否正事。音频文件永远保存在本机，到期自动清理。'**
+  /// **'实时降噪 → 实时转写 → 区分说话人，全部在本机完成。音频文件永远保存在本机，到期自动清理；判定与总结只发送文字。'**
   String get privacyFlowLocalDesc;
 
   /// No description provided for @privacyFlowLocalDescCompact.
   ///
   /// In zh, this message translates to:
-  /// **'降噪 · 转写 · 区分说话人 · 判断是否正事，全部在这台设备上完成'**
+  /// **'降噪 · 转写 · 区分说话人，全部在这台设备上完成；判定与总结只发送文字'**
   String get privacyFlowLocalDescCompact;
 
   /// No description provided for @privacyFlowOnlyText.
@@ -1592,6 +1592,24 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'接下来需要 2 分钟'**
   String get onboardMinutes;
+
+  /// No description provided for @recoverClipAction.
+  ///
+  /// In zh, this message translates to:
+  /// **'恢复'**
+  String get recoverClipAction;
+
+  /// No description provided for @speakerLabel.
+  ///
+  /// In zh, this message translates to:
+  /// **'说话人 {n}'**
+  String speakerLabel(int n);
+
+  /// No description provided for @speakerLine.
+  ///
+  /// In zh, this message translates to:
+  /// **'说话人 {n}：{text}'**
+  String speakerLine(int n, String text);
 }
 
 class _AppLocalizationsDelegate extends LocalizationsDelegate<AppLocalizations> {

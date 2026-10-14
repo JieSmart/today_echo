@@ -572,7 +572,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get sortSubtitle =>
-      'Every clip is classified on-device as work or not: non-work goes to Recently Deleted, maybes wait for your confirmation, definite work joins the summary.';
+      'Every clip is automatically classified as work or not (text only): non-work goes to Recently Deleted, maybes wait for your confirmation, definite work joins the summary.';
 
   @override
   String get sortTabPending => 'To confirm';
@@ -809,11 +809,11 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get privacyFlowLocalDesc =>
-      'Denoise → transcribe → separate speakers → decide work-or-not. Audio stays on this device and expires automatically.';
+      'Denoise → transcribe → separate speakers, all on this device. Audio never leaves it and expires automatically; classification and summary send text only.';
 
   @override
   String get privacyFlowLocalDescCompact =>
-      'Denoise, transcribe, separate speakers and classify — all on this device';
+      'Denoise, transcribe and separate speakers on this device; classification and summary send text only';
 
   @override
   String get privacyFlowOnlyText => 'Text only';
@@ -841,4 +841,17 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get onboardMinutes => 'Takes about 2 minutes';
+
+  @override
+  String get recoverClipAction => 'Recover';
+
+  @override
+  String speakerLabel(int n) {
+    return 'Speaker $n';
+  }
+
+  @override
+  String speakerLine(int n, String text) {
+    return 'Speaker $n: $text';
+  }
 }

@@ -87,14 +87,19 @@ final class Recording {
 
   DateTime get endedAt => startedAt.add(duration);
 
-  /// 「最近删除」到期信息；不在最近删除中时为 null。
-  TrashSchedule? get trashSchedule => trashedAt == null
+  /// 「最近删除」到期信息；只在 triage == rejected 时有效
+  /// （恢复/改判后 trashedAt 残留也不算数）。
+  TrashSchedule? get trashSchedule => trashedAt == null || triage != TriageStatus.rejected
       ? null
       : TrashSchedule(
           trashedAt: trashedAt!,
           retentionDays: trashRetentionDays ?? 30,
         );
 
+  /// 状态与三分类附注的联合拷贝。
+  ///
+  /// [clearTriageMeta] 为 true 时清空 triageNote / trashedAt / trashRetentionDays
+  /// （恢复、改判时用）；否则 triageNote 缺省保留原值。
   Recording copyWith({
     ProcessingStatus? status,
     String? error,
@@ -103,8 +108,7 @@ final class Recording {
     String? denoisedPath,
     TriageStatus? triage,
     String? triageNote,
-    DateTime? trashedAt,
-    int? trashRetentionDays,
+    bool clearTriageMeta = false,
     String? title,
   }) => Recording(
     id: id,
@@ -115,9 +119,9 @@ final class Recording {
     status: status ?? this.status,
     error: error,
     triage: triage ?? this.triage,
-    triageNote: triageNote,
-    trashedAt: trashedAt ?? this.trashedAt,
-    trashRetentionDays: trashRetentionDays ?? this.trashRetentionDays,
+    triageNote: clearTriageMeta ? null : (triageNote ?? this.triageNote),
+    trashedAt: clearTriageMeta ? null : trashedAt,
+    trashRetentionDays: clearTriageMeta ? null : trashRetentionDays,
     title: title ?? this.title,
   );
 
