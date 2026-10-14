@@ -105,7 +105,8 @@ final class RecordingTriageActions implements TriageActions {
       return;
     }
     await _recordings.upsert(
-      recording.copyWith(
+      _rebuild(
+        recording,
         triage: TriageStatus.rejected,
         trashedAt: DateTime.now(),
         trashRetentionDays: trashDays(),
@@ -148,7 +149,12 @@ final class RecordingTriageActions implements TriageActions {
   /// 重建一条 Recording：迁移归置状态并清掉附注与「最近删除」字段
   /// （Recording.copyWith 的 trashedAt / trashRetentionDays / title 无法置空，
   /// 涉及清除时用全量构造）。
-  static Recording _rebuild(Recording recording, {required TriageStatus triage}) => Recording(
+  static Recording _rebuild(
+    Recording recording, {
+    required TriageStatus triage,
+    DateTime? trashedAt,
+    int? trashRetentionDays,
+  }) => Recording(
     id: recording.id,
     startedAt: recording.startedAt,
     duration: recording.duration,
@@ -158,8 +164,8 @@ final class RecordingTriageActions implements TriageActions {
     error: recording.error,
     triage: triage,
     triageNote: null,
-    trashedAt: null,
-    trashRetentionDays: null,
+    trashedAt: trashedAt,
+    trashRetentionDays: trashRetentionDays,
     title: recording.title,
   );
 }
@@ -274,7 +280,14 @@ final class SegmentTriageRunner {
     }
     if (status == TriageStatus.rejected) {
       await _recordings.upsert(
-        recording.copyWith(
+        Recording(
+          id: recording.id,
+          startedAt: recording.startedAt,
+          duration: recording.duration,
+          rawPath: recording.rawPath,
+          denoisedPath: recording.denoisedPath,
+          status: recording.status,
+          error: recording.error,
           triage: TriageStatus.rejected,
           trashedAt: DateTime.now(),
           trashRetentionDays: _trashDays(),
@@ -287,7 +300,7 @@ final class SegmentTriageRunner {
       recording.copyWith(
         triage: status,
         title: decision.title,
-        triageNote: null,
+        clearTriageMeta: true,
       ),
     );
   }

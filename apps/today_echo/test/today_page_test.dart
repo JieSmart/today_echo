@@ -125,6 +125,10 @@ void main() {
   testWidgets('总结按钮：无已确认段时只显示「总结今天」，确认后带段数', (tester) async {
     _tallWindow(tester);
     final backend = DemoBackend();
+    // DemoBackend 种子数据含一段今天的 confirmed 片段；先清空再验证 0 段形态。
+    for (final recording in await backend.recordings.all()) {
+      await backend.recordings.delete(recording.id);
+    }
     await _pump(tester, backend);
 
     expect(find.text('总结今天'), findsOneWidget);
