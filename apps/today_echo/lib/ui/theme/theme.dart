@@ -58,7 +58,10 @@ abstract final class EchoColors {
   static const nightMuted = Color(0xFFA8ACB4);
   /// 原型 ink3 提亮一档（#787E88 对 surface 仅 3.96:1，提亮至 AA）。
   static const nightFaint = Color(0xFF8B929E);
-  static const nightHairline = Color(0x142B323E);
+  /// 原型 --line-soft：卡片 / 发丝线描边（surface 上的分隔）。
+  static const lineSoft = Color(0xFF232933);
+  /// 原型 --line：亮一档的主描边（悬浮块、输入框、过滤胶囊选中态）。
+  static const line = Color(0xFF2B323E);
 
   /// 暗色分层底（原型 surface/panel 一族）。
   static const surfaceDark = Color(0xFF1B212B);
@@ -92,10 +95,18 @@ abstract final class EchoTheme {
       seedColor: EchoColors.seed,
       brightness: brightness,
     ).copyWith(
+      // 主色直接取琥珀一族（fromSeed 只当取色通道）：
+      // 亮色用深琥珀 ink 档（对暖纸底有对比度），暗色用原型 accent 本色，
+      // 开关/滑块/选中态/进度条等 Material 消费端不再出现紫灰 tint。
+      primary: dark ? EchoColors.recording : EchoColors.recordingInk,
+      onPrimary: dark ? const Color(0xFF221809) : EchoColors.paper,
       surface: dark ? EchoColors.night : EchoColors.paper,
       onSurface: dark ? EchoColors.nightInk : EchoColors.paperInk,
       onSurfaceVariant: dark ? EchoColors.nightMuted : EchoColors.paperMuted,
-      outlineVariant: dark ? EchoColors.nightHairline : EchoColors.paperHairline,
+      // 描边对齐原型：卡片 / 行分隔用 --line-soft，主描边用 --line，
+      // 暗色下卡片明显浮在夜底之上（不再「黑上贴灰」）。
+      outlineVariant: dark ? EchoColors.lineSoft : EchoColors.paperHairline,
+      outline: dark ? EchoColors.line : EchoColors.paperHairline,
       // 中和 Material you 的 tonal surface：分层一律用中性灰阶，
       // 亮色不发灰、暗色为夜墨族分层（侧栏等 surfaceContainerLow 消费处直接受益）。
       surfaceContainerLowest: dark ? EchoColors.night : EchoColors.paper,
@@ -114,6 +125,15 @@ abstract final class EchoTheme {
         elevation: 0,
         scrolledUnderElevation: 0,
         centerTitle: false,
+        // 页标题统一衬线（原型 .screen-head h2：Noto Serif SC w600）。
+        titleTextStyle: TextStyle(
+          fontFamily: EchoFonts.serif,
+          fontFamilyFallback: EchoFonts.serifFallback,
+          fontSize: 20,
+          height: 1.3,
+          fontWeight: FontWeight.w600,
+          color: dark ? EchoColors.nightInk : EchoColors.paperInk,
+        ),
       ),
       cardTheme: CardThemeData(
         elevation: 0,
@@ -123,8 +143,26 @@ abstract final class EchoTheme {
       inputDecorationTheme: const InputDecorationTheme(border: OutlineInputBorder()),
       snackBarTheme: const SnackBarThemeData(behavior: SnackBarBehavior.floating),
       dividerTheme: DividerThemeData(
-        color: dark ? EchoColors.nightHairline : EchoColors.paperHairline,
+        color: dark ? EchoColors.lineSoft : EchoColors.paperHairline,
         thickness: 1,
+      ),
+      // 开关：琥珀 on 态（primary 已指向琥珀族），胶囊轨道不发绿/紫。
+      switchTheme: SwitchThemeData(
+        thumbColor: WidgetStateProperty.resolveWith(
+          (states) => states.contains(WidgetState.selected)
+              ? scheme.onPrimary
+              : (dark ? EchoColors.nightMuted : Colors.white),
+        ),
+        trackColor: WidgetStateProperty.resolveWith(
+          (states) => states.contains(WidgetState.selected)
+              ? scheme.primary
+              : (dark ? EchoColors.line : EchoColors.paperHairline),
+        ),
+        trackOutlineColor: WidgetStateProperty.resolveWith(
+          (states) => states.contains(WidgetState.selected)
+              ? Colors.transparent
+              : (dark ? EchoColors.lineSoft : EchoColors.paperHairline),
+        ),
       ),
     );
   }
