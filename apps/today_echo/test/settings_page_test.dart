@@ -3,6 +3,7 @@ library;
 
 import 'package:echo_core/echo_core.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart' show RenderParagraph;
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:today_echo/ui/demo/demo.dart';
@@ -123,6 +124,31 @@ void main() {
     expect(find.text('你配置的大模型'), findsOneWidget);
     expect(find.text('大模型接口 · 仅总结时使用'), findsOneWidget);
     expect(find.text('Anthropic Messages 协议兼容端点'), findsOneWidget);
+  });
+
+  testWidgets('宽屏右列较窄时隐私流向图保持固定节点宽 + 横向滚动，不竖排', (tester) async {
+    final backend = await onboardedBackend();
+    // 宽屏（≥ 840）走双列：右列约 (1120-48-32)/2 ≈ 520px，装不下固定宽的
+    // 横向流向图（约 800px）——应出现横向滚动而不是把中文压成一字一行。
+    setWindowSize(tester, const Size(1200, 4000));
+    await pumpPage(tester, const SettingsPage(), backend.overrides);
+
+    // 横向 SingleChildScrollView 存在，且整个页面渲染无溢出异常。
+    expect(
+      find.byWidgetPredicate(
+        (w) => w is SingleChildScrollView && w.scrollDirection == Axis.horizontal,
+      ),
+      findsOneWidget,
+    );
+    expect(tester.takeException(), isNull);
+
+    // 完整词仍在单个 Text 里（未被拆行拆字）。
+    expect(find.text('麦克风'), findsOneWidget);
+    // 节点描述按固定节点宽排版：段落宽度接近节点内容宽，而不是被压到单字宽。
+    final desc = find.text('监听环境音，检测到人声才开始录，触发前 5 秒已预录');
+    expect(desc, findsOneWidget);
+    final paragraph = tester.renderObject<RenderParagraph>(desc);
+    expect(paragraph.size.width, greaterThan(150));
   });
 
   testWidgets('API Key 输入提交后写入 SecretStore 且输入框遮挡', (tester) async {

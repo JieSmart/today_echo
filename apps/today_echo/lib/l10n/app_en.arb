@@ -85,6 +85,23 @@
     "searchHint": "Search transcripts…",
     "searchEmpty": "No results",
     "searchTooShort": "Enter at least 1 character",
+    "searchHitCount": "{count} matches",
+    "@searchHitCount": {
+        "placeholders": {
+            "count": {
+                "type": "int"
+            }
+        }
+    },
+    "searchExpandHits": "Show all {count} matches",
+    "@searchExpandHits": {
+        "placeholders": {
+            "count": {
+                "type": "int"
+            }
+        }
+    },
+    "searchCollapseHits": "Collapse",
     "sectionRecording": "Recording",
     "sectionSummary": "Summary",
     "sectionGlossary": "Glossary",

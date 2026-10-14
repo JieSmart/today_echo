@@ -1,9 +1,8 @@
 /// 界面主题：按设计原型「灯下誊写」重构的自定义 ColorScheme——
 /// 亮色是暖纸灰、暗色是夜墨蓝黑；界面平时几乎无彩，
-/// 琥珀 = 录制与主动操作，青瓷 = 监听与确认（正向状态），
-/// 靛紫只做交互选中态。
+/// 琥珀 = 录制与主动操作（含交互选中态），青瓷 = 监听与确认（正向状态）。
 ///
-/// 主题色值与语义出处：docs/DESIGN.md §2 与
+/// 主题色值与语义出处：docs/DESIGN.md §2 与 §7.5 裁决、
 /// docs/今日回响 产品设计原型/styles.css（token 一一对应）。
 library;
 
@@ -11,8 +10,9 @@ import 'package:flutter/material.dart';
 
 /// 品牌色与状态色的唯一定义处。
 abstract final class EchoColors {
-  /// 交互主色：靛紫（选中、链接、开关）。
-  static const seed = Color(0xFF5B5BD6);
+  /// 交互主色：琥珀（选中、链接、开关；DESIGN.md §7.5 裁决——
+  /// 琥珀承担录制与主动操作，交互选中态不再用靛紫）。
+  static const seed = Color(0xFFE2A75C);
 
   /// 录制 · 主动操作色：琥珀（灯下誊写 accent）。
   /// 录制点、波形、计时、主按钮。

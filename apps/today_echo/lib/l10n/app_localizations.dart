@@ -357,6 +357,24 @@ abstract class AppLocalizations {
   /// **'请输入至少 1 个字符'**
   String get searchTooShort;
 
+  /// No description provided for @searchHitCount.
+  ///
+  /// In zh, this message translates to:
+  /// **'{count} 处命中'**
+  String searchHitCount(int count);
+
+  /// No description provided for @searchExpandHits.
+  ///
+  /// In zh, this message translates to:
+  /// **'展开全部 {count} 处命中'**
+  String searchExpandHits(int count);
+
+  /// No description provided for @searchCollapseHits.
+  ///
+  /// In zh, this message translates to:
+  /// **'收起'**
+  String get searchCollapseHits;
+
   /// No description provided for @sectionRecording.
   ///
   /// In zh, this message translates to:

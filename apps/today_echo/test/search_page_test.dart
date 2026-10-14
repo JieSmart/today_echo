@@ -1,9 +1,11 @@
-/// 搜索页测试：防抖、结果高亮与跳转定位、空结果。
+/// 搜索页测试：防抖、按天分组 + 片段卡片聚合命中句、结果高亮与跳转定位、空结果。
 library;
 
+import 'package:echo_core/echo_core.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:intl/intl.dart';
 
 import 'package:today_echo/l10n/app_localizations.dart';
 import 'package:today_echo/ui/demo/demo.dart';
@@ -44,6 +46,112 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('没有找到相关内容'), findsOneWidget);
+  });
+
+  testWidgets('结果按天分组，片段卡片聚合命中句并可展开全部', (tester) async {
+    final backend = await onboardedBackend();
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    final yesterday = today.subtract(const Duration(days: 1));
+    backend.recordings
+      ..put(
+        Recording(
+          id: 'g-today',
+          startedAt: today.add(const Duration(hours: 9)),
+          duration: const Duration(minutes: 2),
+          status: ProcessingStatus.completed,
+          rawPath: '/demo/g-today.wav',
+          triage: TriageStatus.confirmed,
+          title: '商务合同评审',
+        ),
+      )
+      ..put(
+        Recording(
+          id: 'g-yesterday',
+          startedAt: yesterday.add(const Duration(hours: 15)),
+          duration: const Duration(minutes: 1),
+          status: ProcessingStatus.completed,
+          rawPath: '/demo/g-yesterday.wav',
+          title: '合同签署提醒',
+        ),
+      );
+    backend.transcripts
+      ..put(
+        const Transcript(
+          recordingId: 'g-today',
+          utterances: [
+            Utterance(
+              start: Duration.zero,
+              end: Duration(seconds: 8),
+              speaker: 1,
+              text: '先过一遍合同的付款条款。',
+            ),
+            Utterance(
+              start: Duration(seconds: 8),
+              end: Duration(seconds: 16),
+              speaker: 2,
+              text: '合同的违约责任需要法务确认。',
+            ),
+            Utterance(
+              start: Duration(seconds: 16),
+              end: Duration(seconds: 24),
+              speaker: 1,
+              text: '其他议题下次再说。',
+            ),
+            Utterance(
+              start: Duration(seconds: 24),
+              end: Duration(seconds: 30),
+              speaker: 1,
+              text: '合同附件明天归档。',
+            ),
+          ],
+        ),
+      )
+      ..put(
+        const Transcript(
+          recordingId: 'g-yesterday',
+          utterances: [
+            Utterance(
+              start: Duration.zero,
+              end: Duration(seconds: 6),
+              speaker: 1,
+              text: '记得跟进合同的用印进度。',
+            ),
+          ],
+        ),
+      );
+
+    await _pumpWithRouter(tester, backend);
+    await tester.enterText(find.byKey(const Key('search-field')), '合同');
+    await tester.pump(const Duration(milliseconds: 300));
+    await tester.pumpAndSettle();
+
+    // 两个天组头（最新在前）。
+    final todayHeader = DateFormat.MMMEd('zh').format(today);
+    final yesterdayHeader = DateFormat.MMMEd('zh').format(yesterday);
+    expect(find.text(todayHeader), findsOneWidget);
+    expect(find.text(yesterdayHeader), findsOneWidget);
+    expect(
+      tester.getTopLeft(find.text(todayHeader)).dy,
+      lessThan(tester.getTopLeft(find.text(yesterdayHeader)).dy),
+    );
+
+    // 片段卡片：标题 + 「N 处命中」。
+    expect(find.text('商务合同评审'), findsOneWidget);
+    expect(find.text('3 处命中'), findsOneWidget);
+    expect(find.text('合同签署提醒'), findsOneWidget);
+    expect(find.text('1 处命中'), findsOneWidget);
+
+    // 预览只显示片段内前 2 句命中。
+    expect(find.textContaining('付款条款', findRichText: true), findsOneWidget);
+    expect(find.textContaining('违约责任', findRichText: true), findsOneWidget);
+    expect(find.textContaining('归档', findRichText: true), findsNothing);
+
+    // 展开后显示全部 3 处命中，可收起。
+    await tester.tap(find.text('展开全部 3 处命中'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('归档', findRichText: true), findsOneWidget);
+    expect(find.text('收起'), findsOneWidget);
   });
 
   testWidgets('点击结果进入片段详情并定位到句子', (tester) async {
