@@ -23,8 +23,9 @@ final class AdaptiveScaffold extends StatelessWidget {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
     final destinations = [
-      (icon: LucideIcons.house, label: l10n.tabToday),
-      (icon: LucideIcons.fileText, label: l10n.tabSummary),
+      (icon: LucideIcons.mic, label: l10n.tabToday),
+      (icon: LucideIcons.layers, label: l10n.tabSort),
+      (icon: LucideIcons.feather, label: l10n.tabSummary),
       (icon: LucideIcons.search, label: l10n.tabSearch),
       (icon: LucideIcons.settings, label: l10n.tabSettings),
     ];

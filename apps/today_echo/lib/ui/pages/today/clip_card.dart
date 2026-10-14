@@ -1,0 +1,354 @@
+/// 片段卡片：描边块 + 展开/收起文字稿 + 三分类操作。
+/// 状态徽标随 TriageStatus 变色（青瓷=确认、琥珀=待确认、青灰=处理中、红=最近删除）。
+/// 交互基准：docs/今日回响 产品设计原型/app/screens-today.jsx 的 ClipCard。
+library;
+
+import 'package:echo_core/echo_core.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
+
+import '../../../l10n/app_localizations.dart';
+import '../../providers/providers.dart';
+import '../../theme/theme.dart';
+import '../../widgets/format.dart';
+import '../../widgets/triage_badge.dart';
+
+/// 片段卡片（「今天」时间线与「归置」共用）。
+final class ClipCard extends ConsumerStatefulWidget {
+  const ClipCard({super.key, required this.recording, this.showActions = true});
+
+  final Recording recording;
+
+  /// 是否显示三分类操作按钮（今天/归置页 true，搜索结果 false）。
+  final bool showActions;
+
+  @override
+  ConsumerState<ClipCard> createState() => _ClipCardState();
+}
+
+final class _ClipCardState extends ConsumerState<ClipCard> {
+  bool _expanded = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context)!;
+    final text = Theme.of(context).textTheme;
+    final scheme = Theme.of(context).colorScheme;
+    final recording = widget.recording;
+    final transcriptAsync = ref.watch(transcriptProvider(recording.id));
+
+    return Container(
+      decoration: BoxDecoration(
+        color: scheme.surfaceContainerLow,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: scheme.outlineVariant),
+      ),
+      child: Column(
+        children: [
+          // 头部：时间区间 + 状态徽标；标题 + 元信息。
+          Material(
+            color: Colors.transparent,
+            child: InkWell(
+              borderRadius: BorderRadius.circular(14),
+              onTap: () => setState(() => _expanded = !_expanded),
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(17, 13, 17, 11),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Text(
+                          '${formatClock(recording.startedAt)} – ${formatClock(recording.endedAt)}',
+                          style: text.labelMedium?.copyWith(
+                            color: scheme.onSurfaceVariant,
+                            fontFamily: EchoFonts.mono,
+                            fontFeatures: const [FontFeature.tabularFigures()],
+                          ),
+                        ),
+                        const Spacer(),
+                        if (recording.triage == TriageStatus.pending && recording.triageNote != null)
+                          Padding(
+                            padding: const EdgeInsets.only(right: 8),
+                            child: _RetryingChip(note: recording.triageNote!),
+                          ),
+                        TriageBadge(status: recording.triage),
+                        const SizedBox(width: 6),
+                        Icon(
+                          _expanded ? LucideIcons.chevronUp : LucideIcons.chevronDown,
+                          size: 14,
+                          color: scheme.onSurfaceVariant,
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 3),
+                    Text(
+                      recording.title ?? l10n.statusProcessing,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: text.bodyMedium?.copyWith(fontWeight: FontWeight.w500),
+                    ),
+                    const SizedBox(height: 4),
+                    Row(
+                      children: [
+                        _MetaItem(
+                          icon: LucideIcons.clock,
+                          label: formatDuration(recording.duration),
+                          mono: true,
+                        ),
+                        const SizedBox(width: 12),
+                        // 说话人数在文字稿归属后可知；这里显示片段时长足够。
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+          if (_expanded) ...[
+            Divider(height: 1, color: scheme.outlineVariant),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(17, 13, 17, 15),
+              child: _buildBody(context, transcriptAsync, l10n, scheme, text),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _buildBody(
+    BuildContext context,
+    AsyncValue<Transcript?> transcriptAsync,
+    AppLocalizations l10n,
+    ColorScheme scheme,
+    TextTheme text,
+  ) {
+    final recording = widget.recording;
+    if (recording.status != ProcessingStatus.completed) {
+      // 处理中：两行说明（原型 .clip-note）。
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const SizedBox(
+                width: 13,
+                height: 13,
+                child: CircularProgressIndicator(strokeWidth: 2, color: EchoColors.jade),
+              ),
+              const SizedBox(width: 9),
+              Expanded(child: Text(l10n.processingNote, style: text.bodySmall)),
+            ],
+          ),
+          const SizedBox(height: 6),
+          Padding(
+            padding: const EdgeInsets.only(left: 22),
+            child: Text(l10n.processingNote2, style: text.bodySmall),
+          ),
+        ],
+      );
+    }
+    return transcriptAsync.maybeWhen(
+      loading: () => const Center(child: Padding(padding: EdgeInsets.all(12), child: CircularProgressIndicator())),
+      orElse: () => const SizedBox.shrink(),
+      data: (transcript) {
+        if (transcript == null || transcript.utterances.isEmpty) {
+          return Text(l10n.noTranscript, style: text.bodySmall?.copyWith(color: scheme.onSurfaceVariant));
+        }
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            if (recording.triageNote != null && recording.triage == TriageStatus.pending)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 8),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Icon(LucideIcons.triangleAlert, size: 13, color: EchoColors.recording),
+                    const SizedBox(width: 8),
+                    Expanded(child: Text(recording.triageNote!, style: text.bodySmall)),
+                  ],
+                ),
+              ),
+            for (final line in transcript.utterances)
+              _TranscriptLine(line: line, startedAt: recording.startedAt),
+            if (widget.showActions && recording.triage == TriageStatus.pending) ...[
+              const SizedBox(height: 12),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  OutlinedButton.icon(
+                    key: const Key('confirm-clip'),
+                    onPressed: () => ref.read(triageActionsProvider).confirm(recording.id),
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: scheme.brightness == Brightness.dark ? EchoColors.jade : EchoColors.jadeDeep,
+                      side: BorderSide(
+                        color: scheme.brightness == Brightness.dark ? EchoColors.jade : EchoColors.jadeDeep,
+                      ),
+                    ),
+                    icon: const Icon(LucideIcons.check, size: 12),
+                    label: Text(l10n.confirmClip),
+                  ),
+                  OutlinedButton.icon(
+                    key: const Key('reject-clip'),
+                    onPressed: () => ref.read(triageActionsProvider).reject(recording.id),
+                    style: OutlinedButton.styleFrom(foregroundColor: EchoColors.danger),
+                    icon: const Icon(LucideIcons.trash2, size: 12),
+                    label: Text(l10n.rejectClip),
+                  ),
+                ],
+              ),
+            ],
+            if (widget.showActions && recording.triage == TriageStatus.confirmed) ...[
+              const SizedBox(height: 12),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  // 反悔：已确认可改回待确认或不是正事（产品定稿）。
+                  OutlinedButton.icon(
+                    key: const Key('unconfirm-clip'),
+                    onPressed: () => ref.read(triageActionsProvider).unconfirm(recording.id),
+                    icon: const Icon(LucideIcons.undo2, size: 12),
+                    label: Text(l10n.recoverClip),
+                  ),
+                  OutlinedButton.icon(
+                    key: const Key('reject-confirmed-clip'),
+                    onPressed: () => ref.read(triageActionsProvider).reject(recording.id),
+                    style: OutlinedButton.styleFrom(foregroundColor: EchoColors.danger),
+                    icon: const Icon(LucideIcons.trash2, size: 12),
+                    label: Text(l10n.rejectClip),
+                  ),
+                ],
+              ),
+            ],
+          ],
+        );
+      },
+    );
+  }
+}
+
+/// 「重试中」小徽标（判定请求失败自动重试时）。
+final class _RetryingChip extends StatelessWidget {
+  const _RetryingChip({required this.note});
+
+  final String note;
+
+  @override
+  Widget build(BuildContext context) {
+    final text = Theme.of(context).textTheme;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 1),
+      decoration: BoxDecoration(
+        color: EchoColors.slate.withValues(alpha: 0.13),
+        borderRadius: BorderRadius.circular(6),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          const SizedBox(
+            width: 10,
+            height: 10,
+            child: CircularProgressIndicator(strokeWidth: 1.6, color: EchoColors.slate),
+          ),
+          const SizedBox(width: 5),
+          Text('重试中', style: text.labelSmall?.copyWith(color: EchoColors.slate, fontSize: 10.5)),
+        ],
+      ),
+    );
+  }
+}
+
+/// 一句转写行：`HH:mm:ss 说话人 N 文本`（等宽时间戳，说话人标签用低饱和循环色）。
+final class _TranscriptLine extends StatelessWidget {
+  const _TranscriptLine({required this.line, required this.startedAt});
+
+  final Utterance line;
+  final DateTime startedAt;
+
+  static const _speakerColors = <Color>[
+    Color(0xFF9FB4C7),
+    Color(0xFFA9C4B4),
+    Color(0xFFC9B48A),
+    Color(0xFFB7A9C7),
+    Color(0xFFC7A9A9),
+  ];
+
+  @override
+  Widget build(BuildContext context) {
+    final text = Theme.of(context).textTheme;
+    final scheme = Theme.of(context).colorScheme;
+    final at = startedAt.add(line.start);
+    final speaker = line.speaker;
+    final speakerColor = speaker == null
+        ? scheme.onSurfaceVariant
+        : _speakerColors[(speaker - 1).clamp(0, 4) % 5];
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 3),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            formatClock(at),
+            style: text.labelSmall?.copyWith(
+              color: scheme.onSurfaceVariant,
+              fontFamily: EchoFonts.mono,
+              fontFeatures: const [FontFeature.tabularFigures()],
+            ),
+          ),
+          const SizedBox(width: 10),
+          if (speaker != null) ...[
+            Container(
+              margin: const EdgeInsets.only(top: 3),
+              padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 1),
+              decoration: BoxDecoration(
+                color: scheme.surfaceContainerHigh,
+                borderRadius: BorderRadius.circular(5),
+              ),
+              child: Text(
+                '说话人 $speaker',
+                style: text.labelSmall?.copyWith(color: speakerColor, fontSize: 10.5),
+              ),
+            ),
+            const SizedBox(width: 10),
+          ],
+          Expanded(child: Text(line.text, style: text.bodySmall)),
+        ],
+      ),
+    );
+  }
+}
+
+/// 元信息小项（时钟 + 值）。
+final class _MetaItem extends StatelessWidget {
+  const _MetaItem({required this.icon, required this.label, this.mono = false});
+
+  final IconData icon;
+  final String label;
+  final bool mono;
+
+  @override
+  Widget build(BuildContext context) {
+    final text = Theme.of(context).textTheme;
+    final scheme = Theme.of(context).colorScheme;
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Icon(icon, size: 12, color: scheme.onSurfaceVariant),
+        const SizedBox(width: 5),
+        Text(
+          label,
+          style: text.labelSmall?.copyWith(
+            color: scheme.onSurfaceVariant,
+            fontFamily: mono ? EchoFonts.mono : null,
+          ),
+        ),
+      ],
+    );
+  }
+}

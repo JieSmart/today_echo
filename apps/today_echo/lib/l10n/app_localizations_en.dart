@@ -13,6 +13,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get tabToday => 'Today';
 
   @override
+  String get tabSort => 'Sort';
+
+  @override
   String get tabSummary => 'Summary';
 
   @override
@@ -264,7 +267,7 @@ class AppLocalizationsEn extends AppLocalizations {
       'Recordings stay on this device. Only transcripts are sent to the LLM you configure.';
 
   @override
-  String get settingsSaved => '已保存';
+  String get settingsSaved => 'Saved';
 
   @override
   String get onboardingWelcome => 'Welcome';
@@ -283,7 +286,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get onboardingPrivacyBody =>
-      'All recordings stay on your device. Only the transcribed text is sent to the LLM you configure, to generate daily summaries.';
+      'All recordings stay on your device. When classifying clips and generating the daily summary, only transcribed text is sent to the LLM you configured.';
 
   @override
   String get onboardingMicTitle => 'Microphone permission';
@@ -548,4 +551,294 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get modelsNone => 'Not downloaded';
+
+  @override
+  String get statusLive => 'Recording · live transcript';
+
+  @override
+  String get statusProcessing => 'Processing';
+
+  @override
+  String get statusPending => 'To confirm';
+
+  @override
+  String get statusConfirmed => 'Confirmed · work';
+
+  @override
+  String get statusTrashed => 'Recently deleted';
+
+  @override
+  String get statusRetrying => 'Retrying';
+
+  @override
+  String get sortSubtitle =>
+      'Every clip is classified on-device as work or not: non-work goes to Recently Deleted, maybes wait for your confirmation, definite work joins the summary.';
+
+  @override
+  String get sortTabPending => 'To confirm';
+
+  @override
+  String get sortTabTrash => 'Recently deleted';
+
+  @override
+  String get sortPendingEmpty => 'Nothing waiting for confirmation';
+
+  @override
+  String sortPendingEmptySuffix(int count) {
+    return ' · $count work clips ready for today\'s summary';
+  }
+
+  @override
+  String get sortTrashEmpty => 'Recently Deleted is empty';
+
+  @override
+  String get sortPendingNote =>
+      'Unconfirmed clips never join the summary · classification requests send text only, never audio';
+
+  @override
+  String get sortTrashNote => 'Purged after expiry · recovered clips return to To confirm';
+
+  @override
+  String get confirmClip => 'It\'s work, join summary';
+
+  @override
+  String get rejectClip => 'Not work';
+
+  @override
+  String get recoverClip => 'Recover to To confirm';
+
+  @override
+  String get deleteClipNow => 'Delete forever now';
+
+  @override
+  String get viewTranscript => 'View transcript';
+
+  @override
+  String get hideTranscript => 'Hide transcript';
+
+  @override
+  String get recoverClipDone => 'Recovered';
+
+  @override
+  String get recoverClipDoneBody => 'The clip is back in To confirm, awaiting your call';
+
+  @override
+  String get confirmClipDone => 'Confirmed as work';
+
+  @override
+  String get confirmClipDoneBody => 'This conversation will join today\'s summary';
+
+  @override
+  String get rejectClipDone => 'Moved to Recently Deleted';
+
+  @override
+  String rejectClipDoneBody(int days) {
+    return 'Recoverable for $days days, then purged';
+  }
+
+  @override
+  String get deleteClipDone => 'Deleted forever';
+
+  @override
+  String get deleteClipDoneBody => 'Both text and audio of this clip are gone';
+
+  @override
+  String daysLeftToPurge(int days) {
+    return 'Text and audio purged in $days days';
+  }
+
+  @override
+  String get todayFilterAll => 'All';
+
+  @override
+  String get todayFilterOk => 'Work';
+
+  @override
+  String get todayFilterPending => 'To confirm';
+
+  @override
+  String get todayFilterTrash => 'Recently deleted';
+
+  @override
+  String todaySummaryButton(int count) {
+    return 'Summarize today ($count)';
+  }
+
+  @override
+  String todaySubConfirmed(int confirmed, int pending) {
+    return '$confirmed work clips confirmed · $pending awaiting you · tap a card to expand';
+  }
+
+  @override
+  String get todayFilterEmpty => 'No clips in this filter yet';
+
+  @override
+  String get sumEmptyTitle => 'No conversations recorded today';
+
+  @override
+  String get sumEmptyBody => 'No transcript to summarize; the model was not called.';
+
+  @override
+  String get sumBackToToday => 'Back to Today';
+
+  @override
+  String sumWillSend(int count) {
+    return 'The transcripts of the following $count confirmed work clips will be sent to';
+  }
+
+  @override
+  String get sumYourLlmSuffix => ' the LLM you configured:';
+
+  @override
+  String get sumGenerate => 'Generate today\'s summary';
+
+  @override
+  String get sumGlossaryNote => 'Your glossary travels with the transcripts to fix proper nouns';
+
+  @override
+  String sumStepAssemble(int count) {
+    return 'Assembling today\'s transcripts ($count clips, in order)';
+  }
+
+  @override
+  String get sumStepSend => 'Sending text to your configured LLM';
+
+  @override
+  String get sumStepSave => 'Generating the Markdown summary and saving locally';
+
+  @override
+  String get sumGenerating => 'Generating today\'s summary…';
+
+  @override
+  String get sumPrivacyTitle => 'What this request sends';
+
+  @override
+  String sumPrivacyYesText(int count, int words) {
+    return '$count transcripts (about $words characters)';
+  }
+
+  @override
+  String sumPrivacyYesGlossary(int count) {
+    return 'Glossary of $count terms';
+  }
+
+  @override
+  String get sumPrivacyNoAudio => 'Audio files (not a single byte)';
+
+  @override
+  String get sumPrivacyNoPath => 'File paths or any other local info';
+
+  @override
+  String get sumPrivacyOnce =>
+      'The summary is generated once, only when you tap Summarize; it never runs automatically that day.';
+
+  @override
+  String sumTargetLlm(String model, String host) {
+    return 'Target: $model @ $host (yours) · You\'ll be notified when it\'s done; otherwise it stays quiet.';
+  }
+
+  @override
+  String sumSavedAt(String path) {
+    return 'Saved locally · $path';
+  }
+
+  @override
+  String get sumRegenerate => 'Regenerate';
+
+  @override
+  String get denoisePreparing => 'Denoise engine warming up';
+
+  @override
+  String get denoiseBannerTitle => 'Denoise engine warming up, recording not started';
+
+  @override
+  String get denoiseBannerBody =>
+      'Nothing is recorded before it\'s ready — no un-denoised audio, usually done in seconds.';
+
+  @override
+  String get diskBannerTitle => 'Low disk space, listening paused';
+
+  @override
+  String get diskBannerBody =>
+      'Recorded content is untouched; transcripts and audio are intact. Listening resumes automatically after you free space or lower the threshold.';
+
+  @override
+  String get goAdjustThreshold => 'Adjust threshold';
+
+  @override
+  String get liveTranscribing =>
+      'Live transcript · auto-ends after 3 quiet minutes, trailing silence trimmed';
+
+  @override
+  String get processingNote =>
+      'Transcription done (live + full-pass), separating speakers on-device…';
+
+  @override
+  String get processingNote2 =>
+      'Then it classifies the clip automatically; failed checks retry, undecided clips stay as maybe.';
+
+  @override
+  String get trashRetention => 'Keep Recently Deleted';
+
+  @override
+  String trashDaysUnit(int n) {
+    return '$n days';
+  }
+
+  @override
+  String get keepTrashDays => 'Recently Deleted retention (days)';
+
+  @override
+  String get diskThreshold => 'Pause-listening threshold (GB)';
+
+  @override
+  String get currentFreeSpace => 'Free now';
+
+  @override
+  String get privacyFlowMic => 'Microphone';
+
+  @override
+  String get privacyFlowMicDesc =>
+      'Listens for voice; recording starts on speech, with the previous 5 seconds pre-recorded';
+
+  @override
+  String get privacyFlowLocalTitle => 'On this device';
+
+  @override
+  String get privacyFlowAudioOnlyHere => 'Audio never leaves here';
+
+  @override
+  String get privacyFlowLocalDesc =>
+      'Denoise → transcribe → separate speakers → decide work-or-not. Audio stays on this device and expires automatically.';
+
+  @override
+  String get privacyFlowLocalDescCompact =>
+      'Denoise, transcribe, separate speakers and classify — all on this device';
+
+  @override
+  String get privacyFlowOnlyText => 'Text only';
+
+  @override
+  String get privacyFlowWhenSummary => 'Classification per clip · summary on your tap';
+
+  @override
+  String get privacyFlowRemoteTitle => 'Your LLM';
+
+  @override
+  String get privacyFlowRemoteDesc =>
+      'Receives only transcripts and the glossary — no audio, no file paths';
+
+  @override
+  String get privacyDenoisedAudio => 'Denoised audio';
+
+  @override
+  String get onboardLead =>
+      'A day of sound, echoed into words at night. It listens quietly and keeps only the work.';
+
+  @override
+  String get onboardTrashNote =>
+      'Clips judged not-work don\'t vanish — they land in Recently Deleted, recoverable for 30 days. Transcripts and summaries are kept forever; audio expires per your policy.';
+
+  @override
+  String get onboardMinutes => 'Takes about 2 minutes';
 }

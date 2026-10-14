@@ -136,6 +136,66 @@ final summaryOfDayProvider = StreamProvider.autoDispose.family<DailySummary?, Da
   return ref.watch(summaryRepositoryProvider).watchDay(day);
 });
 
+// ---------------------------------------------------------------------------
+// 三分类（归置）provider。
+// ---------------------------------------------------------------------------
+
+/// 「待确认」片段列表（按开始时间升序）。
+final pendingClipsProvider = StreamProvider.autoDispose<List<Recording>>((ref) {
+  return ref.watch(recordingRepositoryProvider).watchTriage({TriageStatus.pending});
+});
+
+/// 「最近删除」片段列表（按开始时间升序）。
+final trashedClipsProvider = StreamProvider.autoDispose<List<Recording>>((ref) {
+  return ref.watch(recordingRepositoryProvider).watchTriage({TriageStatus.rejected});
+});
+
+/// 「已确认正事」片段列表（总结页参与清单）。
+final confirmedClipsProvider = StreamProvider.autoDispose<List<Recording>>((ref) {
+  return ref.watch(recordingRepositoryProvider).watchTriage({TriageStatus.confirmed});
+});
+
+/// 已确认段数（导航徽标 / 今日页副标题）。
+final confirmedCountProvider = StreamProvider.autoDispose<int>((ref) {
+  return ref
+      .watch(recordingRepositoryProvider)
+      .watchTriage({TriageStatus.confirmed})
+      .map((list) => list.length);
+});
+
+/// 待确认段数（侧栏/底栏「归置」徽标）。
+final pendingCountProvider = StreamProvider.autoDispose<int>((ref) {
+  return ref
+      .watch(recordingRepositoryProvider)
+      .watchTriage({TriageStatus.pending})
+      .map((list) => list.length);
+});
+
+/// 三分类用户动作：确认正事 / 判不是正事 / 反悔（改回待确认）/ 恢复 / 立即彻底删除。
+///
+/// 状态迁移直接写回 RecordingRepository（UI 流会自动刷新）；
+/// 最近删除的保留天数从当前设置读取。
+abstract interface class TriageActions {
+  /// 待确认 → 已确认（正事，参与总结）。
+  Future<void> confirm(String recordingId);
+
+  /// 待确认 / 已确认 → 最近删除（记录 trashedAt 与保留天数）。
+  Future<void> reject(String recordingId);
+
+  /// 已确认 → 待确认（反悔）。
+  Future<void> unconfirm(String recordingId);
+
+  /// 最近删除 → 待确认（恢复）。
+  Future<void> recover(String recordingId);
+
+  /// 最近删除 → 连文字带音频立即彻底删除。
+  Future<void> deleteNow(String recordingId);
+}
+
+final triageActionsProvider = Provider<TriageActions>(
+  (ref) => throw UnimplementedError('装配层须 override triageActionsProvider'),
+);
+
 /// 模型是否全部就绪。
 final modelReadyProvider = FutureProvider<bool>((ref) {
   return ref.watch(modelManagerProvider).isReady();

@@ -1,6 +1,7 @@
 {
     "@@locale": "zh",
-    "tabToday": "今日",
+    "tabToday": "今天",
+    "tabSort": "归置",
     "tabSummary": "总结",
     "tabSearch": "搜索",
     "tabSettings": "设置",
@@ -295,5 +296,183 @@
             }
         }
     },
-    "modelsNone": "尚未下载"
+    "modelsNone": "尚未下载",
+    "statusLive": "录制中 · 实时转写",
+    "statusProcessing": "处理中",
+    "statusPending": "待确认",
+    "statusConfirmed": "已确认 · 正事",
+    "statusTrashed": "最近删除",
+    "statusRetrying": "重试中",
+    "sortSubtitle": "录完的每段对话都会在本机判定「是不是正事」：不是的进最近删除，疑似正事的等你确认，肯定的直接参与总结。",
+    "sortTabPending": "待确认",
+    "sortTabTrash": "最近删除",
+    "sortPendingEmpty": "没有待确认的片段了",
+    "sortPendingEmptySuffix": " · 今天已有 {count} 段正事等待总结",
+    "@sortPendingEmptySuffix": {
+        "placeholders": {
+            "count": {
+                "type": "int"
+            }
+        }
+    },
+    "sortTrashEmpty": "最近删除是空的",
+    "sortPendingNote": "未确认的片段不会参与总结 · 判定请求只发送文字，不含音频",
+    "sortTrashNote": "到期后无法恢复 · 恢复的片段会回到「待确认」",
+    "confirmClip": "是正事，参与总结",
+    "rejectClip": "不是正事",
+    "recoverClip": "恢复到「待确认」",
+    "deleteClipNow": "立即彻底删除",
+    "viewTranscript": "查看文字稿",
+    "hideTranscript": "收起文字稿",
+    "recoverClipDone": "已恢复",
+    "recoverClipDoneBody": "片段已回到「待确认」，等待你判定",
+    "confirmClipDone": "已确认为正事",
+    "confirmClipDoneBody": "这段对话将参与今天的总结",
+    "rejectClipDone": "已移入最近删除",
+    "rejectClipDoneBody": "{days} 天内可恢复，到期彻底删除",
+    "@rejectClipDoneBody": {
+        "placeholders": {
+            "days": {
+                "type": "int"
+            }
+        }
+    },
+    "deleteClipDone": "已彻底删除",
+    "deleteClipDoneBody": "这段的文字与音频都已删除",
+    "daysLeftToPurge": "{days} 天后连文字带音频彻底删除",
+    "@daysLeftToPurge": {
+        "placeholders": {
+            "days": {
+                "type": "int"
+            }
+        }
+    },
+    "todayFilterAll": "全部",
+    "todayFilterOk": "正事",
+    "todayFilterPending": "待确认",
+    "todayFilterTrash": "最近删除",
+    "todaySummaryButton": "总结今天（{count} 段）",
+    "@todaySummaryButton": {
+        "placeholders": {
+            "count": {
+                "type": "int"
+            }
+        }
+    },
+    "todaySubConfirmed": "已确认 {confirmed} 段正事 · {pending} 段待你确认 · 点击卡片展开文字稿",
+    "@todaySubConfirmed": {
+        "placeholders": {
+            "confirmed": {
+                "type": "int"
+            },
+            "pending": {
+                "type": "int"
+            }
+        }
+    },
+    "todayFilterEmpty": "这个分类下暂时没有片段",
+    "sumEmptyTitle": "今天没有录到对话",
+    "sumEmptyBody": "没有可参与总结的文字稿，未调用模型。",
+    "sumBackToToday": "回「今天」看看",
+    "sumWillSend": "将把以下 {count} 段已确认正事的文字稿发给",
+    "@sumWillSend": {
+        "placeholders": {
+            "count": {
+                "type": "int"
+            }
+        }
+    },
+    "sumYourLlmSuffix": "你自己配置的大模型：",
+    "sumGenerate": "生成本日总结",
+    "sumGlossaryNote": "术语表会随文字稿一起发送，用来纠正专有名词",
+    "sumStepAssemble": "组装今天的文字稿（{count} 段 · 按片段顺序）",
+    "@sumStepAssemble": {
+        "placeholders": {
+            "count": {
+                "type": "int"
+            }
+        }
+    },
+    "sumStepSend": "发送文字至你配置的大模型",
+    "sumStepSave": "生成 Markdown 总结并保存到本机",
+    "sumGenerating": "正在生成今日总结…",
+    "sumPrivacyTitle": "这次请求发送了什么",
+    "sumPrivacyYesText": "{count} 段文字稿（约 {words} 字）",
+    "@sumPrivacyYesText": {
+        "placeholders": {
+            "count": {
+                "type": "int"
+            },
+            "words": {
+                "type": "int"
+            }
+        }
+    },
+    "sumPrivacyYesGlossary": "术语表 {count} 个词",
+    "@sumPrivacyYesGlossary": {
+        "placeholders": {
+            "count": {
+                "type": "int"
+            }
+        }
+    },
+    "sumPrivacyNoAudio": "音频文件（一个字节都没有）",
+    "sumPrivacyNoPath": "文件路径或其他本地信息",
+    "sumPrivacyOnce": "总结只在你点击「总结」时生成一次；当天不再自动运行。",
+    "sumTargetLlm": "目标接口：{model} @ {host}（你的配置）· 总结生成后会通知你，平时保持安静。",
+    "@sumTargetLlm": {
+        "placeholders": {
+            "model": {
+                "type": "String"
+            },
+            "host": {
+                "type": "String"
+            }
+        }
+    },
+    "sumSavedAt": "已存至本机 · {path}",
+    "@sumSavedAt": {
+        "placeholders": {
+            "path": {
+                "type": "String"
+            }
+        }
+    },
+    "sumRegenerate": "重新生成",
+    "denoisePreparing": "降噪引擎就绪中",
+    "denoiseBannerTitle": "降噪引擎就绪中，暂未开始录音",
+    "denoiseBannerBody": "就绪前不会录下任何音频——不会录到未降噪的声音，通常几秒内完成。",
+    "diskBannerTitle": "剩余空间不足，监听已暂停",
+    "diskBannerBody": "已录内容不受影响，文字稿与音频都在。清理空间或调低阈值后会自动恢复监听。",
+    "goAdjustThreshold": "去调整阈值",
+    "liveTranscribing": "实时转写中 · 连续 3 分钟无人说话将自动结束本段，并裁掉尾部静音",
+    "processingNote": "转写已完成（实时 + 整段兜底），正在本机区分说话人……",
+    "processingNote2": "区分完成后会自动判定这段是否正事；判定失败会自动重试，未定论前按「疑似」暂存。",
+    "trashRetention": "最近删除保留",
+    "trashDaysUnit": "{n} 天",
+    "@trashDaysUnit": {
+        "placeholders": {
+            "n": {
+                "type": "int"
+            }
+        }
+    },
+    "keepTrashDays": "最近删除保留天数",
+    "diskThreshold": "暂停监听阈值（GB）",
+    "currentFreeSpace": "当前剩余",
+    "privacyFlowMic": "麦克风",
+    "privacyFlowMicDesc": "监听环境音，检测到人声才开始录，触发前 5 秒已预录",
+    "privacyFlowLocalTitle": "本机",
+    "privacyFlowAudioOnlyHere": "音频只到这里",
+    "privacyFlowLocalDesc": "实时降噪 → 实时转写 → 区分说话人 → 判断是否正事。音频文件永远保存在本机，到期自动清理。",
+    "privacyFlowLocalDescCompact": "降噪 · 转写 · 区分说话人 · 判断是否正事，全部在这台设备上完成",
+    "privacyFlowOnlyText": "仅文字",
+    "privacyFlowWhenSummary": "判定每段自动 · 总结在你点击时",
+    "privacyFlowRemoteTitle": "你配置的大模型",
+    "privacyFlowRemoteDesc": "只收到文字稿和术语表——不含音频，也不含任何文件路径",
+    "privacyDenoisedAudio": "降噪后音频",
+    "onboardLead": "一天的声音，在夜里回响成文字。它安安静静地听，只把正事留给你。",
+    "onboardTrashNote": "被判定「不是正事」的片段不会凭空消失——先进「最近删除」，30 天内随时可反悔。文字稿与总结永久保留，音频按你的保留策略到期自动清理。",
+    "onboardMinutes": "接下来需要 2 分钟",
+    "onboardingPrivacyBody": "所有录音只保存在你的设备上。判定每段是否正事、生成每日总结时，App 只会把转写出的文字发送给你自己配置的大模型。"
 }

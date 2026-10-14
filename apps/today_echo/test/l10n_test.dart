@@ -13,7 +13,7 @@ void main() {
     );
     await pumpApp(tester, backend);
 
-    expect(find.text('今日'), findsWidgets);
+    expect(find.text('今天'), findsWidgets);
     expect(find.text('已停止'), findsOneWidget);
   });
 
@@ -25,7 +25,7 @@ void main() {
 
     expect(find.text('Today'), findsWidgets);
     expect(find.text('Stopped'), findsOneWidget);
-    expect(find.text('今日'), findsNothing);
+    expect(find.text('今天'), findsNothing);
   });
 
   testWidgets('占位符文案：待处理数使用 count 占位符', (tester) async {

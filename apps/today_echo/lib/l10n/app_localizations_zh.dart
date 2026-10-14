@@ -10,7 +10,10 @@ class AppLocalizationsZh extends AppLocalizations {
   AppLocalizationsZh([String locale = 'zh']) : super(locale);
 
   @override
-  String get tabToday => '今日';
+  String get tabToday => '今天';
+
+  @override
+  String get tabSort => '归置';
 
   @override
   String get tabSummary => '总结';
@@ -279,7 +282,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get onboardingPrivacyTitle => '隐私说明';
 
   @override
-  String get onboardingPrivacyBody => '所有录音只保存在你的设备上。App 只会把转写出的文字发送给你自己配置的大模型，用于生成每日总结。';
+  String get onboardingPrivacyBody => '所有录音只保存在你的设备上。判定每段是否正事、生成每日总结时，App 只会把转写出的文字发送给你自己配置的大模型。';
 
   @override
   String get onboardingMicTitle => '麦克风权限';
@@ -537,4 +540,281 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get modelsNone => '尚未下载';
+
+  @override
+  String get statusLive => '录制中 · 实时转写';
+
+  @override
+  String get statusProcessing => '处理中';
+
+  @override
+  String get statusPending => '待确认';
+
+  @override
+  String get statusConfirmed => '已确认 · 正事';
+
+  @override
+  String get statusTrashed => '最近删除';
+
+  @override
+  String get statusRetrying => '重试中';
+
+  @override
+  String get sortSubtitle => '录完的每段对话都会在本机判定「是不是正事」：不是的进最近删除，疑似正事的等你确认，肯定的直接参与总结。';
+
+  @override
+  String get sortTabPending => '待确认';
+
+  @override
+  String get sortTabTrash => '最近删除';
+
+  @override
+  String get sortPendingEmpty => '没有待确认的片段了';
+
+  @override
+  String sortPendingEmptySuffix(int count) {
+    return ' · 今天已有 $count 段正事等待总结';
+  }
+
+  @override
+  String get sortTrashEmpty => '最近删除是空的';
+
+  @override
+  String get sortPendingNote => '未确认的片段不会参与总结 · 判定请求只发送文字，不含音频';
+
+  @override
+  String get sortTrashNote => '到期后无法恢复 · 恢复的片段会回到「待确认」';
+
+  @override
+  String get confirmClip => '是正事，参与总结';
+
+  @override
+  String get rejectClip => '不是正事';
+
+  @override
+  String get recoverClip => '恢复到「待确认」';
+
+  @override
+  String get deleteClipNow => '立即彻底删除';
+
+  @override
+  String get viewTranscript => '查看文字稿';
+
+  @override
+  String get hideTranscript => '收起文字稿';
+
+  @override
+  String get recoverClipDone => '已恢复';
+
+  @override
+  String get recoverClipDoneBody => '片段已回到「待确认」，等待你判定';
+
+  @override
+  String get confirmClipDone => '已确认为正事';
+
+  @override
+  String get confirmClipDoneBody => '这段对话将参与今天的总结';
+
+  @override
+  String get rejectClipDone => '已移入最近删除';
+
+  @override
+  String rejectClipDoneBody(int days) {
+    return '$days 天内可恢复，到期彻底删除';
+  }
+
+  @override
+  String get deleteClipDone => '已彻底删除';
+
+  @override
+  String get deleteClipDoneBody => '这段的文字与音频都已删除';
+
+  @override
+  String daysLeftToPurge(int days) {
+    return '$days 天后连文字带音频彻底删除';
+  }
+
+  @override
+  String get todayFilterAll => '全部';
+
+  @override
+  String get todayFilterOk => '正事';
+
+  @override
+  String get todayFilterPending => '待确认';
+
+  @override
+  String get todayFilterTrash => '最近删除';
+
+  @override
+  String todaySummaryButton(int count) {
+    return '总结今天（$count 段）';
+  }
+
+  @override
+  String todaySubConfirmed(int confirmed, int pending) {
+    return '已确认 $confirmed 段正事 · $pending 段待你确认 · 点击卡片展开文字稿';
+  }
+
+  @override
+  String get todayFilterEmpty => '这个分类下暂时没有片段';
+
+  @override
+  String get sumEmptyTitle => '今天没有录到对话';
+
+  @override
+  String get sumEmptyBody => '没有可参与总结的文字稿，未调用模型。';
+
+  @override
+  String get sumBackToToday => '回「今天」看看';
+
+  @override
+  String sumWillSend(int count) {
+    return '将把以下 $count 段已确认正事的文字稿发给';
+  }
+
+  @override
+  String get sumYourLlmSuffix => '你自己配置的大模型：';
+
+  @override
+  String get sumGenerate => '生成本日总结';
+
+  @override
+  String get sumGlossaryNote => '术语表会随文字稿一起发送，用来纠正专有名词';
+
+  @override
+  String sumStepAssemble(int count) {
+    return '组装今天的文字稿（$count 段 · 按片段顺序）';
+  }
+
+  @override
+  String get sumStepSend => '发送文字至你配置的大模型';
+
+  @override
+  String get sumStepSave => '生成 Markdown 总结并保存到本机';
+
+  @override
+  String get sumGenerating => '正在生成今日总结…';
+
+  @override
+  String get sumPrivacyTitle => '这次请求发送了什么';
+
+  @override
+  String sumPrivacyYesText(int count, int words) {
+    return '$count 段文字稿（约 $words 字）';
+  }
+
+  @override
+  String sumPrivacyYesGlossary(int count) {
+    return '术语表 $count 个词';
+  }
+
+  @override
+  String get sumPrivacyNoAudio => '音频文件（一个字节都没有）';
+
+  @override
+  String get sumPrivacyNoPath => '文件路径或其他本地信息';
+
+  @override
+  String get sumPrivacyOnce => '总结只在你点击「总结」时生成一次；当天不再自动运行。';
+
+  @override
+  String sumTargetLlm(String model, String host) {
+    return '目标接口：$model @ $host（你的配置）· 总结生成后会通知你，平时保持安静。';
+  }
+
+  @override
+  String sumSavedAt(String path) {
+    return '已存至本机 · $path';
+  }
+
+  @override
+  String get sumRegenerate => '重新生成';
+
+  @override
+  String get denoisePreparing => '降噪引擎就绪中';
+
+  @override
+  String get denoiseBannerTitle => '降噪引擎就绪中，暂未开始录音';
+
+  @override
+  String get denoiseBannerBody => '就绪前不会录下任何音频——不会录到未降噪的声音，通常几秒内完成。';
+
+  @override
+  String get diskBannerTitle => '剩余空间不足，监听已暂停';
+
+  @override
+  String get diskBannerBody => '已录内容不受影响，文字稿与音频都在。清理空间或调低阈值后会自动恢复监听。';
+
+  @override
+  String get goAdjustThreshold => '去调整阈值';
+
+  @override
+  String get liveTranscribing => '实时转写中 · 连续 3 分钟无人说话将自动结束本段，并裁掉尾部静音';
+
+  @override
+  String get processingNote => '转写已完成（实时 + 整段兜底），正在本机区分说话人……';
+
+  @override
+  String get processingNote2 => '区分完成后会自动判定这段是否正事；判定失败会自动重试，未定论前按「疑似」暂存。';
+
+  @override
+  String get trashRetention => '最近删除保留';
+
+  @override
+  String trashDaysUnit(int n) {
+    return '$n 天';
+  }
+
+  @override
+  String get keepTrashDays => '最近删除保留天数';
+
+  @override
+  String get diskThreshold => '暂停监听阈值（GB）';
+
+  @override
+  String get currentFreeSpace => '当前剩余';
+
+  @override
+  String get privacyFlowMic => '麦克风';
+
+  @override
+  String get privacyFlowMicDesc => '监听环境音，检测到人声才开始录，触发前 5 秒已预录';
+
+  @override
+  String get privacyFlowLocalTitle => '本机';
+
+  @override
+  String get privacyFlowAudioOnlyHere => '音频只到这里';
+
+  @override
+  String get privacyFlowLocalDesc => '实时降噪 → 实时转写 → 区分说话人 → 判断是否正事。音频文件永远保存在本机，到期自动清理。';
+
+  @override
+  String get privacyFlowLocalDescCompact => '降噪 · 转写 · 区分说话人 · 判断是否正事，全部在这台设备上完成';
+
+  @override
+  String get privacyFlowOnlyText => '仅文字';
+
+  @override
+  String get privacyFlowWhenSummary => '判定每段自动 · 总结在你点击时';
+
+  @override
+  String get privacyFlowRemoteTitle => '你配置的大模型';
+
+  @override
+  String get privacyFlowRemoteDesc => '只收到文字稿和术语表——不含音频，也不含任何文件路径';
+
+  @override
+  String get privacyDenoisedAudio => '降噪后音频';
+
+  @override
+  String get onboardLead => '一天的声音，在夜里回响成文字。它安安静静地听，只把正事留给你。';
+
+  @override
+  String get onboardTrashNote =>
+      '被判定「不是正事」的片段不会凭空消失——先进「最近删除」，30 天内随时可反悔。文字稿与总结永久保留，音频按你的保留策略到期自动清理。';
+
+  @override
+  String get onboardMinutes => '接下来需要 2 分钟';
 }

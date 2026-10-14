@@ -14,7 +14,7 @@ void main() {
 
     expect(find.byType(NavigationBar), findsOneWidget);
     expect(find.byType(NavigationRail), findsNothing);
-    expect(find.text('今日'), findsWidgets);
+    expect(find.text('今天'), findsWidgets);
   });
 
   testWidgets('宽屏使用侧边栏 NavigationRail', (tester) async {

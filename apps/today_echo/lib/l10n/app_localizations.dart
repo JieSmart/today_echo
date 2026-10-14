@@ -96,8 +96,14 @@ abstract class AppLocalizations {
   /// No description provided for @tabToday.
   ///
   /// In zh, this message translates to:
-  /// **'今日'**
+  /// **'今天'**
   String get tabToday;
+
+  /// No description provided for @tabSort.
+  ///
+  /// In zh, this message translates to:
+  /// **'归置'**
+  String get tabSort;
 
   /// No description provided for @tabSummary.
   ///
@@ -606,7 +612,7 @@ abstract class AppLocalizations {
   /// No description provided for @onboardingPrivacyBody.
   ///
   /// In zh, this message translates to:
-  /// **'所有录音只保存在你的设备上。App 只会把转写出的文字发送给你自己配置的大模型，用于生成每日总结。'**
+  /// **'所有录音只保存在你的设备上。判定每段是否正事、生成每日总结时，App 只会把转写出的文字发送给你自己配置的大模型。'**
   String get onboardingPrivacyBody;
 
   /// No description provided for @onboardingMicTitle.
@@ -1082,6 +1088,510 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'尚未下载'**
   String get modelsNone;
+
+  /// No description provided for @statusLive.
+  ///
+  /// In zh, this message translates to:
+  /// **'录制中 · 实时转写'**
+  String get statusLive;
+
+  /// No description provided for @statusProcessing.
+  ///
+  /// In zh, this message translates to:
+  /// **'处理中'**
+  String get statusProcessing;
+
+  /// No description provided for @statusPending.
+  ///
+  /// In zh, this message translates to:
+  /// **'待确认'**
+  String get statusPending;
+
+  /// No description provided for @statusConfirmed.
+  ///
+  /// In zh, this message translates to:
+  /// **'已确认 · 正事'**
+  String get statusConfirmed;
+
+  /// No description provided for @statusTrashed.
+  ///
+  /// In zh, this message translates to:
+  /// **'最近删除'**
+  String get statusTrashed;
+
+  /// No description provided for @statusRetrying.
+  ///
+  /// In zh, this message translates to:
+  /// **'重试中'**
+  String get statusRetrying;
+
+  /// No description provided for @sortSubtitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'录完的每段对话都会在本机判定「是不是正事」：不是的进最近删除，疑似正事的等你确认，肯定的直接参与总结。'**
+  String get sortSubtitle;
+
+  /// No description provided for @sortTabPending.
+  ///
+  /// In zh, this message translates to:
+  /// **'待确认'**
+  String get sortTabPending;
+
+  /// No description provided for @sortTabTrash.
+  ///
+  /// In zh, this message translates to:
+  /// **'最近删除'**
+  String get sortTabTrash;
+
+  /// No description provided for @sortPendingEmpty.
+  ///
+  /// In zh, this message translates to:
+  /// **'没有待确认的片段了'**
+  String get sortPendingEmpty;
+
+  /// No description provided for @sortPendingEmptySuffix.
+  ///
+  /// In zh, this message translates to:
+  /// **' · 今天已有 {count} 段正事等待总结'**
+  String sortPendingEmptySuffix(int count);
+
+  /// No description provided for @sortTrashEmpty.
+  ///
+  /// In zh, this message translates to:
+  /// **'最近删除是空的'**
+  String get sortTrashEmpty;
+
+  /// No description provided for @sortPendingNote.
+  ///
+  /// In zh, this message translates to:
+  /// **'未确认的片段不会参与总结 · 判定请求只发送文字，不含音频'**
+  String get sortPendingNote;
+
+  /// No description provided for @sortTrashNote.
+  ///
+  /// In zh, this message translates to:
+  /// **'到期后无法恢复 · 恢复的片段会回到「待确认」'**
+  String get sortTrashNote;
+
+  /// No description provided for @confirmClip.
+  ///
+  /// In zh, this message translates to:
+  /// **'是正事，参与总结'**
+  String get confirmClip;
+
+  /// No description provided for @rejectClip.
+  ///
+  /// In zh, this message translates to:
+  /// **'不是正事'**
+  String get rejectClip;
+
+  /// No description provided for @recoverClip.
+  ///
+  /// In zh, this message translates to:
+  /// **'恢复到「待确认」'**
+  String get recoverClip;
+
+  /// No description provided for @deleteClipNow.
+  ///
+  /// In zh, this message translates to:
+  /// **'立即彻底删除'**
+  String get deleteClipNow;
+
+  /// No description provided for @viewTranscript.
+  ///
+  /// In zh, this message translates to:
+  /// **'查看文字稿'**
+  String get viewTranscript;
+
+  /// No description provided for @hideTranscript.
+  ///
+  /// In zh, this message translates to:
+  /// **'收起文字稿'**
+  String get hideTranscript;
+
+  /// No description provided for @recoverClipDone.
+  ///
+  /// In zh, this message translates to:
+  /// **'已恢复'**
+  String get recoverClipDone;
+
+  /// No description provided for @recoverClipDoneBody.
+  ///
+  /// In zh, this message translates to:
+  /// **'片段已回到「待确认」，等待你判定'**
+  String get recoverClipDoneBody;
+
+  /// No description provided for @confirmClipDone.
+  ///
+  /// In zh, this message translates to:
+  /// **'已确认为正事'**
+  String get confirmClipDone;
+
+  /// No description provided for @confirmClipDoneBody.
+  ///
+  /// In zh, this message translates to:
+  /// **'这段对话将参与今天的总结'**
+  String get confirmClipDoneBody;
+
+  /// No description provided for @rejectClipDone.
+  ///
+  /// In zh, this message translates to:
+  /// **'已移入最近删除'**
+  String get rejectClipDone;
+
+  /// No description provided for @rejectClipDoneBody.
+  ///
+  /// In zh, this message translates to:
+  /// **'{days} 天内可恢复，到期彻底删除'**
+  String rejectClipDoneBody(int days);
+
+  /// No description provided for @deleteClipDone.
+  ///
+  /// In zh, this message translates to:
+  /// **'已彻底删除'**
+  String get deleteClipDone;
+
+  /// No description provided for @deleteClipDoneBody.
+  ///
+  /// In zh, this message translates to:
+  /// **'这段的文字与音频都已删除'**
+  String get deleteClipDoneBody;
+
+  /// No description provided for @daysLeftToPurge.
+  ///
+  /// In zh, this message translates to:
+  /// **'{days} 天后连文字带音频彻底删除'**
+  String daysLeftToPurge(int days);
+
+  /// No description provided for @todayFilterAll.
+  ///
+  /// In zh, this message translates to:
+  /// **'全部'**
+  String get todayFilterAll;
+
+  /// No description provided for @todayFilterOk.
+  ///
+  /// In zh, this message translates to:
+  /// **'正事'**
+  String get todayFilterOk;
+
+  /// No description provided for @todayFilterPending.
+  ///
+  /// In zh, this message translates to:
+  /// **'待确认'**
+  String get todayFilterPending;
+
+  /// No description provided for @todayFilterTrash.
+  ///
+  /// In zh, this message translates to:
+  /// **'最近删除'**
+  String get todayFilterTrash;
+
+  /// No description provided for @todaySummaryButton.
+  ///
+  /// In zh, this message translates to:
+  /// **'总结今天（{count} 段）'**
+  String todaySummaryButton(int count);
+
+  /// No description provided for @todaySubConfirmed.
+  ///
+  /// In zh, this message translates to:
+  /// **'已确认 {confirmed} 段正事 · {pending} 段待你确认 · 点击卡片展开文字稿'**
+  String todaySubConfirmed(int confirmed, int pending);
+
+  /// No description provided for @todayFilterEmpty.
+  ///
+  /// In zh, this message translates to:
+  /// **'这个分类下暂时没有片段'**
+  String get todayFilterEmpty;
+
+  /// No description provided for @sumEmptyTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'今天没有录到对话'**
+  String get sumEmptyTitle;
+
+  /// No description provided for @sumEmptyBody.
+  ///
+  /// In zh, this message translates to:
+  /// **'没有可参与总结的文字稿，未调用模型。'**
+  String get sumEmptyBody;
+
+  /// No description provided for @sumBackToToday.
+  ///
+  /// In zh, this message translates to:
+  /// **'回「今天」看看'**
+  String get sumBackToToday;
+
+  /// No description provided for @sumWillSend.
+  ///
+  /// In zh, this message translates to:
+  /// **'将把以下 {count} 段已确认正事的文字稿发给'**
+  String sumWillSend(int count);
+
+  /// No description provided for @sumYourLlmSuffix.
+  ///
+  /// In zh, this message translates to:
+  /// **'你自己配置的大模型：'**
+  String get sumYourLlmSuffix;
+
+  /// No description provided for @sumGenerate.
+  ///
+  /// In zh, this message translates to:
+  /// **'生成本日总结'**
+  String get sumGenerate;
+
+  /// No description provided for @sumGlossaryNote.
+  ///
+  /// In zh, this message translates to:
+  /// **'术语表会随文字稿一起发送，用来纠正专有名词'**
+  String get sumGlossaryNote;
+
+  /// No description provided for @sumStepAssemble.
+  ///
+  /// In zh, this message translates to:
+  /// **'组装今天的文字稿（{count} 段 · 按片段顺序）'**
+  String sumStepAssemble(int count);
+
+  /// No description provided for @sumStepSend.
+  ///
+  /// In zh, this message translates to:
+  /// **'发送文字至你配置的大模型'**
+  String get sumStepSend;
+
+  /// No description provided for @sumStepSave.
+  ///
+  /// In zh, this message translates to:
+  /// **'生成 Markdown 总结并保存到本机'**
+  String get sumStepSave;
+
+  /// No description provided for @sumGenerating.
+  ///
+  /// In zh, this message translates to:
+  /// **'正在生成今日总结…'**
+  String get sumGenerating;
+
+  /// No description provided for @sumPrivacyTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'这次请求发送了什么'**
+  String get sumPrivacyTitle;
+
+  /// No description provided for @sumPrivacyYesText.
+  ///
+  /// In zh, this message translates to:
+  /// **'{count} 段文字稿（约 {words} 字）'**
+  String sumPrivacyYesText(int count, int words);
+
+  /// No description provided for @sumPrivacyYesGlossary.
+  ///
+  /// In zh, this message translates to:
+  /// **'术语表 {count} 个词'**
+  String sumPrivacyYesGlossary(int count);
+
+  /// No description provided for @sumPrivacyNoAudio.
+  ///
+  /// In zh, this message translates to:
+  /// **'音频文件（一个字节都没有）'**
+  String get sumPrivacyNoAudio;
+
+  /// No description provided for @sumPrivacyNoPath.
+  ///
+  /// In zh, this message translates to:
+  /// **'文件路径或其他本地信息'**
+  String get sumPrivacyNoPath;
+
+  /// No description provided for @sumPrivacyOnce.
+  ///
+  /// In zh, this message translates to:
+  /// **'总结只在你点击「总结」时生成一次；当天不再自动运行。'**
+  String get sumPrivacyOnce;
+
+  /// No description provided for @sumTargetLlm.
+  ///
+  /// In zh, this message translates to:
+  /// **'目标接口：{model} @ {host}（你的配置）· 总结生成后会通知你，平时保持安静。'**
+  String sumTargetLlm(String model, String host);
+
+  /// No description provided for @sumSavedAt.
+  ///
+  /// In zh, this message translates to:
+  /// **'已存至本机 · {path}'**
+  String sumSavedAt(String path);
+
+  /// No description provided for @sumRegenerate.
+  ///
+  /// In zh, this message translates to:
+  /// **'重新生成'**
+  String get sumRegenerate;
+
+  /// No description provided for @denoisePreparing.
+  ///
+  /// In zh, this message translates to:
+  /// **'降噪引擎就绪中'**
+  String get denoisePreparing;
+
+  /// No description provided for @denoiseBannerTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'降噪引擎就绪中，暂未开始录音'**
+  String get denoiseBannerTitle;
+
+  /// No description provided for @denoiseBannerBody.
+  ///
+  /// In zh, this message translates to:
+  /// **'就绪前不会录下任何音频——不会录到未降噪的声音，通常几秒内完成。'**
+  String get denoiseBannerBody;
+
+  /// No description provided for @diskBannerTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'剩余空间不足，监听已暂停'**
+  String get diskBannerTitle;
+
+  /// No description provided for @diskBannerBody.
+  ///
+  /// In zh, this message translates to:
+  /// **'已录内容不受影响，文字稿与音频都在。清理空间或调低阈值后会自动恢复监听。'**
+  String get diskBannerBody;
+
+  /// No description provided for @goAdjustThreshold.
+  ///
+  /// In zh, this message translates to:
+  /// **'去调整阈值'**
+  String get goAdjustThreshold;
+
+  /// No description provided for @liveTranscribing.
+  ///
+  /// In zh, this message translates to:
+  /// **'实时转写中 · 连续 3 分钟无人说话将自动结束本段，并裁掉尾部静音'**
+  String get liveTranscribing;
+
+  /// No description provided for @processingNote.
+  ///
+  /// In zh, this message translates to:
+  /// **'转写已完成（实时 + 整段兜底），正在本机区分说话人……'**
+  String get processingNote;
+
+  /// No description provided for @processingNote2.
+  ///
+  /// In zh, this message translates to:
+  /// **'区分完成后会自动判定这段是否正事；判定失败会自动重试，未定论前按「疑似」暂存。'**
+  String get processingNote2;
+
+  /// No description provided for @trashRetention.
+  ///
+  /// In zh, this message translates to:
+  /// **'最近删除保留'**
+  String get trashRetention;
+
+  /// No description provided for @trashDaysUnit.
+  ///
+  /// In zh, this message translates to:
+  /// **'{n} 天'**
+  String trashDaysUnit(int n);
+
+  /// No description provided for @keepTrashDays.
+  ///
+  /// In zh, this message translates to:
+  /// **'最近删除保留天数'**
+  String get keepTrashDays;
+
+  /// No description provided for @diskThreshold.
+  ///
+  /// In zh, this message translates to:
+  /// **'暂停监听阈值（GB）'**
+  String get diskThreshold;
+
+  /// No description provided for @currentFreeSpace.
+  ///
+  /// In zh, this message translates to:
+  /// **'当前剩余'**
+  String get currentFreeSpace;
+
+  /// No description provided for @privacyFlowMic.
+  ///
+  /// In zh, this message translates to:
+  /// **'麦克风'**
+  String get privacyFlowMic;
+
+  /// No description provided for @privacyFlowMicDesc.
+  ///
+  /// In zh, this message translates to:
+  /// **'监听环境音，检测到人声才开始录，触发前 5 秒已预录'**
+  String get privacyFlowMicDesc;
+
+  /// No description provided for @privacyFlowLocalTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'本机'**
+  String get privacyFlowLocalTitle;
+
+  /// No description provided for @privacyFlowAudioOnlyHere.
+  ///
+  /// In zh, this message translates to:
+  /// **'音频只到这里'**
+  String get privacyFlowAudioOnlyHere;
+
+  /// No description provided for @privacyFlowLocalDesc.
+  ///
+  /// In zh, this message translates to:
+  /// **'实时降噪 → 实时转写 → 区分说话人 → 判断是否正事。音频文件永远保存在本机，到期自动清理。'**
+  String get privacyFlowLocalDesc;
+
+  /// No description provided for @privacyFlowLocalDescCompact.
+  ///
+  /// In zh, this message translates to:
+  /// **'降噪 · 转写 · 区分说话人 · 判断是否正事，全部在这台设备上完成'**
+  String get privacyFlowLocalDescCompact;
+
+  /// No description provided for @privacyFlowOnlyText.
+  ///
+  /// In zh, this message translates to:
+  /// **'仅文字'**
+  String get privacyFlowOnlyText;
+
+  /// No description provided for @privacyFlowWhenSummary.
+  ///
+  /// In zh, this message translates to:
+  /// **'判定每段自动 · 总结在你点击时'**
+  String get privacyFlowWhenSummary;
+
+  /// No description provided for @privacyFlowRemoteTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'你配置的大模型'**
+  String get privacyFlowRemoteTitle;
+
+  /// No description provided for @privacyFlowRemoteDesc.
+  ///
+  /// In zh, this message translates to:
+  /// **'只收到文字稿和术语表——不含音频，也不含任何文件路径'**
+  String get privacyFlowRemoteDesc;
+
+  /// No description provided for @privacyDenoisedAudio.
+  ///
+  /// In zh, this message translates to:
+  /// **'降噪后音频'**
+  String get privacyDenoisedAudio;
+
+  /// No description provided for @onboardLead.
+  ///
+  /// In zh, this message translates to:
+  /// **'一天的声音，在夜里回响成文字。它安安静静地听，只把正事留给你。'**
+  String get onboardLead;
+
+  /// No description provided for @onboardTrashNote.
+  ///
+  /// In zh, this message translates to:
+  /// **'被判定「不是正事」的片段不会凭空消失——先进「最近删除」，30 天内随时可反悔。文字稿与总结永久保留，音频按你的保留策略到期自动清理。'**
+  String get onboardTrashNote;
+
+  /// No description provided for @onboardMinutes.
+  ///
+  /// In zh, this message translates to:
+  /// **'接下来需要 2 分钟'**
+  String get onboardMinutes;
 }
 
 class _AppLocalizationsDelegate extends LocalizationsDelegate<AppLocalizations> {
