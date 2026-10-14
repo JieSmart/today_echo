@@ -31,31 +31,39 @@ Future<void> _pump(
 }
 
 void main() {
-  testWidgets('停止状态：显示「已停止」，按钮为开始监听', (tester) async {
+  testWidgets('初始即常驻监听：显示「监听中」与波形，按钮为停止监听', (tester) async {
     final backend = DemoBackend();
     await _pump(tester, backend);
 
-    expect(find.text('已停止'), findsOneWidget);
-    expect(find.byTooltip('开始监听'), findsOneWidget);
+    expect(find.text('监听中'), findsOneWidget);
+    expect(find.byTooltip('停止监听'), findsOneWidget);
+    expect(find.byKey(const Key('live-waveform')), findsOneWidget);
   });
 
-  testWidgets('点击开关 → startListening → 监听中 → 录音中并计时', (tester) async {
+  testWidgets('停止监听回到「监听中」；再次模拟人声进入录音中并计时', (tester) async {
     final backend = DemoBackend();
     await _pump(tester, backend);
 
-    await tester.tap(find.byTooltip('开始监听'));
-    await tester.pump(); // listening 状态发出
+    // 初始监听中；点开关 → 停止录音，仍保持监听（常驻形态）。
+    await tester.tap(find.byTooltip('停止监听'));
+    await tester.pumpAndSettle();
     expect(find.text('监听中'), findsOneWidget);
 
+    // 模拟检测到人声：startListening 后 300ms 进入录音。
+    await backend.recorder.startListening();
     await tester.pump(const Duration(milliseconds: 350)); // demo 300ms 后进入录音
     expect(find.text('录音中'), findsOneWidget);
     // 计时数字直接显示在状态行右侧（等宽计时，无「已录」前缀）。
     expect(find.byKey(const Key('toggle-listening')), findsOneWidget);
 
-    // 再点一次 → 停止。
+    // 再点一次 → 回到监听中。
     await tester.tap(find.byTooltip('停止监听'));
     await tester.pumpAndSettle();
-    expect(find.text('已停止'), findsOneWidget);
+    expect(find.text('监听中'), findsOneWidget);
+
+    // 收尾：回到 stopped 取消演示电平定时器，避免悬挂。
+    backend.recorder.debugSetStatus(RecorderStatus.stopped);
+    await tester.pumpAndSettle();
   });
 
   testWidgets('暂停状态：显示「已暂停」与原因', (tester) async {
@@ -103,21 +111,24 @@ void main() {
     await tester.pumpAndSettle();
   });
 
-  testWidgets('监听/录音中显示实时波形，停止后隐藏', (tester) async {
+  testWidgets('监听/录音中显示实时波形，停止（stopped）后隐藏', (tester) async {
     final backend = DemoBackend();
     await _pump(tester, backend);
 
-    // 停止时无波形。
-    expect(find.byKey(const Key('live-waveform')), findsNothing);
-
-    await tester.tap(find.byTooltip('开始监听'));
-    await tester.pump(); // listening
+    // 初始监听中：波形可见。
     expect(find.byKey(const Key('live-waveform')), findsOneWidget);
 
+    await backend.recorder.startListening();
     await tester.pump(const Duration(milliseconds: 350)); // 进入录音
     expect(find.byKey(const Key('live-waveform')), findsOneWidget);
 
+    // 停止监听回到监听中：波形仍在。
     await tester.tap(find.byTooltip('停止监听'));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('live-waveform')), findsOneWidget);
+
+    // 彻底停止（stopped）后隐藏。
+    backend.recorder.debugSetStatus(RecorderStatus.stopped);
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('live-waveform')), findsNothing);
   });

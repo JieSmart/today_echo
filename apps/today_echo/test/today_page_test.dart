@@ -194,6 +194,55 @@ void main() {
     expect(find.text('转写已完成（实时 + 整段兜底），正在本机区分说话人……'), findsOneWidget);
   });
 
+  testWidgets('无标题片段的标题回退链：文字稿首句 → 「处理中」', (tester) async {
+    _tallWindow(tester);
+    final backend = DemoBackend();
+    // 清空种子数据，避免其他片段的徽标/标题干扰计数。
+    for (final recording in await backend.recordings.all()) {
+      await backend.recordings.delete(recording.id);
+    }
+    final today = DateTime.now();
+    final day = DateTime(today.year, today.month, today.day);
+    backend.recordings
+      ..put(
+        _rec(
+          'no-title-transcript',
+          day,
+          hour: 8,
+          triage: TriageStatus.confirmed,
+          status: ProcessingStatus.denoised,
+        ),
+      )
+      ..put(
+        _rec(
+          'no-title-empty',
+          day,
+          hour: 18,
+          triage: TriageStatus.pending,
+          status: ProcessingStatus.recorded,
+        ),
+      );
+    backend.transcripts.put(
+      const Transcript(
+        recordingId: 'no-title-transcript',
+        utterances: [
+          Utterance(
+            start: Duration.zero,
+            end: Duration(seconds: 5),
+            speaker: 1,
+            text: '随手记一句灵感。',
+          ),
+        ],
+      ),
+    );
+    await _pump(tester, backend);
+
+    // 有文字稿：标题回退到首句（而不是「处理中」占位）。
+    expect(find.text('随手记一句灵感。'), findsOneWidget);
+    // 无文字稿：标题回退到「处理中」。
+    expect(find.text('处理中'), findsOneWidget);
+  });
+
   testWidgets('副标题与底部隐私说明出现', (tester) async {
     _tallWindow(tester);
     final backend = DemoBackend();

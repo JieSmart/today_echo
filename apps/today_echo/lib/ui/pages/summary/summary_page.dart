@@ -20,7 +20,6 @@ import '../../theme/theme.dart';
 import '../../widgets/format.dart';
 import '../../widgets/page_layout.dart';
 import '../today/date_switcher.dart';
-import 'summary_day_header.dart';
 
 /// 页内便捷取 l10n。
 extension on BuildContext {
@@ -112,7 +111,7 @@ final class _SummaryPageState extends ConsumerState<SummaryPage> {
           child: PagePadding(
             child: ListView(
               children: [
-                SummaryDayHeader(day: day),
+                // 日期只保留 DateSwitcher 一处（原 SummaryDayHeader 与其重复）。
                 DateSwitcher(day: day),
                 const SizedBox(height: 12),
                 if (_generating)

@@ -88,8 +88,12 @@ final class _ClipCardState extends ConsumerState<ClipCard> {
                       ],
                     ),
                     const SizedBox(height: 3),
+                    // 标题回退链：片段标题 → 文字稿首句 → 「处理中」。
+                    // 处理中的片段还没有判定标题，用首句避免只剩一个占位词。
                     Text(
-                      recording.title ?? l10n.statusProcessing,
+                      recording.title ??
+                          transcriptAsync.value?.utterances.firstOrNull?.text ??
+                          l10n.statusProcessing,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: text.bodyMedium?.copyWith(fontWeight: FontWeight.w500),

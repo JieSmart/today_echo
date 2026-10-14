@@ -27,8 +27,8 @@ void main() {
     await tester.tap(find.byKey(const Key('onboarding-finish')).hitTestable().first);
     await tester.pumpAndSettle();
 
-    // 状态胶囊与录音状态卡都显示「已停止」。
-    expect(find.text('已停止'), findsWidgets);
+    // 状态胶囊与录音状态卡都显示常驻的「监听中」。
+    expect(find.text('监听中'), findsWidgets);
   });
 
   testWidgets('今日时间轴点击片段 → 展开文字稿', (tester) async {
