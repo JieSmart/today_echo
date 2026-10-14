@@ -665,6 +665,14 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String get todaySummaryButtonNoCount => 'Summarize today';
+
+  @override
+  String todayHeadDate(int month, int day) {
+    return '$month/$day';
+  }
+
+  @override
   String todaySubConfirmed(int confirmed, int pending) {
     return '$confirmed work clips confirmed · $pending awaiting you · tap a card to expand';
   }

@@ -652,6 +652,14 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
+  String get todaySummaryButtonNoCount => '总结今天';
+
+  @override
+  String todayHeadDate(int month, int day) {
+    return '$month月$day日';
+  }
+
+  @override
   String todaySubConfirmed(int confirmed, int pending) {
     return '已确认 $confirmed 段正事 · $pending 段待你确认 · 点击卡片展开文字稿';
   }

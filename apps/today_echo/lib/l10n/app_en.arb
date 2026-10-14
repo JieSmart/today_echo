@@ -330,6 +330,8 @@
     "todayFilterPending": "To confirm",
     "todayFilterTrash": "Recently deleted",
     "todaySummaryButton": "Summarize today ({count})",
+    "todaySummaryButtonNoCount": "Summarize today",
+    "todayHeadDate": "{month}/{day}",
     "todaySubConfirmed": "{confirmed} work clips confirmed · {pending} awaiting you · tap a card to expand",
     "todayFilterEmpty": "No clips in this filter yet",
     "sumEmptyTitle": "No conversations recorded today",

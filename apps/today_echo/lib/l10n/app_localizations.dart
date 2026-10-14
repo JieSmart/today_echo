@@ -1293,6 +1293,18 @@ abstract class AppLocalizations {
   /// **'总结今天（{count} 段）'**
   String todaySummaryButton(int count);
 
+  /// No description provided for @todaySummaryButtonNoCount.
+  ///
+  /// In zh, this message translates to:
+  /// **'总结今天'**
+  String get todaySummaryButtonNoCount;
+
+  /// No description provided for @todayHeadDate.
+  ///
+  /// In zh, this message translates to:
+  /// **'{month}月{day}日'**
+  String todayHeadDate(int month, int day);
+
   /// No description provided for @todaySubConfirmed.
   ///
   /// In zh, this message translates to:

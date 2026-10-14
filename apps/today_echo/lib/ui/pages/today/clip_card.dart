@@ -59,12 +59,17 @@ final class _ClipCardState extends ConsumerState<ClipCard> {
                   children: [
                     Row(
                       children: [
-                        Text(
-                          '${formatClock(recording.startedAt)} – ${formatClock(recording.endedAt)}',
-                          style: text.labelMedium?.copyWith(
-                            color: scheme.onSurfaceVariant,
-                            fontFamily: EchoFonts.mono,
-                            fontFeatures: const [FontFeature.tabularFigures()],
+                        // Flexible：文字放大 200% 时时间区间先省略，头部行不溢出。
+                        Flexible(
+                          child: Text(
+                            '${formatClock(recording.startedAt)} – ${formatClock(recording.endedAt)}',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: text.labelMedium?.copyWith(
+                              color: scheme.onSurfaceVariant,
+                              fontFamily: EchoFonts.mono,
+                              fontFeatures: const [FontFeature.tabularFigures()],
+                            ),
                           ),
                         ),
                         const Spacer(),

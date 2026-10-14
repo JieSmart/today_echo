@@ -1,7 +1,9 @@
-/// 「今日」页测试：时间轴排序与徽标、空态、日期切换。
+/// 「今日」页测试：时间轴（ClipCard）排序、过滤胶囊、磁盘暂停横幅、
+/// 「总结今天（N 段）」按钮、正在录制的 LiveClip、空态与日期切换。
 library;
 
 import 'package:echo_core/echo_core.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:today_echo/ui/demo/demo.dart';
@@ -12,28 +14,158 @@ import 'helpers.dart';
 Future<void> _pump(WidgetTester tester, DemoBackend backend) =>
     pumpPage(tester, const TodayPage(), backend.overrides);
 
+/// 加高窗口：整页内容一次排开，避免滚动查找。
+void _tallWindow(WidgetTester tester) => setWindowSize(tester, const Size(1000, 2400));
+
+Recording _rec(
+  String id,
+  DateTime day, {
+  required int hour,
+  TriageStatus triage = TriageStatus.processing,
+  String? title,
+  ProcessingStatus status = ProcessingStatus.completed,
+  String? error,
+}) => Recording(
+  id: id,
+  startedAt: day.add(Duration(hours: hour)),
+  duration: const Duration(minutes: 2),
+  status: status,
+  rawPath: '/demo/$id.wav',
+  triage: triage,
+  title: title,
+  error: error,
+);
+
 void main() {
-  testWidgets('时间轴：按开始时间升序显示当天片段与状态徽标', (tester) async {
+  testWidgets('时间轴：按开始时间升序显示当天片段（ClipCard）', (tester) async {
+    _tallWindow(tester);
     final backend = DemoBackend();
     await _pump(tester, backend);
 
-    // 4 个时间轴行（行式列表不再用 ListTile，用开始时间列定位）。
-    expect(find.text('09:00'), findsOneWidget);
-    expect(find.text('10:30'), findsOneWidget);
-    expect(find.text('14:00'), findsOneWidget);
-    expect(find.text('16:00'), findsOneWidget);
-    expect(find.text('已转写'), findsOneWidget);
-    expect(find.text('已降噪'), findsOneWidget);
-    expect(find.text('待处理'), findsOneWidget);
-    expect(find.text('失败'), findsOneWidget);
+    // ClipCard 头部的时间区间（mono，`HH:mm – HH:mm`）。
+    expect(find.textContaining('09:00 – 09:03'), findsOneWidget);
+    expect(find.textContaining('10:30 – 10:31'), findsOneWidget);
+    expect(find.textContaining('14:00 – 14:00'), findsOneWidget);
+    expect(find.textContaining('16:00 – 16:02'), findsOneWidget);
 
-    // 升序：09:00 行在 10:30 行上方。
-    final firstTop = tester.getTopLeft(find.text('09:00')).dy;
-    final secondTop = tester.getTopLeft(find.text('10:30')).dy;
+    // 升序：09:00 卡在 10:30 卡上方。
+    final firstTop = tester.getTopLeft(find.textContaining('09:00 – 09:03')).dy;
+    final secondTop = tester.getTopLeft(find.textContaining('10:30 – 10:31')).dy;
     expect(firstTop, lessThan(secondTop));
   });
 
+  testWidgets('过滤胶囊：正事/待确认/最近删除只显示对应三分类的片段', (tester) async {
+    _tallWindow(tester);
+    final backend = DemoBackend();
+    final today = DateTime.now();
+    final day = DateTime(today.year, today.month, today.day);
+    backend.recordings
+      ..put(
+        _rec('f-confirm', day, hour: 11, triage: TriageStatus.confirmed, title: '晨会纪要'),
+      )
+      ..put(_rec('f-pending', day, hour: 12, triage: TriageStatus.pending, title: '闲聊片段'))
+      ..put(_rec('f-trash', day, hour: 13, triage: TriageStatus.rejected, title: '噪音片段'));
+    await _pump(tester, backend);
+
+    // 「全部」：三段都在。
+    expect(find.text('晨会纪要'), findsOneWidget);
+    expect(find.text('闲聊片段'), findsOneWidget);
+    expect(find.text('噪音片段'), findsOneWidget);
+
+    // 正事：只剩已确认段。
+    await tester.tap(find.byKey(const Key('filter-ok')));
+    await tester.pumpAndSettle();
+    expect(find.text('晨会纪要'), findsOneWidget);
+    expect(find.text('闲聊片段'), findsNothing);
+    expect(find.text('噪音片段'), findsNothing);
+
+    // 待确认。
+    await tester.tap(find.byKey(const Key('filter-pending')));
+    await tester.pumpAndSettle();
+    expect(find.text('闲聊片段'), findsOneWidget);
+    expect(find.text('晨会纪要'), findsNothing);
+
+    // 最近删除。
+    await tester.tap(find.byKey(const Key('filter-trash')));
+    await tester.pumpAndSettle();
+    expect(find.text('噪音片段'), findsOneWidget);
+    expect(find.text('闲聊片段'), findsNothing);
+
+    // 回到「全部」。
+    await tester.tap(find.byKey(const Key('filter-all')));
+    await tester.pumpAndSettle();
+    expect(find.text('晨会纪要'), findsOneWidget);
+    expect(find.text('闲聊片段'), findsOneWidget);
+    expect(find.text('噪音片段'), findsOneWidget);
+  });
+
+  testWidgets('磁盘暂停：横幅出现，「去调整阈值」按钮可点', (tester) async {
+    _tallWindow(tester);
+    final backend = DemoBackend();
+    await _pump(tester, backend);
+
+    backend.recorder.debugSetStatus(
+      const RecorderStatus(phase: RecorderPhase.paused, pauseReason: '磁盘剩余空间不足'),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('剩余空间不足，监听已暂停'), findsOneWidget);
+    expect(
+      find.text('已录内容不受影响，文字稿与音频都在。清理空间或调低阈值后会自动恢复监听。'),
+      findsOneWidget,
+    );
+    final button = find.byKey(const Key('go-settings'));
+    expect(button, findsOneWidget);
+    // 按钮可点：onPressed 已接（指向 /settings 的跳转）。
+    expect(tester.widget<OutlinedButton>(button).onPressed, isNotNull);
+    // 状态胶囊切到「已暂停」。
+    expect(find.text('已暂停'), findsWidgets);
+  });
+
+  testWidgets('总结按钮：无已确认段时只显示「总结今天」，确认后带段数', (tester) async {
+    _tallWindow(tester);
+    final backend = DemoBackend();
+    await _pump(tester, backend);
+
+    expect(find.text('总结今天'), findsOneWidget);
+    expect(find.textContaining('总结今天（'), findsNothing);
+
+    final today = DateTime.now();
+    final day = DateTime(today.year, today.month, today.day);
+    backend.recordings.put(
+      _rec('f-confirm-2', day, hour: 15, triage: TriageStatus.confirmed, title: '评审记录'),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('总结今天（1 段）'), findsOneWidget);
+  });
+
+  testWidgets('正在录制：LiveClip 置顶（LiveBadge + 实时转写说明行）', (tester) async {
+    _tallWindow(tester);
+    final backend = DemoBackend();
+    await _pump(tester, backend);
+
+    backend.recorder.debugSetStatus(
+      RecorderStatus(
+        phase: RecorderPhase.recording,
+        currentRecordingId: 'live-1',
+        segmentStartedAt: DateTime.now(),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    // 琥珀徽标（状态胶囊与 LiveBadge 同文案，至少出现一处）+ 说明行。
+    expect(find.text('录制中 · 实时转写'), findsWidgets);
+    expect(find.textContaining('实时转写中 · 连续 3 分钟无人说话'), findsOneWidget);
+
+    // 收尾：回到 stopped 取消演示电平定时器与 LiveClip 计时，避免悬挂。
+    backend.recorder.debugSetStatus(RecorderStatus.stopped);
+    await tester.pumpAndSettle();
+    expect(find.text('录制中 · 实时转写'), findsNothing);
+  });
+
   testWidgets('日期切换到没有录音的一天显示空态', (tester) async {
+    _tallWindow(tester);
     final backend = DemoBackend();
     await _pump(tester, backend);
 
@@ -46,21 +178,24 @@ void main() {
     expect(find.text('这一天还没有录音'), findsNothing);
   });
 
-  testWidgets('失败片段显示错误原因', (tester) async {
+  testWidgets('未完成片段展开后显示处理说明（处理中两行注释）', (tester) async {
+    _tallWindow(tester);
     final backend = DemoBackend();
-    final today = DateTime.now();
-    final day = DateTime(today.year, today.month, today.day);
-    backend.recordings.put(
-      Recording(
-        id: 'err-1',
-        startedAt: day.add(const Duration(hours: 18)),
-        duration: const Duration(seconds: 10),
-        status: ProcessingStatus.failed,
-        rawPath: '/x.wav',
-        error: '转写超时',
-      ),
-    );
     await _pump(tester, backend);
-    expect(find.textContaining('转写超时'), findsOneWidget);
+
+    // 14:00 的片段仍是 recorded（未转写完），展开卡片应显示处理说明。
+    // 展开体里有进行中的 spinner，不能 pumpAndSettle（永不停止）。
+    await tester.tap(find.textContaining('14:00 – 14:00'));
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(find.text('转写已完成（实时 + 整段兜底），正在本机区分说话人……'), findsOneWidget);
+  });
+
+  testWidgets('副标题与底部隐私说明出现', (tester) async {
+    _tallWindow(tester);
+    final backend = DemoBackend();
+    await _pump(tester, backend);
+
+    expect(find.textContaining('点击卡片展开文字稿'), findsOneWidget);
+    expect(find.text('录音仅保存在本机；只有文字稿会被发送给你配置的大模型。'), findsOneWidget);
   });
 }

@@ -1,6 +1,11 @@
-/// 「今日」页：录音状态卡 + 日期切换 + 当天时间轴。
+/// 「今天」页：页头（衬线日期 + 状态胶囊 + 总结按钮）+ 磁盘暂停横幅 +
+/// 过滤胶囊 + 当天时间线（ClipCard / 正在录制的 LiveClip）+ 隐私说明。
 /// 窄屏单栏上下排；宽屏（≥ 840）左固定状态栏、右时间轴双栏版式。
+/// 交互基准：docs/今日回响 产品设计原型/app/screens-today.jsx 的 TodayScreen
+/// 与 styles.css 的 .today-head / .pill / .banner / .filters / .fchip / .timeline。
 library;
+
+import 'dart:async';
 
 import 'package:echo_core/echo_core.dart';
 import 'package:flutter/material.dart';
@@ -12,20 +17,45 @@ import '../../../l10n/app_localizations.dart';
 import '../../providers/providers.dart';
 import '../../theme/theme.dart';
 import '../../widgets/format.dart';
+import '../../widgets/live_waveform.dart';
 import '../../widgets/page_layout.dart';
-import '../../widgets/status_badge.dart';
+import '../../widgets/triage_badge.dart';
+import 'clip_card.dart';
 import 'date_switcher.dart';
 import 'recording_status_card.dart';
 
+/// 时间线过滤维度（原型 TodayScreen 的 filter state）。
+enum _TodayFilter { all, ok, pending, trash }
+
 /// 首页。
-final class TodayPage extends ConsumerWidget {
+final class TodayPage extends ConsumerStatefulWidget {
   const TodayPage({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<TodayPage> createState() => _TodayPageState();
+}
+
+final class _TodayPageState extends ConsumerState<TodayPage> {
+  _TodayFilter _filter = _TodayFilter.all;
+
+  bool _matches(Recording recording) => switch (_filter) {
+    _TodayFilter.all => true,
+    _TodayFilter.ok => recording.triage == TriageStatus.confirmed,
+    _TodayFilter.pending => recording.triage == TriageStatus.pending,
+    _TodayFilter.trash => recording.triage == TriageStatus.rejected,
+  };
+
+  @override
+  Widget build(BuildContext context) {
     final day = ref.watch(selectedDayProvider);
-    final recordings = ref.watch(recordingsOfDayProvider(day));
+    final recordingsAsync = ref.watch(recordingsOfDayProvider(day));
+    final status = ref.watch(recorderStatusProvider).value ?? RecorderStatus.stopped;
+    final confirmedCount = ref.watch(confirmedCountProvider).value ?? 0;
     final wide = isWideContent(context);
+    final recordings = recordingsAsync.value ?? const <Recording>[];
+    final pendingCount = recordings
+        .where((r) => r.triage == TriageStatus.pending)
+        .length;
 
     final statusColumn = Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -36,7 +66,7 @@ final class TodayPage extends ConsumerWidget {
       ],
     );
 
-    final timeline = recordings.when(
+    final timeline = recordingsAsync.when(
       loading: () => const Center(
         child: Padding(padding: EdgeInsets.all(24), child: CircularProgressIndicator()),
       ),
@@ -46,51 +76,352 @@ final class TodayPage extends ConsumerWidget {
           child: Text('${AppLocalizations.of(context)!.loadFailed}: $error'),
         ),
       ),
-      data: (list) => _Timeline(recordings: list),
+      data: (list) => _Timeline(
+        recordings: [for (final recording in list) if (_matches(recording)) recording],
+        status: status,
+        isToday: _isToday(day),
+      ),
+    );
+
+    // 页面主体：与原型 TodayScreen 同序——页头 → 副标题 → 横幅 → 过滤 → 时间线。
+    final content = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        _TodayHead(day: day, status: status, confirmedCount: confirmedCount),
+        const SizedBox(height: 4),
+        Text(
+          AppLocalizations.of(context)!.todaySubConfirmed(confirmedCount, pendingCount),
+          style: Theme.of(
+            context,
+          ).textTheme.bodyMedium?.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant),
+        ),
+        if (status.phase == RecorderPhase.paused && status.pauseReason != null) ...[
+          const SizedBox(height: 12),
+          _WarnBanner(
+            icon: LucideIcons.hardDrive,
+            title: AppLocalizations.of(context)!.diskBannerTitle,
+            body: AppLocalizations.of(context)!.diskBannerBody,
+            actionLabel: AppLocalizations.of(context)!.goAdjustThreshold,
+            onAction: () => context.push('/settings'),
+          ),
+        ] else
+          // TODO: 降噪横幅。modelReadyProvider 的 false 语义是「模型未安装」而非
+          // 「降噪引擎正在预热」，直接展示会误导用户去改设置；待契约层提供明确的
+          // preparing 状态后再展示 denoiseBannerTitle / denoiseBannerBody。
+          const SizedBox.shrink(),
+        const SizedBox(height: 16),
+        _FilterChips(selected: _filter, onSelected: (f) => setState(() => _filter = f)),
+        const SizedBox(height: 16),
+        // 窄屏整体可滚动：文字放大 200% 时状态栏与时间轴一起滚动不溢出。
+        wide
+            ? Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  SizedBox(width: 380, child: statusColumn),
+                  const SizedBox(width: 32),
+                  Expanded(
+                    child: SingleChildScrollView(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [timeline],
+                      ),
+                    ),
+                  ),
+                ],
+              )
+            : Column(children: [statusColumn, const SizedBox(height: 8), timeline]),
+        const SizedBox(height: 24),
+        // 底部隐私说明（原型 .count-line）。
+        Text(
+          AppLocalizations.of(context)!.privacyNote,
+          style: Theme.of(context).textTheme.bodySmall?.copyWith(
+            color: Theme.of(context).colorScheme.onSurfaceVariant,
+          ),
+        ),
+        const SizedBox(height: 16),
+      ],
     );
 
     return SafeArea(
       child: PageFrame(
         child: PagePadding(
-          // 窄屏整体可滚动：文字放大 200% 时状态栏与时间轴一起滚动不溢出。
           child: wide
-              ? Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    SizedBox(width: 380, child: statusColumn),
-                    const SizedBox(width: 32),
-                    Expanded(
-                      child: SingleChildScrollView(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [timeline],
-                        ),
-                      ),
-                    ),
-                  ],
-                )
-              : ListView(
-                  children: [
-                    statusColumn,
-                    const SizedBox(height: 8),
-                    timeline,
-                  ],
+              ? SingleChildScrollView(child: content)
+              : ListView(children: [content]),
+        ),
+      ),
+    );
+  }
+
+  static bool _isToday(DateTime day) {
+    final now = DateTime.now();
+    return day.year == now.year && day.month == now.month && day.day == now.day;
+  }
+}
+
+// ---------------------------------------------------------------------------
+// 页头：衬线日期 + 状态胶囊 + 「总结今天」主按钮（原型 .today-head）。
+// ---------------------------------------------------------------------------
+
+final class _TodayHead extends StatelessWidget {
+  const _TodayHead({
+    required this.day,
+    required this.status,
+    required this.confirmedCount,
+  });
+
+  final DateTime day;
+  final RecorderStatus status;
+  final int confirmedCount;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context)!;
+    final scheme = Theme.of(context).colorScheme;
+    // 单个 Wrap（原型 .today-head 是 flex-wrap）：文字放大 200% 时
+    // 日期 / 胶囊 / 按钮自动换行，不产生横向溢出。
+    return Wrap(
+      spacing: 12,
+      runSpacing: 8,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      children: [
+        Text(
+          l10n.todayHeadDate(day.month, day.day),
+          style: TextStyle(
+            fontFamily: EchoFonts.serif,
+            fontFamilyFallback: EchoFonts.serifFallback,
+            fontSize: 20,
+            height: 1.3,
+            fontWeight: FontWeight.w600,
+            color: scheme.onSurface,
+            fontFeatures: const [FontFeature.tabularFigures()],
+          ),
+        ),
+        _StatusPill(status: status),
+        FilledButton(
+          key: const Key('summary-today'),
+          style: FilledButton.styleFrom(
+            backgroundColor: EchoColors.recording,
+            foregroundColor: EchoColors.paperInk,
+          ),
+          onPressed: () => context.push('/summary'),
+          child: Text(
+            confirmedCount > 0
+                ? l10n.todaySummaryButton(confirmedCount)
+                : l10n.todaySummaryButtonNoCount,
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// 监听状态胶囊（原型 .pill）：录制=琥珀、监听=青瓷、暂停/停止=灰。
+final class _StatusPill extends StatelessWidget {
+  const _StatusPill({required this.status});
+
+  final RecorderStatus status;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context)!;
+    final scheme = Theme.of(context).colorScheme;
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    final (String label, Color fg) = switch (status.phase) {
+      // 复用 LiveBadge 的完整文案（录制中 · 实时转写），与原型 pill.rec 一致。
+      RecorderPhase.recording => (l10n.statusLive, EchoColors.recording),
+      RecorderPhase.listening => (
+        l10n.recorderListening,
+        dark ? EchoColors.jade : EchoColors.jadeDeep,
+      ),
+      RecorderPhase.paused => (l10n.recorderPaused, scheme.onSurfaceVariant),
+      RecorderPhase.stopped => (l10n.recorderStopped, scheme.onSurfaceVariant),
+    };
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 3),
+      decoration: BoxDecoration(
+        color: fg.withValues(alpha: 0.10),
+        borderRadius: BorderRadius.circular(999),
+        border: Border.all(color: fg.withValues(alpha: 0.35)),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Container(width: 6, height: 6, decoration: BoxDecoration(color: fg, shape: BoxShape.circle)),
+          const SizedBox(width: 7),
+          // Flexible：胶囊被 Wrap 压缩时先省略文案，行不溢出。
+          Flexible(
+            child: Text(
+              label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: Theme.of(context).textTheme.labelSmall?.copyWith(color: fg),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// 警示横幅（原型 .banner.warn）：琥珀描边块 + 图标 + 标题/正文 + 可选按钮。
+final class _WarnBanner extends StatelessWidget {
+  const _WarnBanner({
+    required this.icon,
+    required this.title,
+    required this.body,
+    this.actionLabel,
+    this.onAction,
+  });
+
+  final IconData icon;
+  final String title;
+  final String body;
+  final String? actionLabel;
+  final VoidCallback? onAction;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final text = Theme.of(context).textTheme;
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: EchoColors.recording.withValues(alpha: 0.07),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: EchoColors.recording.withValues(alpha: 0.35)),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(icon, size: 15, color: EchoColors.recording),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(title, style: text.bodyMedium?.copyWith(fontWeight: FontWeight.w500)),
+                const SizedBox(height: 2),
+                Text(
+                  body,
+                  style: text.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
                 ),
+                if (actionLabel != null) ...[
+                  const SizedBox(height: 8),
+                  OutlinedButton(
+                    key: const Key('go-settings'),
+                    onPressed: onAction,
+                    child: Text(actionLabel!),
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+// ---------------------------------------------------------------------------
+// 过滤胶囊行（原型 .filters / .fchip）。
+// ---------------------------------------------------------------------------
+
+final class _FilterChips extends StatelessWidget {
+  const _FilterChips({required this.selected, required this.onSelected});
+
+  final _TodayFilter selected;
+  final ValueChanged<_TodayFilter> onSelected;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context)!;
+    return Wrap(
+      spacing: 8,
+      children: [
+        for (final filter in _TodayFilter.values)
+          _FilterChip(
+            key: Key('filter-${filter.name}'),
+            label: switch (filter) {
+              _TodayFilter.all => l10n.todayFilterAll,
+              _TodayFilter.ok => l10n.todayFilterOk,
+              _TodayFilter.pending => l10n.todayFilterPending,
+              _TodayFilter.trash => l10n.todayFilterTrash,
+            },
+            selected: filter == selected,
+            onTap: () => onSelected(filter),
+          ),
+      ],
+    );
+  }
+}
+
+final class _FilterChip extends StatelessWidget {
+  const _FilterChip({
+    super.key,
+    required this.label,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        borderRadius: BorderRadius.circular(999),
+        onTap: onTap,
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
+          decoration: BoxDecoration(
+            // 选中 = surfaceContainerHigh 底（原型 .fchip.on 的 raised）。
+            color: selected ? scheme.surfaceContainerHigh : Colors.transparent,
+            borderRadius: BorderRadius.circular(999),
+            border: Border.all(color: scheme.outlineVariant),
+          ),
+          child: Text(
+            label,
+            style: Theme.of(context).textTheme.labelMedium?.copyWith(
+              color: selected ? scheme.onSurface : scheme.onSurfaceVariant,
+              fontWeight: selected ? FontWeight.w600 : FontWeight.w400,
+            ),
+          ),
         ),
       ),
     );
   }
 }
 
+// ---------------------------------------------------------------------------
+// 时间线：正在录制的 LiveClip 置顶 + 片段 ClipCard 列表（原型 .timeline）。
+// ---------------------------------------------------------------------------
+
 final class _Timeline extends StatelessWidget {
-  const _Timeline({required this.recordings});
+  const _Timeline({
+    required this.recordings,
+    required this.status,
+    required this.isToday,
+  });
 
   final List<Recording> recordings;
+  final RecorderStatus status;
+  final bool isToday;
 
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
-    if (recordings.isEmpty) {
+    final live =
+        isToday &&
+        status.phase == RecorderPhase.recording &&
+        status.segmentStartedAt != null;
+
+    // 录制中即使当天还没有已保存的片段，也要显示「正在录制」卡。
+    if (recordings.isEmpty && !live) {
       return Padding(
         padding: const EdgeInsets.symmetric(vertical: 48),
         child: Center(
@@ -104,69 +435,122 @@ final class _Timeline extends StatelessWidget {
         ),
       );
     }
-    // repository 保证按开始时间升序返回；行式列表，留白分隔不用卡片。
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
-      children: [for (final recording in recordings) _TimelineTile(recording: recording)],
+      children: [
+        if (live) ...[
+          _LiveClip(startedAt: status.segmentStartedAt!),
+          const SizedBox(height: 12),
+        ],
+        for (final recording in recordings) ...[
+          ClipCard(recording: recording),
+          const SizedBox(height: 12),
+        ],
+      ],
     );
   }
 }
 
-final class _TimelineTile extends StatelessWidget {
-  const _TimelineTile({required this.recording});
+/// 正在录制的片段卡（原型 .clip.is-live / LiveClip）：琥珀描边块 + LiveBadge +
+/// 等宽计时 + 实时波形 + 说明行。实时转写的逐字文字流契约本期不存在，
+/// 因此只放说明行与波形，逐字转写留待后续。
+final class _LiveClip extends ConsumerStatefulWidget {
+  const _LiveClip({required this.startedAt});
 
-  final Recording recording;
+  final DateTime startedAt;
+
+  @override
+  ConsumerState<_LiveClip> createState() => _LiveClipState();
+}
+
+final class _LiveClipState extends ConsumerState<_LiveClip> {
+  Timer? _ticker;
+
+  @override
+  void initState() {
+    super.initState();
+    _ticker = Timer.periodic(const Duration(seconds: 1), (_) {
+      if (mounted) {
+        setState(() {});
+      }
+    });
+  }
+
+  @override
+  void dispose() {
+    _ticker?.cancel();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
-    final text = Theme.of(context).textTheme;
+    final l10n = AppLocalizations.of(context)!;
     final scheme = Theme.of(context).colorScheme;
-    return Semantics(
-      button: true,
-      child: Material(
-        color: Colors.transparent,
-        child: InkWell(
-          onTap: () => context.push('/segment/${Uri.encodeComponent(recording.id)}'),
-          borderRadius: BorderRadius.circular(12),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 4),
-            child: Row(
+    final text = Theme.of(context).textTheme;
+    final elapsed = DateTime.now().difference(widget.startedAt);
+    // TODO: 实时转写逐字流（liveTranscript 契约）本期不存在；落地后在此
+    // 渲染逐字出现的转写行（原型 LiveClip 展开区的 TLine 流）。
+    return Container(
+      decoration: BoxDecoration(
+        color: EchoColors.recording.withValues(alpha: 0.06),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: EchoColors.recording.withValues(alpha: 0.45)),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(17, 13, 17, 15),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
               children: [
-                SizedBox(
-                  width: 56,
-                  child: Text(
-                    formatClock(recording.startedAt),
-                    style: text.titleSmall?.copyWith(
-                      fontFeatures: const [FontFeature.tabularFigures()],
-                    ),
+                Text(
+                  formatClock(widget.startedAt),
+                  style: text.labelMedium?.copyWith(
+                    color: EchoColors.recording,
+                    fontFamily: EchoFonts.mono,
+                    fontFamilyFallback: EchoFonts.monoFallback,
+                    fontFeatures: const [FontFeature.tabularFigures()],
                   ),
                 ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        formatDuration(recording.duration),
-                        style: text.bodyLarge?.copyWith(fontWeight: FontWeight.w600),
-                      ),
-                      if (recording.error != null)
-                        Text(
-                          recording.error!,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: text.bodySmall?.copyWith(color: EchoColors.error),
-                        ),
-                    ],
-                  ),
-                ),
-                const SizedBox(width: 12),
-                StatusBadge(status: recording.status),
-                const SizedBox(width: 4),
-                Icon(LucideIcons.chevronRight, size: 18, color: scheme.outline),
+                const Spacer(),
+                const LiveBadge(),
               ],
             ),
-          ),
+            const SizedBox(height: 6),
+            Row(
+              children: [
+                Icon(LucideIcons.clock, size: 12, color: EchoColors.recording),
+                const SizedBox(width: 5),
+                Text(
+                  formatDuration(elapsed),
+                  style: text.titleMedium?.copyWith(
+                    color: EchoColors.recording,
+                    fontWeight: FontWeight.w600,
+                    fontFamily: EchoFonts.mono,
+                    fontFamilyFallback: EchoFonts.monoFallback,
+                    fontFeatures: const [FontFeature.tabularFigures()],
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 12),
+            SizedBox(height: 28, child: LiveWaveform()),
+            const SizedBox(height: 12),
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Icon(LucideIcons.mic, size: 13, color: scheme.onSurfaceVariant),
+                const SizedBox(width: 9),
+                Expanded(
+                  child: Text(
+                    l10n.liveTranscribing,
+                    style: text.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
+                  ),
+                ),
+              ],
+            ),
+          ],
         ),
       ),
     );

@@ -14,7 +14,8 @@ void main() {
     await pumpApp(tester, backend);
 
     expect(find.text('今天'), findsWidgets);
-    expect(find.text('已停止'), findsOneWidget);
+    // 状态胶囊与录音状态卡都显示「已停止」。
+    expect(find.text('已停止'), findsWidgets);
   });
 
   testWidgets('手动选择英文时显示英文文案', (tester) async {
@@ -24,7 +25,7 @@ void main() {
     await pumpApp(tester, backend);
 
     expect(find.text('Today'), findsWidgets);
-    expect(find.text('Stopped'), findsOneWidget);
+    expect(find.text('Stopped'), findsWidgets);
     expect(find.text('今天'), findsNothing);
   });
 
