@@ -39,7 +39,8 @@ class _Fixture {
   Future<AppSettings> loadSettings() async => settings;
 
   /// 写入一个有文字稿的片段：09:30:10 开始，三句话。
-  Future<void> addTranscribedRecording(String id) async {
+  /// 默认已确认为正事（总结只收 confirmed，见 2026-10-13 产品定稿）。
+  Future<void> addTranscribedRecording(String id, {TriageStatus triage = TriageStatus.confirmed}) async {
     await recordings.upsert(
       Recording(
         id: id,
@@ -47,6 +48,7 @@ class _Fixture {
         duration: const Duration(minutes: 2),
         rawPath: '/raw/$id.wav',
         status: ProcessingStatus.completed,
+        triage: triage,
       ),
     );
     await transcripts.save(

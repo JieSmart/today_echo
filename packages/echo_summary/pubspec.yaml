@@ -8,10 +8,11 @@ environment:
   sdk: ^3.13.5
 
 dependencies:
-  dio: ^5.11.1
+  dio:
   echo_core: any
   http: ^1.2.0
   markdown: ^7.3.1
+  meta:
 
 dev_dependencies:
   mocktail: ^1.0.5

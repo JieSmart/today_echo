@@ -116,11 +116,16 @@ final class DailySummaryService implements SummaryController {
     return summary;
   }
 
-  /// 组装总结输入：把每个片段的文字稿句子格式化为 `[HH:mm:ss] 说话人 N：文本`。
+  /// 组装总结输入：把每个**已确认为正事**的片段（TriageStatus.confirmed）
+  /// 的文字稿句子格式化为 `[HH:mm:ss] 说话人 N：文本`。
+  /// 产品定稿：总结只收「肯定 + 已确认」，待确认/最近删除不参与。
   Future<List<SummaryInputSegment>> _buildSegments(DateTime date) async {
     final recordings = await _recordings.byDay(date);
     final segments = <SummaryInputSegment>[];
     for (final recording in recordings) {
+      if (recording.triage != TriageStatus.confirmed) {
+        continue;
+      }
       final transcript = await _transcripts.byRecording(recording.id);
       if (transcript == null || transcript.utterances.isEmpty) {
         continue;

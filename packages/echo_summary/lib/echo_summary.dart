@@ -12,6 +12,7 @@ library;
 export 'src/feishu/feishu_client.dart';
 export 'src/feishu/feishu_summary_publisher.dart';
 export 'src/llm/claude_summary_generator.dart';
+export 'src/llm/claude_triage_judge.dart';
 export 'src/markdown/markdown_to_feishu_blocks.dart';
 export 'src/prompt/prompt_builder.dart';
 export 'src/summary_exceptions.dart';
