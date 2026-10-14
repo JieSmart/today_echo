@@ -8,6 +8,7 @@ import 'package:echo_core/echo_core.dart';
 // Riverpod 3 把 Override 类型放在 misc.dart 里。
 import 'package:flutter_riverpod/misc.dart' show Override;
 
+import '../../services/triage_service.dart';
 import '../playback/audio_playback.dart';
 import '../providers/providers.dart';
 
@@ -676,6 +677,9 @@ final class DemoBackend {
   final recordings = DemoRecordingRepository();
   final transcripts = DemoTranscriptRepository();
   final summaries = DemoSummaryRepository();
+  /// 三分类用户动作：内存版，直接操作上面的 DemoRecordingRepository
+  /// （deleteNow 对 /demo/ 虚路径是尽力删除，文件不存在自然跳过）。
+  late final triageActions = RecordingTriageActions(recordings: recordings);
   late final summaryController = _customSummaryController ?? DemoSummaryController(summaries);
   final secrets = DemoSecretStore();
   final DemoModelManager models;
@@ -684,14 +688,23 @@ final class DemoBackend {
   AudioPlayback playbackFactory() =>
       _customAudioFactory != null ? _customAudioFactory() : DemoAudioPlayback();
 
-  /// 演示数据：今天 4 个片段（不同状态）+ 文字稿 + 总结。
+  /// 演示数据：今天 4 个片段（不同处理状态）+ 文字稿 + 总结，
+  /// 另有不同三分类状态的片段（标题取自产品设计原型 data.jsx）：
+  /// 已确认正事（今天 09:00）、待确认（40 天前）、最近删除剩 28 天（42 天前，
+  /// 2 天前进的最近删除）。后两段放远 past，不打扰「今日」页与「前一天」空态。
   void seedRecordings({DateTime? now}) {
     final base = now ?? DateTime.now();
     final today = DateTime(base.year, base.month, base.day);
+    final pendingDay = today.subtract(const Duration(days: 40));
+    final trashedDay = today.subtract(const Duration(days: 42));
+    // 2 天前进的最近删除 → 剩 28 天。
+    final twoDaysAgoTrash = base.subtract(const Duration(days: 2));
     final rec1Id = 'demo-20260101-090000-000';
     final rec2Id = 'demo-20260101-103000-000';
     final rec3Id = 'demo-20260101-140000-000';
     final rec4Id = 'demo-20260101-160000-000';
+    final rec5Id = 'demo-20251122-150000-000';
+    final rec6Id = 'demo-20251120-114700-000';
 
     recordings
       ..put(
@@ -702,6 +715,8 @@ final class DemoBackend {
           status: ProcessingStatus.completed,
           rawPath: '/demo/$rec1Id.wav',
           denoisedPath: '/demo/$rec1Id.denoised.wav',
+          triage: TriageStatus.confirmed,
+          title: '晨会对齐 · 华北大区交付排期',
         ),
       )
       ..put(
@@ -731,6 +746,32 @@ final class DemoBackend {
           status: ProcessingStatus.failed,
           rawPath: '/demo/$rec4Id.wav',
           error: '模型加载失败',
+        ),
+      )
+      ..put(
+        Recording(
+          id: rec5Id,
+          startedAt: pendingDay.add(const Duration(hours: 15)),
+          duration: const Duration(minutes: 5),
+          status: ProcessingStatus.completed,
+          rawPath: '/demo/$rec5Id.wav',
+          denoisedPath: '/demo/$rec5Id.denoised.wav',
+          triage: TriageStatus.pending,
+          title: '客户访谈 · 数字人展厅需求',
+        ),
+      )
+      ..put(
+        Recording(
+          id: rec6Id,
+          startedAt: trashedDay.add(const Duration(hours: 11, minutes: 47)),
+          duration: const Duration(minutes: 4),
+          status: ProcessingStatus.completed,
+          rawPath: '/demo/$rec6Id.wav',
+          denoisedPath: '/demo/$rec6Id.denoised.wav',
+          triage: TriageStatus.rejected,
+          trashedAt: twoDaysAgoTrash,
+          trashRetentionDays: 30,
+          title: '茶水间闲聊（判定：不是正事）',
         ),
       );
 
@@ -772,6 +813,44 @@ final class DemoBackend {
             ),
           ],
         ),
+      )
+      ..put(
+        Transcript(
+          recordingId: rec5Id,
+          utterances: const [
+            Utterance(
+              start: Duration.zero,
+              end: Duration(seconds: 7),
+              speaker: 1,
+              text: '今天主要想跟二位对一下展厅三个展项的交互流程。',
+            ),
+            Utterance(
+              start: Duration(seconds: 7),
+              end: Duration(seconds: 15),
+              speaker: 2,
+              text: '观众走近展项的时候，数字人要能主动打招呼。',
+            ),
+          ],
+        ),
+      )
+      ..put(
+        Transcript(
+          recordingId: rec6Id,
+          utterances: const [
+            Utterance(
+              start: Duration.zero,
+              end: Duration(seconds: 4),
+              speaker: 1,
+              text: '中午吃什么？',
+            ),
+            Utterance(
+              start: Duration(seconds: 4),
+              end: Duration(seconds: 9),
+              speaker: 2,
+              text: '楼下新开了家面馆，要不要去试试。',
+            ),
+          ],
+        ),
       );
 
     summaries.put(
@@ -797,5 +876,6 @@ final class DemoBackend {
     modelManagerProvider.overrideWithValue(models),
     permissionGatewayProvider.overrideWithValue(permissions),
     audioPlaybackFactoryProvider.overrideWithValue(playbackFactory),
+    triageActionsProvider.overrideWithValue(triageActions),
   ];
 }

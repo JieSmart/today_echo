@@ -1,0 +1,364 @@
+/// 三分类装配层测试：
+/// - RecordingTriageActions：五个动作的状态迁移（含 trashedAt / trashRetentionDays
+///   的写入与清除）与 deleteNow 删文件；
+/// - SegmentTriageRunner：三种 verdict 写回、未定论/异常落 pending + 失败附注
+///   （N 累计）、只判「completed 且未定论」的片段；
+/// - TrashPurgeRunner：只清到期片段（数据库 + 音频文件）。
+library;
+
+import 'dart:io';
+
+import 'package:echo_core/echo_core.dart';
+import 'package:echo_summary/echo_summary.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:path/path.dart' as p;
+
+import 'package:today_echo/services/triage_service.dart';
+import 'package:today_echo/ui/demo/demo.dart';
+
+/// 造一段基础片段。
+Recording baseRecording(
+  String id, {
+  TriageStatus triage = TriageStatus.pending,
+  ProcessingStatus status = ProcessingStatus.completed,
+  String? title,
+  String? triageNote,
+  DateTime? trashedAt,
+  int? trashRetentionDays,
+  String? rawPath,
+  String? denoisedPath,
+}) => Recording(
+  id: id,
+  startedAt: DateTime(2026, 1, 10, 9, 21, 18),
+  duration: const Duration(minutes: 2),
+  status: status,
+  rawPath: rawPath ?? '/demo/$id.wav',
+  denoisedPath: denoisedPath,
+  triage: triage,
+  triageNote: triageNote,
+  trashedAt: trashedAt,
+  trashRetentionDays: trashRetentionDays,
+  title: title,
+);
+
+void main() {
+  group('RecordingTriageActions', () {
+    late DemoRecordingRepository repo;
+    late RecordingTriageActions actions;
+
+    setUp(() {
+      repo = DemoRecordingRepository();
+      actions = RecordingTriageActions(recordings: repo, trashDays: () => 45);
+    });
+
+    test('confirm：待确认 → 已确认，清附注与最近删除字段', () async {
+      repo.put(
+        baseRecording(
+          'a',
+          triageNote: '第 1 次请求失败',
+          trashedAt: DateTime(2026, 1, 1),
+          trashRetentionDays: 30,
+        ),
+      );
+      await actions.confirm('a');
+      final r = (await repo.byId('a'))!;
+      expect(r.triage, TriageStatus.confirmed);
+      expect(r.triageNote, isNull);
+      expect(r.trashedAt, isNull);
+      expect(r.trashRetentionDays, isNull);
+    });
+
+    test('reject：→ 最近删除，写 trashedAt 与注入的保留天数', () async {
+      repo.put(baseRecording('a'));
+      await actions.reject('a');
+      final r = (await repo.byId('a'))!;
+      expect(r.triage, TriageStatus.rejected);
+      expect(r.trashedAt, isNotNull);
+      expect(r.trashRetentionDays, 45);
+    });
+
+    test('未注入 trashDays 时默认 30 天', () async {
+      final defaults = RecordingTriageActions(recordings: repo);
+      repo.put(baseRecording('a'));
+      await defaults.reject('a');
+      expect((await repo.byId('a'))!.trashRetentionDays, defaultTrashRetentionDays);
+    });
+
+    test('unconfirm：已确认 → 待确认', () async {
+      repo.put(baseRecording('a', triage: TriageStatus.confirmed, title: '晨会对齐'));
+      await actions.unconfirm('a');
+      final r = (await repo.byId('a'))!;
+      expect(r.triage, TriageStatus.pending);
+      expect(r.title, '晨会对齐');
+    });
+
+    test('recover：最近删除 → 待确认，清 trashedAt / trashRetentionDays，保留标题', () async {
+      repo.put(
+        baseRecording(
+          'a',
+          triage: TriageStatus.rejected,
+          title: '茶水间闲聊',
+          trashedAt: DateTime(2026, 1, 1),
+          trashRetentionDays: 30,
+        ),
+      );
+      await actions.recover('a');
+      final r = (await repo.byId('a'))!;
+      expect(r.triage, TriageStatus.pending);
+      expect(r.trashedAt, isNull);
+      expect(r.trashRetentionDays, isNull);
+      expect(r.title, '茶水间闲聊');
+    });
+
+    test('deleteNow：删数据库记录 + raw / denoised 文件；文件缺失不报错', () async {
+      final tmp = await Directory.systemTemp.createTemp('triage_test');
+      addTearDown(() => tmp.delete(recursive: true));
+      final raw = File(p.join(tmp.path, 'a.wav'));
+      final denoised = File(p.join(tmp.path, 'a.denoised.wav'));
+      await raw.writeAsBytes([1, 2, 3]);
+      await denoised.writeAsBytes([4, 5]);
+
+      repo.put(
+        baseRecording(
+          'a',
+          triage: TriageStatus.rejected,
+          rawPath: raw.path,
+          denoisedPath: denoised.path,
+        ),
+      );
+      await actions.deleteNow('a');
+
+      expect(await repo.byId('a'), isNull);
+      expect(await raw.exists(), isFalse);
+      expect(await denoised.exists(), isFalse);
+
+      // 不存在的 id：不抛错。
+      await actions.deleteNow('missing');
+    });
+  });
+
+  group('SegmentTriageRunner', () {
+    late DemoRecordingRepository repo;
+    late DemoTranscriptRepository transcripts;
+    late List<List<String>> judgedLines;
+
+    /// 按脚本依次返回的判定结果；thrown 非 null 时判定抛异常。
+    final script = <TriageDecision>[];
+    Object? thrown;
+
+    void seedCompleted(String id, {TriageStatus triage = TriageStatus.processing}) {
+      repo.put(baseRecording(id, triage: triage));
+      transcripts.put(
+        Transcript(
+          recordingId: id,
+          utterances: const [
+            Utterance(start: Duration.zero, end: Duration(seconds: 5), speaker: 1, text: '先过一下排期。'),
+            Utterance(
+              start: Duration(seconds: 5),
+              end: Duration(seconds: 10),
+              speaker: 2,
+              text: '好，周三提测。',
+            ),
+          ],
+        ),
+      );
+    }
+
+    SegmentTriageRunner buildRunner({int Function()? trashDays}) => SegmentTriageRunner(
+      recordings: repo,
+      transcripts: transcripts,
+      judge: ({required lines, glossary = const []}) async {
+        judgedLines.add(List.of(lines));
+        final error = thrown;
+        if (error != null) {
+          throw error;
+        }
+        return script.removeAt(0);
+      },
+      trashDays: trashDays,
+    );
+
+    setUp(() {
+      repo = DemoRecordingRepository();
+      transcripts = DemoTranscriptRepository();
+      judgedLines = [];
+      script.clear();
+      thrown = null;
+    });
+
+    test('yes → confirmed + 标题', () async {
+      seedCompleted('a');
+      script.add(const TriageDecision(verdict: TriageVerdict.yes, title: '晨会对齐 · 排期'));
+      await buildRunner().process('a');
+      final r = (await repo.byId('a'))!;
+      expect(r.triage, TriageStatus.confirmed);
+      expect(r.title, '晨会对齐 · 排期');
+      expect(r.triageNote, isNull);
+    });
+
+    test('maybe → pending + 标题，无附注', () async {
+      seedCompleted('a');
+      script.add(const TriageDecision(verdict: TriageVerdict.maybe, title: '疑似 · 需求讨论'));
+      await buildRunner().process('a');
+      final r = (await repo.byId('a'))!;
+      expect(r.triage, TriageStatus.pending);
+      expect(r.title, '疑似 · 需求讨论');
+      expect(r.triageNote, isNull);
+    });
+
+    test('no → rejected + trashedAt + 注入的保留天数', () async {
+      seedCompleted('a');
+      script.add(const TriageDecision(verdict: TriageVerdict.no, title: '茶水间闲聊'));
+      await buildRunner(trashDays: () => 45).process('a');
+      final r = (await repo.byId('a'))!;
+      expect(r.triage, TriageStatus.rejected);
+      expect(r.trashedAt, isNotNull);
+      expect(r.trashRetentionDays, 45);
+      expect(r.title, '茶水间闲聊');
+    });
+
+    test('未定论（解析失败）→ pending + 第 1 次失败附注', () async {
+      seedCompleted('a');
+      script.add(TriageDecision.undecided);
+      await buildRunner().process('a');
+      final r = (await repo.byId('a'))!;
+      expect(r.triage, TriageStatus.pending);
+      expect(r.triageNote, contains('第 1 次'));
+      expect(r.triageNote, contains('「疑似」暂存'));
+    });
+
+    test('SummaryException → pending + 附注，且不外抛；再次失败 N 累计', () async {
+      seedCompleted('a');
+      thrown = const SummaryException('网络超时');
+      await buildRunner().process('a');
+      var r = (await repo.byId('a'))!;
+      expect(r.triage, TriageStatus.pending);
+      expect(r.triageNote, contains('第 1 次'));
+
+      // 跨重启等价：附注里的计数被解析后 +1。
+      thrown = const SummaryException('仍超时');
+      await buildRunner().process('a');
+      r = (await repo.byId('a'))!;
+      expect(r.triageNote, contains('第 2 次'));
+    });
+
+    test('组行格式与每日总结一致：[HH:mm:ss] 说话人 N：文本', () async {
+      seedCompleted('a');
+      script.add(const TriageDecision(verdict: TriageVerdict.yes));
+      await buildRunner().process('a');
+      expect(judgedLines, hasLength(1));
+      expect(judgedLines.single.first, '[09:21:18] 说话人 1：先过一下排期。');
+      expect(judgedLines.single[1], '[09:21:23] 说话人 2：好，周三提测。');
+    });
+
+    test('无文字稿 → pending + 人工确认附注，不调用判定器', () async {
+      repo.put(baseRecording('a', triage: TriageStatus.processing));
+      await buildRunner().process('a');
+      final r = (await repo.byId('a'))!;
+      expect(r.triage, TriageStatus.pending);
+      expect(r.triageNote, contains('人工确认'));
+      expect(judgedLines, isEmpty);
+    });
+
+    test('已有归置结论的片段不重复判定（保护用户手改）', () async {
+      seedCompleted('a', triage: TriageStatus.confirmed);
+      await buildRunner().process('a');
+      expect(judgedLines, isEmpty);
+      expect((await repo.byId('a'))!.triage, TriageStatus.confirmed);
+    });
+
+    test('processCompleted：只判 completed 且 processing 的片段', () async {
+      seedCompleted('a'); // 判。
+      repo.put(
+        baseRecording('b', status: ProcessingStatus.denoised, triage: TriageStatus.processing),
+      ); // 链路未完，跳过。
+      seedCompleted('c', triage: TriageStatus.confirmed); // 已有结论，跳过。
+      script.add(const TriageDecision(verdict: TriageVerdict.yes, title: '晨会'));
+      await buildRunner().processCompleted();
+      expect(judgedLines, hasLength(1));
+      expect((await repo.byId('a'))!.triage, TriageStatus.confirmed);
+      expect((await repo.byId('b'))!.triage, TriageStatus.processing);
+      expect((await repo.byId('c'))!.triage, TriageStatus.confirmed);
+    });
+
+    test('单段失败不阻断 processCompleted 其余片段', () async {
+      seedCompleted('a');
+      seedCompleted('b');
+      thrown = const SummaryException('网络超时');
+      var calls = 0;
+      // script 为空且 thrown 置空后正常返回：手动构造第二段成功。
+      final runner = SegmentTriageRunner(
+        recordings: repo,
+        transcripts: transcripts,
+        judge: ({required lines, glossary = const []}) async {
+          calls++;
+          if (calls == 1) {
+            throw const SummaryException('网络超时');
+          }
+          return const TriageDecision(verdict: TriageVerdict.yes, title: '晨会');
+        },
+      );
+      await runner.processCompleted();
+      expect(calls, 2);
+      expect((await repo.byId('a'))!.triage, TriageStatus.pending);
+      expect((await repo.byId('b'))!.triage, TriageStatus.confirmed);
+      thrown = null;
+    });
+  });
+
+  group('TrashPurgeRunner', () {
+    late DemoRecordingRepository repo;
+    late Directory tmp;
+    late File expiredRaw;
+    late File expiredDenoised;
+
+    setUp(() async {
+      repo = DemoRecordingRepository();
+      tmp = await Directory.systemTemp.createTemp('triage_purge_test');
+      addTearDown(() => tmp.delete(recursive: true));
+      expiredRaw = File(p.join(tmp.path, 'expired.wav'));
+      expiredDenoised = File(p.join(tmp.path, 'expired.denoised.wav'));
+      await expiredRaw.writeAsBytes([1]);
+      await expiredDenoised.writeAsBytes([2]);
+    });
+
+    test('只清到期片段：数据库与音频文件都删；未到期与正常片段不动', () async {
+      final now = DateTime.now();
+      // 到期：进入最近删除 31 天、保留 30 天 → daysLeft == 0。
+      repo.put(
+        baseRecording(
+          'expired',
+          triage: TriageStatus.rejected,
+          trashedAt: now.subtract(const Duration(days: 31)),
+          trashRetentionDays: 30,
+          rawPath: expiredRaw.path,
+          denoisedPath: expiredDenoised.path,
+        ),
+      );
+      // 未到期：进入 2 天。
+      repo.put(
+        baseRecording(
+          'fresh',
+          triage: TriageStatus.rejected,
+          trashedAt: now.subtract(const Duration(days: 2)),
+          trashRetentionDays: 30,
+        ),
+      );
+      repo.put(baseRecording('kept', triage: TriageStatus.confirmed));
+
+      await TrashPurgeRunner(recordings: repo).scanAll();
+
+      expect(await repo.byId('expired'), isNull);
+      expect(await expiredRaw.exists(), isFalse);
+      expect(await expiredDenoised.exists(), isFalse);
+      expect(await repo.byId('fresh'), isNotNull);
+      expect(await repo.byId('kept'), isNotNull);
+    });
+
+    test('没有到期片段时是空操作', () async {
+      repo.put(baseRecording('kept', triage: TriageStatus.confirmed));
+      await TrashPurgeRunner(recordings: repo).scanAll();
+      expect(await repo.byId('kept'), isNotNull);
+    });
+  });
+}

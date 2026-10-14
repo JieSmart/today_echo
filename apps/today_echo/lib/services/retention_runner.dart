@@ -10,10 +10,19 @@ import 'package:echo_core/echo_core.dart';
 
 /// 每日清理运行器。
 final class RetentionRunner {
-  RetentionRunner({required this._cleaner, required this._loadSettings, this._onError});
+  RetentionRunner({
+    required this._cleaner,
+    required this._loadSettings,
+    this._purgeTrash,
+    this._onError,
+  });
 
   final RetentionCleaner _cleaner;
   final Future<AppSettings> Function() _loadSettings;
+
+  /// 「最近删除」到期清理（TrashPurgeRunner.scanAll，见 triage_service.dart），
+  /// 与保留清理同一节奏执行（启动一次 + 每 24 小时一次）。
+  final Future<void> Function()? _purgeTrash;
   final void Function(Object error, StackTrace stackTrace)? _onError;
 
   static const interval = Duration(days: 1);
@@ -25,13 +34,22 @@ final class RetentionRunner {
 
   /// 立即执行一次清理（异常经 [onError] 观测，不向外抛）。
   Future<RetentionReport?> runNow() async {
+    RetentionReport? report;
     try {
       final settings = await _loadSettings();
-      return await _cleaner.clean(settings: settings);
+      report = await _cleaner.clean(settings: settings);
     } catch (error, stackTrace) {
       _onError?.call(error, stackTrace);
-      return null;
     }
+    final purgeTrash = _purgeTrash;
+    if (purgeTrash != null) {
+      try {
+        await purgeTrash();
+      } catch (error, stackTrace) {
+        _onError?.call(error, stackTrace);
+      }
+    }
+    return report;
   }
 
   /// 启动每日节奏：立即跑一次，之后每 [interval] 再跑。

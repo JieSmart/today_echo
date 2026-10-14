@@ -22,6 +22,7 @@ final class PipelineOrchestrator {
   PipelineOrchestrator({
     required this._recorder,
     required this._pipeline,
+    this.followUps = const [],
     this._powerState,
     this.diskWatchdog,
     this._onError,
@@ -29,6 +30,13 @@ final class PipelineOrchestrator {
 
   final RecorderController _recorder;
   final AutoPostProcessor _pipeline;
+
+  /// 后处理完成后的后续步骤（串行依次执行，单个失败经 onError 观测不阻断）。
+  ///
+  /// 链路位置：PostProcessor（降噪 → 转写 → 说话人分离 → completed 落库）之后
+  /// 追加任务意义判定（SegmentTriageRunner.processCompleted，见 triage_service.dart），
+  /// 与后处理共用同一套触发时机与「仅充电时处理」门控（判定跟随 pipeline 运行）。
+  final List<AutoPostProcessor> followUps;
   final PowerState? _powerState;
   final void Function(Object error, StackTrace stackTrace)? _onError;
 
@@ -42,7 +50,7 @@ final class PipelineOrchestrator {
   /// 是否已启动。
   bool get isRunning => _subscriptions.isNotEmpty;
 
-  /// 启动全部触发源。立即跑一次后处理（启动补跑）。
+  /// 启动全部触发源。立即跑一次后处理（启动补跑）+ 后续步骤。
   Future<void> start() async {
     if (isRunning) {
       return;
@@ -58,7 +66,7 @@ final class PipelineOrchestrator {
       );
     }
     diskWatchdog?.start();
-    await _pipeline();
+    await _runAll();
   }
 
   /// 停止全部触发源。
@@ -90,9 +98,21 @@ final class PipelineOrchestrator {
   }
 
   void _runPostProcessing() {
-    _pipeline().catchError((Object error, StackTrace stackTrace) {
+    _runAll().catchError((Object error, StackTrace stackTrace) {
       _onError?.call(error, stackTrace);
     });
+  }
+
+  /// 跑一次后处理，完成后再串行跑后续步骤（判定等）。
+  Future<void> _runAll() async {
+    await _pipeline();
+    for (final followUp in followUps) {
+      try {
+        await followUp();
+      } catch (error, stackTrace) {
+        _onError?.call(error, stackTrace);
+      }
+    }
   }
 }
 
