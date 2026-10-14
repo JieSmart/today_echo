@@ -37,6 +37,18 @@ void main() {
     expect(EchoColors.jade, const Color(0xFF8FBBA9));
   });
 
+  test('暗色描边对齐原型 --line / --line-soft：卡片明显浮在夜底之上', () {
+    // 结构断言：outlineVariant = --line-soft（卡片/发丝线）、outline = --line
+    // （主描边），不再用 8% 透明度的旧 hairline（「黑上贴灰」）。
+    expect(EchoColors.lineSoft, const Color(0xFF232933));
+    expect(EchoColors.line, const Color(0xFF2B323E));
+    expect(EchoTheme.dark().colorScheme.outlineVariant, EchoColors.lineSoft);
+    expect(EchoTheme.dark().colorScheme.outline, EchoColors.line);
+    // primary 显式指向琥珀一族，开关/滑块/选中态无紫残留。
+    expect(EchoTheme.dark().colorScheme.primary, EchoColors.recording);
+    expect(EchoTheme.light().colorScheme.primary, EchoColors.recordingInk);
+  });
+
   test('模型页光环为单一强调色，极光配色里没有绿色', () {
     expect(Aurora.ring, Aurora.violet);
     // 夜色底上没有绿色系颜色：已知的全部颜色都不落在绿色色相段。

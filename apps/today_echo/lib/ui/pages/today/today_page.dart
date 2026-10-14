@@ -1,8 +1,7 @@
-/// 「今天」页：页头（衬线日期 + 状态胶囊 + 总结按钮）+ 磁盘暂停横幅 +
-/// 过滤胶囊 + 当天时间线（ClipCard / 正在录制的 LiveClip）+ 隐私说明。
-/// 窄屏单栏上下排；宽屏（≥ 840）左固定状态栏、右时间轴双栏版式。
-/// 交互基准：docs/今日回响 产品设计原型/app/screens-today.jsx 的 TodayScreen
-/// 与 styles.css 的 .today-head / .pill / .banner / .filters / .fchip / .timeline。
+/// 「今天」页：页头一行（衬线日期 + 日期切换小箭头 + 状态胶囊 + 总结按钮）+
+/// 副标题 + 磁盘暂停横幅 + 过滤胶囊 + 内联监听状态卡 + 当天时间线（LiveCard
+/// 置顶 + ClipCard 依次排）+ 隐私说明。宽屏也是单列（内容 max-width ~720 居中），
+/// 与原型 screens-today.jsx 的 TodayScreen 同构。
 library;
 
 import 'dart:async';
@@ -21,7 +20,6 @@ import '../../widgets/live_waveform.dart';
 import '../../widgets/page_layout.dart';
 import '../../widgets/triage_badge.dart';
 import 'clip_card.dart';
-import 'date_switcher.dart';
 import 'recording_status_card.dart';
 
 /// 时间线过滤维度（原型 TodayScreen 的 filter state）。
@@ -51,20 +49,10 @@ final class _TodayPageState extends ConsumerState<TodayPage> {
     final recordingsAsync = ref.watch(recordingsOfDayProvider(day));
     final status = ref.watch(recorderStatusProvider).value ?? RecorderStatus.stopped;
     final confirmedCount = ref.watch(confirmedCountProvider).value ?? 0;
-    final wide = isWideContent(context);
     final recordings = recordingsAsync.value ?? const <Recording>[];
     final pendingCount = recordings
         .where((r) => r.triage == TriageStatus.pending)
         .length;
-
-    final statusColumn = Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        const RecordingStatusCard(),
-        const SizedBox(height: 16),
-        DateSwitcher(day: day),
-      ],
-    );
 
     final timeline = recordingsAsync.when(
       loading: () => const Center(
@@ -83,11 +71,19 @@ final class _TodayPageState extends ConsumerState<TodayPage> {
       ),
     );
 
-    // 页面主体：与原型 TodayScreen 同序——页头 → 副标题 → 横幅 → 过滤 → 时间线。
+    // 页面主体：与原型 TodayScreen 同序——页头 → 副标题 → 横幅 → 过滤 →
+    // 状态卡 → 时间线。宽屏也是单列（原型 macOS 主窗口内容区就是一列
+    // 时间线，max-width ~720 视觉居中），不再做「左状态栏 + 右时间轴」双栏。
     final content = Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        _TodayHead(day: day, status: status, confirmedCount: confirmedCount),
+        _TodayHead(
+          day: day,
+          status: status,
+          confirmedCount: confirmedCount,
+          onPrevDay: () => ref.read(selectedDayProvider.notifier).shift(-1),
+          onNextDay: () => ref.read(selectedDayProvider.notifier).shift(1),
+        ),
         const SizedBox(height: 4),
         Text(
           AppLocalizations.of(context)!.todaySubConfirmed(confirmedCount, pendingCount),
@@ -112,24 +108,10 @@ final class _TodayPageState extends ConsumerState<TodayPage> {
         const SizedBox(height: 16),
         _FilterChips(selected: _filter, onSelected: (f) => setState(() => _filter = f)),
         const SizedBox(height: 16),
-        // 窄屏整体可滚动：文字放大 200% 时状态栏与时间轴一起滚动不溢出。
-        wide
-            ? Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  SizedBox(width: 380, child: statusColumn),
-                  const SizedBox(width: 32),
-                  Expanded(
-                    child: SingleChildScrollView(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [timeline],
-                      ),
-                    ),
-                  ),
-                ],
-              )
-            : Column(children: [statusColumn, const SizedBox(height: 8), timeline]),
+        // 监听状态（波形 / 暂停原因 / 待处理段数）作为时间线顶部的内联卡片。
+        const RecordingStatusCard(),
+        const SizedBox(height: 12),
+        timeline,
         const SizedBox(height: 24),
         // 底部隐私说明（原型 .count-line）。
         Text(
@@ -144,11 +126,9 @@ final class _TodayPageState extends ConsumerState<TodayPage> {
 
     return SafeArea(
       child: PageFrame(
-        child: PagePadding(
-          child: wide
-              ? SingleChildScrollView(child: content)
-              : ListView(children: [content]),
-        ),
+        // 原型今天页内容区 max-width ~720，宽屏居中，两侧留白。
+        maxWidth: 720,
+        child: PagePadding(child: ListView(children: [content])),
       ),
     );
   }
@@ -168,11 +148,15 @@ final class _TodayHead extends StatelessWidget {
     required this.day,
     required this.status,
     required this.confirmedCount,
+    required this.onPrevDay,
+    required this.onNextDay,
   });
 
   final DateTime day;
   final RecorderStatus status;
   final int confirmedCount;
+  final VoidCallback onPrevDay;
+  final VoidCallback onNextDay;
 
   @override
   Widget build(BuildContext context) {
@@ -185,17 +169,35 @@ final class _TodayHead extends StatelessWidget {
       runSpacing: 8,
       crossAxisAlignment: WrapCrossAlignment.center,
       children: [
-        Text(
-          l10n.todayHeadDate(day.month, day.day),
-          style: TextStyle(
-            fontFamily: EchoFonts.serif,
-            fontFamilyFallback: EchoFonts.serifFallback,
-            fontSize: 20,
-            height: 1.3,
-            fontWeight: FontWeight.w600,
-            color: scheme.onSurface,
-            fontFeatures: const [FontFeature.tabularFigures()],
-          ),
+        // 日期切换器收进页头：小箭头 + 大号衬线日期（原型 .today-head .date）。
+        Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            IconButton(
+              tooltip: l10n.prevDay,
+              visualDensity: VisualDensity.compact,
+              onPressed: onPrevDay,
+              icon: const Icon(LucideIcons.chevronLeft, semanticLabel: 'prev', size: 18),
+            ),
+            Text(
+              l10n.todayHeadDate(day.month, day.day),
+              style: TextStyle(
+                fontFamily: EchoFonts.serif,
+                fontFamilyFallback: EchoFonts.serifFallback,
+                fontSize: 22,
+                height: 1.3,
+                fontWeight: FontWeight.w600,
+                color: scheme.onSurface,
+                fontFeatures: const [FontFeature.tabularFigures()],
+              ),
+            ),
+            IconButton(
+              tooltip: l10n.nextDay,
+              visualDensity: VisualDensity.compact,
+              onPressed: onNextDay,
+              icon: const Icon(LucideIcons.chevronRight, semanticLabel: 'next', size: 18),
+            ),
+          ],
         ),
         _StatusPill(status: status),
         FilledButton(

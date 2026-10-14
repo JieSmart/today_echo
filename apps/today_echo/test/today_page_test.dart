@@ -37,6 +37,28 @@ Recording _rec(
 );
 
 void main() {
+  testWidgets('宽屏单列骨架：不再有左 380 状态栏，内容限宽 ~720 居中', (tester) async {
+    setWindowSize(tester, const Size(1200, 2400));
+    final backend = DemoBackend();
+    await _pump(tester, backend);
+
+    // 结构断言：宽屏不再有「左 380 固定宽状态栏 + 右时间轴」双栏版式。
+    expect(
+      find.byWidgetPredicate((w) => w is SizedBox && w.width == 380),
+      findsNothing,
+    );
+    // 内容区限宽 720（原型内容区 max-width ~720 视觉居中）。
+    expect(
+      find.byWidgetPredicate(
+        (w) => w is ConstrainedBox && w.constraints.maxWidth == 720,
+      ),
+      findsOneWidget,
+    );
+    // 页头一行：衬线日期 + 状态胶囊 + 总结按钮同页可见。
+    expect(find.textContaining('月'), findsWidgets);
+    expect(find.byKey(const Key('summary-today')), findsOneWidget);
+  });
+
   testWidgets('时间轴：按开始时间升序显示当天片段（ClipCard）', (tester) async {
     _tallWindow(tester);
     final backend = DemoBackend();

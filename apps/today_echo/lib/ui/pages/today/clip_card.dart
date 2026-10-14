@@ -205,7 +205,12 @@ final class _ClipCardState extends ConsumerState<ClipCard> {
                   OutlinedButton.icon(
                     key: const Key('reject-clip'),
                     onPressed: () => ref.read(triageActionsProvider).reject(recording.id),
-                    style: OutlinedButton.styleFrom(foregroundColor: EchoColors.danger),
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: scheme.brightness == Brightness.dark
+                          ? EchoColors.danger
+                          : EchoColors.dangerInk,
+                      side: BorderSide(color: EchoColors.danger.withValues(alpha: 0.45)),
+                    ),
                     icon: const Icon(LucideIcons.trash2, size: 12),
                     label: Text(l10n.rejectClip),
                   ),
@@ -228,7 +233,12 @@ final class _ClipCardState extends ConsumerState<ClipCard> {
                   OutlinedButton.icon(
                     key: const Key('reject-confirmed-clip'),
                     onPressed: () => ref.read(triageActionsProvider).reject(recording.id),
-                    style: OutlinedButton.styleFrom(foregroundColor: EchoColors.danger),
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: scheme.brightness == Brightness.dark
+                          ? EchoColors.danger
+                          : EchoColors.dangerInk,
+                      side: BorderSide(color: EchoColors.danger.withValues(alpha: 0.45)),
+                    ),
                     icon: const Icon(LucideIcons.trash2, size: 12),
                     label: Text(l10n.rejectClip),
                   ),

@@ -55,7 +55,8 @@
 | `EchoColors.nightInk` | `#E9E6DD` | 暗色正文（`onSurface`，暖象牙） |
 | `EchoColors.nightMuted` | `#A8ACB4` | 暗色次要文字（`onSurfaceVariant`，原型 ink2） |
 | `EchoColors.nightFaint` | `#8B929E` | 暗色三级灰（原型 ink3 `#787E88` 的 AA 提亮档：对 night 6.1:1） |
-| `EchoColors.nightHairline` | `#142B323E` | 暗色发丝线（`outlineVariant` / divider） |
+| `EchoColors.lineSoft` | `#232933` | 暗色卡片/发丝线描边（`outlineVariant` / divider，原型 `--line-soft`） |
+| `EchoColors.line` | `#2B323E` | 暗色主描边（输入框/悬浮块边界，原型 `--line`，比 surface 亮一档） |
 | `EchoColors.surfaceDark` | `#1B212B` | 暗色分层底（卡片/描边块，原型 surface） |
 | `EchoColors.sidebarDark` | `#141920` | 宽屏侧栏底（比 night 略浅半档） |
 
@@ -106,7 +107,7 @@
 ### 2.8 用色规则
 
 1. **琥珀 = 录制与主动操作**（2026-10-14 裁决，取代旧「红橙只属录音中」）：录制点、波形、计时、主按钮、待确认徽标。监听中/暂停/停止一律回到 `onSurfaceVariant` 灰（`recording_status_card.dart` 的 phase→accent switch）。
-2. **靛紫只做交互态**：选中、链接、开关、命中高亮、已转写徽标底（primaryContainer）。不做纯装饰。
+2. **琥珀 = 交互选中态**（§7.5 裁决，取代旧「靛紫做交互态」）：选中、开关 on 态、滑块/进度、命中高亮都落在琥珀一族；`theme.dart` 已把 `ColorScheme.primary` 显式指向琥珀（亮 `recordingInk` / 暗 `recording`），Material 消费端不再出现紫灰。不做纯装饰。
 3. **绿色仅限青瓷一族**：`jade`/`jadeDeep` 只用于监听·确认·成功语义；其他任何场景不引入绿色（用户 2026-10-14 裁决豁免青瓷）。
 4. **无多色渐变**：光环、按钮、文字不用渐变；进度环从头到尾是单一紫色。背景辉光是单色径向淡出（`RadialGradient` 单色 → alpha 0），不算多色渐变。
 5. 界面元素优先取 `ColorScheme` 语义角色（`surface` / `onSurfaceVariant` / `outlineVariant` / `primaryContainer`…），不要硬编码 hex；硬编码 hex 只允许出现在 `EchoColors` / `Aurora` 两处定义里。
@@ -129,10 +130,10 @@
 
 ### 3.2 宽屏骨架（≥ 840）
 
-- **常驻侧栏**：`AdaptiveScaffold` 左侧 216px 品牌侧栏（中性底色：亮 = 暖纸本体 `EchoColors.sidebarLight`，暗 = `#1B1E24` `EchoColors.sidebarDark`，不用 `surfaceContainerLow` 的紫灰 tint），顶部是品牌区（`audioWaveform` 图标 22 + 产品名 w600），下方 `NavigationRail`（`labelType: all`、`useIndicator: true`、透明背景），右侧 1px `VerticalDivider` 分隔。侧栏是常驻主导航，不是手机的旋转。
-- **内容区双栏**：页面内部用「左固定 380px + 32px 间距 + 右自适应」的模式——
-  - 今日页：左 = 录音状态卡 + 日期切换，右 = 时间轴（`today_page.dart`）；
-  - 搜索页：左 = 搜索框，右 = 结果列表（`search_page.dart`）；
+- **常驻侧栏**：`AdaptiveScaffold` 左侧 216px 品牌侧栏（中性底色：亮 = 暖纸本体 `EchoColors.sidebarLight`，暗 = `#141920` `EchoColors.sidebarDark`，不用 `surfaceContainerLow` 的紫灰 tint），顶部是品牌区（`audioWaveform` 琥珀图标 + 产品名衬线 w600），下方是**自绘行式导航**（`_SideNavItem`：16px 图标 + 文字同行、行高 ≥ 44、选中 = 浅底圆角胶囊 + 琥珀图标、右侧小号琥珀数字角标，Semantics selected 可达），底部常驻隐私注记（lock 图标 + 两行小字）。不用 `NavigationRail`——其「图标在上 label 在下」的胶囊形态与原型 `.side-nav` 不同。侧栏是常驻主导航，不是手机的旋转。
+- **内容区单列**：与原型一致，宽屏内容区也是一列、限宽居中——
+  - 今日页：内容 `maxWidth: 720`（`PageFrame`），页头一行（衬线日期 + 日期切换小箭头 + 状态胶囊 + 总结按钮）→ 副标题 → 横幅 → 过滤胶囊 → 内联状态卡 → 时间线（`today_page.dart`）；
+  - 搜索页：内容 `maxWidth: 720`，搜索框 → 建议行 / 结果列表（`search_page.dart`）；
   - 设置页：两组分栏，左右各一个 `Expanded`，中缝 32px（`settings_page.dart` 的 `_SettingsColumns`）。
 - **阅读行宽**：Markdown 正文限制 680px 居中（`summary_page.dart`）；片段详情整页限宽 760px（`segment_detail_page.dart`）。
 

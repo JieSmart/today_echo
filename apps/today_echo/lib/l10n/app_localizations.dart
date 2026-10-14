@@ -62,7 +62,8 @@ import 'app_localizations_zh.dart';
 /// be consistent with the languages listed in the AppLocalizations.supportedLocales
 /// property.
 abstract class AppLocalizations {
-  AppLocalizations(String locale) : localeName = intl.Intl.canonicalizedLocale(locale.toString());
+  AppLocalizations(String locale)
+    : localeName = intl.Intl.canonicalizedLocale(locale.toString());
 
   final String localeName;
 
@@ -70,7 +71,8 @@ abstract class AppLocalizations {
     return Localizations.of<AppLocalizations>(context, AppLocalizations);
   }
 
-  static const LocalizationsDelegate<AppLocalizations> delegate = _AppLocalizationsDelegate();
+  static const LocalizationsDelegate<AppLocalizations> delegate =
+      _AppLocalizationsDelegate();
 
   /// A list of this localizations delegate along with the default localizations
   /// delegates.
@@ -91,7 +93,10 @@ abstract class AppLocalizations {
       ];
 
   /// A list of this localizations delegate's supported locales.
-  static const List<Locale> supportedLocales = <Locale>[Locale('en'), Locale('zh')];
+  static const List<Locale> supportedLocales = <Locale>[
+    Locale('en'),
+    Locale('zh'),
+  ];
 
   /// No description provided for @tabToday.
   ///
@@ -396,8 +401,20 @@ abstract class AppLocalizations {
   /// No description provided for @sectionLlm.
   ///
   /// In zh, this message translates to:
-  /// **'大模型接口 · 仅总结时使用'**
+  /// **'大模型接口'**
   String get sectionLlm;
+
+  /// No description provided for @llmSectionDesc.
+  ///
+  /// In zh, this message translates to:
+  /// **'判定与总结共用，只发送文字'**
+  String get llmSectionDesc;
+
+  /// No description provided for @llmApiKeyDesc.
+  ///
+  /// In zh, this message translates to:
+  /// **'存放在系统安全存储，不进数据库'**
+  String get llmApiKeyDesc;
 
   /// No description provided for @sectionFeishu.
   ///
@@ -1652,9 +1669,34 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'说话人 {n}：{text}'**
   String speakerLine(int n, String text);
+
+  /// No description provided for @sidebarPrivacyNote.
+  ///
+  /// In zh, this message translates to:
+  /// **'录音与转写都在本机完成，音频永不离开这台设备。'**
+  String get sidebarPrivacyNote;
+
+  /// No description provided for @searchTryLabel.
+  ///
+  /// In zh, this message translates to:
+  /// **'试一试：'**
+  String get searchTryLabel;
+
+  /// No description provided for @searchSuggestions.
+  ///
+  /// In zh, this message translates to:
+  /// **'合同、晋中、妙搭、数字人、爬山、肖像授权'**
+  String get searchSuggestions;
+
+  /// No description provided for @unitMB.
+  ///
+  /// In zh, this message translates to:
+  /// **'{n} MB'**
+  String unitMB(int n);
 }
 
-class _AppLocalizationsDelegate extends LocalizationsDelegate<AppLocalizations> {
+class _AppLocalizationsDelegate
+    extends LocalizationsDelegate<AppLocalizations> {
   const _AppLocalizationsDelegate();
 
   @override
@@ -1663,7 +1705,8 @@ class _AppLocalizationsDelegate extends LocalizationsDelegate<AppLocalizations> 
   }
 
   @override
-  bool isSupported(Locale locale) => <String>['en', 'zh'].contains(locale.languageCode);
+  bool isSupported(Locale locale) =>
+      <String>['en', 'zh'].contains(locale.languageCode);
 
   @override
   bool shouldReload(_AppLocalizationsDelegate old) => false;

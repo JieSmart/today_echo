@@ -294,7 +294,12 @@ final class _TrashCardState extends ConsumerState<_TrashCard> {
                 OutlinedButton.icon(
                   key: const Key('purge-clip'),
                   onPressed: () => ref.read(triageActionsProvider).deleteNow(recording.id),
-                  style: OutlinedButton.styleFrom(foregroundColor: EchoColors.danger),
+                  style: OutlinedButton.styleFrom(
+                      foregroundColor: scheme.brightness == Brightness.dark
+                          ? EchoColors.danger
+                          : EchoColors.dangerInk,
+                      side: BorderSide(color: EchoColors.danger.withValues(alpha: 0.45)),
+                    ),
                   icon: const Icon(LucideIcons.x, size: 12),
                   label: Text(l10n.deleteClipNow),
                 ),
