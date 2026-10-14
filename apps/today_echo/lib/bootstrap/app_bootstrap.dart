@@ -17,6 +17,7 @@ import 'dart:io';
 import 'package:echo_core/echo_core.dart';
 import 'package:echo_data/echo_data.dart';
 import 'package:echo_speech/echo_speech.dart';
+import 'package:echo_summary/echo_summary.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
@@ -40,6 +41,7 @@ import '../services/retention_runner.dart';
 import '../services/startup_repair.dart';
 import '../services/summary_assembly.dart';
 import '../services/tiered_speech.dart';
+import '../services/triage_service.dart';
 import '../ui/playback/just_audio_playback.dart';
 import '../ui/providers/providers.dart';
 
@@ -235,11 +237,46 @@ final class AppBootstrap {
     }
 
     // ------------------------------------------------------------------
+    // 任务意义三分类：判定环节 + 用户动作 + 到期清理
+    // ------------------------------------------------------------------
+    // 判定器与总结共用同一条线：每次判定时按当前设置与密钥现组装 ClaudeTriageJudge。
+    Future<TriageDecision> judgeSegments({
+      required List<String> lines,
+      List<String> glossary = const [],
+    }) async {
+      final currentSettings = await settingsLoader();
+      final apiKey = await secrets.read(SecretKeys.llmApiKey);
+      if (apiKey == null || apiKey.isEmpty) {
+        throw const SummaryException('未配置大模型 API Key，请先在设置中填写');
+      }
+      final judge = ClaudeTriageJudge(config: buildLlmConfig(currentSettings, apiKey));
+      return judge.judge(lines: lines, glossary: glossary);
+    }
+
+    final triageRunner = SegmentTriageRunner(
+      recordings: recordings,
+      transcripts: transcripts,
+      judge: judgeSegments,
+      loadSettings: settingsLoader,
+      onError: _logError,
+    );
+    final triageActions = RecordingTriageActions(
+      recordings: recordings,
+      // 设置模型尚无 trashRetentionDays 字段，先用默认 30 天；字段加入后
+      // 在这里改为从 settingsLoader 读取。
+      onError: _logError,
+    );
+    final trashPurge = TrashPurgeRunner(recordings: recordings, onError: _logError);
+
+    // ------------------------------------------------------------------
     // 触发编排、保留策略、启动修复
     // ------------------------------------------------------------------
     final orchestrator = PipelineOrchestrator(
       recorder: recorder,
       pipeline: processor.processPending,
+      // 后处理（completed 落库）完成后追加任务意义判定；
+      // 「仅充电时处理」由后处理门控，判定作为其后续步骤自然跟随。
+      followUps: [triageRunner.processCompleted],
       powerState: powerState,
       diskWatchdog: isAndroid
           ? DiskWatchdog(
@@ -261,6 +298,8 @@ final class AppBootstrap {
 
     final retention = RetentionRunner(
       cleaner: RetentionCleaner(recordings: recordings, fileDeleter: const _IoFileDeleter()),
+      // 「最近删除」到期清理与保留清理同一节奏（启动一次 + 每 24 小时一次）。
+      purgeTrash: trashPurge.scanAll,
       loadSettings: settingsLoader,
       onError: _logError,
     );
@@ -347,6 +386,7 @@ final class AppBootstrap {
       modelManagerProvider.overrideWithValue(modelManager),
       permissionGatewayProvider.overrideWithValue(const RealPermissionGateway()),
       audioPlaybackFactoryProvider.overrideWithValue(JustAudioPlayback.new),
+      triageActionsProvider.overrideWithValue(triageActions),
     ];
 
     return AppAssembly(
