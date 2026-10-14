@@ -230,6 +230,18 @@ void main() {
     await tester.pumpAndSettle();
     expect(saved.last.glossary, isEmpty);
   });
+
+  testWidgets('设置行窄宽度与大字号下折行，不右溢出（_SettingsRow Wrap 回归）', (tester) async {
+    final backend = await onboardedBackend();
+    // 窄宽度 + 1.4 倍字号：LLM 行的 240px 输入框与长 label 同行放不下，
+    // 应折为上下两行而不是 RenderFlex 溢出。
+    setWindowSize(tester, const Size(360, 4000));
+    tester.platformDispatcher.textScaleFactorTestValue = 1.4;
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    await pumpPage(tester, const SettingsPage(), backend.overrides);
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+  });
 }
 
 /// 包装 DemoSettingsRepository，记录每次 save 的值。
@@ -253,4 +265,5 @@ final class _CaptureRepo implements SettingsRepository {
 
   @override
   Stream<AppSettings> watch() => _inner.watch();
+
 }

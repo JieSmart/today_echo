@@ -123,22 +123,31 @@ final class _SettingsRow extends StatelessWidget {
             ? null
             : Border(bottom: BorderSide(color: dark ? EchoColors.lineSoft : scheme.outlineVariant)),
       ),
-      child: Row(
-        children: [
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(title, style: text.bodyMedium?.copyWith(fontWeight: FontWeight.w500)),
-                if (desc != null) ...[
-                  const SizedBox(height: 1),
-                  Text(desc!, style: text.labelSmall?.copyWith(color: scheme.onSurfaceVariant)),
+      // 行内容放不下一行时自动折行（label 与 trailing 各占一行），
+      // 不再右溢出；放得下时 label 左、trailing 右对齐同行。
+      child: LayoutBuilder(
+        builder: (context, constraints) => Wrap(
+          alignment: WrapAlignment.spaceBetween,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          spacing: 14,
+          runSpacing: 10,
+          children: [
+            ConstrainedBox(
+              constraints: BoxConstraints(maxWidth: constraints.maxWidth),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(title, style: text.bodyMedium?.copyWith(fontWeight: FontWeight.w500)),
+                  if (desc != null) ...[
+                    const SizedBox(height: 1),
+                    Text(desc!, style: text.labelSmall?.copyWith(color: scheme.onSurfaceVariant)),
+                  ],
                 ],
-              ],
+              ),
             ),
-          ),
-          if (trailing != null) ...[const SizedBox(width: 14), trailing!],
-        ],
+            ?trailing,
+          ],
+        ),
       ),
     );
     if (onTap == null) {
