@@ -3,7 +3,6 @@ library;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:intl/intl.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../../l10n/app_localizations.dart';
@@ -35,7 +34,11 @@ final class DateSwitcher extends ConsumerWidget {
         Expanded(
           child: Center(
             child: Text(
-              formatDate(_startOfDay, locale: Intl.getCurrentLocale()),
+              // 跟随界面语言（而非机器 locale），避免中文界面里混出英文日期。
+              formatDate(
+                _startOfDay,
+                locale: Localizations.maybeLocaleOf(context)?.toString(),
+              ),
               style: Theme.of(context).textTheme.titleMedium?.copyWith(
                 fontWeight: FontWeight.w600,
                 fontFeatures: const [FontFeature.tabularFigures()],
