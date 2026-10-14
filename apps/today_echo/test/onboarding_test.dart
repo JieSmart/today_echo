@@ -46,7 +46,7 @@ void main() {
     await tester.tap(find.byKey(const Key('onboarding-finish')));
     await tester.pumpAndSettle();
     expect((await backend.settings.load()).onboardingDone, isTrue);
-    expect(find.text('已停止'), findsOneWidget);
+    expect(find.text('已停止'), findsWidgets); // 状态胶囊 + 状态卡
   });
 
   testWidgets('授权按钮调用 gateway 申请麦克风与通知权限', (tester) async {
@@ -75,7 +75,7 @@ void main() {
     final backend = await onboardedBackend();
     await pumpApp(tester, backend);
     expect(find.text('隐私说明'), findsNothing);
-    expect(find.text('已停止'), findsOneWidget);
+    expect(find.text('已停止'), findsWidgets); // 状态胶囊 + 状态卡
   });
 
   testWidgets('窄屏（手机）下引导模型页不溢出', (tester) async {

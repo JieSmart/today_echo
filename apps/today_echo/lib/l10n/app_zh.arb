@@ -359,6 +359,18 @@
             }
         }
     },
+    "todaySummaryButtonNoCount": "总结今天",
+    "todayHeadDate": "{month}月{day}日",
+    "@todayHeadDate": {
+        "placeholders": {
+            "month": {
+                "type": "int"
+            },
+            "day": {
+                "type": "int"
+            }
+        }
+    },
     "todaySubConfirmed": "已确认 {confirmed} 段正事 · {pending} 段待你确认 · 点击卡片展开文字稿",
     "@todaySubConfirmed": {
         "placeholders": {

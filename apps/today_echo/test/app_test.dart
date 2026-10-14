@@ -27,18 +27,18 @@ void main() {
     await tester.tap(find.byKey(const Key('onboarding-finish')).hitTestable().first);
     await tester.pumpAndSettle();
 
-    expect(find.text('已停止'), findsOneWidget);
+    // 状态胶囊与录音状态卡都显示「已停止」。
+    expect(find.text('已停止'), findsWidgets);
   });
 
-  testWidgets('今日时间轴点击片段 → 片段详情', (tester) async {
+  testWidgets('今日时间轴点击片段 → 展开文字稿', (tester) async {
     final backend = await onboardedBackend();
     setWindowSize(tester, const Size(900, 1000));
     await pumpApp(tester, backend);
 
-    // 点击时间轴第一个片段（09:00 开始、时长 3:12 的已转写片段）。
-    await tester.tap(find.text('09:00'));
+    // 点击时间轴第一个片段（09:00 开始、时长 3:12 的已转写片段）展开文字稿。
+    await tester.tap(find.textContaining('09:00 – 09:03'));
     await tester.pumpAndSettle();
-
-    expect(find.text('片段详情'), findsOneWidget);
+    expect(find.text('今天的站会先过一遍进展。'), findsOneWidget);
   });
 }
