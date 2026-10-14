@@ -17,6 +17,7 @@ import '../../models/model_setup_format.dart';
 import '../../providers/providers.dart';
 import '../../widgets/format.dart';
 import '../../widgets/page_layout.dart';
+import '../../widgets/privacy_flow.dart';
 
 /// 设置页。
 final class SettingsPage extends ConsumerWidget {
@@ -213,6 +214,7 @@ final class _SettingsFormState extends ConsumerState<_SettingsForm> {
             _TextField(
               textFieldKey: const Key('llm-base-url'),
               label: l10n.llmBaseUrl,
+              helperText: l10n.llmBaseUrlDesc,
               initialValue: settings.llmBaseUrl,
               onSubmit: (v) => _save((s) => s.copyWith(llmBaseUrl: v.trim())),
             ),
@@ -332,6 +334,45 @@ final class _SettingsFormState extends ConsumerState<_SettingsForm> {
           onChanged: (v) => _save((s) => s.copyWith(denoisedRetentionDays: v.round())),
         ),
       ),
+      // 最近删除保留（原型 Stepper：1–90 天，步进 5）。
+      ListTile(
+        key: const Key('trash-retention'),
+        title: Text(l10n.keepTrashDays),
+        trailing: FittedBox(
+          fit: BoxFit.scaleDown,
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              IconButton(
+                key: const Key('trash-retention-minus'),
+                tooltip: '−',
+                onPressed: settings.trashRetentionDays > 1
+                    ? () => _saveAndNotify(
+                        (s) =>
+                            s.copyWith(trashRetentionDays: (s.trashRetentionDays - 5).clamp(1, 90)),
+                      )
+                    : null,
+                icon: const Icon(LucideIcons.minus, size: 16),
+              ),
+              Text(
+                l10n.trashDaysUnit(settings.trashRetentionDays),
+                style: const TextStyle(fontFeatures: [FontFeature.tabularFigures()]),
+              ),
+              IconButton(
+                key: const Key('trash-retention-plus'),
+                tooltip: '+',
+                onPressed: settings.trashRetentionDays < 90
+                    ? () => _saveAndNotify(
+                        (s) =>
+                            s.copyWith(trashRetentionDays: (s.trashRetentionDays + 5).clamp(1, 90)),
+                      )
+                    : null,
+                icon: const Icon(LucideIcons.plus, size: 16),
+              ),
+            ],
+          ),
+        ),
+      ),
       ListTile(
         key: const Key('min-free-space'),
         title: Text(l10n.minFreeSpace),
@@ -381,6 +422,10 @@ final class _SettingsFormState extends ConsumerState<_SettingsForm> {
     ]);
 
     final privacyGroup = _SettingsSection(title: l10n.sectionPrivacy, children: [
+      Padding(
+        padding: const EdgeInsets.fromLTRB(16, 16, 16, 4),
+        child: PrivacyFlowWidget(compact: !isWideContent(context)),
+      ),
       ListTile(leading: const Icon(LucideIcons.check), title: Text(l10n.privacyNote)),
     ]);
 
@@ -528,12 +573,16 @@ final class _TextField extends StatefulWidget {
     this.initialValue,
     this.obscureText = false,
     this.textFieldKey,
+    this.helperText,
   });
 
   final String label;
   final String? initialValue;
   final bool obscureText;
   final Key? textFieldKey;
+
+  /// 输入框下方的说明小字（如协议兼容性说明）。
+  final String? helperText;
   final Future<void> Function(String value) onSubmit;
 
   @override
@@ -568,7 +617,7 @@ final class _TextFieldState extends State<_TextField> {
       controller: _controller,
       focusNode: _focus,
       obscureText: widget.obscureText,
-      decoration: InputDecoration(labelText: widget.label),
+      decoration: InputDecoration(labelText: widget.label, helperText: widget.helperText),
       onSubmitted: (v) => widget.onSubmit(v),
     );
   }

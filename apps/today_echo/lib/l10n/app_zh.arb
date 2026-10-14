@@ -60,6 +60,14 @@
             }
         }
     },
+    "speakerCount": "{n} 人",
+    "@speakerCount": {
+        "placeholders": {
+            "n": {
+                "type": "int"
+            }
+        }
+    },
     "noAudioFile": "找不到音频文件",
     "regenerate": "重新生成",
     "generateNow": "立即生成",
@@ -81,7 +89,7 @@
     "sectionRecording": "录音",
     "sectionSummary": "总结",
     "sectionGlossary": "术语表",
-    "sectionLlm": "大模型",
+    "sectionLlm": "大模型接口 · 仅总结时使用",
     "sectionFeishu": "飞书",
     "sectionStorage": "存储",
     "sectionModel": "模型",
@@ -101,6 +109,7 @@
     "addTerm": "添加术语",
     "delete": "删除",
     "llmBaseUrl": "服务地址",
+    "llmBaseUrlDesc": "Anthropic Messages 协议兼容端点",
     "llmModel": "模型名",
     "llmApiKey": "API Key",
     "save": "保存",

@@ -114,6 +114,11 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String speakerCount(int n) {
+    return '$n people';
+  }
+
+  @override
   String get noAudioFile => 'Audio file not found';
 
   @override
@@ -159,7 +164,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get sectionGlossary => 'Glossary';
 
   @override
-  String get sectionLlm => 'LLM';
+  String get sectionLlm => 'LLM API · Used only for summaries';
 
   @override
   String get sectionFeishu => 'Feishu';
@@ -198,6 +203,10 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get llmBaseUrl => 'Base URL';
+
+  @override
+  String get llmBaseUrlDesc =>
+      'Anthropic Messages protocol-compatible endpoint';
 
   @override
   String get llmModel => 'Model';
@@ -439,7 +448,8 @@ class AppLocalizationsEn extends AppLocalizations {
   String get envNetworkReachable => 'reachable';
 
   @override
-  String get envNetworkDown => 'Neither download source is reachable. Check your connection.';
+  String get envNetworkDown =>
+      'Neither download source is reachable. Check your connection.';
 
   @override
   String envDiskFree(String size) {
@@ -596,7 +606,8 @@ class AppLocalizationsEn extends AppLocalizations {
       'Unconfirmed clips never join the summary · classification requests send text only, never audio';
 
   @override
-  String get sortTrashNote => 'Purged after expiry · recovered clips return to To confirm';
+  String get sortTrashNote =>
+      'Purged after expiry · recovered clips return to To confirm';
 
   @override
   String get confirmClip => 'It\'s work, join summary';
@@ -620,13 +631,15 @@ class AppLocalizationsEn extends AppLocalizations {
   String get recoverClipDone => 'Recovered';
 
   @override
-  String get recoverClipDoneBody => 'The clip is back in To confirm, awaiting your call';
+  String get recoverClipDoneBody =>
+      'The clip is back in To confirm, awaiting your call';
 
   @override
   String get confirmClipDone => 'Confirmed as work';
 
   @override
-  String get confirmClipDoneBody => 'This conversation will join today\'s summary';
+  String get confirmClipDoneBody =>
+      'This conversation will join today\'s summary';
 
   @override
   String get rejectClipDone => 'Moved to Recently Deleted';
@@ -676,7 +689,8 @@ class AppLocalizationsEn extends AppLocalizations {
   String get sumEmptyTitle => 'No conversations recorded today';
 
   @override
-  String get sumEmptyBody => 'No transcript to summarize; the model was not called.';
+  String get sumEmptyBody =>
+      'No transcript to summarize; the model was not called.';
 
   @override
   String get sumBackToToday => 'Back to Today';
@@ -693,7 +707,8 @@ class AppLocalizationsEn extends AppLocalizations {
   String get sumGenerate => 'Generate today\'s summary';
 
   @override
-  String get sumGlossaryNote => 'Your glossary travels with the transcripts to fix proper nouns';
+  String get sumGlossaryNote =>
+      'Your glossary travels with the transcripts to fix proper nouns';
 
   @override
   String sumStepAssemble(int count) {
@@ -704,7 +719,8 @@ class AppLocalizationsEn extends AppLocalizations {
   String get sumStepSend => 'Sending text to your configured LLM';
 
   @override
-  String get sumStepSave => 'Generating the Markdown summary and saving locally';
+  String get sumStepSave =>
+      'Generating the Markdown summary and saving locally';
 
   @override
   String get sumGenerating => 'Generating today\'s summary…';
@@ -749,7 +765,8 @@ class AppLocalizationsEn extends AppLocalizations {
   String get denoisePreparing => 'Denoise engine warming up';
 
   @override
-  String get denoiseBannerTitle => 'Denoise engine warming up, recording not started';
+  String get denoiseBannerTitle =>
+      'Denoise engine warming up, recording not started';
 
   @override
   String get denoiseBannerBody =>
@@ -819,7 +836,8 @@ class AppLocalizationsEn extends AppLocalizations {
   String get privacyFlowOnlyText => 'Text only';
 
   @override
-  String get privacyFlowWhenSummary => 'Classification per clip · summary on your tap';
+  String get privacyFlowWhenSummary =>
+      'Classification per clip · summary on your tap';
 
   @override
   String get privacyFlowRemoteTitle => 'Your LLM';

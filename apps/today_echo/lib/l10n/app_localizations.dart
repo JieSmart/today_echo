@@ -62,7 +62,8 @@ import 'app_localizations_zh.dart';
 /// be consistent with the languages listed in the AppLocalizations.supportedLocales
 /// property.
 abstract class AppLocalizations {
-  AppLocalizations(String locale) : localeName = intl.Intl.canonicalizedLocale(locale.toString());
+  AppLocalizations(String locale)
+    : localeName = intl.Intl.canonicalizedLocale(locale.toString());
 
   final String localeName;
 
@@ -70,7 +71,8 @@ abstract class AppLocalizations {
     return Localizations.of<AppLocalizations>(context, AppLocalizations);
   }
 
-  static const LocalizationsDelegate<AppLocalizations> delegate = _AppLocalizationsDelegate();
+  static const LocalizationsDelegate<AppLocalizations> delegate =
+      _AppLocalizationsDelegate();
 
   /// A list of this localizations delegate along with the default localizations
   /// delegates.
@@ -91,7 +93,10 @@ abstract class AppLocalizations {
       ];
 
   /// A list of this localizations delegate's supported locales.
-  static const List<Locale> supportedLocales = <Locale>[Locale('en'), Locale('zh')];
+  static const List<Locale> supportedLocales = <Locale>[
+    Locale('en'),
+    Locale('zh'),
+  ];
 
   /// No description provided for @tabToday.
   ///
@@ -285,6 +290,12 @@ abstract class AppLocalizations {
   /// **'说话人 {n}'**
   String speaker(int n);
 
+  /// No description provided for @speakerCount.
+  ///
+  /// In zh, this message translates to:
+  /// **'{n} 人'**
+  String speakerCount(int n);
+
   /// No description provided for @noAudioFile.
   ///
   /// In zh, this message translates to:
@@ -372,7 +383,7 @@ abstract class AppLocalizations {
   /// No description provided for @sectionLlm.
   ///
   /// In zh, this message translates to:
-  /// **'大模型'**
+  /// **'大模型接口 · 仅总结时使用'**
   String get sectionLlm;
 
   /// No description provided for @sectionFeishu.
@@ -446,6 +457,12 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'服务地址'**
   String get llmBaseUrl;
+
+  /// No description provided for @llmBaseUrlDesc.
+  ///
+  /// In zh, this message translates to:
+  /// **'Anthropic Messages 协议兼容端点'**
+  String get llmBaseUrlDesc;
 
   /// No description provided for @llmModel.
   ///
@@ -1594,7 +1611,8 @@ abstract class AppLocalizations {
   String get onboardMinutes;
 }
 
-class _AppLocalizationsDelegate extends LocalizationsDelegate<AppLocalizations> {
+class _AppLocalizationsDelegate
+    extends LocalizationsDelegate<AppLocalizations> {
   const _AppLocalizationsDelegate();
 
   @override
@@ -1603,7 +1621,8 @@ class _AppLocalizationsDelegate extends LocalizationsDelegate<AppLocalizations> 
   }
 
   @override
-  bool isSupported(Locale locale) => <String>['en', 'zh'].contains(locale.languageCode);
+  bool isSupported(Locale locale) =>
+      <String>['en', 'zh'].contains(locale.languageCode);
 
   @override
   bool shouldReload(_AppLocalizationsDelegate old) => false;

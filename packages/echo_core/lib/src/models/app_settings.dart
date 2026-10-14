@@ -17,6 +17,7 @@ final class AppSettings {
     this.feishuReceiveIdType = 'open_id',
     this.rawRetentionDays = 30,
     this.denoisedRetentionDays = 90,
+    this.trashRetentionDays = 30,
     this.minFreeSpaceMb = 2048,
     this.processOnlyWhenCharging = false,
     this.launchAtStartup = true,
@@ -57,6 +58,9 @@ final class AppSettings {
   /// 降噪音频保留天数。文字稿与总结永久保留。
   final int denoisedRetentionDays;
 
+  /// 「最近删除」片段保留天数（1–90）；到期连文字带音频彻底删除。
+  final int trashRetentionDays;
+
   /// 磁盘剩余空间低于此值（MB）时暂停录音。
   final int minFreeSpaceMb;
 
@@ -88,6 +92,7 @@ final class AppSettings {
     String? feishuReceiveIdType,
     int? rawRetentionDays,
     int? denoisedRetentionDays,
+    int? trashRetentionDays,
     int? minFreeSpaceMb,
     bool? processOnlyWhenCharging,
     bool? launchAtStartup,
@@ -107,6 +112,7 @@ final class AppSettings {
     feishuReceiveIdType: feishuReceiveIdType ?? this.feishuReceiveIdType,
     rawRetentionDays: rawRetentionDays ?? this.rawRetentionDays,
     denoisedRetentionDays: denoisedRetentionDays ?? this.denoisedRetentionDays,
+    trashRetentionDays: trashRetentionDays ?? this.trashRetentionDays,
     minFreeSpaceMb: minFreeSpaceMb ?? this.minFreeSpaceMb,
     processOnlyWhenCharging: processOnlyWhenCharging ?? this.processOnlyWhenCharging,
     launchAtStartup: launchAtStartup ?? this.launchAtStartup,
@@ -137,6 +143,7 @@ final class AppSettings {
       feishuReceiveIdType: pick('feishuReceiveIdType', d.feishuReceiveIdType),
       rawRetentionDays: pick('rawRetentionDays', d.rawRetentionDays),
       denoisedRetentionDays: pick('denoisedRetentionDays', d.denoisedRetentionDays),
+      trashRetentionDays: pick('trashRetentionDays', d.trashRetentionDays),
       minFreeSpaceMb: pick('minFreeSpaceMb', d.minFreeSpaceMb),
       processOnlyWhenCharging: pick('processOnlyWhenCharging', d.processOnlyWhenCharging),
       launchAtStartup: pick('launchAtStartup', d.launchAtStartup),
@@ -159,6 +166,7 @@ final class AppSettings {
     'feishuReceiveIdType': feishuReceiveIdType,
     'rawRetentionDays': rawRetentionDays,
     'denoisedRetentionDays': denoisedRetentionDays,
+    'trashRetentionDays': trashRetentionDays,
     'minFreeSpaceMb': minFreeSpaceMb,
     'processOnlyWhenCharging': processOnlyWhenCharging,
     'launchAtStartup': launchAtStartup,
@@ -181,6 +189,7 @@ final class AppSettings {
       other.feishuReceiveIdType == feishuReceiveIdType &&
       other.rawRetentionDays == rawRetentionDays &&
       other.denoisedRetentionDays == denoisedRetentionDays &&
+      other.trashRetentionDays == trashRetentionDays &&
       other.minFreeSpaceMb == minFreeSpaceMb &&
       other.processOnlyWhenCharging == processOnlyWhenCharging &&
       other.launchAtStartup == launchAtStartup &&
@@ -203,6 +212,7 @@ final class AppSettings {
     feishuReceiveIdType,
     rawRetentionDays,
     denoisedRetentionDays,
+    trashRetentionDays,
     minFreeSpaceMb,
     processOnlyWhenCharging,
     launchAtStartup,

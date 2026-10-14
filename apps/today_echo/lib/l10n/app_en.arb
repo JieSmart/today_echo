@@ -59,6 +59,14 @@
             }
         }
     },
+    "speakerCount": "{n} people",
+    "@speakerCount": {
+        "placeholders": {
+            "n": {
+                "type": "int"
+            }
+        }
+    },
     "noAudioFile": "Audio file not found",
     "regenerate": "Regenerate",
     "generateNow": "Generate now",
@@ -80,7 +88,7 @@
     "sectionRecording": "Recording",
     "sectionSummary": "Summary",
     "sectionGlossary": "Glossary",
-    "sectionLlm": "LLM",
+    "sectionLlm": "LLM API · Used only for summaries",
     "sectionFeishu": "Feishu",
     "sectionStorage": "Storage",
     "sectionModel": "Models",
@@ -100,6 +108,7 @@
     "addTerm": "Add term",
     "delete": "Delete",
     "llmBaseUrl": "Base URL",
+    "llmBaseUrlDesc": "Anthropic Messages protocol-compatible endpoint",
     "llmModel": "Model",
     "llmApiKey": "API Key",
     "save": "Save",
