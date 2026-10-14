@@ -152,7 +152,7 @@ final class AcceptanceApp {
     AppSettings settings = const AppSettings(),
     RecordingNotifier? notifier,
   }) {
-    final generator = OpenAiCompatibleSummaryGenerator(
+    final generator = ClaudeSummaryGenerator(
       config: LlmConfig(
         baseUrl: server.baseUrl,
         model: settings.llmModel,

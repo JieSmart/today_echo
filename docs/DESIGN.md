@@ -1,13 +1,15 @@
 # Design — 今日回响
 
-本文档从已落地代码反推本应用的视觉设计系统。所有 token 与规则均可在代码中找到出处；产品层面的视觉承诺以 [`PRODUCT.md`](PRODUCT.md) 的 Brand Commitments 为准。
+本文档从已落地代码反推本应用的视觉设计系统。所有 token 与规则均可在代码中找到出处；无绿色、无多色渐变、红橙只属于「录音中」、不使用 Material 风格设计语言等视觉承诺由本文档统一维护。
+
+> §7 记录了 `docs/今日回响 产品设计原型/`（2026-10-14 新增的可交互设计原型）给出的下一版视觉方向与差异清单；§1–6 描述的是当前已落地代码的设计系统，两者冲突之处以 §7.4「待决事项」为准逐项裁决。
 
 ---
 
 ## 1. 设计理念
 
 - **安静**：界面平时近乎无彩——暖纸灰或深夜蓝黑底上只有墨色文字与发丝线，App 常驻后台但不抢注意力（`apps/today_echo/lib/ui/theme/theme.dart` 文件头注释）。
-- **纸感**：亮色主题是暖纸灰 `#F1EEE8`，像一本纸上的日记；界面语言是「描边块 + 行式列表 + 留白」，不是 Material 默认的投影卡片（PRODUCT.md Brand Commitments）。
+- **纸感**：亮色主题是暖纸灰 `#F1EEE8`，像一本纸上的日记；界面语言是「描边块 + 行式列表 + 留白」，不使用 Material 风格设计语言（不用其投影卡片、tonal 色彩与默认组件气质）。
 - **状态即颜色**：颜色是状态信号而不是装饰。红橙 `#C9412E` 出现，就代表「正在录音」；靛紫 `#5B5BD6` 出现，就代表「这里可以交互/已被选中」。
 - **名字的意象**：「今日回响」——一天的声音在夜里回响成文字；模型页保留深夜底「回响光环」作为这一意象的具象表达（`apps/today_echo/lib/ui/models/aurora.dart`）。
 
@@ -43,12 +45,17 @@
 | `EchoColors.nightMuted` | `#8A8F98` | 暗色次要文字（`onSurfaceVariant`） |
 | `EchoColors.nightHairline` | `#14FFFFFF`（8% 白） | 暗色发丝线（`outlineVariant` / divider） |
 
-### 2.4 卡片底色（`EchoTheme._build` 的 cardTheme）
+### 2.4 分层底色（`EchoTheme._build`，已中和 Material You tonal 残留）
 
-| 场景 | 值 |
-|---|---|
-| 亮色 | `Colors.white` |
-| 暗色 | `#1B1E24` |
+`ColorScheme` 的 surfaceContainer 系列已被整体中和为中性灰阶——亮色不发灰、暗色不发紫，分层不再带 Material You 的紫灰 tint（`theme.dart` 注释）。新增 `EchoColors.sidebarLight`（= `paper` 暖纸本体，分层靠描边）与 `EchoColors.sidebarDark`（`#1B1E24`，比夜底略浅半档）：
+
+| 场景 | 亮色 | 暗色 |
+|---|---|---|
+| 卡片（cardTheme） | `Colors.white` | `EchoColors.sidebarDark`（`#1B1E24`） |
+| 宽屏侧栏（`adaptive_scaffold.dart` 直接取 `EchoColors.sidebarLight/Dark`） | 暖纸本体 | `#1B1E24` |
+| `surfaceContainerLowest` | `paper` | `night` |
+| `surfaceContainerLow` | `sidebarLight` | `sidebarDark` |
+| `surfaceContainer` / `High` / `Highest` | `Colors.white` | `sidebarDark` |
 
 ### 2.5 「回响 · 极光」配色（模型下载页专属，`apps/today_echo/lib/ui/models/aurora.dart` 的 `Aurora`）
 
@@ -67,13 +74,13 @@
 | `Aurora.warn` | `#FFC46B` | 警告 |
 | `Aurora.danger` | `#FF6B7D` | 危险 |
 
-（`Aurora.cyan` `#4FD1E8` 已定义但当前仅作色板预留，未用于强调元素。）
+（`Aurora.cyan` `#4FD1E8` 不做强调色，只用于「通过/完成」对勾：模型页环境检查 `CheckLevel.ok` 与文件下载完成的 check 图标，`model_setup_panel.dart` / `onboarding_page.dart`。）
 
 ### 2.6 用色规则
 
 1. **红橙只属于「录音中」**：录制点、波形、录音计时块。监听中/暂停/停止一律回到 `onSurfaceVariant` 灰（`recording_status_card.dart` 的 phase→accent switch）。
 2. **靛紫只做交互态**：选中、链接、开关、命中高亮、已转写徽标底（primaryContainer）。不做纯装饰。
-3. **无绿色**：用户明确不喜欢，任何场景不引入绿色（PRODUCT.md）。
+3. **无绿色**：用户明确不喜欢，任何场景不引入绿色。
 4. **无多色渐变**：光环、按钮、文字不用渐变；进度环从头到尾是单一紫色。背景辉光是单色径向淡出（`RadialGradient` 单色 → alpha 0），不算多色渐变。
 5. 界面元素优先取 `ColorScheme` 语义角色（`surface` / `onSurfaceVariant` / `outlineVariant` / `primaryContainer`…），不要硬编码 hex；硬编码 hex 只允许出现在 `EchoColors` / `Aurora` 两处定义里。
 
@@ -94,7 +101,7 @@
 
 ### 3.2 宽屏骨架（≥ 840）
 
-- **常驻侧栏**：`AdaptiveScaffold` 左侧 216px 品牌侧栏（`surfaceContainerLow` 底），顶部是品牌区（`audioWaveform` 图标 22 + 产品名 w600），下方 `NavigationRail`（`labelType: all`、`useIndicator: true`、透明背景），右侧 1px `VerticalDivider` 分隔。侧栏是常驻主导航，不是手机的旋转。
+- **常驻侧栏**：`AdaptiveScaffold` 左侧 216px 品牌侧栏（中性底色：亮 = 暖纸本体 `EchoColors.sidebarLight`，暗 = `#1B1E24` `EchoColors.sidebarDark`，不用 `surfaceContainerLow` 的紫灰 tint），顶部是品牌区（`audioWaveform` 图标 22 + 产品名 w600），下方 `NavigationRail`（`labelType: all`、`useIndicator: true`、透明背景），右侧 1px `VerticalDivider` 分隔。侧栏是常驻主导航，不是手机的旋转。
 - **内容区双栏**：页面内部用「左固定 380px + 32px 间距 + 右自适应」的模式——
   - 今日页：左 = 录音状态卡 + 日期切换，右 = 时间轴（`today_page.dart`）；
   - 搜索页：左 = 搜索框，右 = 结果列表（`search_page.dart`）；
@@ -136,7 +143,7 @@
 
 | 状态 | 容器 | 录制点（10px 圆） | 其他 |
 |---|---|---|---|
-| 录音中 | **墨黑块** `EchoColors.paperInk`，无边框，radius 20 | **红橙** `#C9412E`，呼吸 | 标题白色 w600；右侧大号计时白色 `headlineSmall` + tabular figures；波形红橙；按钮底白 12% + 白图标 |
+| 录音中 | **墨黑块** `EchoColors.paperInk`，无边框，radius 20 | **红橙** `#C9412E` | 标题白色 w600；右侧大号计时白色 `headlineSmall` + tabular figures；波形红橙；按钮底白 12% + 白图标 |
 | 监听中 | 暖纸底 + 描边 | 暖灰常亮（`onSurfaceVariant`） | 波形用主色（靛紫） |
 | 已暂停 | 暖纸底 + 描边 | `outlineVariant` | 显示暂停原因（`onSurfaceVariant`） |
 | 已停止 | 暖纸底 + 描边 | `outlineVariant` | — |
@@ -153,11 +160,11 @@
 
 ### 4.4 状态徽标（`apps/today_echo/lib/ui/widgets/status_badge.dart`）
 
-小圆角胶囊（radius 999，padding `h8 v2`，`labelSmall`），文字徽标为主：
+小圆角胶囊（radius 999，padding `h8 v2`，`labelSmall`），文字徽标为主；中性状态底为 `surface` + 1px `outlineVariant` 细描边，不再用 `surfaceContainerHighest` 的紫灰 tint（`status_badge.dart` 注释）：
 
 | 状态 | 底 | 字 |
 |---|---|---|
-| 待处理 / 已降噪 | `surfaceContainerHighest` | `onSurfaceVariant` |
+| 待处理 / 已降噪 | `surface` + `outlineVariant` 描边 | `onSurfaceVariant` |
 | 已转写 | `primaryContainer` | `onPrimaryContainer`（唯一带主色底的徽标） |
 | 失败 | `EchoColors.error` 12% alpha | `EchoColors.error` |
 
@@ -174,23 +181,24 @@
 | 层级 | 组件 | 场景 |
 |---|---|---|
 | 主要确认 | `FilledButton`（图标用 18px Lucide） | 空态「立即生成」、对话框「好」 |
-| 次要操作 | `OutlinedButton.icon` | 重新生成、打开飞书链接、倍速切换 |
+| 次要操作 | `OutlinedButton`（无图标）/ `OutlinedButton.icon` | 倍速切换、重新生成、打开飞书链接 |
 | 行内/弱操作 | `TextButton` | 「立即处理」、取消、复制链接 |
 | 大开关 | `IconButton.filledTonal` | 录音状态卡的麦克风/停止按钮（录音中底改白 12%） |
 | 播放 | `IconButton.filled` | 片段详情的播放/暂停 |
+| 极光页专属 | `AuroraButton`（自绘胶囊：实心白底 / outlined 白 12% 底 + 细边） | 模型下载与首次引导页（`model_setup_panel.dart`、`onboarding_page.dart`） |
 | 输入框 | `InputDecorationTheme(border: OutlineInputBorder())` | 全局统一描边输入框（`theme.dart`） |
 
 ### 4.7 其他全局约定
 
 - AppBar：透明背景、`elevation: 0`、`scrolledUnderElevation: 0`、`surfaceTintColor` 透明、标题左对齐（`theme.dart`）。
 - 空态：居中列 = 40px Lucide 图标（`scheme.outline` 色）+ 8/12px 间距 + `onSurfaceVariant` 文案 + （可选）行动按钮（`today_page.dart` / `summary_page.dart`）。
-- 图标统一 Lucide（`lucide_icons_flutter`）；所有图标按钮带 `semanticLabel`/tooltip；对比度 ≥ AA；支持字号放大到 200% 不溢出（PRODUCT.md Accessibility）。
+- 图标统一 Lucide（`lucide_icons_flutter`）；所有图标按钮带 `semanticLabel`/tooltip；对比度 ≥ AA；支持字号放大到 200% 不溢出（见 `today_page.dart` 注释）。
 
 ---
 
 ## 5. 两套主题：何时亮、何时暗
 
-- **跟系统**：`MaterialApp` 同时注册 `theme: EchoTheme.light()` 与 `darkTheme: EchoTheme.dark()`，不指定 `themeMode`，默认 `ThemeMode.system`——亮暗完全跟随系统设置（`apps/today_echo/lib/ui/app.dart`），App 内不提供手动主题开关。
+- **跟系统**：`MaterialApp` 同时注册 `theme: EchoTheme.light()` 与 `darkTheme: EchoTheme.dark()`；`themeMode` 由 `TodayEchoApp` 构造参数传入、默认 `ThemeMode.system`（`apps/today_echo/lib/ui/app.dart`）。`AppSettings` 没有主题字段，App 内不提供手动主题开关，亮暗完全跟随系统设置。
 - **亮色（暖纸灰 `#F1EEE8`）**：白天线下开会、MacBook 常亮桌面的主场景。
 - **暗色（深夜蓝黑 `#14161A`）**：晚上回看「今天干了什么」的场景——产品定位就是「夜里回响成文字」，系统切暗色时 App 自然进入夜色。
 - **例外**：
@@ -202,9 +210,57 @@
 ## 6. 反例清单（明确不要做）
 
 1. **不要绿色**——用户明确不喜欢，任何状态/图表/徽标都不引入绿色。
-2. **不要双色/多色渐变**——进度环、按钮、文字都不用渐变；进度强调从头到尾单一紫色（PRODUCT.md；`aurora.dart` 的 `ring` 注释）。
-3. **不要 Material 投影卡片**——AppBar 与 Card 的 elevation 一律 0；容器层级用「1px outlineVariant 描边 + 16–20px 圆角」表达，不用阴影。内容列表用行式 + 留白/发丝线，不用 `Card` 包每一行。
+2. **不要双色/多色渐变**——进度环、按钮、文字都不用渐变；进度强调从头到尾单一紫色（`aurora.dart` 的 `ring` 注释）。
+3. **不使用 Material 风格设计语言**——AppBar 与 Card 的 elevation 一律 0；容器层级用「1px outlineVariant 描边 + 16–20px 圆角」表达，不用阴影。内容列表用行式 + 留白/发丝线，不用 `Card` 包每一行。`ColorScheme` 只是实现底座（token 的取色通道），不是视觉方向：不接受 Material You 的 tonal 紫灰 tint（见 §2.4 的中和处理）、不用 Material 的投影层级与悬浮感、组件气质一律向「纸面 + 墨 + 发丝线」收敛。
 4. **不要 FAB**——导航只有宽屏侧栏与窄屏底栏，页面内不放悬浮按钮；主要动作用 FilledButton / IconButton.filledTonal 放在固定位置。
 5. **不要把红橙/靛紫当装饰**——红橙只出现在录音中状态；靛紫只出现在交互选中态；其余界面保持近乎无彩。
 6. **不要硬编码散落的 hex**——品牌色/状态色只允许在 `EchoColors`（`theme.dart`）与 `Aurora`（`aurora.dart`）定义，页面代码一律取 `ColorScheme` 语义角色。
 7. **不要让数字跳动**——所有随时间变化的数字必须加 `FontFeature.tabularFigures()`（见 §3.4）。
+
+---
+
+## 7. 设计原型方向（`docs/今日回响 产品设计原型/`）
+
+2026-10-14 新增的可交互 HTML 原型（React + Babel，无构建依赖，浏览器直接打开 `index.html`）。它对齐 2026-10-13 定稿的产品调整（实时转写、降噪前置开录、三分类、点击才总结），并给出下一版界面结构与视觉方向。实现新功能界面时以它为交互行为基准；视觉上它与 §1–6 的差异列在 §7.4，采纳前逐项裁决。
+
+### 7.1 原型形态
+
+- **双端并排**：macOS（菜单栏胶囊 + 红绿灯主窗口 + 常驻侧栏，关窗隐藏到菜单栏、录音继续）与 Android（前台服务常驻通知 + 底部导航），可单看或并排对比。
+- **五页面**：今天（时间线 + 实时转写）/ 归置（待确认 + 最近删除）/ 搜索 / 总结 / 设置；手机端「总结」从底部导航里省去（入口在「今天」页头）。
+- **演练场景**（Tweaks 面板切换）：常规 / 降噪未就绪（监听等待态）/ 磁盘空间不足（暂停并解释）/ 无可总结片段（空态）。
+- **首启引导三步**：隐私说明 → 麦克风与通知授权 → 模型下载（档位选择 + 下载进度）。
+
+### 7.2 视觉语言：「灯下誊写」
+
+默认主题 **灯下誊写**（`styles.css` `:root`）：夜墨底 `#0D1015` + 暖象牙文字 `#E9E6DD`，双强调色语义——
+
+| 语义 | 色 | 用途 |
+|---|---|---|
+| 灯色琥珀（录制 · 主动） | `#E2A75C`（accent） | 录制中胶囊、实时转写行、进行中时间戳、主按钮、演示徽标 |
+| 青瓷（监听 · 确认） | `#8FBBA9`（jade） | 监听中胶囊、「已确认·正事」徽标、「是正事，参与总结」按钮、成功提示 |
+| 处理中 | `#97A1B2`（slate） | 处理中/降噪就绪中胶囊 |
+| 危险 | `#B58585`（red） | 「最近删除」徽标、到期倒计时、彻底删除按钮 |
+
+辅助色：说话人标签五色循环（`#9FB4C7 / #A9C4B4 / #C9B48A / #B7A9C7 / #C7A9A9`，低饱和不抢状态色）；总结 Markdown 用衬线字体 + 「纸色」`#DDD9CF` 呈现「誊写」质感。备选主题 **月浸靛青**（`html[data-theme="moon"]`）：底色不变，accent 换月色靛青 `#8FAEDC`。品牌字体：标题/衬线 Noto Serif SC，正文 Noto Sans SC，时间戳与数字 JetBrains Mono（等宽）。
+
+### 7.3 关键界面行为（与产品链路一一对应）
+
+- **实时转写**：「今天」页顶部「正在录制」卡片逐字出现（光标闪烁），静默 3 分钟自动结束转「处理中」；处理中卡片说明「实时 + 整段兜底，本机区分说话人中」。
+- **三分类**：待确认卡片展开文字稿 + 「是正事，参与总结 / 不是正事」双按钮；最近删除带到期倒计时进度条、恢复 / 立即彻底删除。
+- **总结**：待生成（参与片段清单 + 「这次请求发送了什么」面板：✓ 文字稿 ✓ 术语表 ✕ 音频 ✕ 文件路径）→ 三步生成动画 → Markdown 视图 + 可选飞书发布。空态明确「未调用模型」。
+- **设置**：模型档位（低 Paraformer small / 中 SenseVoice 推荐 / 高 Qwen3-ASR 0.6B）、大模型接口（Anthropic Messages 协议端点）、飞书、术语表、保留策略、磁盘阈值、仅充电时后处理、隐私说明常驻。
+
+### 7.4 与 §1–6 现行系统的差异与待决事项
+
+原型在视觉方向上与已落地代码有四类差异，均未裁决前不得自行落入代码：
+
+1. **青瓷绿 vs 无绿色**：原型「灯下誊写」用青瓷 `#8FBBA9` 做监听/确认色，与 §6 反例第 1 条「不要绿色」（用户明确不喜欢）存在冲突，已列入 PRODUCT.md「未定」。落 Flutter 时须先与用户确认：保留青瓷、换中性灰、或换靛紫。
+2. **暖琥珀 vs 红橙**：现行红橙 `#C9412E` 只属「录音中」；原型把琥珀 `#E2A75C` 用作录制 + 全部主动交互（主按钮、选中态）。若采纳，「红橙只属于录音」规则需改写为「琥珀 = 录制与主动操作」。
+3. **暗色为默认**：原型默认夜墨底（仅一暗一亮皆暗的备选主题），而现行 App 跟随系统亮暗、亮色暖纸灰是主场景。两者可共存（原型演示偏夜间叙事），实现时仍按 §5 跟系统。
+4. **信息架构**：原型五页（多出「归置」，且导航含实时状态徽标与最近删除到期倒计时）对四页（今日/总结/搜索/设置）。「归置」页与三分类功能绑定，随功能实现新增。
+5. **字体系统**：原型引入品牌字体——标题与总结正文用 Noto Serif SC（衬线），时间戳/计时/数字用 JetBrains Mono（等宽 + tabular-nums）；现行 App 无品牌字体定义。这是「誊写」纸感叙事的关键一环，采纳需在 Flutter 引入两套字体资产并做 textStyle 映射。
+6. **默认主题漂移（原型工件内部矛盾）**：`index.html` 的 TWEAK_DEFAULTS 实际写死 `"theme": "月浸靛青"`，与本文 §7.2 及 `app/app.jsx` 注释所称「灯下誊写为默认」不符——当前所有截图基线其实是月浸靛青。
+
+另：原型存在一处 P0 语法错误（`screens-today.jsx:215` 多余 `}}`，会导致整页白屏，已于 2026-10-14 评审后修复）；「灯下誊写」的三级灰 `--ink3 #787E88`（moon `#7A8290`）对 surface 仅 3.96:1（moon 4.23:1），低于 AA 4.5:1，涉及 clip-meta、转写时间列、count-line 等大面积小字，落码前需提亮至 ~`#8B929E` 一档；jade/red/slate 缺少与 accent 同级的 dim/line token（描边色是内联 rgba 字面量），月浸靛青换肤只换了 accent 一族，并非完整主题。
+
+原型自身不含亮色主题——它是交互与结构基准，不是 §2 色彩 token 的替代；现行 `EchoColors`/`Aurora` 仍是代码里的唯一定义处。

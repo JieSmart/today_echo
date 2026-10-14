@@ -1,5 +1,5 @@
 /// 端到端验收：数据层与总结（真实 drift + SQLite FTS5 检索、每日总结服务 + 本地假
-/// OpenAI 兼容服务器、保留策略真实删文件）。
+/// Claude 协议服务器、保留策略真实删文件）。
 ///
 /// 覆盖产品需求：
 /// 7. 全文检索：2 字中文词与 3 字以上词都能命中；
@@ -158,12 +158,10 @@ void main() {
         expect(bodyText.contains('.wav'), isFalse, reason: '请求体不应包含 .wav 文件信息');
         expect(bodyText.contains(rawPath), isFalse, reason: '请求体不应包含文件路径');
         expect(bodyText.contains(dataDir.path), isFalse, reason: '请求体不应包含数据目录路径');
-        final messages = server.messagesOfLast();
-        expect(messages[0]['role'], 'system');
-        expect(messages[0]['content'] as String, contains('术语表'));
-        expect(messages[0]['content'] as String, contains('TodayEcho'));
-        expect(messages[1]['role'], 'user');
-        final userContent = messages[1]['content'] as String;
+        final system = server.systemOfLast();
+        expect(system, contains('术语表'));
+        expect(system, contains('TodayEcho'));
+        final userContent = server.userContentOfLast();
         expect(userContent, contains('[09:30:15] 说话人 1：今天我们讨论了版本升级的计划。'));
         expect(userContent, contains('[09:30:20] 说话人 2：好的，TodayEcho 的待办我来跟进。'));
         expect(body['model'], 'glm-4.7');

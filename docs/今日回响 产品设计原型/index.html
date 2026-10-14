@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>今日回响 · 全天录音转文字 · 可交互原型</title>
+  <meta name="creative-medium" content="interactive-prototype" />
+  <meta name="description" content="今日回响（候选名「闻声」）：全天自动录音沉淀为可检索文字的隐私优先产品 · 可交互 UI 设计原型 · 演示数据" />
+  <link rel="stylesheet" href="https://miaoda.feishu.cn/fonts/css2?family=Noto+Serif+SC:wght@500;600;700&family=Noto+Sans+SC:wght@400;500;700&family=JetBrains+Mono:wght@400;500&display=swap" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div id="root"></div>
+
+  <script src="https://sf3-scmcdn-cn.feishucdn.com/obj/feishu-static/miaoda/coding-unpkg-sdk/react@18.3.1/umd/react.production.min.js" crossorigin="anonymous"></script>
+  <script src="https://sf3-scmcdn-cn.feishucdn.com/obj/feishu-static/miaoda/coding-unpkg-sdk/react-dom@18.3.1/umd/react-dom.production.min.js" crossorigin="anonymous"></script>
+  <script src="https://sf3-scmcdn-cn.feishucdn.com/obj/feishu-static/miaoda/coding-unpkg-sdk/@babel/standalone@7.29.0/babel.min.js" crossorigin="anonymous"></script>
+
+  <!-- 起始组件：macOS 窗口部件（红绿灯） / Tweaks 面板 -->
+  <script type="text/babel" src="frames/macos-window.jsx"></script>
+  <script type="text/babel" src="frames/tweaks-panel.jsx"></script>
+
+  <!-- 应用脚本（顺序即依赖顺序） -->
+  <script type="text/babel" src="app/data.jsx"></script>
+  <script type="text/babel" src="app/ui-core.jsx"></script>
+  <script type="text/babel" src="app/screens-onboard.jsx"></script>
+  <script type="text/babel" src="app/screens-today.jsx"></script>
+  <script type="text/babel" src="app/screens-sort.jsx"></script>
+  <script type="text/babel" src="app/screens-summary.jsx"></script>
+  <script type="text/babel" src="app/screens-search.jsx"></script>
+  <script type="text/babel" src="app/screens-settings.jsx"></script>
+  <script type="text/babel" src="app/shells.jsx"></script>
+
+  <!-- Tweaks 默认值（宿主可重写区） -->
+  <script>
+    window.TWEAK_DEFAULTS = /*EDITMODE-BEGIN*/{
+  "appName": "闻声",
+  "scenario": "常规",
+  "theme": "月浸靛青",
+  "showDemoTag": true
+}/*EDITMODE-END*/;
+  </script>
+
+  <script type="text/babel" src="app/app.jsx"></script>
+</body>
+</html>

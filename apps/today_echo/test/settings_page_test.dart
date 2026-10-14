@@ -101,12 +101,12 @@ void main() {
     final backend = DemoBackend(settingsRepository: _CaptureRepo(saved));
     await pumpHarness(tester, backend);
 
-    await tester.enterText(find.byKey(const Key('llm-base-url')), 'https://api.example.com/v4');
+    await tester.enterText(find.byKey(const Key('llm-base-url')), 'https://api.example.com/v1');
     // 移开焦点触发提交。
     FocusManager.instance.primaryFocus?.unfocus();
     await tester.pumpAndSettle();
 
-    expect(saved.last.llmBaseUrl, 'https://api.example.com/v4');
+    expect(saved.last.llmBaseUrl, 'https://api.example.com/v1');
   });
 
   testWidgets('术语表：添加与删除 chip', (tester) async {

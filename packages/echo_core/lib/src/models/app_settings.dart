@@ -9,7 +9,7 @@ final class AppSettings {
     this.summaryHour = 22,
     this.summaryMinute = 0,
     this.glossary = const [],
-    this.llmBaseUrl = 'https://open.bigmodel.cn/api/paas/v4',
+    this.llmBaseUrl = 'https://api.example.com/v1',
     this.llmModel = 'glm-4.7',
     this.feishuEnabled = false,
     this.feishuAppId = '',
@@ -36,7 +36,7 @@ final class AppSettings {
   /// 术语表：纠正转写中的专有名词拼写，随文字稿一起发给大模型。
   final List<String> glossary;
 
-  /// 大模型（OpenAI 兼容接口）的 baseUrl 与模型名；API key 存 SecretStore。
+  /// 大模型（Claude 协议 / Anthropic Messages API 兼容接口）的 baseUrl 与模型名；API key 存 SecretStore。
   final String llmBaseUrl;
 
   final String llmModel;

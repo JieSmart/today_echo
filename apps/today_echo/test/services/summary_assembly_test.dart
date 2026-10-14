@@ -23,9 +23,9 @@ final class FakeSecrets implements SecretStore {
 
 void main() {
   test('buildLlmConfig：设置变化后配置跟着变', () {
-    const settings = AppSettings(llmBaseUrl: 'https://api.example.com/v4', llmModel: 'glm-4.7');
+    const settings = AppSettings(llmBaseUrl: 'https://api.example.com/v1', llmModel: 'glm-4.7');
     final config = buildLlmConfig(settings, 'sk-test');
-    expect(config.baseUrl, 'https://api.example.com/v4');
+    expect(config.baseUrl, 'https://api.example.com/v1');
     expect(config.model, 'glm-4.7');
     expect(config.apiKey, 'sk-test');
 

@@ -1,5 +1,6 @@
 /// 每日总结与外发的契约：调用云端大模型、推送飞书、读取密钥。实现在 echo_summary。
 ///
+/// 大模型走 Claude 协议（Anthropic Messages API 兼容接口）。
 /// 隐私约束：这里的任何实现只允许发送文字，绝不读取或上传音频文件。
 library;
 
@@ -13,10 +14,10 @@ final class SummaryInputSegment {
   final List<String> lines;
 }
 
-/// 云端大模型（OpenAI 兼容接口）的连接配置。
+/// 云端大模型（Claude 协议 / Anthropic Messages API 兼容接口）的连接配置。
 final class LlmConfig {
   const LlmConfig({
-    this.baseUrl = 'https://open.bigmodel.cn/api/paas/v4',
+    this.baseUrl = 'https://api.example.com/v1',
     this.model = 'glm-4.7',
     required this.apiKey,
   });

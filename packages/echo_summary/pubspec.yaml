@@ -1,5 +1,5 @@
 name: echo_summary
-description: 今日回响总结层：OpenAI 兼容大模型生成每日总结、飞书云文档与消息推送（只发文字）。
+description: 今日回响总结层：Claude 协议（Anthropic Messages API 兼容）大模型生成每日总结、飞书云文档与消息推送（只发文字）。
 version: 0.1.0
 publish_to: none
 resolution: workspace
@@ -12,7 +12,6 @@ dependencies:
   echo_core: any
   http: ^1.2.0
   markdown: ^7.3.1
-  openai_dart: ^11.0.1
 
 dev_dependencies:
   mocktail: ^1.0.5

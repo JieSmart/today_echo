@@ -1,39 +1,24 @@
-<!--
-This README describes the package. If you publish this package to pub.dev,
-this README's contents appear on the landing page for your package.
+# echo_data
 
-For information about how to write a good package README, see the guide for
-[writing package pages](https://dart.dev/tools/pub/writing-package-pages).
+今日回响的数据层：drift + SQLite 持久化录音、文字稿（中文全文检索）、每日总结与
+设置；密钥存系统钥匙串，另有磁盘空间查询与数据目录解析。
 
-For general information about developing packages, see the Dart guide for
-[creating packages](https://dart.dev/guides/libraries/create-packages)
-and the Flutter guide for
-[developing packages and plugins](https://flutter.dev/to/develop-packages).
--->
+实现 echo_core 的存储契约：`RecordingRepository`、`TranscriptRepository`、
+`SummaryRepository`、`SettingsRepository`、`DiskSpace`、`SecretStore`。
 
-TODO: Put a short description of the package here that helps potential users
-know whether this package might be useful for them.
+## 主要类
 
-## Features
+- `EchoDatabase`：drift 数据库，负责连接、schema 版本与迁移、FTS5 trigram 全文索引。
+- `DriftRecordingRepository` / `DriftTranscriptRepository` / `DriftSummaryRepository` /
+  `DriftSettingsRepository`：各仓储实现。文字稿检索 ≥3 字词走 FTS5 trigram MATCH，
+  2 字词回退 LIKE（`db/search.dart` 纯函数，含输入转义）。
+- `SecureSecretStore`：flutter_secure_storage 实现（macOS 钥匙串 / Android Keystore）。
+- `DfDiskSpace`：桌面端（macOS / Linux）用 `df -k` 查剩余空间；Android 运行时抛
+  `UnsupportedError`，由 app 层注入平台通道实现。
+- `EchoPaths`：application support + `AppIdentity.dataDirName` 的目录解析与创建。
 
-TODO: List what your package can do. Maybe include images, gifs, or videos.
+## 测试
 
-## Getting started
-
-TODO: List prerequisites and provide or point to information on how to
-start using the package.
-
-## Usage
-
-TODO: Include short and useful examples for package users. Add longer examples
-to `/example` folder.
-
-```dart
-const like = 'sample';
+```bash
+flutter test   # 本包目录（Flutter 包）
 ```
-
-## Additional information
-
-TODO: Tell users more about the package: where to find more information, how to
-contribute to the package, how to file issues, what response they can expect
-from the package authors, and more.

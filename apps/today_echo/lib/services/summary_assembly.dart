@@ -39,7 +39,7 @@ final class DynamicSummaryGenerator implements SummaryGenerator {
     if (apiKey == null || apiKey.isEmpty) {
       throw const SummaryException('未配置大模型 API Key，请先在设置中填写');
     }
-    final generator = OpenAiCompatibleSummaryGenerator(config: buildLlmConfig(settings, apiKey));
+    final generator = ClaudeSummaryGenerator(config: buildLlmConfig(settings, apiKey));
     return generator.generate(day: day, segments: segments, glossary: glossary);
   }
 }

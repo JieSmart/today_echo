@@ -1,0 +1,268 @@
+/// Claude 协议（Anthropic Messages API 兼容）大模型总结生成器。
+///
+/// 用 dio 直连 `POST /v1/messages`（面向智谱 GLM 的 Anthropic 兼容端点与
+/// Claude 协议聚合网关），支持自定义 baseUrl；低 temperature、429/5xx 指数
+/// 退避重试（次数与延迟可注入），错误转换为 [SummaryException] 子类；
+/// 超长文字稿自动 map-reduce。鉴权同时携带 `x-api-key`（Anthropic 原生）
+/// 与 `Authorization: Bearer`（多数兼容网关接受 Bearer）。
+library;
+
+import 'dart:async';
+import 'dart:convert';
+
+import 'package:dio/dio.dart';
+import 'package:echo_core/echo_core.dart';
+
+import '../prompt/prompt_builder.dart';
+import '../summary_exceptions.dart';
+
+/// [SummaryGenerator] 的 Claude 协议实现。
+class ClaudeSummaryGenerator implements SummaryGenerator {
+  ClaudeSummaryGenerator({
+    required this.config,
+    this.temperature = 0.3,
+    this.maxTokens = defaultMaxTokens,
+    this.maxRetries = defaultMaxRetries,
+    this.baseRetryDelay = const Duration(seconds: 1),
+    this.requestTimeout = const Duration(seconds: 120),
+    this.promptBuilder = const PromptBuilder(),
+    this.anthropicVersion = '2023-06-01',
+    Dio? dio,
+    Future<void> Function(Duration delay)? delayFn,
+  }) : _delayFn = delayFn ?? ((duration) => Future<void>.delayed(duration)),
+       _dio =
+           dio ??
+           Dio(
+             BaseOptions(
+               connectTimeout: requestTimeout,
+               receiveTimeout: requestTimeout,
+               validateStatus: (_) => true, // 状态码统一在本类内映射
+             ),
+           );
+
+  /// 大模型连接配置（baseUrl、model、apiKey）。
+  final LlmConfig config;
+
+  /// 采样温度：总结需要稳定输出，默认低温度 0.3。
+  final double temperature;
+
+  /// 单次请求的 max_tokens 上限。
+  final int maxTokens;
+
+  /// 429/5xx 的最大重试次数（不含首次请求）。
+  final int maxRetries;
+
+  /// 首次重试的等待时长，之后按 2 的指数倍增长。
+  final Duration baseRetryDelay;
+
+  /// 单次请求超时。
+  final Duration requestTimeout;
+
+  /// 提示词构建器（可注入，便于测试）。
+  final PromptBuilder promptBuilder;
+
+  /// `anthropic-version` 请求头的取值。
+  final String anthropicVersion;
+
+  /// 默认 max_tokens（Anthropic 协议必填）。
+  static const int defaultMaxTokens = 8192;
+
+  /// 默认最大重试次数。
+  static const int defaultMaxRetries = 3;
+
+  final Future<void> Function(Duration delay) _delayFn;
+  final Dio _dio;
+
+  @override
+  Future<String> generate({
+    required DateTime day,
+    required List<SummaryInputSegment> segments,
+    List<String> glossary = const [],
+  }) async {
+    final plan = promptBuilder.plan(day: day, segments: segments, glossary: glossary);
+
+    if (!plan.needsMapReduce) {
+      return _completeWithRetry(system: plan.system, user: plan.singleUser);
+    }
+
+    final partials = <String>[];
+    for (final mapUser in plan.mapUsers) {
+      partials.add(await _completeWithRetry(system: plan.system, user: mapUser));
+    }
+    final reduceUser = promptBuilder.buildReduceUserPrompt(day: day, partialSummaries: partials);
+    return _completeWithRetry(system: plan.system, user: reduceUser);
+  }
+
+  /// 发起一次补全请求，带指数退避重试与错误映射。
+  Future<String> _completeWithRetry({required String system, required String user}) async {
+    var attempt = 0;
+    while (true) {
+      try {
+        return await _completeOnce(system: system, user: user);
+      } on SummaryException catch (error) {
+        final retriable = error is _RetriableSummaryException;
+        if (!retriable || attempt >= maxRetries) rethrow;
+        await _delayFn(baseRetryDelay * (1 << attempt));
+        attempt++;
+      }
+    }
+  }
+
+  Future<String> _completeOnce({required String system, required String user}) async {
+    final uri = _messagesUri();
+    Response<String> response;
+    try {
+      response = await _dio.post<String>(
+        uri.toString(),
+        data: {
+          'model': config.model,
+          'max_tokens': maxTokens,
+          'temperature': temperature,
+          'system': system,
+          'messages': [
+            {'role': 'user', 'content': user},
+          ],
+        },
+        options: Options(
+          headers: {
+            'content-type': 'application/json',
+            'anthropic-version': anthropicVersion,
+            'x-api-key': config.apiKey,
+            'authorization': 'Bearer ${config.apiKey}',
+          },
+          responseType: ResponseType.plain, // 响应统一按文本收，解析在本类内做
+        ),
+      );
+    } on DioException catch (error) {
+      throw _mapDioException(error);
+    }
+    return _parseResponse(response);
+  }
+
+  /// baseUrl + `/v1/messages`。尾斜杠安全；baseUrl 已含 `/v1` 结尾时直接追加 `/messages`。
+  Uri _messagesUri() {
+    var base = config.baseUrl.trim();
+    while (base.endsWith('/')) {
+      base = base.substring(0, base.length - 1);
+    }
+    final path = base.endsWith('/v1') ? '$base/messages' : '$base/v1/messages';
+    return Uri.parse(path);
+  }
+
+  /// 解析 Claude 协议响应：`content` 数组里 text 块拼接为正文。
+  String _parseResponse(Response<String> response) {
+    final body = response.data ?? '';
+    final status = response.statusCode ?? 0;
+    if (status < 200 || status >= 300) {
+      throw _mapErrorBody(status, body);
+    }
+
+    final dynamic decoded = _decodeJson(body);
+    if (decoded is! Map<String, dynamic>) {
+      throw SummaryResponseFormatException('大模型返回的内容无法解析', body);
+    }
+    if (decoded['type'] == 'error' || decoded.containsKey('error')) {
+      throw _errorMessageFrom(decoded['error'], status);
+    }
+    final content = decoded['content'];
+    if (content is! List) {
+      throw const SummaryResponseFormatException('大模型响应缺少 content 数组');
+    }
+    final text = [
+      for (final block in content)
+        if (block is Map<String, dynamic> && block['type'] == 'text')
+          (block['text'] as String?) ?? '',
+    ].join().trim();
+    if (text.isEmpty) {
+      throw const SummaryResponseFormatException('大模型返回了空内容');
+    }
+    return text;
+  }
+
+  /// 宽松 JSON 解析：非 JSON（如 HTML 页面）时给出可操作的 baseUrl 提示。
+  dynamic _decodeJson(String body) {
+    try {
+      return jsonDecode(body);
+    } on FormatException {
+      final trimmed = body.trimLeft();
+      if (trimmed.startsWith('<')) {
+        throw SummaryResponseFormatException(
+          '大模型返回了网页而不是 JSON，baseUrl 可能配置错误'
+          '（应指向 Claude 协议 API 根地址，如 https://api.example.com/v1）',
+          trimmed.length > 200 ? trimmed.substring(0, 200) : trimmed,
+        );
+      }
+      throw SummaryResponseFormatException('大模型返回的内容无法解析', body.length > 200 ? body.substring(0, 200) : body);
+    }
+  }
+
+  /// 把非 2xx 的错误响应体（`{"error": {...}}` 或裸文本）映射为异常。
+  SummaryException _mapErrorBody(int status, String body) {
+    final dynamic decoded = _tryDecode(body);
+    if (decoded is Map<String, dynamic>) {
+      final error = decoded['error'];
+      if (error != null) {
+        return _errorMessageFrom(error, status);
+      }
+    }
+    final detail = body.trim().isEmpty ? 'HTTP $status' : body.trim();
+    if (status == 401 || status == 403) {
+      return SummaryAuthException('大模型鉴权失败（HTTP $status），请检查 API key：$detail');
+    }
+    if (status == 429) {
+      return _RetriableSummaryException('大模型限流（429），请稍后重试：$detail');
+    }
+    if (status == 402) {
+      return SummaryQuotaException('大模型额度不足（402）：$detail');
+    }
+    if (status >= 500) {
+      return _RetriableSummaryException('大模型服务端错误（HTTP $status）：$detail');
+    }
+    return SummaryException('大模型请求失败（HTTP $status）：$detail');
+  }
+
+  /// 从 `error` 字段（对象或字符串）提取 message，并按状态码定级。
+  SummaryException _errorMessageFrom(dynamic error, int status) {
+    final message = error is Map<String, dynamic> ? (error['message']?.toString() ?? '') : error.toString();
+    final detail = message.isEmpty ? 'HTTP $status' : message;
+    if (status == 401 || status == 403) {
+      return SummaryAuthException('大模型鉴权失败（HTTP $status），请检查 API key：$detail');
+    }
+    if (status == 429) {
+      return _RetriableSummaryException('大模型限流（429），请稍后重试：$detail');
+    }
+    if (status == 402) {
+      return SummaryQuotaException('大模型额度不足（402）：$detail');
+    }
+    if (status >= 500) {
+      return _RetriableSummaryException('大模型服务端错误（HTTP $status）：$detail');
+    }
+    return SummaryException('大模型请求失败（HTTP $status）：$detail');
+  }
+
+  SummaryException _mapDioException(DioException error) {
+    if (error.type == DioExceptionType.connectionTimeout ||
+        error.type == DioExceptionType.receiveTimeout ||
+        error.type == DioExceptionType.sendTimeout) {
+      return SummaryNetworkException('大模型请求超时', error);
+    }
+    if (error.type == DioExceptionType.badResponse) {
+      // validateStatus 已放行全部状态码，理论上不会走到；兜底按状态码映射。
+      return _mapErrorBody(error.response?.statusCode ?? 0, error.response?.data?.toString() ?? '');
+    }
+    return SummaryNetworkException('连接大模型服务失败，请检查网络', error);
+  }
+
+  static dynamic _tryDecode(String body) {
+    try {
+      return jsonDecode(body);
+    } on FormatException {
+      return null;
+    }
+  }
+}
+
+/// 内部标记：需要指数退避重试的异常（429 / 5xx）。
+class _RetriableSummaryException extends SummaryException {
+  const _RetriableSummaryException(super.message);
+}
