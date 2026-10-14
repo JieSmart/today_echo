@@ -1,6 +1,6 @@
 # Design — 今日回响
 
-本文档从已落地代码反推本应用的视觉设计系统。所有 token 与规则均可在代码中找到出处；无绿色、无多色渐变、红橙只属于「录音中」、不使用 Material 风格设计语言等视觉承诺由本文档统一维护。
+本文档从已落地代码反推本应用的视觉设计系统。所有 token 与规则均可在代码中找到出处；绿色仅限青瓷一族、无多色渐变、琥珀=录制与主动、不使用 Material 风格设计语言等视觉承诺由本文档统一维护（2026-10-14 原型方向裁决后全面更新，裁决记录见 §7.5）。
 
 > §7 记录了 `docs/今日回响 产品设计原型/`（2026-10-14 新增的可交互设计原型）给出的下一版视觉方向与差异清单；§1–6 描述的是当前已落地代码的设计系统，两者冲突之处以 §7.4「待决事项」为准逐项裁决。
 
@@ -19,13 +19,24 @@
 
 唯一定义处：`apps/today_echo/lib/ui/theme/theme.dart` 的 `EchoColors`。
 
-### 2.1 品牌 / 状态色（亮暗通用）
+### 2.1 品牌 / 状态色（亮暗通用，2026-10-14 裁决后）
+
+唯一定义处：`apps/today_echo/lib/ui/theme/theme.dart` 的 `EchoColors`。暗色族直接用主值（对夜墨底 ≥7:1），亮色暖纸底用 Ink 档（≥4.5:1）：
 
 | Token | 值 | 用途 |
 |---|---|---|
 | `EchoColors.seed`（靛紫） | `#5B5BD6` | 交互主色：选中态、链接、开关、搜索命中高亮。`ColorScheme.fromSeed` 的种子色。**只做交互态，不做装饰** |
-| `EchoColors.recording`（红橙） | `#C9412E` | 录音中状态：录制点、波形、大号计时所在块的唯一强调。**界面里唯一的「正在发生」信号** |
-| `EchoColors.error`（红） | `#B3261E` | 失败徽标与错误文字（如时间轴行的转写失败原因） |
+| `EchoColors.recording`（琥珀） | `#E2A75C` | 录制 · 主动操作：录制点、波形、计时、主按钮、待确认徽标（录制与主动语义，2026-10-14 裁决取代旧红橙） |
+| `EchoColors.recordingDeep` | `#C98F45` | 琥珀深一档（暗色选中态描边、按下态） |
+| `EchoColors.recordingInk` | `#8A5F26` | 琥珀的亮色文本档（对 paper 4.8:1） |
+| `EchoColors.jade`（青瓷） | `#8FBBA9` | 监听 · 确认 · 成功：监听中胶囊、「已确认·正事」徽标、确认按钮（唯一豁免的绿色系，用户裁决保留） |
+| `EchoColors.jadeDeep` | `#477462` | 青瓷的亮色文本/描边档（对 paper 4.6:1） |
+| `EchoColors.slate`（青灰） | `#97A1B2` | 处理中：降噪就绪中、处理中胶囊、重试徽标 |
+| `EchoColors.slateInk` | `#626C7D` | 青灰的亮色文本档（4.6:1） |
+| `EchoColors.danger`（红） | `#B58585` | 最近删除徽标、到期倒计时、彻底删除按钮 |
+| `EchoColors.dangerInk` | `#945151` | 危险色的亮色文本档（5.1:1） |
+| `EchoColors.error` | `#B3261E` | 失败徽标与错误文字（Material error 语义通道） |
+| `EchoColors.speakerPalette` | 五色 | 说话人标签循环色（`.spk1–.spk5`：`#9FB4C7/#A9C4B4/#C9B48A/#B7A9C7/#C7A9A9`），低饱和不抢状态色 |
 
 ### 2.2 亮色（暖纸灰）
 
@@ -36,14 +47,17 @@
 | `EchoColors.paperMuted` | `#6F6B63` | 亮色次要文字（`onSurfaceVariant`） |
 | `EchoColors.paperHairline` | `#1A1C1B18`（10% 墨色） | 亮色发丝线（`outlineVariant` / divider） |
 
-### 2.3 暗色（深夜蓝黑）
+### 2.3 暗色（夜墨，对齐原型「灯下誊写」）
 
 | Token | 值 | 用途 |
 |---|---|---|
-| `EchoColors.night` | `#14161A` | 暗色底：`surface` / `scaffoldBackgroundColor` |
-| `EchoColors.nightInk` | `#E8E6E1` | 暗色正文（`onSurface`） |
-| `EchoColors.nightMuted` | `#8A8F98` | 暗色次要文字（`onSurfaceVariant`） |
-| `EchoColors.nightHairline` | `#14FFFFFF`（8% 白） | 暗色发丝线（`outlineVariant` / divider） |
+| `EchoColors.night` | `#0D1015` | 暗色底：`surface` / `scaffoldBackgroundColor` |
+| `EchoColors.nightInk` | `#E9E6DD` | 暗色正文（`onSurface`，暖象牙） |
+| `EchoColors.nightMuted` | `#A8ACB4` | 暗色次要文字（`onSurfaceVariant`，原型 ink2） |
+| `EchoColors.nightFaint` | `#8B929E` | 暗色三级灰（原型 ink3 `#787E88` 的 AA 提亮档：对 night 6.1:1） |
+| `EchoColors.nightHairline` | `#142B323E` | 暗色发丝线（`outlineVariant` / divider） |
+| `EchoColors.surfaceDark` | `#1B212B` | 暗色分层底（卡片/描边块，原型 surface） |
+| `EchoColors.sidebarDark` | `#141920` | 宽屏侧栏底（比 night 略浅半档） |
 
 ### 2.4 分层底色（`EchoTheme._build`，已中和 Material You tonal 残留）
 
@@ -76,13 +90,27 @@
 
 （`Aurora.cyan` `#4FD1E8` 不做强调色，只用于「通过/完成」对勾：模型页环境检查 `CheckLevel.ok` 与文件下载完成的 check 图标，`model_setup_panel.dart` / `onboarding_page.dart`。）
 
-### 2.6 用色规则
+### 2.7 品牌字体（`EchoFonts`，2026-10-14 引入）
 
-1. **红橙只属于「录音中」**：录制点、波形、录音计时块。监听中/暂停/停止一律回到 `onSurfaceVariant` 灰（`recording_status_card.dart` 的 phase→accent switch）。
+唯一定义处：`apps/today_echo/lib/ui/theme/theme.dart` 的 `EchoFonts`；资产注册在 `apps/today_echo/pubspec.yaml`（`assets/fonts/`）：
+
+| 家族 | 字重 | 用途 |
+|---|---|---|
+| `NotoSerifSC`（衬线） | 400 / 600 | 页面大标题、日期、「总结」Markdown 正文（「誊写」质感） |
+| `JetBrainsMono`（等宽） | 400 / 500 / 600 | 时间戳、计时、时间区间、数字（+ `tabular figures`） |
+
+取用处一律带 `fontFamilyFallback`（`serifFallback`/`monoFallback`），字体未注册时回退系统字体。
+
+
+
+### 2.8 用色规则
+
+1. **琥珀 = 录制与主动操作**（2026-10-14 裁决，取代旧「红橙只属录音中」）：录制点、波形、计时、主按钮、待确认徽标。监听中/暂停/停止一律回到 `onSurfaceVariant` 灰（`recording_status_card.dart` 的 phase→accent switch）。
 2. **靛紫只做交互态**：选中、链接、开关、命中高亮、已转写徽标底（primaryContainer）。不做纯装饰。
-3. **无绿色**：用户明确不喜欢，任何场景不引入绿色。
+3. **绿色仅限青瓷一族**：`jade`/`jadeDeep` 只用于监听·确认·成功语义；其他任何场景不引入绿色（用户 2026-10-14 裁决豁免青瓷）。
 4. **无多色渐变**：光环、按钮、文字不用渐变；进度环从头到尾是单一紫色。背景辉光是单色径向淡出（`RadialGradient` 单色 → alpha 0），不算多色渐变。
 5. 界面元素优先取 `ColorScheme` 语义角色（`surface` / `onSurfaceVariant` / `outlineVariant` / `primaryContainer`…），不要硬编码 hex；硬编码 hex 只允许出现在 `EchoColors` / `Aurora` 两处定义里。
+6. **亮色用 Ink 档**：暗色族状态色直接上暖纸底对比度不足，亮色取 `recordingInk`/`jadeDeep`/`slateInk`/`dangerInk`。
 
 ---
 
@@ -209,19 +237,20 @@
 
 ## 6. 反例清单（明确不要做）
 
-1. **不要绿色**——用户明确不喜欢，任何状态/图表/徽标都不引入绿色。
+1. **不要绿色（青瓷一族除外）**——用户明确不喜欢绿色；2026-10-14 裁决：唯一豁免是青瓷一族（`jade #8FBBA9` / 亮色 `jadeDeep #477462`），只用于监听·确认·成功语义，其他任何状态/图表/徽标仍不引入绿色。
 2. **不要双色/多色渐变**——进度环、按钮、文字都不用渐变；进度强调从头到尾单一紫色（`aurora.dart` 的 `ring` 注释）。
 3. **不使用 Material 风格设计语言**——AppBar 与 Card 的 elevation 一律 0；容器层级用「1px outlineVariant 描边 + 16–20px 圆角」表达，不用阴影。内容列表用行式 + 留白/发丝线，不用 `Card` 包每一行。`ColorScheme` 只是实现底座（token 的取色通道），不是视觉方向：不接受 Material You 的 tonal 紫灰 tint（见 §2.4 的中和处理）、不用 Material 的投影层级与悬浮感、组件气质一律向「纸面 + 墨 + 发丝线」收敛。
 4. **不要 FAB**——导航只有宽屏侧栏与窄屏底栏，页面内不放悬浮按钮；主要动作用 FilledButton / IconButton.filledTonal 放在固定位置。
-5. **不要把红橙/靛紫当装饰**——红橙只出现在录音中状态；靛紫只出现在交互选中态；其余界面保持近乎无彩。
-6. **不要硬编码散落的 hex**——品牌色/状态色只允许在 `EchoColors`（`theme.dart`）与 `Aurora`（`aurora.dart`）定义，页面代码一律取 `ColorScheme` 语义角色。
+5. **状态色不得当装饰**——2026-10-14 裁决后的语义：琥珀（`recording` 琥珀 `#E2A75C`，亮色文本档 `recordingInk`）= 录制与主动操作；青瓷 = 监听与确认；红（`danger`/`dangerInk`）= 最近删除与危险；靛紫只出现在交互选中态。其余界面保持近乎无彩。
+6. **不要硬编码散落的 hex**——品牌色/状态色只允许在 `EchoColors`（`theme.dart`，含 `speakerPalette` 说话人五色）与 `Aurora`（`aurora.dart`）定义，页面代码一律取 `ColorScheme` 语义角色或 `EchoColors` 常量。
 7. **不要让数字跳动**——所有随时间变化的数字必须加 `FontFeature.tabularFigures()`（见 §3.4）。
+8. **不要用暗色 token 直接上亮色**——暗色族状态色（琥珀/青瓷/青灰/红）对暖纸底对比度仅 1.8–2.7:1，亮色一律用对应 Ink 档（`recordingInk`/`jadeDeep`/`slateInk`/`dangerInk`，均 ≥4.5:1）。
 
 ---
 
 ## 7. 设计原型方向（`docs/今日回响 产品设计原型/`）
 
-2026-10-14 新增的可交互 HTML 原型（React + Babel，无构建依赖，浏览器直接打开 `index.html`）。它对齐 2026-10-13 定稿的产品调整（实时转写、降噪前置开录、三分类、点击才总结），并给出下一版界面结构与视觉方向。实现新功能界面时以它为交互行为基准；视觉上它与 §1–6 的差异列在 §7.4，采纳前逐项裁决。
+2026-10-14 新增的可交互 HTML 原型（React + Babel，无构建依赖，浏览器直接打开 `index.html`）。它对齐 2026-10-13 定稿的产品调整（实时转写、降噪前置开录、三分类、点击才总结），并给出下一版界面结构与视觉方向。实现新功能界面时以它为交互行为基准。**2026-10-14 第二轮：原型方向已按 §7.5 裁决落码（见各页面与 theme.dart），§7.4 的差异清单已定案。**
 
 ### 7.1 原型形态
 
@@ -250,17 +279,23 @@
 - **总结**：待生成（参与片段清单 + 「这次请求发送了什么」面板：✓ 文字稿 ✓ 术语表 ✕ 音频 ✕ 文件路径）→ 三步生成动画 → Markdown 视图 + 可选飞书发布。空态明确「未调用模型」。
 - **设置**：模型档位（低 Paraformer small / 中 SenseVoice 推荐 / 高 Qwen3-ASR 0.6B）、大模型接口（Anthropic Messages 协议端点）、飞书、术语表、保留策略、磁盘阈值、仅充电时后处理、隐私说明常驻。
 
-### 7.4 与 §1–6 现行系统的差异与待决事项
+### 7.4 与 §1–6 现行系统的差异清单（已全部裁决，见 §7.5）
 
-原型在视觉方向上与已落地代码有四类差异，均未裁决前不得自行落入代码：
+原型在视觉方向上与已落地代码曾有六项差异，2026-10-14 用户裁决后按下列结论落码：
 
-1. **青瓷绿 vs 无绿色**：原型「灯下誊写」用青瓷 `#8FBBA9` 做监听/确认色，与 §6 反例第 1 条「不要绿色」（用户明确不喜欢）存在冲突，已列入 PRODUCT.md「未定」。落 Flutter 时须先与用户确认：保留青瓷、换中性灰、或换靛紫。
-2. **暖琥珀 vs 红橙**：现行红橙 `#C9412E` 只属「录音中」；原型把琥珀 `#E2A75C` 用作录制 + 全部主动交互（主按钮、选中态）。若采纳，「红橙只属于录音」规则需改写为「琥珀 = 录制与主动操作」。
-3. **暗色为默认**：原型默认夜墨底（仅一暗一亮皆暗的备选主题），而现行 App 跟随系统亮暗、亮色暖纸灰是主场景。两者可共存（原型演示偏夜间叙事），实现时仍按 §5 跟系统。
-4. **信息架构**：原型五页（多出「归置」，且导航含实时状态徽标与最近删除到期倒计时）对四页（今日/总结/搜索/设置）。「归置」页与三分类功能绑定，随功能实现新增。
-5. **字体系统**：原型引入品牌字体——标题与总结正文用 Noto Serif SC（衬线），时间戳/计时/数字用 JetBrains Mono（等宽 + tabular-nums）；现行 App 无品牌字体定义。这是「誊写」纸感叙事的关键一环，采纳需在 Flutter 引入两套字体资产并做 textStyle 映射。
-6. **默认主题漂移（原型工件内部矛盾）**：`index.html` 的 TWEAK_DEFAULTS 实际写死 `"theme": "月浸靛青"`，与本文 §7.2 及 `app/app.jsx` 注释所称「灯下誊写为默认」不符——当前所有截图基线其实是月浸靛青。
+1. **青瓷绿 vs 无绿色**：~~保留 / 换灰 / 换靛紫待定~~ → **已裁决：按原型保留**（用户拍板「按照原型来做」）。青瓷 `#8FBBA9` 做监听/确认的正向状态色，§6 反例第 1 条改写为「绿色仅限青瓷一族」；亮色主题用深青瓷 `jadeDeep #477462` 保 AA。
+2. **暖琥珀 vs 红橙**：**已裁决：琥珀 = 录制与主动操作**。`recording` 红橙 `#C9412E` → 琥珀 `#E2A75C`（附 `recordingDeep`/亮色文本档 `recordingInk #8A5F26`）。
+3. **暗色为默认**：原型默认夜墨底是演示叙事；实现仍按 §5 跟系统，但暗色 token 全面对齐原型（night `#0D1015`、nightInk `#E9E6DD`、nightMuted `#A8ACB4`、分层 surfaceDark `#1B212B`）。
+4. **信息架构五页**：**已落地**——今天/归置/总结/搜索/设置五 tab（`router.dart` BranchIndex），「归置」页承载三分类。
+5. **字体系统**：**已落地**——Noto Serif SC（Regular/SemiBold，衬线）与 JetBrains Mono（3 字重，等宽）资产已注册（`EchoFonts`），标题/总结正文用衬线、时间戳/计时用等宽。
+6. **默认主题漂移（原型工件内部矛盾）**：`index.html` 的 TWEAK_DEFAULTS 写死「月浸靛青」与文档矛盾——原型工件问题，与代码无关，已关闭。
 
-另：原型存在一处 P0 语法错误（`screens-today.jsx:215` 多余 `}}`，会导致整页白屏，已于 2026-10-14 评审后修复）；「灯下誊写」的三级灰 `--ink3 #787E88`（moon `#7A8290`）对 surface 仅 3.96:1（moon 4.23:1），低于 AA 4.5:1，涉及 clip-meta、转写时间列、count-line 等大面积小字，落码前需提亮至 ~`#8B929E` 一档；jade/red/slate 缺少与 accent 同级的 dim/line token（描边色是内联 rgba 字面量），月浸靛青换肤只换了 accent 一族，并非完整主题。
+原型遗留工件问题（不影响代码）：三级灰 `--ink3 #787E88` 对 surface 仅 3.96:1 低于 AA，**代码侧已用提亮档 `nightFaint #8B929E` 落实**；jade/red/slate 的 dim/line token 与月浸靛青换肤不完整仍是原型工件自身的待修项。
 
-原型自身不含亮色主题——它是交互与结构基准，不是 §2 色彩 token 的替代；现行 `EchoColors`/`Aurora` 仍是代码里的唯一定义处。
+### 7.5 裁决记录（2026-10-14，用户）
+
+- **青瓷保留**（「按照原型来做」）：jade `#8FBBA9` = 监听/确认/成功；亮色文本档 jadeDeep `#477462`（对 paper 4.6:1）。
+- **琥珀 = 录制 + 主动**：取代「红橙只属录音中」旧条款；亮色文本档 recordingInk `#8A5F26`、slateInk `#626C7D`、dangerInk `#945151`（全部对 paper ≥4.5:1，WCAG 实测）。
+- **两套品牌字体引入**：NotoSerifSC + JetBrainsMono（pubspec fonts 注册，`EchoFonts` 为唯一定义处）。
+- **说话人五色**：属品牌色定义，集中在 `EchoColors.speakerPalette`（§6 第 6 条的「唯一定义处」规则不豁免、以集中定义满足）。
+- **判定口径（产品层随裁决落码）**：任务意义判定发大模型且每段自动（只发文字）——归置页副标题、隐私流向图、首启文案均已按此口径（privacyFlowLocalDesc 止于「区分说话人」，privacyFlowWhenSummary =「判定每段自动 · 总结在你点击时」）。
