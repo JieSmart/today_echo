@@ -1,4 +1,5 @@
-/// 平台适配测试：窄屏底部 NavigationBar，宽屏（≥ 840）侧边栏 NavigationRail。
+/// 平台适配测试：窄屏底部 NavigationBar，宽屏（≥ 840）自绘行式侧边栏
+/// （原型 .side-nav：图标 + 文字同行、选中浅底圆角、琥珀数字角标、底部隐私注记）。
 library;
 
 import 'package:flutter/material.dart';
@@ -17,13 +18,26 @@ void main() {
     expect(find.text('今天'), findsWidgets);
   });
 
-  testWidgets('宽屏使用侧边栏 NavigationRail', (tester) async {
+  testWidgets('宽屏使用自绘行式侧边栏（不是 NavigationRail / NavigationBar）', (tester) async {
     final backend = await onboardedBackend();
     setWindowSize(tester, const Size(1200, 800));
     await pumpApp(tester, backend);
 
-    expect(find.byType(NavigationRail), findsOneWidget);
+    // 结构断言：宽屏是自绘行式导航，不再有 NavigationRail 的胶囊形态。
+    expect(find.byType(NavigationRail), findsNothing);
     expect(find.byType(NavigationBar), findsNothing);
+    // 五个导航行都在（图标 + 文字同行）。
+    expect(find.byKey(const Key('side-nav-今天')), findsOneWidget);
+    expect(find.byKey(const Key('side-nav-归置')), findsOneWidget);
+    expect(find.byKey(const Key('side-nav-总结')), findsOneWidget);
+    expect(find.byKey(const Key('side-nav-搜索')), findsOneWidget);
+    expect(find.byKey(const Key('side-nav-设置')), findsOneWidget);
+    // 底部常驻隐私注记。
+    expect(find.text('录音与转写都在本机完成，音频永不离开这台设备。'), findsOneWidget);
+    // 侧栏行可点击切换页面。
+    await tester.tap(find.byKey(const Key('side-nav-设置')));
+    await tester.pumpAndSettle();
+    expect(find.text('静音停止时长'), findsOneWidget);
   });
 
   testWidgets('底部导航切换 Tab', (tester) async {
@@ -37,18 +51,21 @@ void main() {
 
     await tester.tap(find.text('搜索'));
     await tester.pumpAndSettle();
-    expect(find.text('请输入至少 1 个字符'), findsOneWidget);
+    // 空查询态显示建议行（旧版提示文案已由建议 chips 取代）。
+    expect(find.text('试一试：'), findsOneWidget);
   });
 
-  testWidgets('侧栏徽标：有待确认片段时「今天」显示数字徽标', (tester) async {
+  testWidgets('侧栏角标：有待确认片段时「归置」行显示琥珀数字角标', (tester) async {
     final backend = await onboardedBackend();
     setWindowSize(tester, const Size(1200, 800));
     await pumpApp(tester, backend);
 
-    // demo 种子数据含 1 段待确认（40 天前）→ 徽标显示 1。
-    expect(find.descendant(of: find.byType(Badge), matching: find.text('1')), findsOneWidget);
-    // 今天已有总结（种子数据）→「总结」tab 不显示已确认徽标。
-    expect(find.byType(Badge), findsOneWidget);
+    // demo 种子数据含 1 段待确认（40 天前）→「归置」行角标显示 1。
+    final sortRow = find.byKey(const Key('side-nav-归置'));
+    expect(sortRow, findsOneWidget);
+    expect(find.descendant(of: sortRow, matching: find.text('1')), findsOneWidget);
+    // 今天已有总结（种子数据）→「总结」行不显示已确认角标。
+    expect(find.text('1'), findsOneWidget);
   });
 
   testWidgets('底栏徽标：窄屏同样显示待确认数字徽标', (tester) async {
@@ -60,14 +77,21 @@ void main() {
     expect(find.byType(Badge), findsOneWidget);
   });
 
-  testWidgets('徽标：当天没有总结时「总结」显示已确认段数徽标', (tester) async {
+  testWidgets('角标：当天没有总结时「总结」行显示已确认段数角标', (tester) async {
     final backend = await onboardedBackend();
-    // 清掉种子总结 →「总结」tab 显示已确认段数（demo 有 1 段已确认）。
+    // 清掉种子总结 →「总结」行显示已确认段数（demo 有 1 段已确认）。
     backend.summaries.debugClear();
     setWindowSize(tester, const Size(1200, 800));
     await pumpApp(tester, backend);
 
-    // 待确认 1 + 已确认 1（当天无总结）→ 两个徽标，都显示 1。
-    expect(find.descendant(of: find.byType(Badge), matching: find.text('1')), findsNWidgets(2));
+    // 待确认 1 + 已确认 1（当天无总结）→「归置」「总结」两行都有角标 1。
+    expect(
+      find.descendant(of: find.byKey(const Key('side-nav-总结')), matching: find.text('1')),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: find.byKey(const Key('side-nav-归置')), matching: find.text('1')),
+      findsOneWidget,
+    );
   });
 }
