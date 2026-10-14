@@ -5,8 +5,8 @@ library;
 import 'package:echo_core/echo_core.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:flutter_markdown_plus/flutter_markdown_plus.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:gpt_markdown/gpt_markdown.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../../l10n/app_localizations.dart';
@@ -187,10 +187,11 @@ final class _SummaryBody extends StatelessWidget {
             constraints: const BoxConstraints(maxWidth: 680),
             child: SizedBox(
               width: double.infinity,
-              child: MarkdownBody(
+              // gpt_markdown：LLM 输出容错 + 任务清单/引用块内置支持。
+              child: GptMarkdown(
                 key: const Key('summary-markdown'),
-                data: summary!.markdown,
-                selectable: true,
+                summary!.markdown,
+                style: Theme.of(context).textTheme.bodyMedium!,
               ),
             ),
           ),

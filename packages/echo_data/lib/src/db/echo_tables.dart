@@ -12,6 +12,7 @@ import 'package:echo_core/echo_core.dart';
 @DataClassName('RecordingRow')
 @TableIndex(name: 'idx_recordings_started_at', columns: {#startedAtMs})
 @TableIndex(name: 'idx_recordings_status', columns: {#status})
+@TableIndex(name: 'idx_recordings_triage', columns: {#triage})
 class Recordings extends Table {
   /// 由开始时间生成的唯一 id（如 `20261012-093015-123`）。
   TextColumn get id => text()();
@@ -28,11 +29,29 @@ class Recordings extends Table {
   /// 降噪版 WAV 的绝对路径；未生成时为 null。
   TextColumn get denoisedPath => text().nullable()();
 
-  /// 后处理状态（recorded / denoised / transcribed / failed）。
+  /// 后处理状态（recorded / denoised / completed / failed）。
   IntColumn get status => intEnum<ProcessingStatus>()();
 
   /// 失败原因；仅 [ProcessingStatus.failed] 时非空。
   TextColumn get error => text().nullable()();
+
+  /// 任务意义三分类（processing / pending / confirmed / rejected）。
+  /// v2 起新增；旧行迁移时按 status 推导初值。
+  IntColumn get triage => intEnum<TriageStatus>().withDefault(
+        Constant(TriageStatus.processing.index),
+      )();
+
+  /// 三分类附注（如「判定请求失败，自动重试中」）。
+  TextColumn get triageNote => text().nullable()();
+
+  /// 进入「最近删除」的时刻（Unix 毫秒）；仅 rejected 时非空。
+  IntColumn get trashedAtMs => integer().nullable()();
+
+  /// 「最近删除」保留天数；仅 rejected 时非空。
+  IntColumn get trashRetentionDays => integer().nullable()();
+
+  /// 片段标题（判定时生成的一句话概括）。
+  TextColumn get title => text().nullable()();
 
   @override
   Set<Column> get primaryKey => {id};

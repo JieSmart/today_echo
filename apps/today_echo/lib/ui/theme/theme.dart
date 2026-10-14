@@ -1,6 +1,10 @@
-/// 界面主题：非 Material 默认气质的自定义 ColorScheme——
-/// 亮色是暖纸灰，暗色是深夜蓝黑；界面平时几乎无彩，
-/// 红橙只留给「录音中」，靛紫只做交互选中态。
+/// 界面主题：按设计原型「灯下誊写」重构的自定义 ColorScheme——
+/// 亮色是暖纸灰、暗色是夜墨蓝黑；界面平时几乎无彩，
+/// 琥珀 = 录制与主动操作，青瓷 = 监听与确认（正向状态），
+/// 靛紫只做交互选中态。
+///
+/// 主题色值与语义出处：docs/DESIGN.md §2 与
+/// docs/今日回响 产品设计原型/styles.css（token 一一对应）。
 library;
 
 import 'package:flutter/material.dart';
@@ -10,28 +14,49 @@ abstract final class EchoColors {
   /// 交互主色：靛紫（选中、链接、开关）。
   static const seed = Color(0xFF5B5BD6);
 
-  /// 录音中状态色：红橙。界面里唯一的「正在发生」信号。
-  static const recording = Color(0xFFC9412E);
+  /// 录制 · 主动操作色：琥珀（灯下誊写 accent）。
+  /// 录制点、波形、计时、主按钮。
+  static const recording = Color(0xFFE2A75C);
 
-  /// 失败徽标用的红。
+  /// 琥珀的深一档（选中态描边、按下态）。
+  static const recordingDeep = Color(0xFFC98F45);
+
+  /// 监听 · 确认色：青瓷（正向状态：监听中、已确认正事、成功）。
+  static const jade = Color(0xFF8FBBA9);
+
+  /// 青瓷深一档（亮色主题下的确认按钮文字/描边，保对比度）。
+  static const jadeDeep = Color(0xFF4E7D6B);
+
+  /// 处理中色：青灰（降噪就绪中、处理中胶囊）。
+  static const slate = Color(0xFF97A1B2);
+
+  /// 最近删除 / 危险色。
+  static const danger = Color(0xFFB58585);
+
+  /// 失败徽标用的红（错误信息）。
   static const error = Color(0xFFB3261E);
 
-  /// 亮色：暖纸灰底。
+  // —— 亮色（暖纸灰） ——
   static const paper = Color(0xFFF1EEE8);
   static const paperInk = Color(0xFF1C1B18);
   static const paperMuted = Color(0xFF6F6B63);
   static const paperHairline = Color(0x1A1C1B18);
 
-  /// 暗色：深夜蓝黑底。
-  static const night = Color(0xFF14161A);
-  static const nightInk = Color(0xFFE8E6E1);
-  static const nightMuted = Color(0xFF8A8F98);
-  static const nightHairline = Color(0x14FFFFFF);
+  // —— 暗色（夜墨，对齐原型 --bg/--ink 族） ——
+  static const night = Color(0xFF0D1015);
+  static const nightInk = Color(0xFFE9E6DD);
+  static const nightMuted = Color(0xFFA8ACB4);
+  /// 原型 ink3 提亮一档（#787E88 对 surface 仅 3.96:1，提亮至 AA）。
+  static const nightFaint = Color(0xFF8B929E);
+  static const nightHairline = Color(0x142B323E);
+
+  /// 暗色分层底（原型 surface/panel 一族）。
+  static const surfaceDark = Color(0xFF1B212B);
+  static const sidebarDark = Color(0xFF141920);
 
   /// 侧栏 / 分层底色：亮色就是暖纸本体（分层靠描边，不发灰发紫），
-  /// 暗色比 night 略浅半档，替代 Material you 的 surfaceContainerLow 紫灰 tint。
+  /// 暗色为夜墨族分层。
   static const sidebarLight = paper;
-  static const sidebarDark = Color(0xFF1B1E24);
 }
 
 /// 构建亮/暗两套 [ThemeData]。
@@ -51,12 +76,12 @@ abstract final class EchoTheme {
       onSurfaceVariant: dark ? EchoColors.nightMuted : EchoColors.paperMuted,
       outlineVariant: dark ? EchoColors.nightHairline : EchoColors.paperHairline,
       // 中和 Material you 的 tonal surface：分层一律用中性灰阶，
-      // 亮色不发灰、暗色不发紫（侧栏等 surfaceContainerLow 消费处直接受益）。
+      // 亮色不发灰、暗色为夜墨族分层（侧栏等 surfaceContainerLow 消费处直接受益）。
       surfaceContainerLowest: dark ? EchoColors.night : EchoColors.paper,
       surfaceContainerLow: dark ? EchoColors.sidebarDark : EchoColors.sidebarLight,
-      surfaceContainer: dark ? EchoColors.sidebarDark : Colors.white,
-      surfaceContainerHigh: dark ? EchoColors.sidebarDark : Colors.white,
-      surfaceContainerHighest: dark ? EchoColors.sidebarDark : Colors.white,
+      surfaceContainer: dark ? EchoColors.surfaceDark : Colors.white,
+      surfaceContainerHigh: dark ? EchoColors.surfaceDark : Colors.white,
+      surfaceContainerHighest: dark ? EchoColors.surfaceDark : Colors.white,
     );
     return ThemeData(
       useMaterial3: true,
@@ -71,8 +96,8 @@ abstract final class EchoTheme {
       ),
       cardTheme: CardThemeData(
         elevation: 0,
-        color: dark ? EchoColors.sidebarDark : Colors.white,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        color: dark ? EchoColors.surfaceDark : Colors.white,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
       ),
       inputDecorationTheme: const InputDecorationTheme(border: OutlineInputBorder()),
       snackBarTheme: const SnackBarThemeData(behavior: SnackBarBehavior.floating),
@@ -82,4 +107,22 @@ abstract final class EchoTheme {
       ),
     );
   }
+}
+
+/// 品牌字体族（docs/今日回响 产品设计原型/styles.css 的 --serif / --mono）。
+///
+/// 资产在 pubspec.yaml `fonts:` 注册（Noto Serif SC 已子集化）；
+/// Flutter 没注册时回退系统字体，因此所有取用处都带 fontFamilyFallback。
+abstract final class EchoFonts {
+  /// 标题 / 总结正文的衬线体（Noto Serif SC）。
+  static const serif = 'NotoSerifSC';
+
+  /// 衬线回退链：宋体（macOS）→ 系统。
+  static const serifFallback = <String>['Songti SC', 'serif'];
+
+  /// 时间戳 / 计时 / 数字的等宽体（JetBrains Mono）。
+  static const mono = 'JetBrainsMono';
+
+  /// 等宽回退链。
+  static const monoFallback = <String>['SF Mono', 'Menlo', 'monospace'];
 }

@@ -100,7 +100,16 @@ final class NoopRecordingRepository implements RecordingRepository {
   Future<List<Recording>> all() async => const [];
 
   @override
+  Future<List<Recording>> byTriage(Set<TriageStatus> statuses) async => const [];
+
+  @override
+  Future<List<Recording>> expiredTrash() async => const [];
+
+  @override
   Stream<List<Recording>> watchDay(DateTime day) => const Stream.empty();
+
+  @override
+  Stream<List<Recording>> watchTriage(Set<TriageStatus> statuses) => const Stream.empty();
 
   @override
   Future<void> delete(String id) async {}

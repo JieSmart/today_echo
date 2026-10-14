@@ -31,7 +31,17 @@ final class MemoryRecordings implements RecordingRepository {
   Future<List<Recording>> all() async => store.values.toList();
 
   @override
+  Future<List<Recording>> byTriage(Set<TriageStatus> statuses) async =>
+      store.values.where((r) => statuses.contains(r.triage)).toList();
+
+  @override
+  Future<List<Recording>> expiredTrash() async => const [];
+
+  @override
   Stream<List<Recording>> watchDay(DateTime day) => const Stream.empty();
+
+  @override
+  Stream<List<Recording>> watchTriage(Set<TriageStatus> statuses) => const Stream.empty();
 
   @override
   Future<void> delete(String id) async => store.remove(id);

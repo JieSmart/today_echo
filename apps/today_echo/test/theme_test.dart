@@ -24,9 +24,17 @@ void main() {
     }
   });
 
-  test('录音状态色为红橙 #C9412E，交互主色为靛紫 #5B5BD6', () {
-    expect(EchoColors.recording, const Color(0xFFC9412E));
+  test('青瓷确认色是低饱和灰青（用户 2026-10-14 裁决：按原型保留）', () {
+    final hsl = HSLColor.fromColor(EchoColors.jade);
+    // 色相约 160（灰青）、饱和度低（< 0.3），不是鲜艳绿色。
+    expect(hsl.saturation, lessThan(0.3), reason: '青瓷应为低饱和');
+    expect(hsl.lightness, greaterThan(0.5), reason: '青瓷应足够亮（暗底上对比度 ≥ 7:1）');
+  });
+
+  test('录音/主动色为琥珀 #E2A75C，交互主色为靛紫 #5B5BD6，确认色为青瓷 #8FBBA9', () {
+    expect(EchoColors.recording, const Color(0xFFE2A75C));
     expect(EchoColors.seed, const Color(0xFF5B5BD6));
+    expect(EchoColors.jade, const Color(0xFF8FBBA9));
   });
 
   test('模型页光环为单一强调色，极光配色里没有绿色', () {

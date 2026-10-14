@@ -17,6 +17,7 @@ export 'src/models/daily_summary.dart';
 export 'src/models/model_setup.dart';
 export 'src/models/recording.dart';
 export 'src/models/transcript.dart';
+export 'src/models/triage.dart';
 export 'src/pipeline/assign_speakers.dart';
 export 'src/pipeline/post_processor.dart';
 export 'src/recorder/auto_recorder.dart';

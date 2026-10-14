@@ -146,7 +146,22 @@ final class MemoryRecordingRepository implements RecordingRepository {
       _sorted().where((recording) => recording.status != ProcessingStatus.completed).toList();
 
   @override
+  Future<List<Recording>> byTriage(Set<TriageStatus> statuses) async =>
+      _sorted().where((recording) => statuses.contains(recording.triage)).toList();
+
+  @override
+  Future<List<Recording>> expiredTrash() async => _sorted()
+      .where(
+        (recording) => recording.triage == TriageStatus.rejected && recording.trashSchedule != null
+            && recording.trashSchedule!.daysLeft == 0,
+      )
+      .toList();
+
+  @override
   Stream<List<Recording>> watchDay(DateTime day) => const Stream.empty();
+
+  @override
+  Stream<List<Recording>> watchTriage(Set<TriageStatus> statuses) => const Stream.empty();
 
   @override
   Future<void> delete(String id) async {

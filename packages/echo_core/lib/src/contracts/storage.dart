@@ -5,7 +5,8 @@ import '../models/app_settings.dart';
 import '../models/daily_summary.dart';
 import '../models/recording.dart';
 import '../models/transcript.dart';
-
+import '../models/triage.dart';
+export '../models/triage.dart';
 abstract interface class RecordingRepository {
   Future<void> upsert(Recording recording);
   Future<Recording?> byId(String id);
@@ -19,8 +20,18 @@ abstract interface class RecordingRepository {
   /// 全部片段，按开始时间升序（供保留策略清理使用）。
   Future<List<Recording>> all();
 
+  /// 处于某几个三分类归置状态的片段，按开始时间升序
+  /// （「归置」页的待确认 / 最近删除列表）。
+  Future<List<Recording>> byTriage(Set<TriageStatus> statuses);
+
+  /// 「最近删除」中已到期的片段（供到期清理）。
+  Future<List<Recording>> expiredTrash();
+
   /// 监听某一天的片段列表变化（供界面时间轴使用）。
   Stream<List<Recording>> watchDay(DateTime day);
+
+  /// 监听处于某几个三分类归置状态的片段变化（供「归置」页）。
+  Stream<List<Recording>> watchTriage(Set<TriageStatus> statuses);
 
   Future<void> delete(String id);
 }

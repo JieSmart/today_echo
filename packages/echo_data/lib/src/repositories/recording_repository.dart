@@ -24,6 +24,13 @@ class DriftRecordingRepository implements RecordingRepository {
     denoisedPath: row.denoisedPath,
     status: row.status,
     error: row.error,
+    triage: row.triage,
+    triageNote: row.triageNote,
+    trashedAt: row.trashedAtMs == null
+        ? null
+        : DateTime.fromMillisecondsSinceEpoch(row.trashedAtMs!),
+    trashRetentionDays: row.trashRetentionDays,
+    title: row.title,
   );
 
   RecordingsCompanion _companion(Recording r) => RecordingsCompanion.insert(
@@ -34,6 +41,11 @@ class DriftRecordingRepository implements RecordingRepository {
     denoisedPath: Value(r.denoisedPath),
     status: r.status,
     error: Value(r.error),
+    triage: Value(r.triage),
+    triageNote: Value(r.triageNote),
+    trashedAtMs: Value(r.trashedAt?.millisecondsSinceEpoch),
+    trashRetentionDays: Value(r.trashRetentionDays),
+    title: Value(r.title),
   );
 
   /// [day] 本地时区当天的 [00:00, 次日 00:00) 区间（毫秒，闭开转闭闭）。
@@ -88,10 +100,64 @@ class DriftRecordingRepository implements RecordingRepository {
   }
 
   @override
+  Future<List<Recording>> byTriage(Set<TriageStatus> statuses) {
+    final query = _db.select<$RecordingsTable, RecordingRow>(_db.recordings)
+      ..where((t) => t.triage.isInValues(statuses.toList()))
+      ..orderBy([(t) => OrderingTerm.asc(t.startedAtMs)]);
+    return query.get().then((rows) => rows.map(_map).toList());
+  }
+
+  @override
+  Future<List<Recording>> expiredTrash() async {
+    // 到期 = trashedAtMs + trashRetentionDays 天 ≤ now。
+    // SQL 表达式比较（trashRetentionDays 可能为 null，用 COALESCE 兜住）。
+    final nowMs = DateTime.now().millisecondsSinceEpoch;
+    final rows = await _db.customSelect(
+      'SELECT * FROM $recordingsTableName '
+      'WHERE triage = ? '
+      "AND trashed_at_ms IS NOT NULL AND "
+      'trashed_at_ms + COALESCE(trash_retention_days, 30) * 86400000 <= ? '
+      'ORDER BY started_at_ms ASC',
+      variables: [
+        Variable<int>(TriageStatus.rejected.index),
+        Variable<int>(nowMs),
+      ],
+      readsFrom: {_db.recordings},
+    ).get();
+    return rows.map(_mapFromQueryRow).toList();
+  }
+
+  /// 手写 SQL 行 → 领域模型（列名与 drift 生成名一致：snake_case）。
+  Recording _mapFromQueryRow(QueryRow row) => Recording(
+    id: row.read<String>('id'),
+    startedAt: DateTime.fromMillisecondsSinceEpoch(row.read<int>('started_at_ms')),
+    duration: Duration(milliseconds: row.read<int>('duration_ms')),
+    rawPath: row.read<String>('raw_path'),
+    denoisedPath: row.readNullable<String>('denoised_path'),
+    status: ProcessingStatus.values[row.read<int>('status')],
+    error: row.readNullable<String>('error'),
+    triage: TriageStatus.values[row.read<int>('triage')],
+    triageNote: row.readNullable<String>('triage_note'),
+    trashedAt: row.readNullable<int>('trashed_at_ms') == null
+        ? null
+        : DateTime.fromMillisecondsSinceEpoch(row.read<int>('trashed_at_ms')),
+    trashRetentionDays: row.readNullable<int>('trash_retention_days'),
+    title: row.readNullable<String>('title'),
+  );
+
+  @override
   Stream<List<Recording>> watchDay(DateTime day) {
     final (startMs, endMs) = _dayRange(day);
     final query = _db.select<$RecordingsTable, RecordingRow>(_db.recordings)
       ..where((t) => t.startedAtMs.isBetweenValues(startMs, endMs))
+      ..orderBy([(t) => OrderingTerm.asc(t.startedAtMs)]);
+    return query.watch().map((rows) => rows.map(_map).toList());
+  }
+
+  @override
+  Stream<List<Recording>> watchTriage(Set<TriageStatus> statuses) {
+    final query = _db.select<$RecordingsTable, RecordingRow>(_db.recordings)
+      ..where((t) => t.triage.isInValues(statuses.toList()))
       ..orderBy([(t) => OrderingTerm.asc(t.startedAtMs)]);
     return query.watch().map((rows) => rows.map(_map).toList());
   }

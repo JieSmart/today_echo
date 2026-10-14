@@ -20,6 +20,9 @@ const String databaseFileName = 'echo.sqlite';
 /// 全文索引虚表名：以 utterances 为外部内容表、trigram 分词。
 const String utterancesFtsName = 'utterances_fts';
 
+/// 录音片段表名（v2 迁移里手写 SQL 用）。
+const String recordingsTableName = 'recordings';
+
 @DriftDatabase(tables: [Recordings, Utterances, Summaries, Settings])
 class EchoDatabase extends _$EchoDatabase {
   /// 测试或高级用法：直接注入执行器（如 `NativeDatabase.memory()`）。
@@ -46,7 +49,7 @@ class EchoDatabase extends _$EchoDatabase {
   }
 
   @override
-  int get schemaVersion => 1;
+  int get schemaVersion => 2;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -55,10 +58,22 @@ class EchoDatabase extends _$EchoDatabase {
       await _createFts();
     },
     onUpgrade: (m, from, to) async {
-      // schemaVersion 仍为 1，暂无升级路径。
-      // 未来新增版本时，在此按 `from` 逐级执行 `m.createXxx` / `ALTER`，
-      // 并对 FTS 相关变更调用 [rebuildFts] 重建索引。
-      assert(to == 1, '未知的目标 schema 版本 $to，请补充迁移逻辑');
+      if (from == 1 && to >= 2) {
+        // v2：任务意义三分类（triage / triageNote / trashedAtMs /
+        // trashRetentionDays / title）。
+        // 已有行的 triage 用 withDefault 落 processing，随后按处理状态推导：
+        // completed 且旧库无从判定 → 视作待确认（宁可慢一步也不误删）。
+        await m.addColumn(recordings, recordings.triage);
+        await m.addColumn(recordings, recordings.triageNote);
+        await m.addColumn(recordings, recordings.trashedAtMs);
+        await m.addColumn(recordings, recordings.trashRetentionDays);
+        await m.addColumn(recordings, recordings.title);
+        await customStatement(
+          'UPDATE $recordingsTableName SET triage = ${TriageStatus.pending.index} '
+          'WHERE status = ${ProcessingStatus.completed.index}',
+        );
+      }
+      assert(to == 2, '未知的目标 schema 版本 $to，请补充迁移逻辑');
     },
     beforeOpen: (details) async {
       // SQLite 默认不启用外键，级联删除依赖此开关。

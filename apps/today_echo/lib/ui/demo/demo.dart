@@ -215,12 +215,35 @@ final class DemoRecordingRepository implements RecordingRepository {
       _recordings.values.where((r) => r.status != ProcessingStatus.completed).toList()
         ..sort((a, b) => a.startedAt.compareTo(b.startedAt));
 
+  List<Recording> _byTriage(Set<TriageStatus> statuses) =>
+      _recordings.values.where((r) => statuses.contains(r.triage)).toList()
+        ..sort((a, b) => a.startedAt.compareTo(b.startedAt));
+
+  @override
+  Future<List<Recording>> byTriage(Set<TriageStatus> statuses) async => _byTriage(statuses);
+
+  @override
+  Future<List<Recording>> expiredTrash() async => _recordings.values
+      .where(
+        (r) => r.triage == TriageStatus.rejected && r.trashSchedule != null && r.trashSchedule!.daysLeft == 0,
+      )
+      .toList()
+    ..sort((a, b) => a.startedAt.compareTo(b.startedAt));
+
   @override
   Stream<List<Recording>> watchDay(DateTime day) async* {
     // 变化时重发当天列表（day 固定用于演示）。
     yield _byDay(day);
     await for (final _ in _controller.stream) {
       yield _byDay(day);
+    }
+  }
+
+  @override
+  Stream<List<Recording>> watchTriage(Set<TriageStatus> statuses) async* {
+    yield _byTriage(statuses);
+    await for (final _ in _controller.stream) {
+      yield _byTriage(statuses);
     }
   }
 

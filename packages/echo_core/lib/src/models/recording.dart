@@ -2,7 +2,10 @@
 ///
 /// 状态流转：recorded（写盘完成）→ denoised（降噪完成）→ completed（文字稿已保存）；
 /// 任一环节失败进入 failed，等待后处理流水线下次重试。
+/// completed 之后由任务意义三分类接管（[TriageStatus]，见 triage.dart）。
 library;
+
+import 'triage.dart';
 
 /// 片段后处理状态。
 enum ProcessingStatus {
@@ -28,6 +31,11 @@ final class Recording {
     this.denoisedPath,
     this.status = ProcessingStatus.recorded,
     this.error,
+    this.triage = TriageStatus.processing,
+    this.triageNote,
+    this.trashedAt,
+    this.trashRetentionDays,
+    this.title,
   });
 
   /// 由片段开始时间生成可排序的 id，如 `20260102-030405-006`。
@@ -60,7 +68,32 @@ final class Recording {
   /// 最近一次处理的错误说明；null 表示无错误。
   final String? error;
 
+  /// 任务意义三分类的归置状态；[ProcessingStatus.completed] 之前恒为
+  /// [TriageStatus.processing]。
+  final TriageStatus triage;
+
+  /// 三分类附注（如「判定第 1 次请求失败，自动重试中」）；null 表示无附注。
+  final String? triageNote;
+
+  /// 进入「最近删除」的时刻；仅 [TriageStatus.rejected] 时非 null。
+  final DateTime? trashedAt;
+
+  /// 进「最近删除」时适用的保留天数；仅 [TriageStatus.rejected] 时非 null。
+  final int? trashRetentionDays;
+
+  /// 片段标题（大模型判定时生成的一句话概括，如「晨会对齐 · 华北大区交付排期」）；
+  /// 判定完成前为 null，界面可用兜底文案。
+  final String? title;
+
   DateTime get endedAt => startedAt.add(duration);
+
+  /// 「最近删除」到期信息；不在最近删除中时为 null。
+  TrashSchedule? get trashSchedule => trashedAt == null
+      ? null
+      : TrashSchedule(
+          trashedAt: trashedAt!,
+          retentionDays: trashRetentionDays ?? 30,
+        );
 
   Recording copyWith({
     ProcessingStatus? status,
@@ -68,6 +101,11 @@ final class Recording {
     Duration? duration,
     String? rawPath,
     String? denoisedPath,
+    TriageStatus? triage,
+    String? triageNote,
+    DateTime? trashedAt,
+    int? trashRetentionDays,
+    String? title,
   }) => Recording(
     id: id,
     startedAt: startedAt,
@@ -76,6 +114,11 @@ final class Recording {
     denoisedPath: denoisedPath ?? this.denoisedPath,
     status: status ?? this.status,
     error: error,
+    triage: triage ?? this.triage,
+    triageNote: triageNote,
+    trashedAt: trashedAt ?? this.trashedAt,
+    trashRetentionDays: trashRetentionDays ?? this.trashRetentionDays,
+    title: title ?? this.title,
   );
 
   @override
@@ -87,11 +130,30 @@ final class Recording {
       other.rawPath == rawPath &&
       other.denoisedPath == denoisedPath &&
       other.status == status &&
-      other.error == error;
+      other.error == error &&
+      other.triage == triage &&
+      other.triageNote == triageNote &&
+      other.trashedAt == trashedAt &&
+      other.trashRetentionDays == trashRetentionDays &&
+      other.title == title;
 
   @override
-  int get hashCode => Object.hash(id, startedAt, duration, rawPath, denoisedPath, status, error);
+  int get hashCode => Object.hash(
+        id,
+        startedAt,
+        duration,
+        rawPath,
+        denoisedPath,
+        status,
+        error,
+        triage,
+        triageNote,
+        trashedAt,
+        trashRetentionDays,
+        title,
+      );
 
   @override
-  String toString() => 'Recording($id, $status, ${duration.inMilliseconds}ms)';
+  String toString() =>
+      'Recording($id, $status, triage: $triage, ${duration.inMilliseconds}ms)';
 }
