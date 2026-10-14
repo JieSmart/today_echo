@@ -114,6 +114,11 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String speakerCount(int n) {
+    return '$n people';
+  }
+
+  @override
   String get noAudioFile => 'Audio file not found';
 
   @override
@@ -159,7 +164,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get sectionGlossary => 'Glossary';
 
   @override
-  String get sectionLlm => 'LLM';
+  String get sectionLlm => 'LLM API · Used only for summaries';
 
   @override
   String get sectionFeishu => 'Feishu';
@@ -198,6 +203,9 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get llmBaseUrl => 'Base URL';
+
+  @override
+  String get llmBaseUrlDesc => 'Anthropic Messages protocol-compatible endpoint';
 
   @override
   String get llmModel => 'Model';

@@ -71,6 +71,60 @@ void main() {
     expect(saved.last.rawRetentionDays, greaterThan(7));
   });
 
+  testWidgets('最近删除保留 stepper：+/- 调整并写入设置', (tester) async {
+    final backend = DemoBackend(
+      settingsRepository: _CaptureRepo(saved)..put(const AppSettings(trashRetentionDays: 5)),
+    );
+    await pumpHarness(tester, backend);
+
+    await tester.tap(find.byKey(const Key('trash-retention-plus')));
+    await tester.pumpAndSettle();
+    expect(saved.last.trashRetentionDays, 10);
+
+    await tester.tap(find.byKey(const Key('trash-retention-minus')));
+    await tester.pumpAndSettle();
+    expect(saved.last.trashRetentionDays, 5);
+  });
+
+  testWidgets('最近删除保留 stepper：上限 90（到顶后加号禁用）', (tester) async {
+    final backend = DemoBackend(
+      settingsRepository: _CaptureRepo(saved)..put(const AppSettings(trashRetentionDays: 88)),
+    );
+    await pumpHarness(tester, backend);
+
+    await tester.tap(find.byKey(const Key('trash-retention-plus')));
+    await tester.pumpAndSettle();
+    expect(saved.last.trashRetentionDays, 90);
+
+    // 到顶后加号禁用。
+    expect(tester.widget<IconButton>(find.byKey(const Key('trash-retention-plus'))).onPressed, isNull);
+  });
+
+  testWidgets('最近删除保留 stepper：下限 1（到底后减号禁用）', (tester) async {
+    final backend = DemoBackend(
+      settingsRepository: _CaptureRepo(saved)..put(const AppSettings(trashRetentionDays: 3)),
+    );
+    await pumpHarness(tester, backend);
+
+    await tester.tap(find.byKey(const Key('trash-retention-minus')));
+    await tester.pumpAndSettle();
+    expect(saved.last.trashRetentionDays, 1);
+
+    // 到底后减号禁用。
+    expect(tester.widget<IconButton>(find.byKey(const Key('trash-retention-minus'))).onPressed, isNull);
+  });
+
+  testWidgets('隐私分组渲染隐私流向图，LLM 分组标题与端点说明更新', (tester) async {
+    final backend = await onboardedBackend();
+    await pumpHarness(tester, backend);
+
+    expect(find.byKey(const Key('privacy-flow')), findsOneWidget);
+    expect(find.text('麦克风'), findsOneWidget);
+    expect(find.text('你配置的大模型'), findsOneWidget);
+    expect(find.text('大模型接口 · 仅总结时使用'), findsOneWidget);
+    expect(find.text('Anthropic Messages 协议兼容端点'), findsOneWidget);
+  });
+
   testWidgets('API Key 输入提交后写入 SecretStore 且输入框遮挡', (tester) async {
     final backend = await onboardedBackend();
     await pumpHarness(tester, backend);

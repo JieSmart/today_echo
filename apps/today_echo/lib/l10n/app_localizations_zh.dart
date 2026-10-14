@@ -114,6 +114,11 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
+  String speakerCount(int n) {
+    return '$n 人';
+  }
+
+  @override
   String get noAudioFile => '找不到音频文件';
 
   @override
@@ -158,7 +163,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get sectionGlossary => '术语表';
 
   @override
-  String get sectionLlm => '大模型';
+  String get sectionLlm => '大模型接口 · 仅总结时使用';
 
   @override
   String get sectionFeishu => '飞书';
@@ -197,6 +202,9 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get llmBaseUrl => '服务地址';
+
+  @override
+  String get llmBaseUrlDesc => 'Anthropic Messages 协议兼容端点';
 
   @override
   String get llmModel => '模型名';

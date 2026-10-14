@@ -285,6 +285,12 @@ abstract class AppLocalizations {
   /// **'说话人 {n}'**
   String speaker(int n);
 
+  /// No description provided for @speakerCount.
+  ///
+  /// In zh, this message translates to:
+  /// **'{n} 人'**
+  String speakerCount(int n);
+
   /// No description provided for @noAudioFile.
   ///
   /// In zh, this message translates to:
@@ -372,7 +378,7 @@ abstract class AppLocalizations {
   /// No description provided for @sectionLlm.
   ///
   /// In zh, this message translates to:
-  /// **'大模型'**
+  /// **'大模型接口 · 仅总结时使用'**
   String get sectionLlm;
 
   /// No description provided for @sectionFeishu.
@@ -446,6 +452,12 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'服务地址'**
   String get llmBaseUrl;
+
+  /// No description provided for @llmBaseUrlDesc.
+  ///
+  /// In zh, this message translates to:
+  /// **'Anthropic Messages 协议兼容端点'**
+  String get llmBaseUrlDesc;
 
   /// No description provided for @llmModel.
   ///
