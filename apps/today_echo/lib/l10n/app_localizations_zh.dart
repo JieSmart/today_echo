@@ -309,8 +309,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get onboardingPrivacyTitle => '隐私说明';
 
   @override
-  String get onboardingPrivacyBody =>
-      '所有录音只保存在你的设备上。判定每段是否正事、生成每日总结时，App 只会把转写出的文字发送给你自己配置的大模型。';
+  String get onboardingPrivacyBody => '所有录音只保存在你的设备上。判定每段是否正事、生成每日总结时，App 只会把转写出的文字发送给你自己配置的大模型。';
 
   @override
   String get onboardingMicTitle => '麦克风权限';
@@ -588,8 +587,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get statusRetrying => '重试中';
 
   @override
-  String get sortSubtitle =>
-      '录完的每段对话都会自动判定「是不是正事」（只发送文字）：不是的进最近删除，疑似正事的等你确认，肯定的直接参与总结。';
+  String get sortSubtitle => '录完的每段对话都会自动判定「是不是正事」（只发送文字）：不是的进最近删除，疑似正事的等你确认，肯定的直接参与总结。';
 
   @override
   String get sortTabPending => '待确认';
@@ -825,12 +823,10 @@ class AppLocalizationsZh extends AppLocalizations {
   String get privacyFlowAudioOnlyHere => '音频只到这里';
 
   @override
-  String get privacyFlowLocalDesc =>
-      '实时降噪 → 实时转写 → 区分说话人，全部在本机完成。音频文件永远保存在本机，到期自动清理；判定与总结只发送文字。';
+  String get privacyFlowLocalDesc => '实时降噪 → 实时转写 → 区分说话人，全部在本机完成。音频文件永远保存在本机，到期自动清理；判定与总结只发送文字。';
 
   @override
-  String get privacyFlowLocalDescCompact =>
-      '降噪 · 转写 · 区分说话人，全部在这台设备上完成；判定与总结只发送文字';
+  String get privacyFlowLocalDescCompact => '降噪 · 转写 · 区分说话人，全部在这台设备上完成；判定与总结只发送文字';
 
   @override
   String get privacyFlowOnlyText => '仅文字';

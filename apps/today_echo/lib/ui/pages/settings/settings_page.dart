@@ -125,6 +125,7 @@ final class _SettingsRow extends StatelessWidget {
       ),
       // 行内容放不下一行时自动折行（label 与 trailing 各占一行），
       // 不再右溢出；放得下时 label 左、trailing 右对齐同行。
+      // 折行时 trailing 靠右下（不居中、不拉伸）。
       child: LayoutBuilder(
         builder: (context, constraints) => Wrap(
           alignment: WrapAlignment.spaceBetween,
@@ -145,7 +146,10 @@ final class _SettingsRow extends StatelessWidget {
                 ],
               ),
             ),
-            ?trailing,
+            ConstrainedBox(
+              constraints: BoxConstraints(maxWidth: constraints.maxWidth),
+              child: Align(alignment: Alignment.centerRight, child: trailing ?? const SizedBox.shrink()),
+            ),
           ],
         ),
       ),

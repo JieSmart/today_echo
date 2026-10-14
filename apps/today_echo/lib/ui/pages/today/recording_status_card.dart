@@ -100,11 +100,16 @@ final class _RecordingStatusCardState extends ConsumerState<RecordingStatusCard>
                   ),
                 ),
                 const SizedBox(width: 10),
-                Text(
-                  title,
-                  style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                    color: recording ? Colors.white : scheme.onSurface,
-                    fontWeight: FontWeight.w600,
+                // Flexible：文字放大 200% 时标题先省略（计时/开关保持可见），行不溢出。
+                Flexible(
+                  child: Text(
+                    title,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                      color: recording ? Colors.white : scheme.onSurface,
+                      fontWeight: FontWeight.w600,
+                    ),
                   ),
                 ),
                 const Spacer(),

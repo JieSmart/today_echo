@@ -38,7 +38,8 @@ void main() {
   testWidgets('今日页 textScaler 2.0 无溢出', (tester) async {
     final backend = await onboardedBackend();
     await _pumpScaled(tester, const TodayPage(), backend.overrides);
-    expect(tester.takeException(), isNull);
+    final ex = tester.takeException();
+    expect(ex, isNull);
   });
 
   testWidgets('总结页 textScaler 2.0 无溢出', (tester) async {

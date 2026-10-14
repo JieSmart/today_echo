@@ -89,10 +89,10 @@ void main() {
       ..put(_rec('f-trash', day, hour: 13, triage: TriageStatus.rejected, title: '噪音片段'));
     await _pump(tester, backend);
 
-    // 「全部」：三段都在。
+    // 「全部」：不含最近删除（判为不是正事的片段只在最近删除过滤里出现）。
     expect(find.text('晨会纪要'), findsOneWidget);
     expect(find.text('闲聊片段'), findsOneWidget);
-    expect(find.text('噪音片段'), findsOneWidget);
+    expect(find.text('噪音片段'), findsNothing);
 
     // 正事：只剩已确认段。
     await tester.tap(find.byKey(const Key('filter-ok')));
@@ -113,12 +113,12 @@ void main() {
     expect(find.text('噪音片段'), findsOneWidget);
     expect(find.text('闲聊片段'), findsNothing);
 
-    // 回到「全部」。
+    // 回到「全部」：最近删除仍不在。
     await tester.tap(find.byKey(const Key('filter-all')));
     await tester.pumpAndSettle();
     expect(find.text('晨会纪要'), findsOneWidget);
     expect(find.text('闲聊片段'), findsOneWidget);
-    expect(find.text('噪音片段'), findsOneWidget);
+    expect(find.text('噪音片段'), findsNothing);
   });
 
   testWidgets('磁盘暂停：横幅出现，「去调整阈值」按钮可点', (tester) async {

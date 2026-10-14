@@ -37,7 +37,9 @@ final class _TodayPageState extends ConsumerState<TodayPage> {
   _TodayFilter _filter = _TodayFilter.all;
 
   bool _matches(Recording recording) => switch (_filter) {
-    _TodayFilter.all => true,
+    // 「全部」不含最近删除：判为「不是正事」的片段当天时间线不再出现，
+    // 只能在「最近删除」过滤（或归置页）里看到（原型同此语义）。
+    _TodayFilter.all => recording.triage != TriageStatus.rejected,
     _TodayFilter.ok => recording.triage == TriageStatus.confirmed,
     _TodayFilter.pending => recording.triage == TriageStatus.pending,
     _TodayFilter.trash => recording.triage == TriageStatus.rejected,
@@ -162,58 +164,74 @@ final class _TodayHead extends StatelessWidget {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
     final scheme = Theme.of(context).colorScheme;
-    // 单个 Wrap（原型 .today-head 是 flex-wrap）：文字放大 200% 时
-    // 日期 / 胶囊 / 按钮自动换行，不产生横向溢出。
-    return Wrap(
-      spacing: 12,
-      runSpacing: 8,
-      crossAxisAlignment: WrapCrossAlignment.center,
-      children: [
-        // 日期切换器收进页头：小箭头 + 大号衬线日期（原型 .today-head .date）。
-        Row(
-          mainAxisSize: MainAxisSize.min,
+    // 页头（原型 .today-head）：日期/胶囊在左、「总结今天」推到行尾。
+    // 极端宽度/字号下整行 FittedBox 收缩而不是报溢出；给内层 Row 一个
+    // 有界的「自然宽度」约束（wide? 720 : 双精度大数），Spacer 才有界可用。
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final head = Row(
           children: [
-            IconButton(
-              tooltip: l10n.prevDay,
-              visualDensity: VisualDensity.compact,
-              onPressed: onPrevDay,
-              icon: const Icon(LucideIcons.chevronLeft, semanticLabel: 'prev', size: 18),
+            // 日期切换器收进页头：小箭头 + 大号衬线日期（原型 .today-head .date）。
+            Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                IconButton(
+                  tooltip: l10n.prevDay,
+                  visualDensity: VisualDensity.compact,
+                  onPressed: onPrevDay,
+                  icon: const Icon(LucideIcons.chevronLeft, semanticLabel: 'prev', size: 18),
+                ),
+                Text(
+                  l10n.todayHeadDate(day.month, day.day),
+                  style: TextStyle(
+                    fontFamily: EchoFonts.serif,
+                    fontFamilyFallback: EchoFonts.serifFallback,
+                    fontSize: 22,
+                    height: 1.3,
+                    fontWeight: FontWeight.w600,
+                    color: scheme.onSurface,
+                    fontFeatures: const [FontFeature.tabularFigures()],
+                  ),
+                ),
+                IconButton(
+                  tooltip: l10n.nextDay,
+                  visualDensity: VisualDensity.compact,
+                  onPressed: onNextDay,
+                  icon: const Icon(LucideIcons.chevronRight, semanticLabel: 'next', size: 18),
+                ),
+              ],
             ),
-            Text(
-              l10n.todayHeadDate(day.month, day.day),
-              style: TextStyle(
-                fontFamily: EchoFonts.serif,
-                fontFamilyFallback: EchoFonts.serifFallback,
-                fontSize: 22,
-                height: 1.3,
-                fontWeight: FontWeight.w600,
-                color: scheme.onSurface,
-                fontFeatures: const [FontFeature.tabularFigures()],
+            const SizedBox(width: 12),
+            _StatusPill(status: status),
+            const Spacer(),
+            FilledButton(
+              key: const Key('summary-today'),
+              style: FilledButton.styleFrom(
+                backgroundColor: EchoColors.recording,
+                foregroundColor: EchoColors.paperInk,
+              ),
+              onPressed: () => context.push('/summary'),
+              child: Text(
+                confirmedCount > 0
+                    ? l10n.todaySummaryButton(confirmedCount)
+                    : l10n.todaySummaryButtonNoCount,
               ),
             ),
-            IconButton(
-              tooltip: l10n.nextDay,
-              visualDensity: VisualDensity.compact,
-              onPressed: onNextDay,
-              icon: const Icon(LucideIcons.chevronRight, semanticLabel: 'next', size: 18),
-            ),
           ],
-        ),
-        _StatusPill(status: status),
-        FilledButton(
-          key: const Key('summary-today'),
-          style: FilledButton.styleFrom(
-            backgroundColor: EchoColors.recording,
-            foregroundColor: EchoColors.paperInk,
+        );
+        final natural = constraints.maxWidth;
+        // 2 倍字号下页头内容自然宽度约 2×natural。直接给 head 这么宽的
+        // SizedBox 排版、FittedBox 再整体缩回可用宽——排版宽有界所以
+        // Spacer 安全，缩放保证不溢出也不需要裁切。
+        return FittedBox(
+          fit: BoxFit.scaleDown,
+          alignment: Alignment.centerLeft,
+          child: SizedBox(
+            width: natural * 2.2,
+            child: head,
           ),
-          onPressed: () => context.push('/summary'),
-          child: Text(
-            confirmedCount > 0
-                ? l10n.todaySummaryButton(confirmedCount)
-                : l10n.todaySummaryButtonNoCount,
-          ),
-        ),
-      ],
+        );
+      },
     );
   }
 }
@@ -506,13 +524,18 @@ final class _LiveClipState extends ConsumerState<_LiveClip> {
           children: [
             Row(
               children: [
-                Text(
-                  formatClock(widget.startedAt),
-                  style: text.labelMedium?.copyWith(
-                    color: EchoColors.recording,
-                    fontFamily: EchoFonts.mono,
-                    fontFamilyFallback: EchoFonts.monoFallback,
-                    fontFeatures: const [FontFeature.tabularFigures()],
+                Flexible(
+                  // 文字放大 200% 时时间先省略（LiveBadge 保持可见），行不溢出。
+                  child: Text(
+                    formatClock(widget.startedAt),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: text.labelMedium?.copyWith(
+                      color: EchoColors.recording,
+                      fontFamily: EchoFonts.mono,
+                      fontFamilyFallback: EchoFonts.monoFallback,
+                      fontFeatures: const [FontFeature.tabularFigures()],
+                    ),
                   ),
                 ),
                 const Spacer(),
