@@ -124,6 +124,31 @@ final recordingsOfDayProvider = StreamProvider.autoDispose.family<List<Recording
   return ref.watch(recordingRepositoryProvider).watchDay(day);
 });
 
+/// 「某年某月里哪些天有片段」：monthKey = year * 100 + month（如 202610），
+/// 返回该月有片段记录的日期集合（本地时区自然日），日历打点用。
+///
+/// 取舍：RecordingRepository 契约只有 watchDay / watchTriage 这类按天或按
+/// 三分类的流，没有「按月聚合 / watchAll」，所以这里用 `all()` 一次性取全量
+/// 在内存里折叠成日期集合（FutureProvider）。日历面板打开期间按月取一次，
+/// 月度视图不需要秒级实时，这个粒度可以接受；若契约日后补上 watchAll 流，
+/// 可平移为 StreamProvider 让打点随录制实时刷新。
+///
+/// 不过滤「最近删除」：被判「不是正事」的片段当天也真实发生过录音，
+/// 日历要如实标出「这一天有片段」（数据 = 有片段记录，与归置状态无关）。
+final recordedDaysProvider = FutureProvider.autoDispose.family<Set<DateTime>, int>((
+  ref,
+  monthKey,
+) async {
+  final recordings = await ref.watch(recordingRepositoryProvider).all();
+  final year = monthKey ~/ 100;
+  final month = monthKey % 100;
+  return {
+    for (final recording in recordings)
+      if (recording.startedAt.year == year && recording.startedAt.month == month)
+        DateTime(recording.startedAt.year, recording.startedAt.month, recording.startedAt.day),
+  };
+});
+
 /// 某个片段的文字稿。
 final transcriptProvider = FutureProvider.autoDispose.family<Transcript?, String>((
   ref,

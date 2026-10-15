@@ -19,6 +19,7 @@ import '../../widgets/format.dart';
 import '../../widgets/live_waveform.dart';
 import '../../widgets/page_layout.dart';
 import '../../widgets/triage_badge.dart';
+import 'calendar_panel.dart';
 import 'clip_card.dart';
 import 'recording_status_card.dart';
 
@@ -85,6 +86,7 @@ final class _TodayPageState extends ConsumerState<TodayPage> {
           confirmedCount: confirmedCount,
           onPrevDay: () => ref.read(selectedDayProvider.notifier).shift(-1),
           onNextDay: () => ref.read(selectedDayProvider.notifier).shift(1),
+          onPickDate: _openCalendar,
         ),
         const SizedBox(height: 4),
         Text(
@@ -139,6 +141,18 @@ final class _TodayPageState extends ConsumerState<TodayPage> {
     final now = DateTime.now();
     return day.year == now.year && day.month == now.month && day.day == now.day;
   }
+
+  /// 打开「选择日期」日历；选中后写回 selectedDayProvider 跳转
+  /// （取消 / 点对话框外部返回 null，不跳转，面板随 pop 关闭）。
+  Future<void> _openCalendar() async {
+    final picked = await showEchoCalendarDialog(
+      context,
+      selectedDay: ref.read(selectedDayProvider),
+    );
+    if (picked != null && mounted) {
+      ref.read(selectedDayProvider.notifier).set(picked);
+    }
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -152,6 +166,7 @@ final class _TodayHead extends StatelessWidget {
     required this.confirmedCount,
     required this.onPrevDay,
     required this.onNextDay,
+    required this.onPickDate,
   });
 
   final DateTime day;
@@ -159,6 +174,7 @@ final class _TodayHead extends StatelessWidget {
   final int confirmedCount;
   final VoidCallback onPrevDay;
   final VoidCallback onNextDay;
+  final VoidCallback onPickDate;
 
   @override
   Widget build(BuildContext context) {
@@ -190,16 +206,32 @@ final class _TodayHead extends StatelessWidget {
                     onPressed: onPrevDay,
                     icon: const Icon(LucideIcons.chevronLeft, semanticLabel: 'prev', size: 18),
                   ),
-                  Text(
-                    l10n.todayHeadDate(day.month, day.day),
-                    style: TextStyle(
-                      fontFamily: EchoFonts.serif,
-                      fontFamilyFallback: EchoFonts.serifFallback,
-                      fontSize: 22,
-                      height: 1.3,
-                      fontWeight: FontWeight.w600,
-                      color: scheme.onSurface,
-                      fontFeatures: const [FontFeature.tabularFigures()],
+                  // 大号衬线日期 =「选择日期」的锚点：包一层可点击区域
+                  // （含 tooltip），点击弹出日历面板。页面主体没有 Scaffold，
+                  // InkWell 需要自备透明 Material（与 _FilterChip 同法）。
+                  Tooltip(
+                    message: l10n.pickDate,
+                    child: Material(
+                      color: Colors.transparent,
+                      child: InkWell(
+                        borderRadius: BorderRadius.circular(8),
+                        onTap: onPickDate,
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 4),
+                          child: Text(
+                            l10n.todayHeadDate(day.month, day.day),
+                            style: TextStyle(
+                              fontFamily: EchoFonts.serif,
+                              fontFamilyFallback: EchoFonts.serifFallback,
+                              fontSize: 22,
+                              height: 1.3,
+                              fontWeight: FontWeight.w600,
+                              color: scheme.onSurface,
+                              fontFeatures: const [FontFeature.tabularFigures()],
+                            ),
+                          ),
+                        ),
+                      ),
                     ),
                   ),
                   IconButton(
