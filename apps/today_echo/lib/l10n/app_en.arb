@@ -38,6 +38,8 @@
     "prevDay": "Previous day",
     "nextDay": "Next day",
     "pickDate": "Pick a date",
+    "prevMonth": "Previous month",
+    "nextMonth": "Next month",
     "openMainWindow": "Open main window",
     "hudTranscriptPlaceholder": "Live transcript will appear after post-processing",
     "emptyDay": "No recordings on this day",

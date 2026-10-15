@@ -39,6 +39,8 @@
     "prevDay": "前一天",
     "nextDay": "后一天",
     "pickDate": "选择日期",
+    "prevMonth": "上个月",
+    "nextMonth": "下个月",
     "openMainWindow": "打开主窗口",
     "hudTranscriptPlaceholder": "实时转写将在后处理完成后生成",
     "emptyDay": "这一天还没有录音",

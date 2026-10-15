@@ -75,7 +75,8 @@ final class _ClipCardState extends ConsumerState<ClipCard> {
                             ),
                           ),
                         ),
-                        if (recording.triage == TriageStatus.pending && recording.triageNote != null)
+                        if (recording.triage == TriageStatus.pending &&
+                            recording.triageNote != null)
                           Padding(
                             padding: const EdgeInsets.only(right: 8),
                             child: _RetryingChip(note: recording.triageNote!),
@@ -165,11 +166,16 @@ final class _ClipCardState extends ConsumerState<ClipCard> {
       );
     }
     return transcriptAsync.maybeWhen(
-      loading: () => const Center(child: Padding(padding: EdgeInsets.all(12), child: CircularProgressIndicator())),
+      loading: () => const Center(
+        child: Padding(padding: EdgeInsets.all(12), child: CircularProgressIndicator()),
+      ),
       orElse: () => const SizedBox.shrink(),
       data: (transcript) {
         if (transcript == null || transcript.utterances.isEmpty) {
-          return Text(l10n.noTranscript, style: text.bodySmall?.copyWith(color: scheme.onSurfaceVariant));
+          return Text(
+            l10n.noTranscript,
+            style: text.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
+          );
         }
         return Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -198,9 +204,13 @@ final class _ClipCardState extends ConsumerState<ClipCard> {
                     key: const Key('confirm-clip'),
                     onPressed: () => ref.read(triageActionsProvider).confirm(recording.id),
                     style: OutlinedButton.styleFrom(
-                      foregroundColor: scheme.brightness == Brightness.dark ? EchoColors.jade : EchoColors.jadeDeep,
+                      foregroundColor: scheme.brightness == Brightness.dark
+                          ? EchoColors.jade
+                          : EchoColors.jadeDeep,
                       side: BorderSide(
-                        color: scheme.brightness == Brightness.dark ? EchoColors.jade : EchoColors.jadeDeep,
+                        color: scheme.brightness == Brightness.dark
+                            ? EchoColors.jade
+                            : EchoColors.jadeDeep,
                       ),
                     ),
                     icon: const Icon(LucideIcons.check, size: 12),
@@ -372,9 +382,8 @@ final class _PlayButton extends StatelessWidget {
               const SizedBox(width: 5),
               Text(
                 l10n.playRecording,
-                style: Theme.of(
-                  context,
-                ).textTheme.labelSmall?.copyWith(color: scheme.onSurfaceVariant),
+                style: Theme.of(context).textTheme.labelSmall
+                    ?.copyWith(color: scheme.onSurfaceVariant),
               ),
             ],
           ),

@@ -201,6 +201,18 @@ abstract class AppLocalizations {
   /// **'选择日期'**
   String get pickDate;
 
+  /// No description provided for @prevMonth.
+  ///
+  /// In zh, this message translates to:
+  /// **'上个月'**
+  String get prevMonth;
+
+  /// No description provided for @nextMonth.
+  ///
+  /// In zh, this message translates to:
+  /// **'下个月'**
+  String get nextMonth;
+
   /// No description provided for @openMainWindow.
   ///
   /// In zh, this message translates to:

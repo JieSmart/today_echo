@@ -19,6 +19,7 @@ import '../../widgets/format.dart';
 import '../../widgets/live_waveform.dart';
 import '../../widgets/page_layout.dart';
 import '../../widgets/triage_badge.dart';
+import 'calendar_panel.dart';
 import 'clip_card.dart';
 import 'recording_status_card.dart';
 
@@ -52,9 +53,7 @@ final class _TodayPageState extends ConsumerState<TodayPage> {
     final status = ref.watch(recorderStatusProvider).value ?? RecorderStatus.stopped;
     final confirmedCount = ref.watch(confirmedCountProvider).value ?? 0;
     final recordings = recordingsAsync.value ?? const <Recording>[];
-    final pendingCount = recordings
-        .where((r) => r.triage == TriageStatus.pending)
-        .length;
+    final pendingCount = recordings.where((r) => r.triage == TriageStatus.pending).length;
     // 实时内容（状态胶囊、监听状态卡、正在录制卡）只属于「今天」：
     // 切到历史日期时录音还在后台跑，但页面上不再显示实时元素（原型语义）。
     final isToday = _isToday(day);
@@ -70,7 +69,10 @@ final class _TodayPageState extends ConsumerState<TodayPage> {
         ),
       ),
       data: (list) => _Timeline(
-        recordings: [for (final recording in list) if (_matches(recording)) recording],
+        recordings: [
+          for (final recording in list)
+            if (_matches(recording)) recording,
+        ],
         status: status,
         isToday: isToday,
       ),
@@ -89,13 +91,13 @@ final class _TodayPageState extends ConsumerState<TodayPage> {
           isToday: isToday,
           onPrevDay: () => ref.read(selectedDayProvider.notifier).shift(-1),
           onNextDay: () => ref.read(selectedDayProvider.notifier).shift(1),
+          onPickDate: _openCalendar,
         ),
         const SizedBox(height: 4),
         Text(
           AppLocalizations.of(context)!.todaySubConfirmed(confirmedCount, pendingCount),
-          style: Theme.of(
-            context,
-          ).textTheme.bodyMedium?.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant),
+          style: Theme.of(context).textTheme.bodyMedium
+              ?.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant),
         ),
         if (isToday && status.phase == RecorderPhase.paused && status.pauseReason != null) ...[
           const SizedBox(height: 12),
@@ -115,18 +117,14 @@ final class _TodayPageState extends ConsumerState<TodayPage> {
         _FilterChips(selected: _filter, onSelected: (f) => setState(() => _filter = f)),
         const SizedBox(height: 16),
         // 监听状态卡只属于「今天」；历史日期不显示实时状态（录音仍在后台）。
-        if (isToday) ...[
-          const RecordingStatusCard(),
-          const SizedBox(height: 12),
-        ],
+        if (isToday) ...[const RecordingStatusCard(), const SizedBox(height: 12)],
         timeline,
         const SizedBox(height: 24),
         // 底部隐私说明（原型 .count-line）。
         Text(
           AppLocalizations.of(context)!.privacyNote,
-          style: Theme.of(context).textTheme.bodySmall?.copyWith(
-            color: Theme.of(context).colorScheme.onSurfaceVariant,
-          ),
+          style: Theme.of(context).textTheme.bodySmall
+              ?.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant),
         ),
         const SizedBox(height: 16),
       ],
@@ -145,6 +143,18 @@ final class _TodayPageState extends ConsumerState<TodayPage> {
     final now = DateTime.now();
     return day.year == now.year && day.month == now.month && day.day == now.day;
   }
+
+  /// 打开「选择日期」日历；选中后写回 selectedDayProvider 跳转
+  /// （取消 / 点对话框外部返回 null，不跳转，面板随 pop 关闭）。
+  Future<void> _openCalendar() async {
+    final picked = await showEchoCalendarDialog(
+      context,
+      selectedDay: ref.read(selectedDayProvider),
+    );
+    if (picked != null && mounted) {
+      ref.read(selectedDayProvider.notifier).set(picked);
+    }
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -159,6 +169,7 @@ final class _TodayHead extends StatelessWidget {
     required this.isToday,
     required this.onPrevDay,
     required this.onNextDay,
+    required this.onPickDate,
   });
 
   final DateTime day;
@@ -169,6 +180,9 @@ final class _TodayHead extends StatelessWidget {
   final bool isToday;
   final VoidCallback onPrevDay;
   final VoidCallback onNextDay;
+
+  /// 点大号衬线日期弹出日历（选择日期跳转）。
+  final VoidCallback onPickDate;
 
   @override
   Widget build(BuildContext context) {
@@ -200,16 +214,32 @@ final class _TodayHead extends StatelessWidget {
                     onPressed: onPrevDay,
                     icon: const Icon(LucideIcons.chevronLeft, semanticLabel: 'prev', size: 18),
                   ),
-                  Text(
-                    l10n.todayHeadDate(day.month, day.day),
-                    style: TextStyle(
-                      fontFamily: EchoFonts.serif,
-                      fontFamilyFallback: EchoFonts.serifFallback,
-                      fontSize: 22,
-                      height: 1.3,
-                      fontWeight: FontWeight.w600,
-                      color: scheme.onSurface,
-                      fontFeatures: const [FontFeature.tabularFigures()],
+                  // 大号衬线日期 =「选择日期」的锚点（tooltip 提示可点）。
+                  // 页头不在 Material 里（FittedBox→Row 直接排），InkWell
+                  // 自备透明 Material，否则点击静默失效（无水波也无 onTap）。
+                  Tooltip(
+                    message: l10n.pickDate,
+                    child: Material(
+                      color: Colors.transparent,
+                      child: InkWell(
+                        onTap: onPickDate,
+                        borderRadius: BorderRadius.circular(8),
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
+                          child: Text(
+                            l10n.todayHeadDate(day.month, day.day),
+                            style: TextStyle(
+                              fontFamily: EchoFonts.serif,
+                              fontFamilyFallback: EchoFonts.serifFallback,
+                              fontSize: 22,
+                              height: 1.3,
+                              fontWeight: FontWeight.w600,
+                              color: scheme.onSurface,
+                              fontFeatures: const [FontFeature.tabularFigures()],
+                            ),
+                          ),
+                        ),
+                      ),
                     ),
                   ),
                   IconButton(
@@ -232,8 +262,8 @@ final class _TodayHead extends StatelessWidget {
                 onPressed: () => context.push('/summary'),
                 child: Text(
                   confirmedCount > 0
-                    ? l10n.todaySummaryButton(confirmedCount)
-                    : l10n.todaySummaryButtonNoCount,
+                      ? l10n.todaySummaryButton(confirmedCount)
+                      : l10n.todaySummaryButtonNoCount,
                 ),
               ),
             ],
@@ -275,7 +305,11 @@ final class _StatusPill extends StatelessWidget {
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Container(width: 6, height: 6, decoration: BoxDecoration(color: fg, shape: BoxShape.circle)),
+          Container(
+            width: 6,
+            height: 6,
+            decoration: BoxDecoration(color: fg, shape: BoxShape.circle),
+          ),
           const SizedBox(width: 7),
           // Flexible：胶囊被 Wrap 压缩时先省略文案，行不溢出。
           Flexible(
@@ -330,10 +364,7 @@ final class _WarnBanner extends StatelessWidget {
               children: [
                 Text(title, style: text.bodyMedium?.copyWith(fontWeight: FontWeight.w500)),
                 const SizedBox(height: 2),
-                Text(
-                  body,
-                  style: text.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
-                ),
+                Text(body, style: text.bodySmall?.copyWith(color: scheme.onSurfaceVariant)),
                 if (actionLabel != null) ...[
                   const SizedBox(height: 8),
                   OutlinedButton(
@@ -385,12 +416,7 @@ final class _FilterChips extends StatelessWidget {
 }
 
 final class _FilterChip extends StatelessWidget {
-  const _FilterChip({
-    super.key,
-    required this.label,
-    required this.selected,
-    required this.onTap,
-  });
+  const _FilterChip({super.key, required this.label, required this.selected, required this.onTap});
 
   final String label;
   final bool selected;
@@ -430,11 +456,7 @@ final class _FilterChip extends StatelessWidget {
 // ---------------------------------------------------------------------------
 
 final class _Timeline extends StatelessWidget {
-  const _Timeline({
-    required this.recordings,
-    required this.status,
-    required this.isToday,
-  });
+  const _Timeline({required this.recordings, required this.status, required this.isToday});
 
   final List<Recording> recordings;
   final RecorderStatus status;
@@ -444,9 +466,7 @@ final class _Timeline extends StatelessWidget {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
     final live =
-        isToday &&
-        status.phase == RecorderPhase.recording &&
-        status.segmentStartedAt != null;
+        isToday && status.phase == RecorderPhase.recording && status.segmentStartedAt != null;
 
     // 录制中即使当天还没有已保存的片段，也要显示「正在录制」卡。
     if (recordings.isEmpty && !live) {
@@ -457,7 +477,10 @@ final class _Timeline extends StatelessWidget {
             children: [
               Icon(LucideIcons.mic, size: 40, color: Theme.of(context).colorScheme.outline),
               const SizedBox(height: 8),
-              Text(l10n.emptyDay, style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant)),
+              Text(
+                l10n.emptyDay,
+                style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant),
+              ),
             ],
           ),
         ),
@@ -467,10 +490,7 @@ final class _Timeline extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        if (live) ...[
-          _LiveClip(startedAt: status.segmentStartedAt!),
-          const SizedBox(height: 12),
-        ],
+        if (live) ...[_LiveClip(startedAt: status.segmentStartedAt!), const SizedBox(height: 12)],
         for (final recording in recordings) ...[
           ClipCard(recording: recording),
           const SizedBox(height: 12),
@@ -676,8 +696,7 @@ class _BlinkingCaret extends StatefulWidget {
   State<_BlinkingCaret> createState() => _BlinkingCaretState();
 }
 
-class _BlinkingCaretState extends State<_BlinkingCaret>
-    with SingleTickerProviderStateMixin {
+class _BlinkingCaretState extends State<_BlinkingCaret> with SingleTickerProviderStateMixin {
   late final AnimationController _controller = AnimationController(
     vsync: this,
     duration: const Duration(milliseconds: 1100),
@@ -713,9 +732,10 @@ class _BlinkingCaretState extends State<_BlinkingCaret>
       return caret;
     }
     return FadeTransition(
-      opacity: Tween<double>(begin: 1, end: 0).animate(
-        CurvedAnimation(parent: _controller, curve: const Interval(0.55, 1.0)),
-      ),
+      opacity: Tween<double>(
+        begin: 1,
+        end: 0,
+      ).animate(CurvedAnimation(parent: _controller, curve: const Interval(0.55, 1.0))),
       child: caret,
     );
   }
