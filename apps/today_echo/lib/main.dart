@@ -9,5 +9,7 @@ library;
 import 'run_app.dart';
 import 'ui/hud_window_root.dart';
 
-Future<void> main() =>
-    runTodayEchoApp(windowingRootBuilder: (child) => EchoWindowingRoot(child: child));
+Future<void> main() => runTodayEchoApp(
+  windowingRootBuilder: (child) => EchoWindowingRoot(child: child),
+  activateMainWindow: activateMainWindow,
+);

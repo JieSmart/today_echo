@@ -30,6 +30,10 @@ class AppDelegate: FlutterAppDelegate {
 
   override func applicationDidFinishLaunching(_ notification: Notification) {
     engine = FlutterEngine(name: "project", project: nil)
+    // 旧 MainFlutterWindow.awakeFromNib 里的 RegisterGeneratedPlugins 随壳改造
+    // 一并移除，这里必须补回：不注册则所有插件 MethodChannel 抛
+    // MissingPluginException（通知/secure_storage/音频全废）。
+    RegisterGeneratedPlugins(registry: engine!)
     engine?.run(withEntrypoint: nil)
   }
 }

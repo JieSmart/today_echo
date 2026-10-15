@@ -89,12 +89,18 @@ final class AppBootstrap {
     this._initialSettings,
     this._frameSourceFactory,
     bool enableDesktopShell = true,
+    this.openMainWindow,
   }) : _enableDesktopShell = enableDesktopShell && Platform.isMacOS;
 
   final Directory? _dataRootOverride;
   final AppSettings? _initialSettings;
   final AudioFrameSource Function()? _frameSourceFactory;
   final bool _enableDesktopShell;
+
+  /// 「打开主窗口」回调：默认 windowManager.show（模板主窗）；
+  /// windowing 模式由入口注入（见 run_app.dart——windowing 壳下
+  /// window_manager 插件找不到模板主窗会崩）。
+  final Future<void> Function()? openMainWindow;
 
   /// 执行装配并启动常驻服务（总结调度、触发编排、保留策略、启动修复、托盘）。
   ///
@@ -343,10 +349,15 @@ final class AppBootstrap {
     // ------------------------------------------------------------------
     TrayController? tray;
     if (_enableDesktopShell) {
-      await HideOnCloseWindowKeeper().init();
+      if (openMainWindow == null) {
+        await HideOnCloseWindowKeeper().init();
+      }
+      // windowing 模式（openMainWindow 注入）：主窗由 Dart WindowController
+      // 编排，不用 window_manager 拦截关闭（其插件假设模板 MainFlutterWindow
+      // 存在，windowing 壳下会强解包 nil 崩溃）。
       tray = TrayController(
         recorder: recorder,
-        onOpenMainWindow: windowManager.show,
+        onOpenMainWindow: openMainWindow ?? windowManager.show,
         onToggleListening: () async {
           if (recorder.current.phase == RecorderPhase.stopped) {
             await recorder.startListening();

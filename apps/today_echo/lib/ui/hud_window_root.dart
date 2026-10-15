@@ -27,7 +27,6 @@ import 'package:echo_core/echo_core.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/src/widgets/_window.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:window_manager/window_manager.dart';
 
 import '../l10n/app_localizations.dart';
 import 'hud/hud_window_transition.dart';
@@ -61,8 +60,13 @@ final class EchoWindowingRoot extends ConsumerStatefulWidget {
 final class _EchoWindowingRootState extends ConsumerState<EchoWindowingRoot> {
   WindowController? _mainWindow;
   WindowController? _hudWindow;
+  WindowEntry? _hudEntry;
   StreamSubscription<RecorderStatus>? _statusSubscription;
   RecorderPhase? _lastPhase;
+
+  /// 当前主窗控制器的全局引用：托盘「打开主窗口」与 HUD 恢复按钮共用
+  /// （windowing 无 windowManager.show，激活 = activate）。
+  static WindowController? activeMainWindow;
 
   @override
   void initState() {
@@ -71,7 +75,9 @@ final class _EchoWindowingRootState extends ConsumerState<EchoWindowingRoot> {
       size: _mainWindowSize,
       constraints: _mainWindowConstraints,
       title: '今日回响',
+      delegate: EchoMainWindowDelegate(),
     );
+    activeMainWindow = _mainWindow;
     // windowing 主窗也是普通 NSWindow，window_manager 的 hide/show 仍适用
     // （托盘「打开主窗」与关窗隐藏继续走 desktop_shell 的既有路径）。
     _statusSubscription = ref.read(recorderControllerProvider).status.listen((status) {
@@ -94,6 +100,9 @@ final class _EchoWindowingRootState extends ConsumerState<EchoWindowingRoot> {
     }
     final hud = WindowController(size: _hudWindowSize, title: '今日回响 · 录制');
     hud.activate();
+    final entry = WindowEntry(controller: hud, builder: (_) => const HudWindowContent());
+    _hudEntry = entry;
+    WindowRegistry.maybeOf(context)?.register(entry);
     setState(() => _hudWindow = hud);
   }
 
@@ -101,6 +110,11 @@ final class _EchoWindowingRootState extends ConsumerState<EchoWindowingRoot> {
     final hud = _hudWindow;
     if (hud == null) {
       return;
+    }
+    final entry = _hudEntry;
+    _hudEntry = null;
+    if (entry != null) {
+      WindowRegistry.maybeOf(context)?.unregister(entry);
     }
     setState(() => _hudWindow = null);
     hud.destroy();
@@ -110,19 +124,45 @@ final class _EchoWindowingRootState extends ConsumerState<EchoWindowingRoot> {
   void dispose() {
     _statusSubscription?.cancel();
     _hudWindow?.destroy();
+    activeMainWindow = null;
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
-    final hud = _hudWindow;
-    return Stack(
-      textDirection: TextDirection.ltr,
-      children: [
-        Window(controller: _mainWindow!, child: widget.child),
-        if (hud != null) Window(controller: hud, child: const HudWindowContent()),
-      ],
+    // 多窗口的正确挂法（同官方 multiple_windows 示例）：WindowManager +
+    // WindowRegistry + ViewCollection——Stack 混多 View 的 RenderObject 会
+    // 断言「找不到渲染树根」（每窗是独立渲染树）。
+    // 主窗走 initialWindows；HUD 动态 register/unregister（见 _showHud/_hideHud）。
+    return WindowManager(
+      initialWindows: [WindowEntry(controller: _mainWindow!, builder: (_) => widget.child)],
     );
+  }
+}
+
+/// 激活（并恢复最小化的）主窗：托盘与 HUD 的「打开主窗口」共用。
+/// 公开给 main.dart 注入 bootstrap（windowing 模式下替代 windowManager.show）。
+Future<void> activateMainWindow() async {
+  final window = _EchoWindowingRootState.activeMainWindow;
+  if (window != null) {
+    window
+      ..setMinimized(false)
+      ..activate();
+  }
+}
+
+/// 主窗生命周期代理：拦截「点关闭」——不销毁窗口（录音、托盘还在），
+/// 改为最小化（windowing API 无 hide-to-tray，最小化到 Dock 是 v1 等价，
+/// 已知取舍，见 docs/CONTRIBUTING.md「多窗口备注」）。
+final class EchoMainWindowDelegate extends WindowControllerDelegate {
+  EchoMainWindowDelegate({this.onCloseRequested});
+
+  final void Function()? onCloseRequested;
+
+  @override
+  void onWindowCloseRequested(WindowController controller) {
+    onCloseRequested?.call();
+    controller.setMinimized(true);
   }
 }
 
@@ -139,7 +179,7 @@ final class HudWindowContent extends ConsumerWidget {
       supportedLocales: AppLocalizations.supportedLocales,
       home: Scaffold(
         backgroundColor: Colors.transparent,
-        body: LiveHud(onRestoreMain: () async => windowManager.show()),
+        body: LiveHud(onRestoreMain: activateMainWindow),
       ),
     );
   }

@@ -27,6 +27,10 @@ import 'ui/app.dart';
 /// stable 路径（isWindowingRuntimeAvailable == false）永远不会触碰它。
 typedef EchoWindowingRootBuilder = Widget Function(Widget child);
 
+/// windowing 模式的「打开主窗口」回调类型（由 main.dart 注入；语义见
+/// hud_window_root 的 activateMainWindow——activate + 取消最小化）。
+typedef EchoActivateMainWindow = Future<void> Function();
+
 /// 装配并运行 App。
 ///
 /// - [dataRootOverride]：数据根目录（集成测试注入临时目录）；
@@ -39,6 +43,7 @@ Future<void> runTodayEchoApp({
   AudioFrameSourceFactory? frameSourceFactory,
   bool enableDesktopShell = true,
   EchoWindowingRootBuilder? windowingRootBuilder,
+  EchoActivateMainWindow? activateMainWindow,
 }) async {
   WidgetsFlutterBinding.ensureInitialized();
   if (Platform.isAndroid) {
@@ -50,17 +55,29 @@ Future<void> runTodayEchoApp({
     initialSettings: initialSettings,
     frameSourceFactory: frameSourceFactory,
     enableDesktopShell: enableDesktopShell,
+    openMainWindow: activateMainWindow,
   );
   final assembly = await bootstrap.assemble();
-  final app = riverpod.ProviderScope(overrides: assembly.overrides, child: const TodayEchoApp());
+  Widget app = const TodayEchoApp();
   if (isWindowingRuntimeAvailable && windowingRootBuilder != null) {
     // macOS 壳已改造为 windowing 模式（无模板主窗），主窗必须自建。
     // 构造器由 main.dart 注入（hud_window_root 只在 main SDK 可编译）。
-    runWidget(windowingRootBuilder(app));
-  } else {
-    runApp(app);
+    // 层级：ProviderScope 在最外——EchoWindowingRoot 订阅 recorder 状态
+    // 需要 scope 祖先，窗口树根在其内包住 TodayEchoApp。
+    app = windowingRootBuilder(app);
   }
+  runAppOrWidget(riverpod.ProviderScope(overrides: assembly.overrides, child: app));
 }
 
 /// 音频源工厂的类型别名（与 bootstrap 的注入点一致）。
 typedef AudioFrameSourceFactory = AudioFrameSource Function();
+
+/// windowing 分支用 runWidget（主窗是自建 View，runApp 会挂隐式 view 冲突）；
+/// stable 分支用 runApp。isWindowingRuntimeAvailable 判断收口在此。
+void runAppOrWidget(Widget app) {
+  if (isWindowingRuntimeAvailable) {
+    runWidget(app);
+  } else {
+    runApp(app);
+  }
+}
