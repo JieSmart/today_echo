@@ -38,6 +38,8 @@
     "prevDay": "Previous day",
     "nextDay": "Next day",
     "pickDate": "Pick a date",
+    "prevMonth": "Previous month",
+    "nextMonth": "Next month",
     "emptyDay": "No recordings on this day",
     "statusRecorded": "Pending",
     "statusDenoised": "Denoised",
