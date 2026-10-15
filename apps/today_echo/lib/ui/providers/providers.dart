@@ -8,6 +8,7 @@ import 'dart:async';
 import 'package:echo_core/echo_core.dart' hide Notifier;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../platform/desktop/hud_window.dart';
 import '../playback/audio_playback.dart';
 
 // ---------------------------------------------------------------------------
@@ -134,6 +135,30 @@ final transcriptProvider = FutureProvider.autoDispose.family<Transcript?, String
 /// 某一天的总结（可为 null，表示还没有）。
 final summaryOfDayProvider = StreamProvider.autoDispose.family<DailySummary?, DateTime>((ref, day) {
   return ref.watch(summaryRepositoryProvider).watchDay(day);
+});
+
+// ---------------------------------------------------------------------------
+// HUD 小窗（桌面）。
+// ---------------------------------------------------------------------------
+
+/// HUD 的「最近转写行」流（降级契约，默认空流）。
+///
+/// 本期没有实时转写逐字流契约（Transcriber 是整段离线转写，echo_speech
+/// 无 OnlineRecognizer）；待流式转写契约落地后，由装配层 override 此
+/// provider 增量发出最近转写行（`List<String>`，时间升序），HUD 只取最后两行。
+/// 空流时 HUD 显示占位文案（见 live_hud.dart）。
+final liveTranscriptProvider = StreamProvider.autoDispose<List<String>>(
+  (ref) => const Stream<List<String>>.empty(),
+);
+
+/// HUD 窗口编排控制器：仅桌面装配层 override；未启用（Android / 集成测试 /
+/// demo）时为 null，HUD 相关界面分支全部关闭。
+final hudWindowControllerProvider = Provider<HudWindowController?>((ref) => null);
+
+/// HUD 模式是否激活（主窗口已收成小窗）。
+final hudActiveProvider = StreamProvider<bool>((ref) {
+  final hud = ref.watch(hudWindowControllerProvider);
+  return hud?.activeStream ?? const Stream<bool>.empty();
 });
 
 // ---------------------------------------------------------------------------

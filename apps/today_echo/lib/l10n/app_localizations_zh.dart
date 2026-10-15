@@ -879,4 +879,10 @@ class AppLocalizationsZh extends AppLocalizations {
   String unitMB(int n) {
     return '$n MB';
   }
+
+  @override
+  String get openMainWindow => '打开主窗口';
+
+  @override
+  String get hudTranscriptPlaceholder => '实时转写将在后处理完成后生成';
 }

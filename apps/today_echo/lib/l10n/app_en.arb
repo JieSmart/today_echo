@@ -441,5 +441,7 @@
                 "type": "int"
             }
         }
-    }
+    },
+    "openMainWindow": "Open main window",
+    "hudTranscriptPlaceholder": "Live transcript appears after processing"
 }

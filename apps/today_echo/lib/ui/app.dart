@@ -8,6 +8,7 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../l10n/app_localizations.dart';
+import 'hud/live_hud.dart';
 import 'pages/onboarding/onboarding_page.dart';
 import 'providers/providers.dart';
 import 'router.dart';
@@ -37,6 +38,8 @@ final class TodayEchoApp extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final settingsAsync = ref.watch(settingsProvider);
     final router = ref.watch(appRouterProvider).router;
+    final hudController = ref.watch(hudWindowControllerProvider);
+    final hudActive = ref.watch(hudActiveProvider).value ?? false;
 
     return settingsAsync.when(
       loading: () => MaterialApp(
@@ -58,6 +61,24 @@ final class TodayEchoApp extends ConsumerWidget {
         final locale =
             this.locale ??
             (settings.followSystemLocale ? null : Locale(settings.languageTag));
+
+        // HUD 模式：主窗口已收成小窗，根组件整体换成 LiveHud（无路由）。
+        // 恢复主窗口后此分支退出，router 实例由 GoRouterHolder 持有，
+        // 导航状态不丢失。
+        if (settings.onboardingDone && hudController != null && hudActive) {
+          return MaterialApp(
+            theme: EchoTheme.light(),
+            darkTheme: EchoTheme.dark(),
+            themeMode: themeMode,
+            locale: locale,
+            supportedLocales: supportedLocales,
+            localizationsDelegates: delegates,
+            onGenerateTitle: (context) => _appTitle(context),
+            home: Scaffold(
+              body: LiveHud(onRestoreMain: () => hudController.exitHud()),
+            ),
+          );
+        }
 
         if (!settings.onboardingDone) {
           return MaterialApp(
