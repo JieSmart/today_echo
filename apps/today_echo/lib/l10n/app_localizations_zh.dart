@@ -70,6 +70,12 @@ class AppLocalizationsZh extends AppLocalizations {
   String get pickDate => '选择日期';
 
   @override
+  String get openMainWindow => '打开主窗口';
+
+  @override
+  String get hudTranscriptPlaceholder => '实时转写将在后处理完成后生成';
+
+  @override
   String get emptyDay => '这一天还没有录音';
 
   @override

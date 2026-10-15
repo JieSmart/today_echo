@@ -201,6 +201,18 @@ abstract class AppLocalizations {
   /// **'选择日期'**
   String get pickDate;
 
+  /// No description provided for @openMainWindow.
+  ///
+  /// In zh, this message translates to:
+  /// **'打开主窗口'**
+  String get openMainWindow;
+
+  /// No description provided for @hudTranscriptPlaceholder.
+  ///
+  /// In zh, this message translates to:
+  /// **'实时转写将在后处理完成后生成'**
+  String get hudTranscriptPlaceholder;
+
   /// No description provided for @emptyDay.
   ///
   /// In zh, this message translates to:

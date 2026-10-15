@@ -25,3 +25,13 @@
 - 根 `pubspec.lock` 由主分支合并时重新生成，合并冲突时以 `flutter pub get` 结果为准。
 - 不提交模型文件、录音文件和生成目录。
 - 项目文档在 `docs/`：PRODUCT.md（产品事实）、DESIGN.md（视觉设计）、CONTRIBUTING.md（本文件，开发约定）；面向 AI agent 的流程铁律与陷阱清单在根目录 `AGENTS.md`，常用子 agent 定义在 `.zcode/agents/`。
+
+### 多窗口（windowing）备注 —— `feat/live-hud-windowing` 分支
+
+HUD 独立小窗使用 Flutter 官方实验性 windowing API（flutter/flutter#30701）。这是一条**独立于 stable 的构建轨道**，合并与构建前必读：
+
+- **SDK 要求**：只能用 main channel SDK + `flutter config --enable-windowing` 构建（本机 main SDK 在 `/tmp/flutter_main_2026`，临时目录，重建方式：`git clone --depth 1 -b main https://github.com/flutter/flutter.git` 后 `flutter config --enable-windowing`）。stable 3.47.7 上该特性被 gate 挡死（`isWindowingEnabled` 恒 false，且无法用 `--dart-define` 绕过）。
+- **macOS 壳已改造**：`MainFlutterWindow.swift` 与 xib 主窗声明已删（保留会崩 `Multiview can only be enabled before adding any view controllers.`），引擎改由 `AppDelegate.applicationDidFinishLaunching` 手动启动，主窗由 Dart `WindowController` 自建（`lib/ui/hud_window_root.dart`，经 `main.dart` 注入——该文件不被任何测试编译）。**用 stable SDK 构建这个分支的 macOS app 会得到没有窗口的空应用**。
+- **测试口径**：stable `flutter test` 全量跑（231 过，windowing 代码不被测试编译单元触达）；main SDK 跑则 `first_launch_settings_test` / `tray_menu_test` 因 `nativeapi-0.5.2`（tray_manager 传递依赖，上游无适配版）与 Dart 3.15 的 `Isolate.create` 移除不兼容而加载失败——**基线（未改动 main）同样失败**，非本分支回归；同理 main SDK 目前无法构建 macOS 真机包。窗口 API 本身的可用性已用独立探针仓验证（双窗口创建/激活 OK）。
+- **已知限制（用户 2026-10-15 拍板接受）**：无 alwaysOnTop（HUD 不能置顶）；无透明窗口与精确 setPosition；macOS 上 satellite 类型未实现（HUD 用 regular 窗，不跟随主窗）。API 处于实验期、patch 版本级破坏变更（类名已从 `RegularWindowController` 改为 `WindowController` 一次），升级 main SDK 需复核 `hud_window_root.dart`。
+- **主窗尺寸记忆的取舍**：旧 `MainFlutterWindow` 的 frameAutosaveName 记忆失效（windowing 主窗无等价 API），每次启动固定 1024×700、最小 520×480。
