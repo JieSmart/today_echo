@@ -59,8 +59,10 @@ final class _ClipCardState extends ConsumerState<ClipCard> {
                   children: [
                     Row(
                       children: [
-                        // Flexible：文字放大 200% 时时间区间先省略，头部行不溢出。
-                        Flexible(
+                        // Expanded：时间占满剩余空间（文字左对齐），徽标/
+                        // 箭头推到卡内右缘。不要与 Spacer 并存——双 flex
+                        // 会把剩余空间对半分，右缘元素悬在卡片中间。
+                        Expanded(
                           child: Text(
                             '${formatClock(recording.startedAt)} – ${formatClock(recording.endedAt)}',
                             maxLines: 1,
@@ -72,7 +74,6 @@ final class _ClipCardState extends ConsumerState<ClipCard> {
                             ),
                           ),
                         ),
-                        const Spacer(),
                         if (recording.triage == TriageStatus.pending && recording.triageNote != null)
                           Padding(
                             padding: const EdgeInsets.only(right: 8),

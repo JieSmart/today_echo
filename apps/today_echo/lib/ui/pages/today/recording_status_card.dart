@@ -100,8 +100,11 @@ final class _RecordingStatusCardState extends ConsumerState<RecordingStatusCard>
                   ),
                 ),
                 const SizedBox(width: 10),
-                // Flexible：文字放大 200% 时标题先省略（计时/开关保持可见），行不溢出。
-                Flexible(
+                // Expanded：标题盒子占满剩余空间（文字左对齐），把计时/
+                // 开关推到卡内右缘。不要与 Spacer 并存——两者都是 flex 子
+                // 元素，会把剩余空间对半分，按钮就悬在卡片中间
+                // （2026-10-15 截图反馈的「麦克风居中」根因）。
+                Expanded(
                   child: Text(
                     title,
                     maxLines: 1,
@@ -112,7 +115,6 @@ final class _RecordingStatusCardState extends ConsumerState<RecordingStatusCard>
                     ),
                   ),
                 ),
-                const Spacer(),
                 if (recording && status.segmentStartedAt != null)
                   Text(
                     formatDuration(DateTime.now().difference(status.segmentStartedAt!)),

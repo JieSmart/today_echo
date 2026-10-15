@@ -132,7 +132,7 @@
 
 - **常驻侧栏**：`AdaptiveScaffold` 左侧 216px 品牌侧栏（中性底色：亮 = 暖纸本体 `EchoColors.sidebarLight`，暗 = `#141920` `EchoColors.sidebarDark`，不用 `surfaceContainerLow` 的紫灰 tint），顶部是品牌区（`audioWaveform` 琥珀图标 + 产品名衬线 w600），下方是**自绘行式导航**（`_SideNavItem`：16px 图标 + 文字同行、行高 ≥ 44、选中 = 浅底圆角胶囊 + 琥珀图标、右侧小号琥珀数字角标，Semantics selected 可达），底部常驻隐私注记（lock 图标 + 两行小字）。不用 `NavigationRail`——其「图标在上 label 在下」的胶囊形态与原型 `.side-nav` 不同。侧栏是常驻主导航，不是手机的旋转。
 - **内容区单列**：与原型一致，宽屏内容区也是一列、限宽居中——
-  - 今日页：内容 `maxWidth: 720`（`PageFrame`），页头一行（衬线日期 + 日期切换小箭头 + 状态胶囊 + 总结按钮）→ 副标题 → 横幅 → 过滤胶囊 → 内联状态卡 → 时间线（`today_page.dart`）；
+  - 今日页：内容 `maxWidth: 720`（`PageFrame`），页头一行（衬线日期 22px w600 + 日期切换小箭头 + 状态胶囊 + 总结按钮推到行尾；实现是 `FittedBox.scaleDown > ConstrainedBox(minWidth: 可用宽) > min Row(spaceBetween)`——1× 字号下缩放比为 1 日期不缩小，textScaler 2.0 时整行收缩不溢出；不要用定宽 `SizedBox`（恒定缩小）或 `Spacer`（FittedBox 子级无界约束断言））→ 副标题 → 横幅 → 过滤胶囊 → 内联状态卡 → 时间线（`today_page.dart`）；
   - 搜索页：内容 `maxWidth: 720`，搜索框 → 建议行 / 结果列表（`search_page.dart`）；
   - 设置页：两组分栏，左右各一个 `Expanded`，中缝 32px（`settings_page.dart` 的 `_SettingsColumns`）。
 - **阅读行宽**：Markdown 正文限制 680px 居中（`summary_page.dart`）；片段详情整页限宽 760px（`segment_detail_page.dart`）。

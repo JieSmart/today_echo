@@ -1,0 +1,20 @@
+{
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "name": "today_echo (Run · 不走断点)",
+      "cwd": "${workspaceFolder}/apps/today_echo",
+      "request": "launch",
+      "type": "dart",
+      "program": "lib/main.dart",
+      "noDebug": true
+    },
+    {
+      "name": "today_echo (Debug · 走断点)",
+      "cwd": "${workspaceFolder}/apps/today_echo",
+      "request": "launch",
+      "type": "dart",
+      "program": "lib/main.dart"
+    }
+  ]
+}

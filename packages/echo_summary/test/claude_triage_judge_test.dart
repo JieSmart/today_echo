@@ -120,5 +120,35 @@ void main() {
         throwsA(isA<SummaryAuthException>()),
       );
     });
+
+    test('200 但 content 为空 → 视为可重试错误，指数退避后仍空则抛出', () async {
+      final dio = _MockDio();
+      var calls = 0;
+      when(() => dio.post<String>(any(), data: any(named: 'data'), options: any(named: 'options')))
+          .thenAnswer((_) async {
+            calls++;
+            return Response<String>(
+              requestOptions: RequestOptions(path: '/v1/messages'),
+              statusCode: 200,
+              // 思考型模型把 max_tokens 耗尽在 thinking 块上时的典型形状。
+              data: jsonEncode({
+                'type': 'message',
+                'content': [
+                  {'type': 'thinking', 'thinking': '……'},
+                ],
+                'stop_reason': 'max_tokens',
+              }),
+            );
+          });
+      final judge = ClaudeTriageJudge(config: config, dio: dio, delayFn: (_) async {});
+      await expectLater(
+        judge.judge(lines: const ['x']),
+        throwsA(
+          isA<SummaryException>().having((error) => error.message, 'message', contains('空内容')),
+        ),
+      );
+      // 首次 + 3 次重试，都按可重试处理。
+      expect(calls, 4);
+    });
   });
 }

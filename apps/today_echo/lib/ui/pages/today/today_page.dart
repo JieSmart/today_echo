@@ -164,74 +164,71 @@ final class _TodayHead extends StatelessWidget {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
     final scheme = Theme.of(context).colorScheme;
-    // 页头（原型 .today-head）：日期/胶囊在左、「总结今天」推到行尾。
-    // 极端宽度/字号下整行 FittedBox 收缩而不是报溢出；给内层 Row 一个
-    // 有界的「自然宽度」约束（wide? 720 : 双精度大数），Spacer 才有界可用。
+    // 页头（原型 .today-head：日期/胶囊左、按钮推到行尾，flex-wrap 兜底）。
+    // 关键结构：ConstrainedBox(minWidth: 可用宽) 让 min Row 至少撑满一行，
+    // spaceBetween 把按钮推到行尾；FittedBox 在 1× 时子级恰好等于可用宽、
+    // 缩放比为 1（日期不缩小），只有内容超宽（textScaler 2.0）才整体收缩。
+    // 不能用定宽 SizedBox（会恒定缩小）也不能用 Spacer（FittedBox 子级
+    // 约束无界，flex 会报 unbounded 断言）。
     return LayoutBuilder(
-      builder: (context, constraints) {
-        final head = Row(
-          children: [
-            // 日期切换器收进页头：小箭头 + 大号衬线日期（原型 .today-head .date）。
-            Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                IconButton(
-                  tooltip: l10n.prevDay,
-                  visualDensity: VisualDensity.compact,
-                  onPressed: onPrevDay,
-                  icon: const Icon(LucideIcons.chevronLeft, semanticLabel: 'prev', size: 18),
-                ),
-                Text(
-                  l10n.todayHeadDate(day.month, day.day),
-                  style: TextStyle(
-                    fontFamily: EchoFonts.serif,
-                    fontFamilyFallback: EchoFonts.serifFallback,
-                    fontSize: 22,
-                    height: 1.3,
-                    fontWeight: FontWeight.w600,
-                    color: scheme.onSurface,
-                    fontFeatures: const [FontFeature.tabularFigures()],
+      builder: (context, constraints) => FittedBox(
+        fit: BoxFit.scaleDown,
+        alignment: Alignment.centerLeft,
+        child: ConstrainedBox(
+          constraints: BoxConstraints(minWidth: constraints.maxWidth),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              // 左簇：小箭头 + 大号衬线日期（原型 .today-head .date）+ 状态胶囊。
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  IconButton(
+                    tooltip: l10n.prevDay,
+                    visualDensity: VisualDensity.compact,
+                    onPressed: onPrevDay,
+                    icon: const Icon(LucideIcons.chevronLeft, semanticLabel: 'prev', size: 18),
                   ),
-                ),
-                IconButton(
-                  tooltip: l10n.nextDay,
-                  visualDensity: VisualDensity.compact,
-                  onPressed: onNextDay,
-                  icon: const Icon(LucideIcons.chevronRight, semanticLabel: 'next', size: 18),
-                ),
-              ],
-            ),
-            const SizedBox(width: 12),
-            _StatusPill(status: status),
-            const Spacer(),
-            FilledButton(
-              key: const Key('summary-today'),
-              style: FilledButton.styleFrom(
-                backgroundColor: EchoColors.recording,
-                foregroundColor: EchoColors.paperInk,
+                  Text(
+                    l10n.todayHeadDate(day.month, day.day),
+                    style: TextStyle(
+                      fontFamily: EchoFonts.serif,
+                      fontFamilyFallback: EchoFonts.serifFallback,
+                      fontSize: 22,
+                      height: 1.3,
+                      fontWeight: FontWeight.w600,
+                      color: scheme.onSurface,
+                      fontFeatures: const [FontFeature.tabularFigures()],
+                    ),
+                  ),
+                  IconButton(
+                    tooltip: l10n.nextDay,
+                    visualDensity: VisualDensity.compact,
+                    onPressed: onNextDay,
+                    icon: const Icon(LucideIcons.chevronRight, semanticLabel: 'next', size: 18),
+                  ),
+                  const SizedBox(width: 12),
+                  _StatusPill(status: status),
+                ],
               ),
-              onPressed: () => context.push('/summary'),
-              child: Text(
-                confirmedCount > 0
+              FilledButton(
+                key: const Key('summary-today'),
+                style: FilledButton.styleFrom(
+                  backgroundColor: EchoColors.recording,
+                  foregroundColor: EchoColors.paperInk,
+                ),
+                onPressed: () => context.push('/summary'),
+                child: Text(
+                  confirmedCount > 0
                     ? l10n.todaySummaryButton(confirmedCount)
                     : l10n.todaySummaryButtonNoCount,
+                ),
               ),
-            ),
-          ],
-        );
-        final natural = constraints.maxWidth;
-        // 2 倍字号下页头内容自然宽度约 2×natural。直接给 head 这么宽的
-        // SizedBox 排版、FittedBox 再整体缩回可用宽——排版宽有界所以
-        // Spacer 安全，缩放保证不溢出也不需要裁切。
-        return FittedBox(
-          fit: BoxFit.scaleDown,
-          alignment: Alignment.centerLeft,
-          child: SizedBox(
-            width: natural * 2.2,
-            child: head,
+            ],
           ),
-        );
-      },
+        ),
+      ),
     );
   }
 }
@@ -524,8 +521,10 @@ final class _LiveClipState extends ConsumerState<_LiveClip> {
           children: [
             Row(
               children: [
-                Flexible(
-                  // 文字放大 200% 时时间先省略（LiveBadge 保持可见），行不溢出。
+                Expanded(
+                  // 文字放大 200% 时时间先省略（LiveBadge 保持可见），行不
+                  // 溢出；同时占满剩余空间把 LiveBadge 推到卡内右缘——
+                  // 不要与 Spacer 并存（双 flex 对半分，徽标会悬在中间）。
                   child: Text(
                     formatClock(widget.startedAt),
                     maxLines: 1,
@@ -538,7 +537,6 @@ final class _LiveClipState extends ConsumerState<_LiveClip> {
                     ),
                   ),
                 ),
-                const Spacer(),
                 const LiveBadge(),
               ],
             ),

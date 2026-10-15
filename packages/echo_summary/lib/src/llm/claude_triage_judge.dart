@@ -42,7 +42,7 @@ class ClaudeTriageJudge {
   ClaudeTriageJudge({
     required this.config,
     this.temperature = 0,
-    this.maxTokens = 512,
+    this.maxTokens = 128000,
     this.maxRetries = 3,
     this.baseRetryDelay = const Duration(seconds: 2),
     this.requestTimeout = const Duration(seconds: 60),
@@ -63,7 +63,11 @@ class ClaudeTriageJudge {
   /// 大模型连接配置（与总结共用同一个接口与密钥）。
   final LlmConfig config;
 
+  /// 采样温度：判定需要稳定输出，默认 0。
   final double temperature;
+
+  /// 单次请求的 max_tokens。思考型模型的 thinking 块计入同一预算，
+  /// 取值过小会导致正文为空（512 时已复现），默认 128000。
   final int maxTokens;
   final int maxRetries;
   final Duration baseRetryDelay;
@@ -218,7 +222,10 @@ class ClaudeTriageJudge {
           (block['text'] as String?) ?? '',
     ].join().trim();
     if (text.isEmpty) {
-      throw const SummaryResponseFormatException('大模型返回了空内容');
+      // 空内容常见于瞬时网关故障，或思考型模型把 max_tokens 全部耗在
+      // thinking 块上（无正文）：按可重试处理，耗尽后由调用方落「疑似」暂存。
+      final stopReason = decoded['stop_reason']?.toString() ?? '未知';
+      throw _RetriableSummaryException('大模型返回了空内容（stop_reason: $stopReason）');
     }
     return text;
   }
