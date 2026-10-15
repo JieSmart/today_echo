@@ -1688,6 +1688,18 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'{n} MB'**
   String unitMB(int n);
+
+  /// No description provided for @openMainWindow.
+  ///
+  /// In zh, this message translates to:
+  /// **'打开主窗口'**
+  String get openMainWindow;
+
+  /// No description provided for @hudTranscriptPlaceholder.
+  ///
+  /// In zh, this message translates to:
+  /// **'实时转写将在后处理完成后生成'**
+  String get hudTranscriptPlaceholder;
 }
 
 class _AppLocalizationsDelegate extends LocalizationsDelegate<AppLocalizations> {

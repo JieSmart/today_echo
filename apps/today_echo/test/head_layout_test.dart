@@ -7,7 +7,6 @@ library;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:today_echo/l10n/app_localizations.dart';
 import 'package:today_echo/ui/pages/today/today_page.dart';
 
 import 'helpers.dart';

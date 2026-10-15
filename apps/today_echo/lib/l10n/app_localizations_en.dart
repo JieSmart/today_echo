@@ -904,4 +904,10 @@ class AppLocalizationsEn extends AppLocalizations {
   String unitMB(int n) {
     return '$n MB';
   }
+
+  @override
+  String get openMainWindow => 'Open main window';
+
+  @override
+  String get hudTranscriptPlaceholder => 'Live transcript appears after processing';
 }

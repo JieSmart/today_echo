@@ -544,5 +544,7 @@
                 "type": "int"
             }
         }
-    }
+    },
+    "openMainWindow": "打开主窗口",
+    "hudTranscriptPlaceholder": "实时转写将在后处理完成后生成"
 }
