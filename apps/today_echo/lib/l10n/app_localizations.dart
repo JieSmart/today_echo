@@ -62,8 +62,7 @@ import 'app_localizations_zh.dart';
 /// be consistent with the languages listed in the AppLocalizations.supportedLocales
 /// property.
 abstract class AppLocalizations {
-  AppLocalizations(String locale)
-    : localeName = intl.Intl.canonicalizedLocale(locale.toString());
+  AppLocalizations(String locale) : localeName = intl.Intl.canonicalizedLocale(locale.toString());
 
   final String localeName;
 
@@ -71,8 +70,7 @@ abstract class AppLocalizations {
     return Localizations.of<AppLocalizations>(context, AppLocalizations);
   }
 
-  static const LocalizationsDelegate<AppLocalizations> delegate =
-      _AppLocalizationsDelegate();
+  static const LocalizationsDelegate<AppLocalizations> delegate = _AppLocalizationsDelegate();
 
   /// A list of this localizations delegate along with the default localizations
   /// delegates.
@@ -93,10 +91,7 @@ abstract class AppLocalizations {
       ];
 
   /// A list of this localizations delegate's supported locales.
-  static const List<Locale> supportedLocales = <Locale>[
-    Locale('en'),
-    Locale('zh'),
-  ];
+  static const List<Locale> supportedLocales = <Locale>[Locale('en'), Locale('zh')];
 
   /// No description provided for @tabToday.
   ///
@@ -205,18 +200,6 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'选择日期'**
   String get pickDate;
-
-  /// No description provided for @prevMonth.
-  ///
-  /// In zh, this message translates to:
-  /// **'上个月'**
-  String get prevMonth;
-
-  /// No description provided for @nextMonth.
-  ///
-  /// In zh, this message translates to:
-  /// **'下个月'**
-  String get nextMonth;
 
   /// No description provided for @emptyDay.
   ///
@@ -1706,21 +1689,86 @@ abstract class AppLocalizations {
   /// **'{n} MB'**
   String unitMB(int n);
 
-  /// No description provided for @openMainWindow.
+  /// No description provided for @playRecording.
   ///
   /// In zh, this message translates to:
-  /// **'打开主窗口'**
-  String get openMainWindow;
+  /// **'回放'**
+  String get playRecording;
 
-  /// No description provided for @hudTranscriptPlaceholder.
+  /// No description provided for @sectionPrivacyFull.
   ///
   /// In zh, this message translates to:
-  /// **'实时转写将在后处理完成后生成'**
-  String get hudTranscriptPlaceholder;
+  /// **'隐私 · 一直在你眼前'**
+  String get sectionPrivacyFull;
+
+  /// No description provided for @privacyReplayOnboarding.
+  ///
+  /// In zh, this message translates to:
+  /// **'重看首启隐私说明'**
+  String get privacyReplayOnboarding;
+
+  /// No description provided for @privacyJudgementNote.
+  ///
+  /// In zh, this message translates to:
+  /// **'判定是否正事时，同样只发送文字。'**
+  String get privacyJudgementNote;
+
+  /// No description provided for @onboardingAppTagline.
+  ///
+  /// In zh, this message translates to:
+  /// **'一天的声音，在夜里回响成文字。它安安静静地听，只把正事留给你。'**
+  String get onboardingAppTagline;
+
+  /// No description provided for @onboardingTrashNote.
+  ///
+  /// In zh, this message translates to:
+  /// **'被判定「不是正事」的片段不会凭空消失——先进「最近删除」，30 天内随时可反悔。文字稿与总结永久保留，音频按你的保留策略到期自动清理。'**
+  String get onboardingTrashNote;
+
+  /// No description provided for @onboardingPermIntro.
+  ///
+  /// In zh, this message translates to:
+  /// **'只申请必要的权限，随时可以在系统设置里收回。'**
+  String get onboardingPermIntro;
+
+  /// No description provided for @onboardingPermMicDesc.
+  ///
+  /// In zh, this message translates to:
+  /// **'用于监听人声。检测到说话才开始录，之前 5 秒也会补上'**
+  String get onboardingPermMicDesc;
+
+  /// No description provided for @onboardingPermNotifDesc.
+  ///
+  /// In zh, this message translates to:
+  /// **'只在总结生成、需要授权或空间不足时提醒你'**
+  String get onboardingPermNotifDesc;
+
+  /// No description provided for @onboardingPermNotifButton.
+  ///
+  /// In zh, this message translates to:
+  /// **'开启通知'**
+  String get onboardingPermNotifButton;
+
+  /// No description provided for @onboardingWindowNote.
+  ///
+  /// In zh, this message translates to:
+  /// **'关闭主窗口只会隐藏到菜单栏，录音不会中断；录音时只阻止系统空闲休眠，屏幕照常熄灭。'**
+  String get onboardingWindowNote;
+
+  /// No description provided for @onboardingIKnow.
+  ///
+  /// In zh, this message translates to:
+  /// **'我知道了，继续'**
+  String get onboardingIKnow;
+
+  /// No description provided for @onboardingTimeHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'接下来需要 2 分钟'**
+  String get onboardingTimeHint;
 }
 
-class _AppLocalizationsDelegate
-    extends LocalizationsDelegate<AppLocalizations> {
+class _AppLocalizationsDelegate extends LocalizationsDelegate<AppLocalizations> {
   const _AppLocalizationsDelegate();
 
   @override
@@ -1729,8 +1777,7 @@ class _AppLocalizationsDelegate
   }
 
   @override
-  bool isSupported(Locale locale) =>
-      <String>['en', 'zh'].contains(locale.languageCode);
+  bool isSupported(Locale locale) => <String>['en', 'zh'].contains(locale.languageCode);
 
   @override
   bool shouldReload(_AppLocalizationsDelegate old) => false;

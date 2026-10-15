@@ -43,6 +43,51 @@ void main() {
     expect(back.denoisedPath, '/d.wav');
   });
 
+  test('upsert 覆盖时 nullable 字段按新值为 null 落库（整行替换语义）', () async {
+    // failed + error 非空 + 降噪路径非空 → completed 全清：error/denoisedPath 应回到 null。
+    await repo.upsert(
+      makeRecording(
+        'r1',
+        DateTime(2026, 10, 12, 9),
+        status: ProcessingStatus.failed,
+        error: 'boom',
+        denoisedPath: '/tmp/old.wav',
+      ),
+    );
+    await repo.upsert(makeRecording('r1', DateTime(2026, 10, 12, 9), status: ProcessingStatus.completed));
+
+    final back = await repo.byId('r1');
+    expect(back!.status, ProcessingStatus.completed);
+    expect(back.error, isNull, reason: '覆盖后 error 应清空');
+    expect(back.denoisedPath, isNull, reason: '覆盖后 denoisedPath 应清空');
+  });
+
+  test('delete 级联删除 rejected 片段的文字稿（彻底清出最近删除不留孤儿句）', () async {
+    final transcripts = DriftTranscriptRepository(db);
+    final trashed = Recording(
+      id: 'trash1',
+      startedAt: DateTime(2026, 10, 12, 9),
+      duration: const Duration(minutes: 1),
+      rawPath: '/tmp/trash1.raw.wav',
+      status: ProcessingStatus.completed,
+      triage: TriageStatus.rejected,
+      trashedAt: DateTime(2026, 10, 1),
+      trashRetentionDays: 7,
+    );
+    await repo.upsert(trashed);
+    await transcripts.save(
+      const Transcript(
+        recordingId: 'trash1',
+        utterances: [Utterance(start: Duration.zero, end: Duration(seconds: 1), text: '不是正事')],
+      ),
+    );
+    expect(await transcripts.byRecording('trash1'), isNotNull);
+
+    await repo.delete('trash1');
+    expect(await repo.byId('trash1'), isNull);
+    expect(await transcripts.byRecording('trash1'), isNull, reason: 'rejected 片段删除后句子应级联清掉');
+  });
+
   test('byDay 返回本地当天片段，升序，午夜边界正确', () async {
     final day = DateTime(2026, 10, 12);
     await repo.upsert(makeRecording('a', DateTime(2026, 10, 12, 23, 59, 59, 999)));

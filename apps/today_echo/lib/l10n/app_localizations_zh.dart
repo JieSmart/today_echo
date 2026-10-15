@@ -70,12 +70,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String get pickDate => '选择日期';
 
   @override
-  String get prevMonth => '上个月';
-
-  @override
-  String get nextMonth => '下个月';
-
-  @override
   String get emptyDay => '这一天还没有录音';
 
   @override
@@ -315,8 +309,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get onboardingPrivacyTitle => '隐私说明';
 
   @override
-  String get onboardingPrivacyBody =>
-      '所有录音只保存在你的设备上。判定每段是否正事、生成每日总结时，App 只会把转写出的文字发送给你自己配置的大模型。';
+  String get onboardingPrivacyBody => '所有录音只保存在你的设备上。判定每段是否正事、生成每日总结时，App 只会把转写出的文字发送给你自己配置的大模型。';
 
   @override
   String get onboardingMicTitle => '麦克风权限';
@@ -594,8 +587,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get statusRetrying => '重试中';
 
   @override
-  String get sortSubtitle =>
-      '录完的每段对话都会自动判定「是不是正事」（只发送文字）：不是的进最近删除，疑似正事的等你确认，肯定的直接参与总结。';
+  String get sortSubtitle => '录完的每段对话都会自动判定「是不是正事」（只发送文字）：不是的进最近删除，疑似正事的等你确认，肯定的直接参与总结。';
 
   @override
   String get sortTabPending => '待确认';
@@ -831,12 +823,10 @@ class AppLocalizationsZh extends AppLocalizations {
   String get privacyFlowAudioOnlyHere => '音频只到这里';
 
   @override
-  String get privacyFlowLocalDesc =>
-      '实时降噪 → 实时转写 → 区分说话人，全部在本机完成。音频文件永远保存在本机，到期自动清理；判定与总结只发送文字。';
+  String get privacyFlowLocalDesc => '实时降噪 → 实时转写 → 区分说话人，全部在本机完成。音频文件永远保存在本机，到期自动清理；判定与总结只发送文字。';
 
   @override
-  String get privacyFlowLocalDescCompact =>
-      '降噪 · 转写 · 区分说话人，全部在这台设备上完成；判定与总结只发送文字';
+  String get privacyFlowLocalDescCompact => '降噪 · 转写 · 区分说话人，全部在这台设备上完成；判定与总结只发送文字';
 
   @override
   String get privacyFlowOnlyText => '仅文字';
@@ -891,8 +881,42 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
-  String get openMainWindow => '打开主窗口';
+  String get playRecording => '回放';
 
   @override
-  String get hudTranscriptPlaceholder => '实时转写将在后处理完成后生成';
+  String get sectionPrivacyFull => '隐私 · 一直在你眼前';
+
+  @override
+  String get privacyReplayOnboarding => '重看首启隐私说明';
+
+  @override
+  String get privacyJudgementNote => '判定是否正事时，同样只发送文字。';
+
+  @override
+  String get onboardingAppTagline => '一天的声音，在夜里回响成文字。它安安静静地听，只把正事留给你。';
+
+  @override
+  String get onboardingTrashNote =>
+      '被判定「不是正事」的片段不会凭空消失——先进「最近删除」，30 天内随时可反悔。文字稿与总结永久保留，音频按你的保留策略到期自动清理。';
+
+  @override
+  String get onboardingPermIntro => '只申请必要的权限，随时可以在系统设置里收回。';
+
+  @override
+  String get onboardingPermMicDesc => '用于监听人声。检测到说话才开始录，之前 5 秒也会补上';
+
+  @override
+  String get onboardingPermNotifDesc => '只在总结生成、需要授权或空间不足时提醒你';
+
+  @override
+  String get onboardingPermNotifButton => '开启通知';
+
+  @override
+  String get onboardingWindowNote => '关闭主窗口只会隐藏到菜单栏，录音不会中断；录音时只阻止系统空闲休眠，屏幕照常熄灭。';
+
+  @override
+  String get onboardingIKnow => '我知道了，继续';
+
+  @override
+  String get onboardingTimeHint => '接下来需要 2 分钟';
 }

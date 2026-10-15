@@ -6,6 +6,7 @@ library;
 import 'package:echo_core/echo_core.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../../l10n/app_localizations.dart';
@@ -108,7 +109,9 @@ final class _ClipCardState extends ConsumerState<ClipCard> {
                           mono: true,
                         ),
                         const SizedBox(width: 12),
-                        // 说话人数在文字稿归属后可知；这里显示片段时长足够。
+                        // 回放入口：进片段详情页的播放器（点击句子定位、倍速、
+                        // 降噪/原始切换）。只要音频已写盘（recorded 起）就可回放。
+                        _PlayButton(recordingId: recording.id),
                       ],
                     ),
                   ],
@@ -339,6 +342,43 @@ final class _TranscriptLine extends StatelessWidget {
           ],
           Expanded(child: Text(line.text, style: text.bodySmall)),
         ],
+      ),
+    );
+  }
+}
+
+/// 回放入口：小号描边播放按钮，进片段详情页的播放器。
+final class _PlayButton extends StatelessWidget {
+  const _PlayButton({required this.recordingId});
+
+  final String recordingId;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context)!;
+    final scheme = Theme.of(context).colorScheme;
+    return Tooltip(
+      message: l10n.playRecording,
+      child: InkWell(
+        key: Key('play-$recordingId'),
+        borderRadius: BorderRadius.circular(6),
+        onTap: () => GoRouter.of(context).push('/segment/$recordingId'),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(LucideIcons.play, size: 12, color: scheme.onSurfaceVariant),
+              const SizedBox(width: 5),
+              Text(
+                l10n.playRecording,
+                style: Theme.of(
+                  context,
+                ).textTheme.labelSmall?.copyWith(color: scheme.onSurfaceVariant),
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }

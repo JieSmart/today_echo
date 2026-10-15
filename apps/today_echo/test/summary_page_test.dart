@@ -11,10 +11,23 @@ import 'package:mocktail/mocktail.dart';
 
 import 'package:today_echo/ui/demo/demo.dart';
 import 'package:today_echo/ui/pages/summary/summary_page.dart';
+import 'package:today_echo/ui/providers/providers.dart';
 
 import 'helpers.dart';
 
 class _MockSummaryController extends Mock implements SummaryController {}
+
+/// watchDay 抛错的总结仓储（驱动 summaryAsync error 态）。
+final class _FailingSummaryRepo implements SummaryRepository {
+  @override
+  Future<void> save(DailySummary summary) async {}
+  @override
+  Future<DailySummary?> byDay(DateTime day) async => null;
+  @override
+  Stream<DailySummary?> watchDay(DateTime day) => Stream<DailySummary?>.error(
+        StateError('db corrupted'),
+      );
+}
 
 /// 给某一天播种三种三分类状态的片段（默认今天）。
 void _seedTriageClips(DemoBackend backend, DateTime day) {
@@ -109,24 +122,84 @@ void main() {
 
   testWidgets('空态：无 confirmed 片段且无总结时显示空态文案与「回今天看看」', (tester) async {
     final backend = await onboardedBackend();
-    // 切到昨天（没有总结、也没有 confirmed 片段）。
+    // 清掉种子数据：今天的 confirmed 片段与总结都不留。
+    for (final recording in await backend.recordings.all()) {
+      await backend.recordings.delete(recording.id);
+    }
+    backend.summaries.debugClear();
     await pumpPage(tester, const SummaryPage(), backend.overrides);
-    await tester.tap(find.byTooltip('前一天'));
-    await tester.pumpAndSettle();
 
     expect(find.text('今天没有录到对话'), findsOneWidget);
     expect(find.text('没有可参与总结的文字稿，未调用模型。'), findsOneWidget);
     expect(find.byKey(const Key('back-to-today')), findsOneWidget);
   });
 
-  testWidgets('待生成：参与清单只列 confirmed 片段，隐私面板四项齐全', (tester) async {
+  testWidgets('历史日期只读：切到前一天不显示生成入口（总结只属于今天）', (tester) async {
     final backend = await onboardedBackend();
+    // 昨天播种 confirmed 片段但无总结 → 历史待生成形态。
     final yesterday = DateTime.now().subtract(const Duration(days: 1));
     _seedTriageClips(backend, yesterday);
-
     await pumpPage(tester, const SummaryPage(), backend.overrides);
+
     await tester.tap(find.byTooltip('前一天'));
     await tester.pumpAndSettle();
+
+    // 日期已切换：不再是今天。
+    expect(find.byKey(const Key('summary-markdown')), findsNothing);
+    // 历史日期不给生成按钮（onGenerate 传 null → 无按钮或禁用）。
+    final generate = find.byKey(const Key('generate-now'));
+    if (generate.evaluate().isNotEmpty) {
+      expect(
+        tester.widget<FilledButton>(generate).onPressed,
+        isNull,
+        reason: '历史日期的生成按钮必须禁用',
+      );
+    }
+    // 也没有「正在生成」三步动画。
+    expect(find.byKey(const Key('sum-steps')), findsNothing);
+  });
+
+  testWidgets('宽屏（≥840）总结双栏：右栏固定 292 宽（_SumGrid Row 分支）', (tester) async {
+    final backend = await onboardedBackend();
+    setWindowSize(tester, const Size(1200, 1000));
+    await pumpPage(tester, const SummaryPage(), backend.overrides);
+
+    // 宽屏走 Row + SizedBox(292) 分支。
+    expect(
+      find.byWidgetPredicate((w) => w is SizedBox && w.width == 292),
+      findsOneWidget,
+      reason: '右栏（隐私面板）应为固定 292 宽',
+    );
+    expect(find.byKey(const Key('priv-panel')), findsOneWidget);
+  });
+
+  testWidgets('summaryAsync error 态：显示加载失败文案，不崩溃', (tester) async {
+    final backend = await onboardedBackend();
+    // 用一个 watchDay 抛错的仓储替换（Provider override 直接换 repository）。
+    final failing = _FailingSummaryRepo();
+    // Riverpod 不允许同一 provider override 两次：过滤掉 backend 自带的同名 override。
+    final others = backend.overrides
+        .where((o) => o.toString().contains('SummaryRepository') == false)
+        .toList();
+    await pumpPage(tester, const SummaryPage(), [
+      summaryRepositoryProvider.overrideWithValue(failing),
+      ...others,
+    ]);
+
+    expect(find.textContaining('加载失败'), findsOneWidget);
+    expect(find.byKey(const Key('summary-markdown')), findsNothing);
+  });
+
+  testWidgets('待生成：参与清单只列 confirmed 片段，隐私面板四项齐全', (tester) async {
+    final backend = await onboardedBackend();
+    // 种子数据里有今天的 confirmed 片段与总结；清掉后播种自己的三分类。
+    for (final recording in await backend.recordings.all()) {
+      await backend.recordings.delete(recording.id);
+    }
+    backend.summaries.debugClear();
+    _seedTriageClips(backend, DateTime.now());
+
+    await pumpPage(tester, const SummaryPage(), backend.overrides);
 
     // 清单只包含 confirmed 片段；pending / rejected 不出现。
     expect(find.byKey(const Key('part-item-sum-confirmed-1')), findsOneWidget);
@@ -147,16 +220,17 @@ void main() {
   });
 
   testWidgets('生成中：三步依次点亮，完成后渲染总结', (tester) async {
-    final yesterday = DateTime.now().subtract(const Duration(days: 1));
     final controller = _MockSummaryController();
     final completer = Completer<DailySummary>();
     when(() => controller.generateNow(any())).thenAnswer((_) => completer.future);
     final backend = DemoBackend(summaryController: controller);
-    _seedTriageClips(backend, yesterday);
+    for (final recording in await backend.recordings.all()) {
+      await backend.recordings.delete(recording.id);
+    }
+    backend.summaries.debugClear();
+    _seedTriageClips(backend, DateTime.now());
 
     await pumpPage(tester, const SummaryPage(), backend.overrides);
-    await tester.tap(find.byTooltip('前一天'));
-    await tester.pumpAndSettle();
 
     await tester.tap(find.byKey(const Key('generate-now')));
     await tester.pump();
@@ -168,7 +242,9 @@ void main() {
     expect(find.text('发送文字至你配置的大模型'), findsOneWidget);
 
     // mock 控制器只返回 Future 不写仓库；补一次保存让总结流刷新。
-    final saved = DailySummary(day: yesterday, markdown: '## 生成好的总结', createdAt: DateTime.now());
+    final today = DateTime.now();
+    final day = DateTime(today.year, today.month, today.day);
+    final saved = DailySummary(day: day, markdown: '## 生成好的总结', createdAt: DateTime.now());
     completer.complete(saved);
     await backend.summaries.save(saved);
     await tester.pumpAndSettle();
@@ -177,15 +253,16 @@ void main() {
   });
 
   testWidgets('生成失败显示错误信息', (tester) async {
-    final yesterday = DateTime.now().subtract(const Duration(days: 1));
     final controller = _MockSummaryController();
     when(() => controller.generateNow(any())).thenThrow(Exception('额度不足'));
     final backend = DemoBackend(summaryController: controller);
-    _seedTriageClips(backend, yesterday);
+    for (final recording in await backend.recordings.all()) {
+      await backend.recordings.delete(recording.id);
+    }
+    backend.summaries.debugClear();
+    _seedTriageClips(backend, DateTime.now());
 
     await pumpPage(tester, const SummaryPage(), backend.overrides);
-    await tester.tap(find.byTooltip('前一天'));
-    await tester.pumpAndSettle();
 
     await tester.tap(find.byKey(const Key('generate-now')));
     await tester.pumpAndSettle();

@@ -6,13 +6,16 @@
 /// - TrashPurgeRunner：只清到期片段（数据库 + 音频文件）。
 library;
 
+import 'dart:async';
 import 'dart:io';
 
 import 'package:echo_core/echo_core.dart';
 import 'package:echo_summary/echo_summary.dart';
+import 'package:fake_async/fake_async.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
 
+import 'package:today_echo/services/retention_runner.dart';
 import 'package:today_echo/services/triage_service.dart';
 import 'package:today_echo/ui/demo/demo.dart';
 
@@ -360,5 +363,205 @@ void main() {
       await TrashPurgeRunner(recordings: repo).scanAll();
       expect(await repo.byId('kept'), isNotNull);
     });
+
+    test('expiredTrash 查询抛错：上报后整体返回，不外抛', () async {
+      final errors = <Object>[];
+      final throwingRepo = _ThrowingExpiredTrashRepo();
+      await TrashPurgeRunner(recordings: throwingRepo, onError: (e, _) => errors.add(e)).scanAll();
+      expect(errors, isNotEmpty);
+    });
+
+    test('单个片段删除失败不阻断其余片段（尽力而为）', () async {
+      final now = DateTime.now();
+      final blocker = _DeleteFailsOnFirstRepo(failOnId: 'first');
+      blocker.put(
+        baseRecording(
+          'first',
+          triage: TriageStatus.rejected,
+          trashedAt: now.subtract(const Duration(days: 31)),
+          trashRetentionDays: 30,
+        ),
+      );
+      blocker.put(
+        baseRecording(
+          'second',
+          triage: TriageStatus.rejected,
+          trashedAt: now.subtract(const Duration(days: 40)),
+          trashRetentionDays: 30,
+        ),
+      );
+      final errors = <Object>[];
+      await TrashPurgeRunner(recordings: blocker, onError: (e, _) => errors.add(e)).scanAll();
+      expect(errors, isNotEmpty); // first 的删除失败被观测
+      expect(await blocker.byId('first'), isNotNull); // 失败的还在
+      expect(await blocker.byId('second'), isNull); // second 仍被清掉
+    });
   });
+
+  group('RetentionRunner', () {
+    test('runNow：设置加载与清空回收站的异常都吞掉并经 onError 观测，不外抛', () async {
+      final errors = <Object>[];
+      final runner = RetentionRunner(
+        cleaner: RetentionCleaner(recordings: _AllThrowsRepo(), fileDeleter: _ThrowingDeleter()),
+        loadSettings: () async => throw StateError('load settings boom'),
+        purgeTrash: () async => throw StateError('purge boom'),
+        onError: (error, _) => errors.add(error),
+      );
+      final report = await runner.runNow();
+      expect(report, isNull); // clean 失败 → 无报告
+      expect(errors, hasLength(2)); // loadSettings 失败（clean 未跑）+ purge 失败
+      expect(errors[0].toString(), contains('load settings boom'));
+      expect(errors[1].toString(), contains('purge boom'));
+    });
+
+    test('start 后 24h 再跑一次，stop 后不再续期（fake_async）', () {
+      FakeAsync(initialTime: DateTime(2026, 10, 12, 9)).run((async) {
+        var cleanCount = 0;
+        final runner = RetentionRunner(
+          cleaner: RetentionCleaner(
+            recordings: _CountingCleanRepo(() => cleanCount++),
+            fileDeleter: _ThrowingDeleter(),
+          ),
+          loadSettings: () async => const AppSettings(),
+        );
+        unawaited(runner.start());
+        async.flushMicrotasks();
+        expect(cleanCount, 1); // 启动立即跑一次
+        expect(runner.isScheduled, isTrue);
+
+        async.elapse(const Duration(days: 1));
+        expect(cleanCount, 2); // 24 小时后又跑了一次
+
+        runner.stop();
+        expect(runner.isScheduled, isFalse);
+        async.elapse(const Duration(days: 3));
+        expect(cleanCount, 2); // stop 后不再续期
+      });
+    });
+  });
+}
+
+/// expiredTrash 永远抛错的仓储（组合包装而非继承）。
+final class _ThrowingExpiredTrashRepo implements RecordingRepository {
+  final _inner = DemoRecordingRepository();
+
+  @override
+  Future<void> upsert(Recording recording) async => _inner.upsert(recording);
+  @override
+  Future<Recording?> byId(String id) async => _inner.byId(id);
+  @override
+  Future<List<Recording>> byDay(DateTime day) async => _inner.byDay(day);
+  @override
+  Future<List<Recording>> pending() async => _inner.pending();
+  @override
+  Future<List<Recording>> all() async => _inner.all();
+  @override
+  Future<List<Recording>> byTriage(Set<TriageStatus> statuses) async => _inner.byTriage(statuses);
+  @override
+  Future<List<Recording>> expiredTrash() async => throw StateError('db locked');
+  @override
+  Stream<List<Recording>> watchDay(DateTime day) => _inner.watchDay(day);
+  @override
+  Stream<List<Recording>> watchTriage(Set<TriageStatus> statuses) => _inner.watchTriage(statuses);
+  @override
+  Future<void> delete(String id) async => _inner.delete(id);
+}
+
+/// delete 对指定 id 抛错的仓储（组合包装，模拟删除失败）。
+final class _DeleteFailsOnFirstRepo implements RecordingRepository {
+  _DeleteFailsOnFirstRepo({required this.failOnId});
+
+  final String failOnId;
+  final _inner = DemoRecordingRepository();
+
+  void put(Recording recording) => _inner.put(recording);
+
+  @override
+  Future<void> upsert(Recording recording) async => _inner.upsert(recording);
+  @override
+  Future<Recording?> byId(String id) async => _inner.byId(id);
+  @override
+  Future<List<Recording>> byDay(DateTime day) async => _inner.byDay(day);
+  @override
+  Future<List<Recording>> pending() async => _inner.pending();
+  @override
+  Future<List<Recording>> all() async => _inner.all();
+  @override
+  Future<List<Recording>> byTriage(Set<TriageStatus> statuses) async => _inner.byTriage(statuses);
+  @override
+  Future<List<Recording>> expiredTrash() async => _inner.expiredTrash();
+  @override
+  Stream<List<Recording>> watchDay(DateTime day) => _inner.watchDay(day);
+  @override
+  Stream<List<Recording>> watchTriage(Set<TriageStatus> statuses) => _inner.watchTriage(statuses);
+  @override
+  Future<void> delete(String id) async {
+    if (id == failOnId) {
+      throw StateError('delete failed: $id');
+    }
+    return _inner.delete(id);
+  }
+}
+
+/// all() 抛错的仓储：驱动真实 RetentionCleaner.clean 进入异常路径。
+final class _AllThrowsRepo implements RecordingRepository {
+  @override
+  Future<void> upsert(Recording recording) async {}
+  @override
+  Future<Recording?> byId(String id) async => null;
+  @override
+  Future<List<Recording>> byDay(DateTime day) async => const [];
+  @override
+  Future<List<Recording>> pending() async => const [];
+  @override
+  Future<List<Recording>> all() async => throw StateError('clean boom');
+  @override
+  Future<List<Recording>> byTriage(Set<TriageStatus> statuses) async => const [];
+  @override
+  Future<List<Recording>> expiredTrash() async => const [];
+  @override
+  Stream<List<Recording>> watchDay(DateTime day) => const Stream.empty();
+  @override
+  Stream<List<Recording>> watchTriage(Set<TriageStatus> statuses) => const Stream.empty();
+  @override
+  Future<void> delete(String id) async {}
+}
+
+/// 删除时抛错的 FileDeleter：驱动真实 RetentionCleaner 的 _delete 失败路径。
+final class _ThrowingDeleter implements FileDeleter {
+  @override
+  Future<void> delete(String path) async => throw StateError('delete boom');
+}
+
+/// 空仓储 + all() 计数：让真实 RetentionCleaner.clean 什么都不删、不抛错，
+/// 并记录 clean 被调用的次数（all() 每次都会被调用一次）。
+final class _CountingCleanRepo implements RecordingRepository {
+  _CountingCleanRepo(this.onAll);
+
+  final void Function() onAll;
+
+  @override
+  Future<void> upsert(Recording recording) async {}
+  @override
+  Future<Recording?> byId(String id) async => null;
+  @override
+  Future<List<Recording>> byDay(DateTime day) async => const [];
+  @override
+  Future<List<Recording>> pending() async => const [];
+  @override
+  Future<List<Recording>> all() async {
+    onAll();
+    return const [];
+  }
+
+  @override
+  Future<List<Recording>> byTriage(Set<TriageStatus> statuses) async => const [];
+  @override
+  Future<List<Recording>> expiredTrash() async => const [];
+  @override
+  Stream<List<Recording>> watchDay(DateTime day) => const Stream.empty();
+  @override
+  Stream<List<Recording>> watchTriage(Set<TriageStatus> statuses) => const Stream.empty();
+  @override
+  Future<void> delete(String id) async {}
 }

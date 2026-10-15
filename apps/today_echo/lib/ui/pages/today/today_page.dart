@@ -19,7 +19,6 @@ import '../../widgets/format.dart';
 import '../../widgets/live_waveform.dart';
 import '../../widgets/page_layout.dart';
 import '../../widgets/triage_badge.dart';
-import 'calendar_panel.dart';
 import 'clip_card.dart';
 import 'recording_status_card.dart';
 
@@ -56,6 +55,9 @@ final class _TodayPageState extends ConsumerState<TodayPage> {
     final pendingCount = recordings
         .where((r) => r.triage == TriageStatus.pending)
         .length;
+    // 实时内容（状态胶囊、监听状态卡、正在录制卡）只属于「今天」：
+    // 切到历史日期时录音还在后台跑，但页面上不再显示实时元素（原型语义）。
+    final isToday = _isToday(day);
 
     final timeline = recordingsAsync.when(
       loading: () => const Center(
@@ -70,7 +72,7 @@ final class _TodayPageState extends ConsumerState<TodayPage> {
       data: (list) => _Timeline(
         recordings: [for (final recording in list) if (_matches(recording)) recording],
         status: status,
-        isToday: _isToday(day),
+        isToday: isToday,
       ),
     );
 
@@ -84,9 +86,9 @@ final class _TodayPageState extends ConsumerState<TodayPage> {
           day: day,
           status: status,
           confirmedCount: confirmedCount,
+          isToday: isToday,
           onPrevDay: () => ref.read(selectedDayProvider.notifier).shift(-1),
           onNextDay: () => ref.read(selectedDayProvider.notifier).shift(1),
-          onPickDate: _openCalendar,
         ),
         const SizedBox(height: 4),
         Text(
@@ -95,7 +97,7 @@ final class _TodayPageState extends ConsumerState<TodayPage> {
             context,
           ).textTheme.bodyMedium?.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant),
         ),
-        if (status.phase == RecorderPhase.paused && status.pauseReason != null) ...[
+        if (isToday && status.phase == RecorderPhase.paused && status.pauseReason != null) ...[
           const SizedBox(height: 12),
           _WarnBanner(
             icon: LucideIcons.hardDrive,
@@ -112,9 +114,11 @@ final class _TodayPageState extends ConsumerState<TodayPage> {
         const SizedBox(height: 16),
         _FilterChips(selected: _filter, onSelected: (f) => setState(() => _filter = f)),
         const SizedBox(height: 16),
-        // 监听状态（波形 / 暂停原因 / 待处理段数）作为时间线顶部的内联卡片。
-        const RecordingStatusCard(),
-        const SizedBox(height: 12),
+        // 监听状态卡只属于「今天」；历史日期不显示实时状态（录音仍在后台）。
+        if (isToday) ...[
+          const RecordingStatusCard(),
+          const SizedBox(height: 12),
+        ],
         timeline,
         const SizedBox(height: 24),
         // 底部隐私说明（原型 .count-line）。
@@ -141,18 +145,6 @@ final class _TodayPageState extends ConsumerState<TodayPage> {
     final now = DateTime.now();
     return day.year == now.year && day.month == now.month && day.day == now.day;
   }
-
-  /// 打开「选择日期」日历；选中后写回 selectedDayProvider 跳转
-  /// （取消 / 点对话框外部返回 null，不跳转，面板随 pop 关闭）。
-  Future<void> _openCalendar() async {
-    final picked = await showEchoCalendarDialog(
-      context,
-      selectedDay: ref.read(selectedDayProvider),
-    );
-    if (picked != null && mounted) {
-      ref.read(selectedDayProvider.notifier).set(picked);
-    }
-  }
 }
 
 // ---------------------------------------------------------------------------
@@ -164,17 +156,19 @@ final class _TodayHead extends StatelessWidget {
     required this.day,
     required this.status,
     required this.confirmedCount,
+    required this.isToday,
     required this.onPrevDay,
     required this.onNextDay,
-    required this.onPickDate,
   });
 
   final DateTime day;
   final RecorderStatus status;
   final int confirmedCount;
+
+  /// 状态胶囊（录制中/监听中…）是实时状态，只在查看「今天」时显示。
+  final bool isToday;
   final VoidCallback onPrevDay;
   final VoidCallback onNextDay;
-  final VoidCallback onPickDate;
 
   @override
   Widget build(BuildContext context) {
@@ -206,32 +200,16 @@ final class _TodayHead extends StatelessWidget {
                     onPressed: onPrevDay,
                     icon: const Icon(LucideIcons.chevronLeft, semanticLabel: 'prev', size: 18),
                   ),
-                  // 大号衬线日期 =「选择日期」的锚点：包一层可点击区域
-                  // （含 tooltip），点击弹出日历面板。页面主体没有 Scaffold，
-                  // InkWell 需要自备透明 Material（与 _FilterChip 同法）。
-                  Tooltip(
-                    message: l10n.pickDate,
-                    child: Material(
-                      color: Colors.transparent,
-                      child: InkWell(
-                        borderRadius: BorderRadius.circular(8),
-                        onTap: onPickDate,
-                        child: Padding(
-                          padding: const EdgeInsets.symmetric(horizontal: 4),
-                          child: Text(
-                            l10n.todayHeadDate(day.month, day.day),
-                            style: TextStyle(
-                              fontFamily: EchoFonts.serif,
-                              fontFamilyFallback: EchoFonts.serifFallback,
-                              fontSize: 22,
-                              height: 1.3,
-                              fontWeight: FontWeight.w600,
-                              color: scheme.onSurface,
-                              fontFeatures: const [FontFeature.tabularFigures()],
-                            ),
-                          ),
-                        ),
-                      ),
+                  Text(
+                    l10n.todayHeadDate(day.month, day.day),
+                    style: TextStyle(
+                      fontFamily: EchoFonts.serif,
+                      fontFamilyFallback: EchoFonts.serifFallback,
+                      fontSize: 22,
+                      height: 1.3,
+                      fontWeight: FontWeight.w600,
+                      color: scheme.onSurface,
+                      fontFeatures: const [FontFeature.tabularFigures()],
                     ),
                   ),
                   IconButton(
@@ -241,7 +219,8 @@ final class _TodayHead extends StatelessWidget {
                     icon: const Icon(LucideIcons.chevronRight, semanticLabel: 'next', size: 18),
                   ),
                   const SizedBox(width: 12),
-                  _StatusPill(status: status),
+                  // 状态胶囊是实时状态：切到历史日期时隐藏（录音仍在后台）。
+                  if (isToday) _StatusPill(status: status),
                 ],
               ),
               FilledButton(
@@ -502,8 +481,9 @@ final class _Timeline extends StatelessWidget {
 }
 
 /// 正在录制的片段卡（原型 .clip.is-live / LiveClip）：琥珀描边块 + LiveBadge +
-/// 等宽计时 + 实时波形 + 说明行。实时转写的逐字文字流契约本期不存在，
-/// 因此只放说明行与波形，逐字转写留待后续。
+/// 等宽计时 + 实时波形 + 实时转写 TLine 流（partial 行提亮 + 打字光标）+
+/// 说明行。真实流式转写（sherpa OnlineStream）落地前，Demo 引擎用脚本
+/// 模拟逐字；真实引擎的 liveTranscript 是空流，此时只显示波形与说明行。
 final class _LiveClip extends ConsumerStatefulWidget {
   const _LiveClip({required this.startedAt});
 
@@ -538,8 +518,7 @@ final class _LiveClipState extends ConsumerState<_LiveClip> {
     final scheme = Theme.of(context).colorScheme;
     final text = Theme.of(context).textTheme;
     final elapsed = DateTime.now().difference(widget.startedAt);
-    // TODO: 实时转写逐字流（liveTranscript 契约）本期不存在；落地后在此
-    // 渲染逐字出现的转写行（原型 LiveClip 展开区的 TLine 流）。
+    final lines = ref.watch(liveTranscriptProvider).value ?? const <LiveUtterance>[];
     return Container(
       decoration: BoxDecoration(
         color: EchoColors.recording.withValues(alpha: 0.06),
@@ -591,6 +570,13 @@ final class _LiveClipState extends ConsumerState<_LiveClip> {
             ),
             const SizedBox(height: 12),
             SizedBox(height: 28, child: LiveWaveform()),
+            // 实时转写行（原型 .tl-line）：等宽时间戳 + 说话人标签 + 文本，
+            // 正在输出的 partial 行更亮、末尾光标闪烁（.caret blink）。
+            if (lines.isNotEmpty) ...[
+              const SizedBox(height: 10),
+              for (var i = 0; i < lines.length; i++)
+                _LiveTranscriptLine(line: lines[i], startedAt: widget.startedAt),
+            ],
             const SizedBox(height: 12),
             Row(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -608,6 +594,129 @@ final class _LiveClipState extends ConsumerState<_LiveClip> {
           ],
         ),
       ),
+    );
+  }
+}
+
+/// LiveClip 的实时转写一行（原型 TLine + .tl-line.partial）。
+final class _LiveTranscriptLine extends StatelessWidget {
+  const _LiveTranscriptLine({required this.line, required this.startedAt});
+
+  final LiveUtterance line;
+
+  /// 片段开始时刻（行内时间戳 = 片段开始 + 行偏移）。
+  final DateTime startedAt;
+
+  @override
+  Widget build(BuildContext context) {
+    final text = Theme.of(context).textTheme;
+    final scheme = Theme.of(context).colorScheme;
+    final speakerColor = EchoColors.speakerPalette[(line.speaker - 1).clamp(0, 4) % 5];
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 3),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            formatClock(startedAt.add(line.start)),
+            style: text.labelSmall?.copyWith(
+              color: scheme.onSurfaceVariant,
+              fontFamily: EchoFonts.mono,
+              fontFeatures: const [FontFeature.tabularFigures()],
+            ),
+          ),
+          const SizedBox(width: 10),
+          Container(
+            margin: const EdgeInsets.only(top: 3),
+            padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 1),
+            decoration: BoxDecoration(
+              color: scheme.surfaceContainerHigh,
+              borderRadius: BorderRadius.circular(5),
+            ),
+            child: Text(
+              '说话人 ${line.speaker}',
+              style: text.labelSmall?.copyWith(color: speakerColor, fontSize: 10.5),
+            ),
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Text.rich(
+              TextSpan(
+                children: [
+                  // partial 行用正文色（更亮），已定稿行用次级色（原型
+                  // .tl-line.partial .txt 提亮的反向表达）。
+                  TextSpan(
+                    text: line.text,
+                    style: TextStyle(
+                      color: line.partial ? scheme.onSurface : scheme.onSurfaceVariant,
+                    ),
+                  ),
+                  if (line.partial)
+                    const WidgetSpan(
+                      alignment: PlaceholderAlignment.middle,
+                      child: _BlinkingCaret(),
+                    ),
+                ],
+              ),
+              style: text.bodySmall?.copyWith(height: 1.75),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// 打字光标（原型 .caret：1.5px 琥珀竖线 1.1s 闪烁）。
+/// 「减少动态效果」时静止常亮（否则 pumpAndSettle / 测试永不结束）。
+class _BlinkingCaret extends StatefulWidget {
+  const _BlinkingCaret();
+
+  @override
+  State<_BlinkingCaret> createState() => _BlinkingCaretState();
+}
+
+class _BlinkingCaretState extends State<_BlinkingCaret>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _controller = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 1100),
+  );
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final reduce = MediaQuery.maybeDisableAnimationsOf(context) ?? false;
+    if (reduce) {
+      _controller.stop();
+    } else if (!_controller.isAnimating) {
+      _controller.repeat();
+    }
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final reduce = MediaQuery.maybeDisableAnimationsOf(context) ?? false;
+    final caret = Container(
+      width: 1.5,
+      height: 14,
+      margin: const EdgeInsets.only(left: 2),
+      color: EchoColors.recording,
+    );
+    if (reduce) {
+      return caret;
+    }
+    return FadeTransition(
+      opacity: Tween<double>(begin: 1, end: 0).animate(
+        CurvedAnimation(parent: _controller, curve: const Interval(0.55, 1.0)),
+      ),
+      child: caret,
     );
   }
 }

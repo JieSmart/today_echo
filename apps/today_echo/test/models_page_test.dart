@@ -121,6 +121,44 @@ void main() {
       expect(find.text('模型已就绪'), findsOneWidget);
     });
 
+    testWidgets('下载中间进度：光环显示已下载/总体积，百分比介于 0–100', (tester) async {
+      await pumpModels(tester, ScriptedModelManager());
+      await tester.tap(find.byKey(const Key('model-start')));
+      // 推进若干 tick（每 5ms 一个），处于中间进度。
+      await tester.pump(const Duration(milliseconds: 40));
+
+      // 光环信息行：「x MB / 277 MB」形态。
+      expect(find.textContaining('/ 277 MB'), findsOneWidget);
+      // 百分比文本存在且合理（0 < p <= 100）。
+      final percentTexts = find
+          .textContaining(RegExp(r'^\d+(\.\d+)?%$'))
+          .evaluate()
+          .map((e) => (e.widget as Text).data!)
+          .toList();
+      expect(percentTexts, isNotEmpty);
+      for (final p in percentTexts) {
+        final value = double.parse(p.replaceAll('%', ''));
+        expect(value, greaterThan(0));
+        expect(value, lessThanOrEqualTo(100));
+      }
+
+      // 收尾完成下载，避免悬挂定时器。
+      await tester.pumpAndSettle(const Duration(seconds: 5));
+      expect(find.text('模型已就绪'), findsOneWidget);
+    });
+
+    testWidgets('环境重新检查按钮：就绪态点击后回到就绪结果', (tester) async {
+      await pumpModels(tester, ScriptedModelManager());
+      // 检查完成后出现重查按钮。
+      expect(find.byKey(const Key('env-recheck')), findsOneWidget);
+
+      await tester.tap(find.byKey(const Key('env-recheck')));
+      await tester.pumpAndSettle();
+      // 重新检查后回到就绪（环境结果重新渲染）。
+      expect(find.text('准备就绪'), findsOneWidget);
+      expect(find.byKey(const Key('env-recheck')), findsOneWidget);
+    });
+
     testWidgets('下载失败显示原因与重试，重试后完成', (tester) async {
       await pumpModels(tester, ScriptedModelManager(failFirstInstall: true));
       await tester.tap(find.byKey(const Key('model-start')));

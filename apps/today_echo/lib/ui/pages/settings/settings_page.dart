@@ -651,11 +651,42 @@ final class _SettingsFormState extends ConsumerState<_SettingsForm> {
     );
 
     final privacyGroup = _SettingsSection(
-      title: l10n.sectionPrivacy,
+      title: l10n.sectionPrivacyFull,
       children: [
         Padding(
           padding: const EdgeInsets.all(16),
-          child: PrivacyFlowWidget(compact: !isWideContent(context)),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              PrivacyFlowWidget(compact: !isWideContent(context)),
+              const SizedBox(height: 12),
+              // 原型：隐私卡底部一行——重看引导按钮 + 判定同样只发文字。
+              Wrap(
+                spacing: 14,
+                runSpacing: 8,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  OutlinedButton.icon(
+                    key: const Key('replay-onboarding'),
+                    onPressed: () async {
+                      final settings = await ref.read(settingsRepositoryProvider).load();
+                      await ref
+                          .read(settingsRepositoryProvider)
+                          .save(settings.copyWith(onboardingDone: false));
+                    },
+                    icon: const Icon(LucideIcons.history, size: 14),
+                    label: Text(l10n.privacyReplayOnboarding),
+                  ),
+                  Text(
+                    l10n.privacyJudgementNote,
+                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                      color: Theme.of(context).colorScheme.onSurfaceVariant,
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
         ),
       ],
     );

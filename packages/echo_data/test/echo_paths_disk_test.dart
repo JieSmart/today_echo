@@ -69,6 +69,30 @@ Filesystem     1024-blocks      Used Available Capacity iused ifree %iused  Moun
       await expectLater(disk.freeBytes('/nope'), throwsStateError);
     });
 
+    test('输出不足两行时抛出格式异常', () async {
+      final disk = DfDiskSpace(runProcess: (_, _) async => ProcessResult(0, 0, 'Filesystem\n', ''));
+      await expectLater(disk.freeBytes('/'), throwsStateError);
+    });
+
+    test('数据行列数不足时抛出格式异常', () async {
+      final disk = DfDiskSpace(
+        runProcess: (_, _) async => ProcessResult(0, 0, 'Filesystem 1024-blocks Used\n/dev/x 1 2\n', ''),
+      );
+      await expectLater(disk.freeBytes('/'), throwsStateError);
+    });
+
+    test('第 4 列非数字时抛出格式异常', () async {
+      final disk = DfDiskSpace(
+        runProcess: (_, _) async => ProcessResult(
+          0,
+          0,
+          'Filesystem 1024-blocks Used Available Capacity Mounted on\n/dev/x 1 2 N/A 5% /\n',
+          '',
+        ),
+      );
+      await expectLater(disk.freeBytes('/'), throwsStateError);
+    });
+
     test('macOS 宿主机上返回大于 0 的剩余空间', () async {
       final disk = DfDiskSpace();
       final free = await disk.freeBytes(Directory.systemTemp.path);

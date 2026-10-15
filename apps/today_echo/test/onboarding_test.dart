@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:today_echo/ui/demo/demo.dart';
+import 'package:today_echo/ui/models/model_setup_panel.dart' show AuroraButton;
 
 import 'helpers.dart';
 
@@ -19,12 +20,13 @@ void main() {
     await tester.tap(find.byKey(const Key('onboarding-next')));
     await tester.pumpAndSettle();
 
-    // 第 2 步：未授权时只有「授权麦克风」，没有「下一步」。
+    // 第 2 步：未授权麦克风时「下一步」禁用（onPressed == null）。
     expect(find.text('麦克风权限'), findsWidgets);
-    expect(find.byKey(const Key('onboarding-next')), findsNothing);
+    final nextDisabled = tester.widget<AuroraButton>(find.byKey(const Key('onboarding-next')));
+    expect(nextDisabled.onPressed, isNull);
     await tester.tap(find.byKey(const Key('request-mic')));
     await tester.pumpAndSettle();
-    expect(find.text('麦克风已授权'), findsOneWidget);
+    expect(find.text('麦克风已授权'), findsAtLeastNWidgets(1));
     await tester.tap(find.byKey(const Key('onboarding-next')));
     await tester.pumpAndSettle();
 
@@ -58,6 +60,55 @@ void main() {
     await tester.pumpAndSettle();
     expect(backend.permissions.requestedMicrophone, isTrue);
     expect(backend.permissions.requestedNotifications, isTrue);
+  });
+
+  testWidgets('麦克风被拒：不出现已授权标记，「下一步」保持禁用，可重试', (tester) async {
+    final backend = DemoBackend()..permissions.result = false;
+    await pumpApp(tester, backend);
+    await tester.tap(find.byKey(const Key('onboarding-next')));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const Key('request-mic')));
+    await tester.pumpAndSettle();
+
+    // 拒绝后：无已授权标记，下一步仍禁用，按钮可重试。
+    expect(find.text('麦克风已授权'), findsNothing);
+    expect(
+      tester.widget<AuroraButton>(find.byKey(const Key('onboarding-next'))).onPressed,
+      isNull,
+    );
+    expect(find.byKey(const Key('request-mic')), findsOneWidget);
+
+    // 权限恢复后重试可通过。
+    backend.permissions.result = true;
+    await tester.tap(find.byKey(const Key('request-mic')));
+    await tester.pumpAndSettle();
+    expect(find.text('麦克风已授权'), findsAtLeastNWidgets(1));
+    expect(
+      tester.widget<AuroraButton>(find.byKey(const Key('onboarding-next'))).onPressed,
+      isNotNull,
+    );
+  });
+
+  testWidgets('通知权限行：单独申请不影响麦克风门控', (tester) async {
+    final backend = DemoBackend();
+    await pumpApp(tester, backend);
+    await tester.tap(find.byKey(const Key('onboarding-next')));
+    await tester.pumpAndSettle();
+
+    // 只点通知行（不点麦克风）。
+    await tester.tap(find.byKey(const Key('request-notif')));
+    await tester.pumpAndSettle();
+
+    expect(backend.permissions.requestedNotifications, isTrue);
+    expect(backend.permissions.requestedMicrophone, isFalse, reason: '通知行不应连带申请麦克风');
+    // granted 态文案两行共用「麦克风已授权」：授权后出现两处（麦克风行未授权仍是按钮）。
+    expect(find.text('麦克风已授权'), findsOneWidget);
+    // 麦克风未授权 → 下一步仍禁用。
+    expect(
+      tester.widget<AuroraButton>(find.byKey(const Key('onboarding-next'))).onPressed,
+      isNull,
+    );
   });
 
   testWidgets('返回按钮回到上一步', (tester) async {

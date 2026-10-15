@@ -207,6 +207,82 @@ void main() {
     expect(find.text('记得把术语表里的 sherpa-onnx 修正一下。'), findsOneWidget);
   });
 
+  /// 播种一段今天 09:00 的 confirmed 片段（含两处「合同」命中句）。
+  void _seedContractClip(DemoBackend backend) {
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    backend.recordings.put(
+      Recording(
+        id: 'hl-1',
+        startedAt: today.add(const Duration(hours: 9)),
+        duration: const Duration(minutes: 2),
+        status: ProcessingStatus.completed,
+        rawPath: '/demo/hl-1.wav',
+        triage: TriageStatus.confirmed,
+        title: '商务合同评审',
+      ),
+    );
+    backend.transcripts.put(
+      const Transcript(
+        recordingId: 'hl-1',
+        utterances: [
+          Utterance(
+            start: Duration.zero,
+            end: Duration(seconds: 8),
+            speaker: 1,
+            text: '先过一遍合同的付款条款。',
+          ),
+        ],
+      ),
+    );
+  }
+
+  testWidgets('清空输入后回到空态建议 chips（输入→结果→清空的最后一环）', (tester) async {
+    final backend = await onboardedBackend();
+    _seedContractClip(backend);
+    await _pumpWithRouter(tester, backend);
+
+    await tester.enterText(find.byKey(const Key('search-field')), '合同');
+    await tester.pump(const Duration(milliseconds: 300));
+    await tester.pumpAndSettle();
+    expect(find.text('试一试：'), findsNothing); // 前置：已在结果态
+    expect(find.text('商务合同评审'), findsOneWidget);
+
+    await tester.enterText(find.byKey(const Key('search-field')), '');
+    await tester.pump(const Duration(milliseconds: 300));
+    await tester.pumpAndSettle();
+
+    expect(find.text('试一试：'), findsOneWidget);
+    expect(find.textContaining('处命中'), findsNothing);
+  });
+
+  testWidgets('命中词高亮：独立加粗 span（RichText 样式断言）', (tester) async {
+    final backend = await onboardedBackend();
+    _seedContractClip(backend);
+    await _pumpWithRouter(tester, backend);
+
+    await tester.enterText(find.byKey(const Key('search-field')), '合同');
+    await tester.pump(const Duration(milliseconds: 300));
+    await tester.pumpAndSettle();
+
+    // 遍历 RichText，断言「合同」子串是独立 span 且加粗。
+    var foundBold = false;
+    for (final element in find.byType(RichText).evaluate()) {
+      final rich = element.widget as RichText;
+      final span = rich.text as TextSpan;
+      final children = span.children ?? const <InlineSpan>[];
+      for (final child in children) {
+        if (child is TextSpan && child.text != null && child.text!.contains('合同')) {
+          if (child.style?.fontWeight == FontWeight.bold ||
+              child.style?.fontWeight == FontWeight.w700) {
+            foundBold = true;
+          }
+        }
+      }
+    }
+    expect(foundBold, isTrue, reason: '命中词应渲染为加粗的独立 TextSpan');
+  });
+
   testWidgets('textScaler 2.0 不溢出', (tester) async {
     final backend = await onboardedBackend();
     setWindowSize(tester, const Size(800, 1200));

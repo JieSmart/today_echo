@@ -82,6 +82,78 @@ void main() {
       // baseUrl 已含 /v1 时直接追加 /messages。
       expect(capturedPath.toString(), contains('/v1/messages'));
     });
+
+    test('baseUrl 不带 /v1 时自动补全为 <base>/v1/messages', () async {
+      final dio = _MockDio();
+      Object? capturedPath;
+      when(() => dio.post<String>(any(), data: any(named: 'data'), options: any(named: 'options')))
+          .thenAnswer((inv) {
+        capturedPath = inv.positionalArguments[0];
+        return Future.value(okResponse('no\n闲聊'));
+      });
+      final judge = ClaudeTriageJudge(
+        config: const LlmConfig(baseUrl: 'https://api.example.com', model: 'glm-4.7', apiKey: 'sk'),
+        dio: dio,
+        delayFn: (_) async {},
+      );
+      await judge.judge(lines: const ['x']);
+      expect(capturedPath.toString(), 'https://api.example.com/v1/messages');
+    });
+
+    test('baseUrl 带尾斜杠时先去尾斜杠再拼接', () async {
+      final dio = _MockDio();
+      Object? capturedPath;
+      when(() => dio.post<String>(any(), data: any(named: 'data'), options: any(named: 'options')))
+          .thenAnswer((inv) {
+        capturedPath = inv.positionalArguments[0];
+        return Future.value(okResponse('no\n闲聊'));
+      });
+      final judge = ClaudeTriageJudge(
+        config: const LlmConfig(baseUrl: 'https://api.example.com/v1/', model: 'glm-4.7', apiKey: 'sk'),
+        dio: dio,
+        delayFn: (_) async {},
+      );
+      await judge.judge(lines: const ['x']);
+      expect(capturedPath.toString(), 'https://api.example.com/v1/messages');
+    });
+
+    test('超长文字稿截断到 6000 字符并标注（成本兜底）', () async {
+      final dio = _MockDio();
+      Object? capturedData;
+      when(() => dio.post<String>(any(), data: any(named: 'data'), options: any(named: 'options')))
+          .thenAnswer((inv) {
+        capturedData = inv.namedArguments[const Symbol('data')];
+        return Future.value(okResponse('no\n闲聊'));
+      });
+      final judge = ClaudeTriageJudge(config: config, dio: dio, delayFn: (_) async {});
+      final longLines = [for (var i = 0; i < 700; i++) '说话人 1：第 $i 句话，凑一点长度'];
+      await judge.judge(lines: longLines);
+
+      final user = ((capturedData! as Map)['messages'] as List).first['content'] as String;
+      expect(user, contains('……（超长截断）'));
+      // 截断后的正文不超过 6000 字符（加上前后 prompt 说明）。
+      expect(user.length, lessThan(6200));
+    });
+
+    test('网络超时映射为 SummaryNetworkException 且不自动重试', () async {
+      final dio = _MockDio();
+      var calls = 0;
+      when(() => dio.post<String>(any(), data: any(named: 'data'), options: any(named: 'options')))
+          .thenAnswer((_) async {
+            calls++;
+            throw DioException(
+              requestOptions: RequestOptions(path: '/v1/messages'),
+              type: DioExceptionType.connectionTimeout,
+            );
+          });
+      final judge = ClaudeTriageJudge(config: config, dio: dio, delayFn: (_) async {});
+      await expectLater(
+        judge.judge(lines: const ['x']),
+        throwsA(isA<SummaryNetworkException>()),
+      );
+      // SummaryNetworkException 不可重试：只调用一次。
+      expect(calls, 1);
+    });
   });
 
   group('错误映射与重试', () {
@@ -149,6 +221,95 @@ void main() {
       );
       // 首次 + 3 次重试，都按可重试处理。
       expect(calls, 4);
+    });
+
+    test('5xx 重试耗尽后抛出服务端错误', () async {
+      final dio = _MockDio();
+      var calls = 0;
+      when(() => dio.post<String>(any(), data: any(named: 'data'), options: any(named: 'options')))
+          .thenAnswer((_) async {
+            calls++;
+            return Response<String>(
+              requestOptions: RequestOptions(path: '/v1/messages'),
+              statusCode: 503,
+              data: 'service unavailable',
+            );
+          });
+      final judge = ClaudeTriageJudge(config: config, dio: dio, delayFn: (_) async {});
+      await expectLater(
+        judge.judge(lines: const ['x']),
+        throwsA(isA<SummaryException>().having((e) => e.message, 'message', contains('503'))),
+      );
+      expect(calls, 4); // 首次 + 3 次重试
+    });
+
+    test('402 额度不足：判定器与生成器不同，映射为普通 SummaryException（锁定现状）', () async {
+      final dio = _MockDio();
+      when(() => dio.post<String>(any(), data: any(named: 'data'), options: any(named: 'options')))
+          .thenAnswer((_) async => Response<String>(
+                requestOptions: RequestOptions(path: '/v1/messages'),
+                statusCode: 402,
+                data: jsonEncode({'error': {'message': 'insufficient balance'}}),
+              ));
+      final judge = ClaudeTriageJudge(config: config, dio: dio, delayFn: (_) async {});
+      await expectLater(
+        judge.judge(lines: const ['x']),
+        throwsA(
+          isA<SummaryException>()
+              .having((e) => e.message, 'message', contains('insufficient balance')),
+        ),
+      );
+    });
+
+    test('200 但 body 是网页（baseUrl 配错）→ 明确提示 baseUrl 问题', () async {
+      final dio = _MockDio();
+      when(() => dio.post<String>(any(), data: any(named: 'data'), options: any(named: 'options')))
+          .thenAnswer((_) async => Response<String>(
+                requestOptions: RequestOptions(path: '/v1/messages'),
+                statusCode: 200,
+                data: '<html><body>404 Not Found</body></html>',
+              ));
+      final judge = ClaudeTriageJudge(config: config, dio: dio, delayFn: (_) async {});
+      await expectLater(
+        judge.judge(lines: const ['x']),
+        throwsA(
+          isA<SummaryResponseFormatException>().having(
+            (e) => e.message,
+            'message',
+            contains('baseUrl'),
+          ),
+        ),
+      );
+    });
+
+    test('200 但 JSON 是数组而非对象 → 响应格式异常', () async {
+      final dio = _MockDio();
+      when(() => dio.post<String>(any(), data: any(named: 'data'), options: any(named: 'options')))
+          .thenAnswer((_) async => Response<String>(
+                requestOptions: RequestOptions(path: '/v1/messages'),
+                statusCode: 200,
+                data: jsonEncode(['not', 'an', 'object']),
+              ));
+      final judge = ClaudeTriageJudge(config: config, dio: dio, delayFn: (_) async {});
+      await expectLater(
+        judge.judge(lines: const ['x']),
+        throwsA(isA<SummaryResponseFormatException>()),
+      );
+    });
+
+    test('200 但缺少 content 数组 → 响应格式异常', () async {
+      final dio = _MockDio();
+      when(() => dio.post<String>(any(), data: any(named: 'data'), options: any(named: 'options')))
+          .thenAnswer((_) async => Response<String>(
+                requestOptions: RequestOptions(path: '/v1/messages'),
+                statusCode: 200,
+                data: jsonEncode({'type': 'message'}),
+              ));
+      final judge = ClaudeTriageJudge(config: config, dio: dio, delayFn: (_) async {});
+      await expectLater(
+        judge.judge(lines: const ['x']),
+        throwsA(isA<SummaryResponseFormatException>()),
+      );
     });
   });
 }

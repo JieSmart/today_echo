@@ -21,6 +21,12 @@ import '../../widgets/format.dart';
 import '../../widgets/page_layout.dart';
 import '../today/date_switcher.dart';
 
+/// 是否「今天」（本地时区自然日）。
+bool _isToday(DateTime day) {
+  final now = DateTime.now();
+  return day.year == now.year && day.month == now.month && day.day == now.day;
+}
+
 /// 页内便捷取 l10n。
 extension on BuildContext {
   AppLocalizations get l10n => AppLocalizations.of(this)!;
@@ -97,6 +103,9 @@ final class _SummaryPageState extends ConsumerState<SummaryPage> {
     final summaryAsync = ref.watch(summaryOfDayProvider(day));
     final clipsAsync = ref.watch(recordingsOfDayProvider(day));
     final l10n = AppLocalizations.of(context)!;
+    // 「总结今天」只对今天有意义：历史日期没有「正在生成」，也不提供生成
+    // 入口（那天的总结如果存在会直接显示，不存在就是历史空态）。
+    final isToday = _isToday(day);
 
     // 参与清单：当天的 confirmed 片段（其余状态不参与总结）。
     final confirmedClips = clipsAsync.maybeWhen(
@@ -114,7 +123,7 @@ final class _SummaryPageState extends ConsumerState<SummaryPage> {
                 // 日期只保留 DateSwitcher 一处（原 SummaryDayHeader 与其重复）。
                 DateSwitcher(day: day),
                 const SizedBox(height: 12),
-                if (_generating)
+                if (_generating && isToday)
                   _GeneratingSteps(step: _step, clipCount: confirmedClips.length)
                 else
                   summaryAsync.when(
@@ -129,7 +138,8 @@ final class _SummaryPageState extends ConsumerState<SummaryPage> {
                       summary: summary,
                       clips: confirmedClips,
                       generateError: _generateError,
-                      onGenerate: () => _generate(day),
+                      // 历史日期不给生成入口：只读当天已有的总结。
+                      onGenerate: isToday ? () => _generate(day) : null,
                     ),
                   ),
               ],
@@ -146,13 +156,15 @@ final class _SummaryBody extends ConsumerWidget {
     required this.summary,
     required this.clips,
     required this.generateError,
-    required this.onGenerate,
+    this.onGenerate,
   });
 
   final DailySummary? summary;
   final List<Recording> clips;
   final String? generateError;
-  final VoidCallback onGenerate;
+
+  /// 「生成/重新生成」回调；null（历史日期）时按钮禁用为只读。
+  final VoidCallback? onGenerate;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -219,10 +231,12 @@ final class _EmptyBody extends StatelessWidget {
 
 /// 待生成：左列参与片段清单 + 琥珀主按钮；右列隐私面板。
 final class _PendingBody extends ConsumerWidget {
-  const _PendingBody({required this.clips, required this.onGenerate});
+  const _PendingBody({required this.clips, this.onGenerate});
 
   final List<Recording> clips;
-  final VoidCallback onGenerate;
+
+  /// null（历史日期）时生成按钮禁用——那天的可总结片段已经定格。
+  final VoidCallback? onGenerate;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -397,11 +411,13 @@ final class _GeneratingSteps extends StatelessWidget {
 
 /// 完成态：衬线 Markdown 正文 + 操作行（重新生成 / 飞书）+ 已存本机小字；右列隐私面板。
 final class _DoneBody extends ConsumerWidget {
-  const _DoneBody({required this.summary, required this.clips, required this.onGenerate});
+  const _DoneBody({required this.summary, required this.clips, this.onGenerate});
 
   final DailySummary summary;
   final List<Recording> clips;
-  final VoidCallback onGenerate;
+
+  /// null（历史日期）时「重新生成」禁用，只读。
+  final VoidCallback? onGenerate;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {

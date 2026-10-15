@@ -134,6 +134,113 @@ void main() {
       expect(f.generator.generated, isEmpty);
     });
 
+    test('总结只收 confirmed：pending/processing/rejected 片段全部排除', () async {
+      final f = _Fixture();
+      await f.addTranscribedRecording('confirmed1');
+      await f.addTranscribedRecording('pending1', triage: TriageStatus.pending);
+      await f.addTranscribedRecording('processing1', triage: TriageStatus.processing);
+      await f.addTranscribedRecording('rejected1', triage: TriageStatus.rejected);
+      await f.service.generateNow(DateTime(2026, 10, 12));
+
+      expect(f.generator.generated.single.segments, hasLength(1));
+      expect(f.generator.generated.single.segments.single.startedAt, DateTime(2026, 10, 12, 9, 30, 10));
+    });
+
+    test('confirmed 但文字稿句子为空列表的片段也排除', () async {
+      final f = _Fixture();
+      await f.recordings.upsert(
+        Recording(
+          id: 'empty',
+          startedAt: DateTime(2026, 10, 12, 9),
+          duration: const Duration(seconds: 3),
+          rawPath: '/raw/empty.wav',
+          status: ProcessingStatus.completed,
+          triage: TriageStatus.confirmed,
+        ),
+      );
+      await f.transcripts.save(const Transcript(recordingId: 'empty', utterances: []));
+      await f.service.generateNow(DateTime(2026, 10, 12));
+      expect(f.generator.generated, isEmpty);
+    });
+
+    test('句子无说话人时省略「说话人 N：」前缀', () async {
+      final f = _Fixture();
+      await f.recordings.upsert(
+        Recording(
+          id: 'nospeaker',
+          startedAt: DateTime(2026, 10, 12, 9, 30, 10),
+          duration: const Duration(minutes: 2),
+          rawPath: '/raw/nospeaker.wav',
+          status: ProcessingStatus.completed,
+          triage: TriageStatus.confirmed,
+        ),
+      );
+      await f.transcripts.save(
+        const Transcript(
+          recordingId: 'nospeaker',
+          utterances: [
+            Utterance(start: Duration.zero, end: Duration(seconds: 2), text: '独自一人'),
+            Utterance(start: Duration(seconds: 5), end: Duration(seconds: 6), text: '嗯', speaker: 2),
+          ],
+        ),
+      );
+      await f.service.generateNow(DateTime(2026, 10, 12));
+      expect(f.generator.generated.single.segments.single.lines, [
+        '[09:30:10] 独自一人',
+        '[09:30:15] 说话人 2：嗯',
+      ]);
+    });
+
+    test('markdown 写盘失败：总结仍落库，localPath 为 null，通知说明写入失败', () async {
+      final f = _Fixture();
+      f.files.error = 'disk full';
+      final errors = <Object>[];
+      final service = DailySummaryService(
+        recordings: f.recordings,
+        transcripts: f.transcripts,
+        summaries: f.summaries,
+        generator: f.generator,
+        dataDir: '/data',
+        files: f.files,
+        notifier: f.notifier,
+        publisher: f.publisher,
+        loadSettings: f.loadSettings,
+        onError: (error, _) => errors.add(error),
+      );
+      await f.addTranscribedRecording('r1');
+      final summary = await service.generateNow(DateTime(2026, 10, 12));
+
+      expect(summary.localPath, isNull);
+      expect(await f.summaries.byDay(DateTime(2026, 10, 12)), summary);
+      expect(f.notifier.shown.single.body, contains('本地文件写入失败'));
+      expect(errors, isNotEmpty);
+    });
+
+    test('设置加载失败：回落默认设置继续生成', () async {
+      final f = _Fixture();
+      final errors = <Object>[];
+      final service = DailySummaryService(
+        recordings: f.recordings,
+        transcripts: f.transcripts,
+        summaries: f.summaries,
+        generator: f.generator,
+        dataDir: '/data',
+        files: f.files,
+        notifier: f.notifier,
+        publisher: f.publisher,
+        loadSettings: () async => throw StateError('settings unavailable'),
+        onError: (error, _) => errors.add(error),
+      );
+      await f.addTranscribedRecording('r1');
+      final summary = await service.generateNow(DateTime(2026, 10, 12));
+
+      // 默认设置：飞书未开启、术语表为空。
+      expect(summary.feishuUrl, isNull);
+      expect(f.generator.generated.single.glossary, isEmpty);
+      expect(summary.markdown, contains('# 生成的总结'));
+      expect(errors, isNotEmpty);
+    });
+
     test('飞书开启且推送成功：回填链接', () async {
       final f = _Fixture();
       f.settings = const AppSettings(feishuEnabled: true);

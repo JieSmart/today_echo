@@ -53,6 +53,12 @@ class _Fixture {
   }
 }
 
+/// 抛错的设置加载器（模拟 settings 读取失败）。
+class _ThrowingSettingsLoader {
+  Object error = 'settings db locked';
+  Future<AppSettings> load() async => throw error;
+}
+
 void main() {
   group('流水线', () {
     test('成功路径：降噪 → 转写 → 归属 → 文字稿 → completed', () async {
@@ -145,6 +151,82 @@ void main() {
       await f.processor.processPending();
       expect((await f.recordings.byId('r1'))!.status, ProcessingStatus.completed);
       expect(f.powerState.queryCount, 0);
+    });
+
+    test('rawPath 为空（原始音频已被保留策略清理）的片段被跳过，不处理也不标 failed', () async {
+      final f = _Fixture();
+      await f.recordings.upsert(
+        Recording(
+          id: 'cleaned',
+          startedAt: testStartedAt,
+          duration: const Duration(seconds: 3),
+          rawPath: '', // 已清理
+          status: ProcessingStatus.recorded,
+        ),
+      );
+      await f.addRecording('r2');
+      await f.processor.runNow();
+
+      final cleaned = (await f.recordings.byId('cleaned'))!;
+      expect(cleaned.status, ProcessingStatus.recorded); // 未被标记 failed
+      expect(cleaned.error, isNull);
+      expect(f.denoiser.calls, hasLength(1)); // 只处理了 r2
+      expect(f.denoiser.calls.single.inputPath, '/raw/r2.wav');
+      // 其余片段照常处理。
+      expect((await f.recordings.byId('r2'))!.status, ProcessingStatus.completed);
+    });
+
+    test('充电状态查询抛错时 fail-open 继续处理（宁可多跑也不漏跑）', () async {
+      final f = _Fixture();
+      f.settings = const AppSettings(processOnlyWhenCharging: true);
+      final processor = PostProcessor(
+        recordings: f.recordings,
+        transcripts: f.transcripts,
+        denoiser: f.denoiser,
+        transcriber: f.transcriber,
+        diarizer: f.diarizer,
+        dataDir: '/data',
+        loadSettings: f.loadSettings,
+        powerState: _ThrowingPowerState(),
+      );
+      await f.addRecording('r1');
+      await processor.processPending();
+      expect((await f.recordings.byId('r1'))!.status, ProcessingStatus.completed);
+    });
+
+    test('设置加载抛错时 fail-open 继续处理', () async {
+      final f = _Fixture();
+      final errors = <Object>[];
+      final loader = _ThrowingSettingsLoader();
+      final processor = PostProcessor(
+        recordings: f.recordings,
+        transcripts: f.transcripts,
+        denoiser: f.denoiser,
+        transcriber: f.transcriber,
+        diarizer: f.diarizer,
+        dataDir: '/data',
+        loadSettings: loader.load,
+        powerState: f.powerState,
+        onError: (error, _) => errors.add(error),
+      );
+      await f.addRecording('r1');
+      await processor.processPending();
+      expect((await f.recordings.byId('r1'))!.status, ProcessingStatus.completed);
+      expect(errors, isNotEmpty);
+    });
+
+    test('降噪与转写都失败时 error 拼接两段原因', () async {
+      final f = _Fixture();
+      f.denoiser.error = 'denoise down';
+      f.transcriber.error = 'asr down';
+      await f.addRecording('r1');
+      await f.processor.runNow();
+
+      final failed = (await f.recordings.byId('r1'))!;
+      expect(failed.status, ProcessingStatus.failed);
+      expect(failed.error, contains('降噪失败'));
+      expect(failed.error, contains('转写失败'));
+      expect(failed.error, contains('；'));
     });
 
     test('处理进行中重复触发是空操作（防重入）', () async {
@@ -263,4 +345,13 @@ class _GatedTranscriber implements Transcriber {
     await gate.future;
     return inner.transcribe(wavPath);
   }
+}
+
+/// 电源状态假件：isCharging 永远抛错。
+class _ThrowingPowerState implements PowerState {
+  @override
+  Future<bool> isCharging() async => throw StateError('battery service unavailable');
+
+  @override
+  Stream<bool> watchCharging() => const Stream.empty();
 }

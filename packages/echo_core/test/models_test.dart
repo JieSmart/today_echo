@@ -36,6 +36,153 @@ void main() {
     });
   });
 
+  group('TriageVerdict.status 映射（宁可慢一步，也不误删）', () {
+    test('yes → confirmed', () {
+      expect(TriageVerdict.yes.status, TriageStatus.confirmed);
+    });
+
+    test('no → rejected', () {
+      expect(TriageVerdict.no.status, TriageStatus.rejected);
+    });
+
+    test('maybe 与 unknown 都暂存为 pending，绝不落 rejected', () {
+      expect(TriageVerdict.maybe.status, TriageStatus.pending);
+      expect(TriageVerdict.unknown.status, TriageStatus.pending);
+    });
+  });
+
+  group('Recording.trashSchedule', () {
+    final trashedAt = DateTime(2026, 10, 1, 9);
+
+    Recording rejectedRecording({int? retentionDays}) => Recording(
+      id: 'x',
+      startedAt: trashedAt,
+      duration: Duration.zero,
+      rawPath: '/a.wav',
+      status: ProcessingStatus.completed,
+      triage: TriageStatus.rejected,
+      trashedAt: trashedAt,
+      trashRetentionDays: retentionDays,
+    );
+
+    test('rejected 且有 trashedAt 时给出到期信息', () {
+      final schedule = rejectedRecording(retentionDays: 7).trashSchedule!;
+      expect(schedule.trashedAt, trashedAt);
+      expect(schedule.retentionDays, 7);
+      expect(schedule.expiresAt, trashedAt.add(const Duration(days: 7)));
+    });
+
+    test('trashRetentionDays 为 null 时按 30 天兜底', () {
+      expect(rejectedRecording().trashSchedule!.retentionDays, 30);
+    });
+
+    test('triage 非 rejected 时即使 trashedAt 残留也不算数（恢复/改判后）', () {
+      // 恢复回 pending：trashedAt 残留不构成到期计划。
+      final recovered = rejectedRecording().copyWith(triage: TriageStatus.pending);
+      expect(recovered.trashSchedule, isNull);
+      // copyWith 未清 trashedAt 本身，但 getter 不认。
+      expect(recovered.trashedAt, isNotNull);
+    });
+
+    test('trashedAt 为 null 时（从未进过最近删除）无到期信息', () {
+      final r = Recording(
+        id: 'x',
+        startedAt: trashedAt,
+        duration: Duration.zero,
+        rawPath: '/a.wav',
+        triage: TriageStatus.rejected,
+      );
+      expect(r.trashSchedule, isNull);
+    });
+  });
+
+  group('TrashSchedule 倒计时', () {
+    test('daysLeft：还剩整 2 天 → 2；还剩 1 秒 → 1（不足一天按一天）；已过期 → 0', () {
+      final now = DateTime(2026, 10, 13, 9);
+      DateTime trashedDaysBefore(int days) => now.subtract(Duration(days: days));
+
+      // 保留 5 天，3 天前进的 → 还剩整 2 天。
+      final two = TrashSchedule(trashedAt: trashedDaysBefore(3), retentionDays: 5);
+      expect(two.daysLeftAt(now), 2);
+
+      // 还剩恰好 1 秒 → 按 1 天（到期时刻 = now + 1 秒）。
+      final one = TrashSchedule(
+        trashedAt: now.add(const Duration(seconds: 1)).subtract(const Duration(days: 5)),
+        retentionDays: 5,
+      );
+      expect(one.daysLeftAt(now), 1);
+
+      // 已到期 1 秒 → 0。
+      final expired = TrashSchedule(
+        trashedAt: now.subtract(const Duration(days: 5, seconds: 1)),
+        retentionDays: 5,
+      );
+      expect(expired.daysLeftAt(now), 0);
+    });
+
+    test('fractionLeft：刚开始 1 → 过半 0.5 → 到期 0，并 clamp 到 0..1', () {
+      final now = DateTime(2026, 10, 13, 9);
+      final trashedAt = now.subtract(const Duration(days: 5));
+
+      // 保留 10 天、刚进 5 天 → 剩一半。
+      final fresh = TrashSchedule(trashedAt: trashedAt, retentionDays: 10);
+      expect(fresh.fractionLeftAt(now), closeTo(0.5, 1e-9));
+
+      // 刚进 1 秒、保留 10 天 → 接近 1。
+      final justTrashed = TrashSchedule(
+        trashedAt: now.subtract(const Duration(seconds: 1)),
+        retentionDays: 10,
+      );
+      expect(justTrashed.fractionLeftAt(now), greaterThan(0.99));
+
+      // 已到期 → 0。
+      final expired = TrashSchedule(trashedAt: trashedAt, retentionDays: 3);
+      expect(expired.fractionLeftAt(now), 0.0);
+    });
+  });
+
+  group('Recording.copyWith 三分类元数据', () {
+    Recording trashed() => Recording(
+      id: 'x',
+      startedAt: DateTime(2026),
+      duration: Duration.zero,
+      rawPath: '/a.wav',
+      status: ProcessingStatus.completed,
+      triage: TriageStatus.rejected,
+      triageNote: '判定第 1 次请求失败',
+      trashedAt: DateTime(2026, 10, 1),
+      trashRetentionDays: 7,
+      title: '晨会对齐',
+    );
+
+    test('clearTriageMeta 清空 triageNote/trashedAt/trashRetentionDays（恢复时用）', () {
+      final recovered = trashed().copyWith(
+        triage: TriageStatus.pending,
+        clearTriageMeta: true,
+      );
+      expect(recovered.triage, TriageStatus.pending);
+      expect(recovered.triageNote, isNull);
+      expect(recovered.trashedAt, isNull);
+      expect(recovered.trashRetentionDays, isNull);
+      // 其余字段保留。
+      expect(recovered.title, '晨会对齐');
+      expect(recovered.status, ProcessingStatus.completed);
+    });
+
+    test('未传 triageNote 时保留原值；显式传入时覆盖', () {
+      final kept = trashed().copyWith(triage: TriageStatus.confirmed);
+      expect(kept.triageNote, '判定第 1 次请求失败');
+      final replaced = trashed().copyWith(triageNote: '用户手动改判');
+      expect(replaced.triageNote, '用户手动改判');
+    });
+
+    test('copyWith 不传 trash 字段时原样保留（非 clear 模式下不丢最近删除信息）', () {
+      final same = trashed().copyWith(status: ProcessingStatus.completed);
+      expect(same.trashedAt, DateTime(2026, 10, 1));
+      expect(same.trashRetentionDays, 7);
+    });
+  });
+
   group('RecorderConfig', () {
     test('默认值符合需求', () {
       const c = RecorderConfig();

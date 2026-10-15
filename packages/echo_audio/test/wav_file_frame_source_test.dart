@@ -137,6 +137,29 @@ void main() {
       await iterator.cancel();
     });
 
+    test('推送进行中重复 start 抛 StateError', () async {
+      final String path = createWavFixture('${tempDir.path}/dup.wav', samples: patternSamples(5000));
+      final WavFileFrameSource source = WavFileFrameSource(path, blockSize: 1600, realtime: true);
+      final StreamIterator<Float32List> iterator = StreamIterator<Float32List>(
+        await source.start(),
+      );
+      expect(await iterator.moveNext(), isTrue); // 泵已启动、_running 置位
+
+      await expectLater(source.start(), throwsStateError);
+
+      await source.stop();
+      await iterator.cancel();
+    });
+
+    test('损坏文件（非 WAV）start 抛 FormatException', () async {
+      final String path = '${tempDir.path}/broken.wav';
+      File(path).writeAsBytesSync(<int>[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14]);
+      final WavFileFrameSource source = WavFileFrameSource(path);
+      await expectLater(source.start(), throwsFormatException);
+      // 失败后未占用：可以再 start（同样失败但不抛别的错）。
+      await expectLater(source.start(), throwsFormatException);
+    });
+
     test('realtime 模式按真实时间节奏推送', () async {
       final String path = createWavFixture(
         '${tempDir.path}/h.wav',

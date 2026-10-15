@@ -44,18 +44,26 @@ final class ThresholdVad implements VoiceDetector {
   void dispose() {}
 }
 
-/// 内存音频输入源：测试通过 [emit] 注入采样，通过 [close] 模拟输入结束（如 WAV 读完）。
+/// 内存音频输入源：测试通过 [emit] 注入采样，通过 [close] 模拟输入结束（如 WAV 读完），
+/// 通过 [emitError] 模拟麦克风中途出错，通过 [startError] 模拟启动失败（无权限/被占用）。
 final class FakeFrameSource implements AudioFrameSource {
   final _controller = StreamController<Float32List>();
 
   var started = false;
   var stopCount = 0;
 
+  /// 设置后 start() 抛出（模拟无麦克风/设备被占用）。
+  Object? startError;
+
   @override
   int get sampleRate => 16000;
 
   @override
   Future<Stream<Float32List>> start() async {
+    final error = startError;
+    if (error != null) {
+      throw error;
+    }
     started = true;
     return _controller.stream;
   }
@@ -66,6 +74,9 @@ final class FakeFrameSource implements AudioFrameSource {
   }
 
   void emit(Float32List chunk) => _controller.add(chunk);
+
+  /// 模拟输入流中途出错（麦克风被系统抢走等）。
+  void emitError(Object error) => _controller.addError(error);
 
   Future<void> close() => _controller.close();
 }
@@ -125,8 +136,15 @@ final class MemoryRecordingRepository implements RecordingRepository {
 
   var upsertCount = 0;
 
+  /// 设置后 upsert 抛出（模拟落库失败）。
+  Object? upsertError;
+
   @override
   Future<void> upsert(Recording recording) async {
+    final error = upsertError;
+    if (error != null) {
+      throw error;
+    }
     upsertCount++;
     _byId[recording.id] = recording;
   }

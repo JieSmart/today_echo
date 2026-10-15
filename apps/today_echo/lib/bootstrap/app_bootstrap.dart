@@ -27,7 +27,6 @@ import 'package:window_manager/window_manager.dart' show windowManager;
 import '../platform/android/android_disk_space.dart';
 import '../platform/android/android_power_state.dart';
 import '../platform/desktop/desktop_shell.dart';
-import '../platform/desktop/hud_window.dart';
 import '../platform/device_probe.dart';
 import '../platform/notifications/flutter_local_notifier.dart';
 import '../platform/permissions/real_permission_gateway.dart';
@@ -62,7 +61,6 @@ final class AppAssembly {
     required this.settingsRepository,
     required this.localState,
     this.tray,
-    this.hud,
   });
 
   /// 传给 ProviderScope 的全部 override。
@@ -81,9 +79,6 @@ final class AppAssembly {
 
   /// 桌面托盘控制器（仅 macOS 且未关闭桌面外壳时非 null）。
   final TrayController? tray;
-
-  /// HUD 小窗控制器（仅 macOS 且未关闭桌面外壳时非 null）。
-  final HudWindowController? hud;
 }
 
 /// 装配器。
@@ -344,24 +339,14 @@ final class AppBootstrap {
     });
 
     // ------------------------------------------------------------------
-    // 桌面外壳（托盘 + 关窗隐藏 + HUD 小窗）
+    // 桌面外壳（托盘 + 关窗隐藏）
     // ------------------------------------------------------------------
     TrayController? tray;
-    HudWindowController? hud;
     if (_enableDesktopShell) {
       await HideOnCloseWindowKeeper().init();
-      // HUD 编排：监听开始 → 主窗口收成右上小窗，停止监听 → 还原；
-      // 点击 HUD 本体 / 托盘「打开主窗口」也会还原（见 onOpenMainWindow）。
-      hud = HudWindowController(shell: const WindowManagerShell(), screenSize: desktopScreenSize);
-      hud.attach(recorder);
       tray = TrayController(
         recorder: recorder,
-        onOpenMainWindow: () async {
-          // 先还原 HUD 形状（未激活时是 no-op），再显示窗口——
-          // 窗口隐藏期间开始监听的场景，打开时以还原后的主窗出现。
-          await hud?.exitHud();
-          await windowManager.show();
-        },
+        onOpenMainWindow: windowManager.show,
         onToggleListening: () async {
           if (recorder.current.phase == RecorderPhase.stopped) {
             await recorder.startListening();
@@ -379,9 +364,6 @@ final class AppBootstrap {
         },
         onQuit: () async {
           await recorder.stopListening();
-          // 退出前还原主窗 frame：macOS 的 frameAutosaveName 会记住当前
-          // frame，若以 HUD 尺寸退出，下次启动窗口会恢复成小窗。
-          await hud?.exitHud();
           await tray?.dispose();
           exit(0);
         },
@@ -405,8 +387,6 @@ final class AppBootstrap {
       permissionGatewayProvider.overrideWithValue(const RealPermissionGateway()),
       audioPlaybackFactoryProvider.overrideWithValue(JustAudioPlayback.new),
       triageActionsProvider.overrideWithValue(triageActions),
-      // HUD 控制器只传类型给 UI 层判空；激活状态经 hudActiveProvider 流出。
-      if (hud != null) hudWindowControllerProvider.overrideWithValue(hud),
     ];
 
     return AppAssembly(
@@ -416,7 +396,6 @@ final class AppBootstrap {
       settingsRepository: settingsRepo,
       localState: localState,
       tray: tray,
-      hud: hud,
     );
   }
 

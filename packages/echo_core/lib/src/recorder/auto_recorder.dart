@@ -82,6 +82,11 @@ final class AutoRecorder implements RecorderController {
 
   final _statusController = StreamController<RecorderStatus>.broadcast(sync: true);
   final _levelController = StreamController<double>.broadcast(sync: true);
+  // 实时转写流：流式 ASR 落地前没有生产者，挂一个空广播流占位，
+  // 界面拿到「永不发事件」的流即显示纯波形形态。
+  final _liveTranscriptController = StreamController<List<LiveUtterance>>.broadcast(
+    sync: true,
+  );
   var _status = RecorderStatus.stopped;
 
   /// 距上次发出电平已累计的采样数（用于约 [levelInterval] 发一次）。
@@ -124,6 +129,9 @@ final class AutoRecorder implements RecorderController {
 
   @override
   Stream<double> get levels => _levelController.stream;
+
+  @override
+  Stream<List<LiveUtterance>> get liveTranscript => _liveTranscriptController.stream;
 
   static const _listeningStatus = RecorderStatus(phase: RecorderPhase.listening);
 

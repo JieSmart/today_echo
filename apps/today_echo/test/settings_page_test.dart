@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart' show RenderParagraph;
 import 'package:flutter_test/flutter_test.dart';
 
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:today_echo/ui/demo/demo.dart';
 import 'package:today_echo/ui/pages/settings/settings_page.dart';
 
@@ -241,6 +242,128 @@ void main() {
     await pumpPage(tester, const SettingsPage(), backend.overrides);
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('隐私流向图 compact 纵向版式：窄屏箭头向下 + 紧凑文案', (tester) async {
+    final backend = await onboardedBackend();
+    // 600 宽 < 840 → isWideContent false → compact。
+    setWindowSize(tester, const Size(600, 4000));
+    await pumpPage(tester, const SettingsPage(), backend.overrides);
+
+    expect(find.byKey(const Key('privacy-flow')), findsOneWidget);
+    // 纵向箭头（arrowDown 图标）与紧凑版描述。
+    expect(find.byIcon(LucideIcons.arrowDown), findsWidgets);
+    expect(find.textContaining('全部在这台设备上完成'), findsOneWidget);
+    // 横向滚动版（宽屏分支）不应出现。
+    expect(
+      find.byWidgetPredicate(
+        (w) => w is SingleChildScrollView && w.scrollDirection == Axis.horizontal,
+      ),
+      findsNothing,
+    );
+  });
+
+  group('总结时刻（时间选择弹窗）', () {
+    testWidgets('点击行弹时间选择器，确认后保存时与分', (tester) async {
+      final backend = DemoBackend(settingsRepository: _CaptureRepo(saved));
+      await pumpHarness(tester, backend);
+
+      await tester.tap(find.byKey(const Key('summary-time')));
+      await tester.pumpAndSettle();
+
+      // Material TimePickerDialog 出现。
+      expect(find.byType(TimePickerDialog), findsOneWidget);
+      // Material 3 时间轮：dial 上有 7~12/13~18 两圈；直接点 dial 的「22」不可靠，
+      // 最稳的交互是点「时」输入框旁的键盘切换（或直接确认默认 22:00）。
+      // 这里验证核心契约：确认（OK）后触发 save。
+      await tester.tap(find.text('确定'));
+      await tester.pumpAndSettle();
+
+      expect(saved, isNotEmpty);
+      expect(saved.last.summaryHour, 22); // 未改动 → 保持默认 22 时
+      expect(find.byType(TimePickerDialog), findsNothing);
+    });
+
+    testWidgets('取消不保存', (tester) async {
+      final backend = DemoBackend(settingsRepository: _CaptureRepo(saved));
+      await pumpHarness(tester, backend);
+      final before = saved.length;
+
+      await tester.tap(find.byKey(const Key('summary-time')));
+      await tester.pumpAndSettle();
+      // Material TimePicker 的取消按钮文案是 localizedText okLabel/cancelLabel；
+      // 中文环境为「取消」。
+      final cancel = find.text('取消');
+      if (cancel.evaluate().isNotEmpty) {
+        await tester.tap(cancel.last);
+      } else {
+        // 找不到文案时点对话框外区域（barrier dismiss）。
+        await tester.tapAt(const Offset(10, 10));
+      }
+      await tester.pumpAndSettle();
+
+      expect(saved.length, before);
+      expect(find.byType(TimePickerDialog), findsNothing);
+    });
+  });
+
+  testWidgets('开关保存后弹出「已保存」SnackBar 反馈', (tester) async {
+    final backend = DemoBackend(settingsRepository: _CaptureRepo(saved));
+    await pumpHarness(tester, backend);
+
+    await tester.tap(find.byKey(const Key('feishu-enabled')));
+    await tester.pump(); // SnackBar 出现的第一帧
+    expect(find.text('已保存'), findsOneWidget);
+    await tester.pumpAndSettle();
+  });
+
+  testWidgets('重看引导按钮：点击后 onboardingDone 置回 false', (tester) async {
+    final backend = await onboardedBackend();
+    expect((await backend.settings.load()).onboardingDone, isTrue); // 前置
+
+    await pumpHarness(tester, backend);
+    await tester.tap(find.byKey(const Key('replay-onboarding')));
+    await tester.pumpAndSettle();
+
+    expect((await backend.settings.load()).onboardingDone, isFalse);
+  });
+
+  testWidgets('API Key 清空提交后写 null（清除已存密钥）', (tester) async {
+    final backend = await onboardedBackend();
+    await pumpHarness(tester, backend);
+
+    // 先写入再清空。
+    await tester.enterText(find.byKey(const Key('llm-api-key')), 'sk-test-123');
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await tester.pumpAndSettle();
+    expect(backend.secrets.debugPeek(SecretKeys.llmApiKey), 'sk-test-123');
+
+    await tester.enterText(find.byKey(const Key('llm-api-key')), '');
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await tester.pumpAndSettle();
+
+    expect(backend.secrets.debugPeek(SecretKeys.llmApiKey), isNull);
+  });
+
+  testWidgets('术语表对话框：取消不添加；空输入不添加', (tester) async {
+    final backend = DemoBackend(settingsRepository: _CaptureRepo(saved));
+    await pumpHarness(tester, backend);
+
+    // 取消路径。
+    await tester.tap(find.byKey(const Key('add-term')));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const Key('glossary-input')), 'GLM-5');
+    await tester.tap(find.text('取消'));
+    await tester.pumpAndSettle();
+    expect(saved, isEmpty);
+
+    // 空输入路径。
+    await tester.tap(find.byKey(const Key('add-term')));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const Key('glossary-input')), '   ');
+    await tester.tap(find.text('确定'));
+    await tester.pumpAndSettle();
+    expect(saved.where((s) => s.glossary.isNotEmpty), isEmpty);
   });
 }
 

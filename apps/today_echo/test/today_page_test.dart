@@ -204,6 +204,90 @@ void main() {
     expect(find.text('这一天还没有录音'), findsNothing);
   });
 
+  testWidgets('录制中切到历史日期：实时元素隐藏（状态卡/胶囊），回今天恢复', (tester) async {
+    _tallWindow(tester);
+    final backend = DemoBackend();
+    await _pump(tester, backend);
+
+    backend.recorder.debugSetStatus(
+      RecorderStatus(
+        phase: RecorderPhase.recording,
+        currentRecordingId: 'live-1',
+        segmentStartedAt: DateTime.now(),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('toggle-listening')), findsOneWidget); // 前置：今天显示状态卡
+
+    await tester.tap(find.byTooltip('前一天'));
+    await tester.pumpAndSettle();
+
+    // 历史日期：监听状态卡与录制徽标都消失（录音在后台继续）。
+    expect(find.byKey(const Key('toggle-listening')), findsNothing);
+    expect(find.text('录制中 · 实时转写'), findsNothing);
+
+    // 回到今天：实时元素恢复。
+    await tester.tap(find.byTooltip('后一天'));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('toggle-listening')), findsOneWidget);
+
+    backend.recorder.debugSetStatus(RecorderStatus.stopped);
+    await tester.pumpAndSettle();
+  });
+
+  testWidgets('待确认卡显示「重试中」徽标与失败附注（判定失败自动重试的唯一信号）', (tester) async {
+    _tallWindow(tester);
+    final backend = DemoBackend();
+    backend.recordings.put(
+      Recording(
+        id: 'retry-1',
+        startedAt: DateTime.now().subtract(const Duration(hours: 2)),
+        duration: const Duration(minutes: 1),
+        status: ProcessingStatus.completed,
+        rawPath: '/demo/retry-1.wav',
+        triage: TriageStatus.pending,
+        triageNote: '任务意义判定第 2 次请求失败，自动重试中 · 未定论前按「疑似」暂存',
+        title: '判定重试中的片段',
+      ),
+    );
+    // 附注行渲染在文字稿区域内：没有文字稿的卡只显示「暂无文字稿」。
+    backend.transcripts.put(
+      const Transcript(
+        recordingId: 'retry-1',
+        utterances: [
+          Utterance(start: Duration.zero, end: Duration(seconds: 4), text: '判定重试测试用文字稿', speaker: 1),
+        ],
+      ),
+    );
+    // 重试徽标里的 spinner 是常驻动画，pumpAndSettle 收不住 → 用固定帧 pump。
+    await pumpPageNoSettle(tester, const TodayPage(), backend.overrides);
+    await tester.pump(const Duration(milliseconds: 100));
+
+    // 卡头出现「重试中」徽标。
+    expect(find.text('重试中'), findsOneWidget);
+
+    // 展开后正文里有附注全文。
+    await tester.tap(find.text('判定重试中的片段'));
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(find.textContaining('自动重试中'), findsOneWidget);
+  });
+
+  testWidgets('展开后再点卡片头部收起：转写行消失', (tester) async {
+    _tallWindow(tester);
+    final backend = DemoBackend();
+    await _pump(tester, backend);
+
+    // 09:00 的 confirmed 片段（有文字稿）。
+    final header = find.textContaining('09:00 – 09:03');
+    await tester.tap(header);
+    await tester.pumpAndSettle();
+    expect(find.textContaining('说话人'), findsWidgets); // 展开态：转写行可见
+
+    await tester.tap(header); // 再点一次 → 收起。
+    await tester.pumpAndSettle();
+    expect(find.textContaining('说话人'), findsNothing);
+  });
+
   testWidgets('未完成片段展开后显示处理说明（处理中两行注释）', (tester) async {
     _tallWindow(tester);
     final backend = DemoBackend();

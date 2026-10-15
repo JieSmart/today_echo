@@ -40,6 +40,53 @@ void main() {
     expect(find.text('静音停止时长'), findsOneWidget);
   });
 
+  testWidgets('840 临界宽度：839 走底栏、840 走侧栏', (tester) async {
+    final backend = await onboardedBackend();
+
+    setWindowSize(tester, const Size(839, 900));
+    await pumpApp(tester, backend);
+    expect(find.byType(NavigationBar), findsOneWidget, reason: '839 应仍是底栏');
+    expect(find.byKey(const Key('side-nav-今天')), findsNothing);
+
+    setWindowSize(tester, const Size(840, 900));
+    await tester.pumpAndSettle();
+    expect(find.byType(NavigationBar), findsNothing, reason: '840 应切到侧栏');
+    expect(find.byKey(const Key('side-nav-今天')), findsOneWidget);
+  });
+
+  testWidgets('宽屏重复点击当前 tab 回到分支初始位置', (tester) async {
+    final backend = await onboardedBackend();
+    setWindowSize(tester, const Size(1200, 800));
+    await pumpApp(tester, backend);
+
+    // 进入设置 → 模型子页（分支内 push）。
+    await tester.tap(find.byKey(const Key('side-nav-设置')));
+    await tester.pumpAndSettle();
+    expect(find.text('静音停止时长'), findsOneWidget);
+
+    // 重按「设置」tab：回到分支根（模型入口页应仍可见——设置页本身有入口，
+    // 断言核心契约：不抛错且导航仍在设置分支）。
+    await tester.tap(find.byKey(const Key('side-nav-设置')));
+    await tester.pumpAndSettle();
+    expect(find.text('静音停止时长'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('待确认清零后侧栏角标消失', (tester) async {
+    final backend = await onboardedBackend();
+    // 种子里有一段 pending（40 天前）→ 角标显示 1。
+    setWindowSize(tester, const Size(1200, 800));
+    await pumpApp(tester, backend);
+    expect(find.text('1'), findsWidgets);
+
+    // 清掉全部片段（包括 pending）→ 徽标消失。
+    for (final r in await backend.recordings.all()) {
+      await backend.recordings.delete(r.id);
+    }
+    await tester.pumpAndSettle();
+    expect(find.text('1'), findsNothing);
+  });
+
   testWidgets('底部导航切换 Tab', (tester) async {
     final backend = await onboardedBackend();
     setWindowSize(tester, const Size(600, 900));

@@ -108,6 +108,65 @@ void main() {
     expect(createdPlayers.last.lastSeekedTo, const Duration(seconds: 6));
   });
 
+  testWidgets('播放中当前句高亮（isCurrent 背景块），第二句不高亮', (tester) async {
+    final backend = DemoBackend(audioFactory: _factory);
+    await _pump(tester, backend);
+
+    // 播放：demo 播放器每 100ms 前进 100ms*speed，600ms 后位置在第一句内。
+    await tester.tap(find.byTooltip('播放'));
+    await tester.pump(const Duration(milliseconds: 600));
+
+    // 第一句（0–6s）高亮：取其 ListTile 外层 Material 的颜色。
+    Material materialOf(String text) {
+      final tile = find.ancestor(of: find.text(text), matching: find.byType(ListTile));
+      return tester.widget<Material>(
+        find.ancestor(of: tile, matching: find.byType(Material)).first,
+      );
+    }
+
+    final first = materialOf('今天的站会先过一遍进展。');
+    final second = materialOf('转写链路已经跑通了，明天开始联调。');
+
+    final scheme = Theme.of(tester.element(find.text('今天的站会先过一遍进展。'))).colorScheme;
+    expect(first.color, scheme.primaryContainer.withValues(alpha: 0.5));
+    expect(second.color, Colors.transparent);
+  });
+
+  testWidgets('进度条拖动触发 seek', (tester) async {
+    final backend = DemoBackend(audioFactory: _factory);
+    await _pump(tester, backend);
+
+    // demo 时长 2 分钟（120000ms）。拖到滑条中点 ≈ 60s。
+    final slider = find.byType(Slider);
+    expect(slider, findsOneWidget);
+    final Rect rect = tester.getRect(slider);
+    // 在滑条轨道 75% 处松手 ≈ 90s。
+    final offset = Offset(rect.left + rect.width * 0.75, rect.center.dy);
+    final gesture = await tester.startGesture(offset);
+    await tester.pump();
+    await gesture.up();
+    await tester.pumpAndSettle();
+
+    final seeked = createdPlayers.last.lastSeekedTo;
+    expect(seeked, isNotNull);
+    expect(seeked!.inSeconds, greaterThan(30));
+    expect(seeked.inSeconds, lessThan(120));
+  });
+
+  testWidgets('切换音源后倍速保持（切到原始版还是 1.5x）', (tester) async {
+    final backend = DemoBackend(audioFactory: _factory);
+    await _pump(tester, backend);
+
+    await tester.tap(find.text('1x'));
+    await tester.pumpAndSettle();
+    expect(createdPlayers.last.speed, 1.5);
+
+    await tester.tap(find.text('原始'));
+    await tester.pumpAndSettle();
+    // 重建的播放器仍按 1.5x 播放。
+    expect(createdPlayers.last.speed, 1.5);
+  });
+
   testWidgets('无文字稿显示空态', (tester) async {
     final backend = DemoBackend(audioFactory: _factory);
     await _pump(tester, backend, recordingId: 'demo-20260101-140000-000');

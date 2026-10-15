@@ -187,6 +187,24 @@ void main() {
       final utterances = await transcriber.transcribe(enWav);
       expect(utterances.map((u) => u.text).join(), isNotEmpty);
     }, timeout: const Timeout(Duration(minutes: 5)));
+
+    test('纯静音输入：VAD 切不出语音段，返回空列表（线上最常见输入）', () async {
+      final silentWav = '${fixtures.path}/silent.wav';
+      writeSamples(silentWav, silence(16000 * 3)); // 3 秒纯静音
+      final transcriber = TieredTranscriber(paths: paths);
+      expect(await transcriber.transcribe(silentWav), isEmpty);
+    }, timeout: const Timeout(Duration(minutes: 5)));
+
+    test('非 16 kHz WAV 抛 ArgumentError（未实现重采样，宁报错不降质）', () async {
+      final badRateWav = '${fixtures.path}/44k.wav';
+      ensureSherpaBindings();
+      expect(sherpa.writeWave(filename: badRateWav, samples: Float32List(1600), sampleRate: 44100), isTrue);
+      final transcriber = TieredTranscriber(paths: paths);
+      await expectLater(
+        transcriber.transcribe(badRateWav),
+        throwsA(isA<ArgumentError>().having((e) => e.message, 'message', contains('44100'))),
+      );
+    }, timeout: const Timeout(Duration(minutes: 5)));
   });
 
   group('SherpaDiarizer（真实模型）', () {

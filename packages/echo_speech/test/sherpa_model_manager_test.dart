@@ -328,6 +328,84 @@ void main() {
       expect(await m.installedTier(), isNull);
       expect(onDisk(low).existsSync(), isFalse);
     });
+
+    test('remove 未安装的档位：保留已安装档的文件与标记', () async {
+      final m = manager();
+      await m.install(ModelTier.medium).drain<void>();
+      // 用户在模型页删除低档（未安装）：不能误伤已安装的中档。
+      await m.remove(ModelTier.low);
+      expect(await m.installedTier(), ModelTier.medium);
+      expect(onDisk(mid).existsSync(), isTrue);
+      expect(onDisk(midHfOnly).existsSync(), isTrue);
+      expect(File(p.join(root.path, 'tier.txt')).readAsStringSync(), 'medium');
+      // 共用文件按 keep 集合保留。
+      expect(onDisk(shared).existsSync(), isTrue);
+    });
+
+    test('remove 已安装档但另一档文件也在时只删目标档（keep 集合）', () async {
+      final m = manager();
+      await m.install(ModelTier.low).drain<void>();
+      // 手动放入高档文件但未安装（marker 仍是 low）。
+      onDisk(high)
+        ..createSync(recursive: true)
+        ..writeAsBytesSync(high.bytes);
+      await m.remove(ModelTier.low);
+      expect(onDisk(low).existsSync(), isFalse);
+      // 已安装档是 low 本身（installed == tier），keep 集合为空 →
+      // shared 属于 low 档文件会被删；high 不属于 low 档，不该被删。
+      expect(onDisk(high).existsSync(), isTrue, reason: '非目标档文件不应被删');
+    });
+
+    test('installedTier：marker 缺失时按 中 → 低 → 高 扫描文件推断', () async {
+      // 手动拷贝模型（无 tier.txt）。
+      for (final f in [shared, mid, midHfOnly]) {
+        onDisk(f)
+          ..createSync(recursive: true)
+          ..writeAsBytesSync(f.bytes);
+      }
+      expect(await manager().installedTier(), ModelTier.medium);
+    });
+
+    test('installedTier：marker 内容为垃圾值时同样走文件推断', () async {
+      File(p.join(root.path, 'tier.txt'))
+        ..createSync(recursive: true)
+        ..writeAsStringSync('not-a-tier');
+      for (final f in [shared, low]) {
+        onDisk(f)
+          ..createSync(recursive: true)
+          ..writeAsBytesSync(f.bytes);
+      }
+      expect(await manager().installedTier(), ModelTier.low);
+    });
+
+    test('installedTier：文件不全（大小不符）不算已安装', () async {
+      File(p.join(root.path, 'tier.txt'))
+        ..createSync(recursive: true)
+        ..writeAsStringSync('low');
+      onDisk(shared)
+        ..createSync(recursive: true)
+        ..writeAsBytesSync(shared.bytes);
+      onDisk(low)
+        ..createSync(recursive: true)
+        ..writeAsBytesSync(utf8.encode('truncated')); // 大小不符
+      expect(await manager().installedTier(), isNull);
+    });
+
+    test('下载产物大小不符（服务端截断）：换源重试，最终产物完整或报错', () async {
+      // 两个来源都返回截断内容（少于清单字节数）。
+      for (final source in DownloadSource.values) {
+        downloader.contents[mid.file.urlFor(source)] = mid.bytes.sublist(0, 3);
+      }
+      final m = manager();
+      await expectLater(
+        m.install(ModelTier.medium).drain<void>(),
+        throwsA(isA<SpeechModelException>()),
+      );
+      // 没有产出坏文件，也没有遗留 .part（被校验删除）。
+      expect(onDisk(mid).existsSync(), isFalse);
+      expect(File('${onDisk(mid).path}.part').existsSync(), isFalse);
+      expect(await m.installedTier(), isNull);
+    });
   });
 
   group('ModelDownloadSnapshot', () {

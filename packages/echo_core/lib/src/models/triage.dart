@@ -11,6 +11,8 @@
 /// [pending] 确认后按 [confirmed] 对待。总结只收 [confirmed]。
 library;
 
+import 'package:clock/clock.dart';
+
 /// 一段录音的归置状态（三分类 + 处理中 + 最近删除）。
 enum TriageStatus {
   /// 尚在处理链路中（降噪/转写/说话人分离/判定未完成），还没有三分类结论。
@@ -62,8 +64,10 @@ final class TrashSchedule {
   DateTime get expiresAt => trashedAt.add(Duration(days: retentionDays));
 
   /// 还剩多少天彻底删除（不足一天按一天算；到期为 0）。
-  int get daysLeft {
-    final now = DateTime.now();
+  int get daysLeft => daysLeftAt(clock.now());
+
+  /// [daysLeft] 的可注入时刻版本（测试用）。
+  int daysLeftAt(DateTime now) {
     final diff = expiresAt.difference(now);
     if (diff.isNegative) return 0;
     // 只要还剩一秒就算一天，进度条与文案都按「N 天后彻底删除」。
@@ -71,9 +75,12 @@ final class TrashSchedule {
   }
 
   /// 剩余比例（0..1，用于倒计时进度条）。
-  double get fractionLeft {
+  double get fractionLeft => fractionLeftAt(clock.now());
+
+  /// [fractionLeft] 的可注入时刻版本（测试用）。
+  double fractionLeftAt(DateTime now) {
     final total = retentionDays * Duration.millisecondsPerDay;
-    final elapsed = DateTime.now().difference(trashedAt).inMilliseconds;
+    final elapsed = now.difference(trashedAt).inMilliseconds;
     if (total <= 0) return 0;
     final v = 1 - elapsed / total;
     return v.clamp(0.0, 1.0);

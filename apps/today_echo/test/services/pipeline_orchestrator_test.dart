@@ -28,6 +28,9 @@ final class FakeRecorderController implements RecorderController {
   Stream<double> get levels => const Stream.empty();
 
   @override
+  Stream<List<LiveUtterance>> get liveTranscript => const Stream.empty();
+
+  @override
   Future<void> startListening() async {}
 
   @override

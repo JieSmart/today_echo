@@ -141,6 +141,46 @@ void main() {
       await source.stop();
     });
 
+    test('原始流自行结束（设备被系统抢走）：采样流关闭且可重新 start', () async {
+      final MicFrameSource source = MicFrameSource(recorder: recorder);
+      final Stream<Float32List> stream = await source.start();
+      final Completer<void> done = Completer<void>();
+      stream.listen(null, onDone: done.complete);
+
+      // 插件自行结束 raw 流（不经过 stop()）。
+      await raw().close();
+      await done.future;
+
+      // _running 已复位：无需 stop 即可直接重新 start。
+      final Stream<Float32List> second = await source.start();
+      expect(second, isNotNull);
+      await source.stop();
+    });
+
+    test('空字节事件不产生空采样事件', () async {
+      final MicFrameSource source = MicFrameSource(recorder: recorder);
+      final Stream<Float32List> stream = await source.start();
+      final List<Float32List> events = <Float32List>[];
+      final Completer<void> done = Completer<void>();
+      stream.listen(events.add, onDone: done.complete);
+
+      raw().add(Uint8List(0));
+      raw().add(Uint8List.fromList(<int>[0x00, 0x00]));
+      await raw().close();
+      await done.future;
+
+      // 只有 1 个事件（来自 2 字节事件），空事件被过滤。
+      expect(events, hasLength(1));
+      expect(events.single.length, 1);
+    });
+
+    test('recorder.stop 抛错时向外传播', () async {
+      final MicFrameSource source = MicFrameSource(recorder: recorder);
+      await source.start();
+      when(() => recorder.stop()).thenThrow(StateError('already stopped'));
+      await expectLater(source.stop(), throwsStateError);
+    });
+
     test('hasPermission 透传给 recorder', () async {
       final MicFrameSource source = MicFrameSource(recorder: recorder);
       expect(await source.hasPermission(request: false), isTrue);

@@ -169,4 +169,39 @@ void main() {
       await controller.dispose();
     });
   });
+
+  test('引擎装配失败：进入 paused 并给出原因，不崩溃', () async {
+    await withClock(Clock.fixed(DateTime(2026, 10, 12, 9)), () async {
+      final errors = <Object>[];
+      RecordingEngine throwingFactory() {
+        factoryCalls++;
+        throw StateError('VAD 模型文件缺失');
+      }
+
+      final controller = DesktopRecorderController(
+        engineFactory: throwingFactory,
+        onError: (error, _) => errors.add(error),
+      );
+      await controller.startListening();
+      expect(controller.current.phase, RecorderPhase.paused);
+      expect(controller.current.pauseReason, contains('无法装配录音引擎'));
+      expect(controller.current.pauseReason, contains('VAD 模型文件缺失'));
+      expect(controller.hasEngine, isFalse);
+      expect(errors, isNotEmpty);
+      await controller.dispose();
+    });
+  });
+
+  test('引擎装配失败后 stopListening 仍可正常停止', () async {
+    await withClock(Clock.fixed(DateTime(2026, 10, 12, 9)), () async {
+      RecordingEngine throwingFactory() {
+        throw StateError('boom');
+      }
+      final controller = DesktopRecorderController(engineFactory: throwingFactory);
+      await controller.startListening();
+      await controller.stopListening();
+      expect(controller.current.phase, RecorderPhase.stopped);
+      await controller.dispose();
+    });
+  });
 }

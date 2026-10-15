@@ -8,7 +8,6 @@ import 'dart:async';
 import 'package:echo_core/echo_core.dart' hide Notifier;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../platform/desktop/hud_window.dart';
 import '../playback/audio_playback.dart';
 
 // ---------------------------------------------------------------------------
@@ -87,6 +86,11 @@ final recorderLevelStreamProvider = Provider<Stream<double>>(
   (ref) => ref.watch(recorderControllerProvider).levels,
 );
 
+/// 录制中的实时转写行（LiveClip 的 TLine 流）。
+final liveTranscriptProvider = StreamProvider<List<LiveUtterance>>(
+  (ref) => ref.watch(recorderControllerProvider).liveTranscript,
+);
+
 /// 后处理进度流。
 final pipelineProgressProvider = StreamProvider<PipelineProgress>(
   (ref) => ref.watch(pipelineControllerProvider).progress,
@@ -124,31 +128,6 @@ final recordingsOfDayProvider = StreamProvider.autoDispose.family<List<Recording
   return ref.watch(recordingRepositoryProvider).watchDay(day);
 });
 
-/// 「某年某月里哪些天有片段」：monthKey = year * 100 + month（如 202610），
-/// 返回该月有片段记录的日期集合（本地时区自然日），日历打点用。
-///
-/// 取舍：RecordingRepository 契约只有 watchDay / watchTriage 这类按天或按
-/// 三分类的流，没有「按月聚合 / watchAll」，所以这里用 `all()` 一次性取全量
-/// 在内存里折叠成日期集合（FutureProvider）。日历面板打开期间按月取一次，
-/// 月度视图不需要秒级实时，这个粒度可以接受；若契约日后补上 watchAll 流，
-/// 可平移为 StreamProvider 让打点随录制实时刷新。
-///
-/// 不过滤「最近删除」：被判「不是正事」的片段当天也真实发生过录音，
-/// 日历要如实标出「这一天有片段」（数据 = 有片段记录，与归置状态无关）。
-final recordedDaysProvider = FutureProvider.autoDispose.family<Set<DateTime>, int>((
-  ref,
-  monthKey,
-) async {
-  final recordings = await ref.watch(recordingRepositoryProvider).all();
-  final year = monthKey ~/ 100;
-  final month = monthKey % 100;
-  return {
-    for (final recording in recordings)
-      if (recording.startedAt.year == year && recording.startedAt.month == month)
-        DateTime(recording.startedAt.year, recording.startedAt.month, recording.startedAt.day),
-  };
-});
-
 /// 某个片段的文字稿。
 final transcriptProvider = FutureProvider.autoDispose.family<Transcript?, String>((
   ref,
@@ -160,30 +139,6 @@ final transcriptProvider = FutureProvider.autoDispose.family<Transcript?, String
 /// 某一天的总结（可为 null，表示还没有）。
 final summaryOfDayProvider = StreamProvider.autoDispose.family<DailySummary?, DateTime>((ref, day) {
   return ref.watch(summaryRepositoryProvider).watchDay(day);
-});
-
-// ---------------------------------------------------------------------------
-// HUD 小窗（桌面）。
-// ---------------------------------------------------------------------------
-
-/// HUD 的「最近转写行」流（降级契约，默认空流）。
-///
-/// 本期没有实时转写逐字流契约（Transcriber 是整段离线转写，echo_speech
-/// 无 OnlineRecognizer）；待流式转写契约落地后，由装配层 override 此
-/// provider 增量发出最近转写行（`List<String>`，时间升序），HUD 只取最后两行。
-/// 空流时 HUD 显示占位文案（见 live_hud.dart）。
-final liveTranscriptProvider = StreamProvider.autoDispose<List<String>>(
-  (ref) => const Stream<List<String>>.empty(),
-);
-
-/// HUD 窗口编排控制器：仅桌面装配层 override；未启用（Android / 集成测试 /
-/// demo）时为 null，HUD 相关界面分支全部关闭。
-final hudWindowControllerProvider = Provider<HudWindowController?>((ref) => null);
-
-/// HUD 模式是否激活（主窗口已收成小窗）。
-final hudActiveProvider = StreamProvider<bool>((ref) {
-  final hud = ref.watch(hudWindowControllerProvider);
-  return hud?.activeStream ?? const Stream<bool>.empty();
 });
 
 // ---------------------------------------------------------------------------

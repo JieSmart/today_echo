@@ -75,6 +75,32 @@ void main() {
     expect(await repo.byRecording('r1'), isNull);
   });
 
+  test('save 中途失败时事务回滚，旧文字稿不丢（FK 违反触发）', () async {
+    await seed();
+    final old = await repo.byRecording('r1');
+    expect(old, isNotNull); // 前置：r1 有 2 句旧文字稿
+
+    // recordingId 指向不存在的录音：事务内删除成功后 batch 插入因外键失败。
+    // 若无事务保护，已删除的旧文字稿无法恢复（数据丢失）。
+    await expectLater(
+      repo.save(
+        const Transcript(
+          recordingId: 'nonexistent',
+          utterances: [Utterance(start: Duration.zero, end: Duration(seconds: 1), text: '孤儿')],
+        ),
+      ),
+      throwsA(anything),
+    );
+
+    // r1 的旧文字稿原样保留。
+    final after = await repo.byRecording('r1');
+    expect(after!.utterances.map((u) => u.text).toList(), ['今天开会讨论了 Flutter 项目', '下午去星巴克']);
+    // 失败的保存没有留下任何句子。
+    expect(await repo.byRecording('nonexistent'), isNull);
+    // FTS 索引与内容表一致：旧句子仍可检索。
+    expect((await repo.search('星巴克')).map((h) => h.recordingId).toList(), ['r1']);
+  });
+
   test('说话人信息往返', () async {
     await recordings.upsert(makeRecording('r1', DateTime(2026)));
     await repo.save(
@@ -156,6 +182,12 @@ void main() {
     test('空查询返回空列表', () async {
       expect(await repo.search(''), isEmpty);
       expect(await repo.search('   '), isEmpty);
+    });
+
+    test('limit <= 0 返回空列表，不产生非法 SQL', () async {
+      await seed();
+      expect(await repo.search('开会', limit: 0), isEmpty);
+      expect(await repo.search('开会', limit: -5), isEmpty);
     });
   });
 }

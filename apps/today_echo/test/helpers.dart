@@ -61,6 +61,31 @@ Future<void> pumpPage(
   await tester.pumpAndSettle();
 }
 
+/// pump 单个页面但不做 pumpAndSettle（页面含常驻动画——spinner/波形——时用）。
+Future<void> pumpPageNoSettle(
+  WidgetTester tester,
+  Widget page,
+  List<Override> overrides, {
+  Locale locale = const Locale('zh'),
+}) async {
+  tester.platformDispatcher.accessibilityFeaturesTestValue = const FakeAccessibilityFeatures(
+    disableAnimations: true,
+  );
+  addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
+  await tester.pumpWidget(
+    ProviderScope(
+      overrides: overrides,
+      child: MaterialApp(
+        locale: locale,
+        supportedLocales: AppLocalizations.supportedLocales,
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        home: page,
+      ),
+    ),
+  );
+  await tester.pump(const Duration(milliseconds: 100));
+}
+
 /// 设置测试窗口尺寸。
 void setWindowSize(WidgetTester tester, Size size) {
   tester.view.physicalSize = size;

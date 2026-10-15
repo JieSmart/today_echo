@@ -38,8 +38,6 @@
     "prevDay": "Previous day",
     "nextDay": "Next day",
     "pickDate": "Pick a date",
-    "prevMonth": "Previous month",
-    "nextMonth": "Next month",
     "emptyDay": "No recordings on this day",
     "statusRecorded": "Pending",
     "statusDenoised": "Denoised",
@@ -444,6 +442,17 @@
             }
         }
     },
-    "openMainWindow": "Open main window",
-    "hudTranscriptPlaceholder": "Live transcript appears after processing"
+    "playRecording": "Play back",
+    "sectionPrivacyFull": "Privacy · always in front of you",
+    "privacyReplayOnboarding": "Replay the intro privacy walkthrough",
+    "privacyJudgementNote": "Work-judgement also sends text only.",
+    "onboardingAppTagline": "A day of sound, echoed into words at night. It listens quietly and keeps only what matters for you.",
+    "onboardingTrashNote": "Clips judged \"not work\" don't vanish — they go to Recently Deleted first, reversible within 30 days. Transcripts and summaries are kept; audio is cleaned up per your retention policy.",
+    "onboardingPermIntro": "Only the permissions we need; revoke any of them in system settings at any time.",
+    "onboardingPermMicDesc": "For listening for voices. Recording starts only when speech is detected; the 5 seconds before are included",
+    "onboardingPermNotifDesc": "Notifies only when a summary is ready, permission is needed, or disk space is low",
+    "onboardingPermNotifButton": "Enable notifications",
+    "onboardingWindowNote": "Closing the main window only hides it to the menu bar; recording continues. Only system idle sleep is prevented while recording — the screen can still turn off.",
+    "onboardingIKnow": "Got it, continue",
+    "onboardingTimeHint": "About 2 minutes ahead"
 }

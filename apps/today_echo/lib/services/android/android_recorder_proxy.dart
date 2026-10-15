@@ -62,6 +62,10 @@ final class AndroidForegroundRecorderProxy implements RecorderController {
   @override
   Stream<double> get levels => _levelController.stream;
 
+  /// 实时转写流：跨 isolate 转发尚未接线前的占位（永不出事件的空流）。
+  @override
+  Stream<List<LiveUtterance>> get liveTranscript => const Stream.empty();
+
   /// 初始化通信端口与插件配置（App 启动时调用一次），并注册数据回调。
   void init() {
     FlutterForegroundTask.initCommunicationPort();

@@ -1,0 +1,245 @@
+/// 「归置」页与 ClipCard 按钮接线测试：最近删除的恢复/彻底删除按钮、
+/// 今日片段卡的三分类按钮（确认/判非正事/反悔）到 TriageActions 的绑定。
+library;
+
+import 'package:echo_core/echo_core.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+import 'package:today_echo/services/triage_service.dart';
+import 'package:today_echo/ui/demo/demo.dart';
+import 'package:today_echo/ui/pages/sort/sort_page.dart';
+import 'package:today_echo/ui/pages/today/today_page.dart';
+
+import 'helpers.dart';
+
+void _tallWindow(WidgetTester tester) => setWindowSize(tester, const Size(1000, 2400));
+
+void main() {
+  group('SortPage 最近删除接线', () {
+    testWidgets('recover-clip 点击后片段回到待确认', (tester) async {
+      _tallWindow(tester);
+      final backend = DemoBackend();
+      await pumpPage(tester, const SortPage(), backend.overrides);
+
+      // 切到「最近删除」tab。
+      final trashTab = find.text('最近删除');
+      expect(trashTab, findsOneWidget);
+      await tester.tap(trashTab);
+      await tester.pumpAndSettle();
+
+      // 种子数据里有一段最近删除（标题「楼下装修噪音，没法工作」类）。
+      final recover = find.byKey(const Key('recover-clip'));
+      expect(recover, findsOneWidget);
+      await tester.tap(recover);
+      await tester.pumpAndSettle();
+
+      // 恢复后：最近删除里不再有可恢复片段（或数量减少），且不抛错。
+      final trashed = await backend.recordings.byTriage({TriageStatus.rejected});
+      expect(trashed, isEmpty);
+      final pending = await backend.recordings.byTriage({TriageStatus.pending});
+      expect(pending, isNotEmpty);
+    });
+
+    testWidgets('purge-clip 点击后片段被彻底删除（数据库记录消失）', (tester) async {
+      _tallWindow(tester);
+      final backend = DemoBackend();
+      await pumpPage(tester, const SortPage(), backend.overrides);
+
+      await tester.tap(find.text('最近删除'));
+      await tester.pumpAndSettle();
+
+      final before = await backend.recordings.byTriage({TriageStatus.rejected});
+      expect(before, hasLength(1));
+
+      await tester.tap(find.byKey(const Key('purge-clip')));
+      await tester.pumpAndSettle();
+
+      // 彻底删除：记录与最近删除都清空。
+      expect(await backend.recordings.byId(before.single.id), isNull);
+      expect(await backend.recordings.byTriage({TriageStatus.rejected}), isEmpty);
+    });
+
+    testWidgets('倒计时文案展示剩余天数', (tester) async {
+      _tallWindow(tester);
+      final backend = DemoBackend();
+      await pumpPage(tester, const SortPage(), backend.overrides);
+
+      await tester.tap(find.text('最近删除'));
+      await tester.pumpAndSettle();
+
+      // 种子：2 天前进的最近删除、保留 30 天 → 剩 28 天。
+      expect(find.textContaining('28'), findsWidgets);
+    });
+
+    testWidgets('查看/收起文字稿：展开显示说话人行，再点收起', (tester) async {
+      _tallWindow(tester);
+      final backend = DemoBackend();
+      await pumpPage(tester, const SortPage(), backend.overrides);
+
+      await tester.tap(find.text('最近删除'));
+      await tester.pumpAndSettle();
+
+      // 折叠态：只显示首句预览，第二句（说话人 2）不显示。
+      expect(find.textContaining('楼下新开了家面馆'), findsNothing);
+
+      await tester.tap(find.text('查看文字稿'));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('说话人 1：中午吃什么？'), findsOneWidget);
+      expect(find.textContaining('说话人 2：楼下新开了家面馆，要不要去试试。'), findsOneWidget);
+      // 按钮翻转为「收起文字稿」。
+      expect(find.text('收起文字稿'), findsOneWidget);
+      expect(find.text('查看文字稿'), findsNothing);
+
+      await tester.tap(find.text('收起文字稿'));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('楼下新开了家面馆'), findsNothing);
+      expect(find.text('查看文字稿'), findsOneWidget);
+    });
+
+    testWidgets('tab 计数徽标：种子 pending=1、trash=1；清空后归零隐藏', (tester) async {
+      _tallWindow(tester);
+      final backend = DemoBackend();
+      await pumpPage(tester, const SortPage(), backend.overrides);
+
+      // 两个 tab 各显示数字 1。
+      expect(find.text('1'), findsNWidgets(2));
+
+      // 恢复唯一的 rejected 片段 → 最近删除计数消失。
+      await tester.tap(find.text('最近删除'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('recover-clip')));
+      await tester.pumpAndSettle();
+      // 此刻只有 pending tab 有计数（种子 1 + 恢复回来的 1 = 2），trash 计数消失。
+      expect(find.text('1'), findsNothing);
+      expect(find.text('2'), findsOneWidget);
+    });
+
+    testWidgets('两个 tab 的空态文案', (tester) async {
+      _tallWindow(tester);
+      final backend = DemoBackend();
+      // 清掉全部种子片段 → 两 tab 都空。
+      final all = await backend.recordings.all();
+      for (final r in all) {
+        await backend.recordings.delete(r.id);
+      }
+      await pumpPage(tester, const SortPage(), backend.overrides);
+
+      expect(find.text('没有待确认的片段了'), findsOneWidget);
+
+      await tester.tap(find.text('最近删除'));
+      await tester.pumpAndSettle();
+      expect(find.text('最近删除是空的'), findsOneWidget);
+    });
+  });
+
+  group('TodayPage ClipCard 三分类按钮接线', () {
+    DemoBackend? backendForSeeding;
+
+    /// 今日页的按钮只对「今天」的片段出现；种子数据里今天 4 段全是
+    /// processing 系（无 pending/confirmed），所以先注入一段今天的
+    /// pending / confirmed 片段再点按钮。
+    Recording todayRec(String id, TriageStatus triage) {
+      final rec = Recording(
+        id: id,
+        startedAt: DateTime.now().subtract(const Duration(hours: 1)),
+        duration: const Duration(minutes: 2),
+        status: ProcessingStatus.completed,
+        rawPath: '/demo/$id.wav',
+        triage: triage,
+        title: '接线测试片段',
+      );
+      // 动作按钮在文字稿区域内渲染：没有文字稿的卡展开后只显示「暂无文字稿」。
+      final transcripts = backendForSeeding!.transcripts;
+      transcripts.put(
+        Transcript(
+          recordingId: id,
+          utterances: const [
+            Utterance(start: Duration.zero, end: Duration(seconds: 4), text: '这是一段接线测试用文字稿', speaker: 1),
+          ],
+        ),
+      );
+      return rec;
+    }
+
+    /// 展开片段卡（ClipCard 折叠态不显示动作按钮），返回是否成功。
+    Future<void> expandCard(WidgetTester tester, String id) async {
+      await tester.tap(find.text('接线测试片段'));
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('待确认片段卡：confirm-clip 点击后进入已确认', (tester) async {
+      _tallWindow(tester);
+      final backend = DemoBackend();
+      backendForSeeding = backend;
+      backend.recordings.put(todayRec('wire-pending', TriageStatus.pending));
+      await pumpPage(tester, const TodayPage(), backend.overrides);
+      await expandCard(tester, 'wire-pending');
+
+      final confirm = find.byKey(const Key('confirm-clip'));
+      expect(confirm, findsOneWidget);
+      await tester.tap(confirm);
+      await tester.pumpAndSettle();
+
+      final confirmed = await backend.recordings.byId('wire-pending');
+      expect(confirmed!.triage, TriageStatus.confirmed);
+    });
+
+    testWidgets('已确认片段卡：unconfirm-clip 点击后回到待确认', (tester) async {
+      _tallWindow(tester);
+      final backend = DemoBackend();
+      backendForSeeding = backend;
+      backend.recordings.put(todayRec('wire-confirmed', TriageStatus.confirmed));
+      await pumpPage(tester, const TodayPage(), backend.overrides);
+      await expandCard(tester, 'wire-confirmed');
+
+      final unconfirm = find.byKey(const Key('unconfirm-clip'));
+      expect(unconfirm, findsOneWidget);
+      await tester.tap(unconfirm);
+      await tester.pumpAndSettle();
+
+      final pending = await backend.recordings.byId('wire-confirmed');
+      expect(pending!.triage, TriageStatus.pending);
+    });
+
+    testWidgets('待确认片段卡：reject-clip 点击后进入最近删除', (tester) async {
+      _tallWindow(tester);
+      final backend = DemoBackend();
+      backendForSeeding = backend;
+      backend.recordings.put(todayRec('wire-reject', TriageStatus.pending));
+      await pumpPage(tester, const TodayPage(), backend.overrides);
+      await expandCard(tester, 'wire-reject');
+
+      final reject = find.byKey(const Key('reject-clip'));
+      expect(reject, findsOneWidget);
+      await tester.tap(reject);
+      // 拒绝后时间线过滤掉 rejected 片段；状态卡波形动画会一直跳帧，
+      // pumpAndSettle 收不住，改用固定时长 pump。
+      await tester.pump(const Duration(milliseconds: 300));
+
+      final trashed = await backend.recordings.byId('wire-reject');
+      expect(trashed!.triage, TriageStatus.rejected);
+      expect(trashed.trashedAt, isNotNull);
+      expect(trashed.trashRetentionDays, defaultTrashRetentionDays);
+    });
+
+    testWidgets('已确认片段卡：reject-confirmed-clip 直接判非正事进最近删除', (tester) async {
+      _tallWindow(tester);
+      final backend = DemoBackend();
+      backendForSeeding = backend;
+      backend.recordings.put(todayRec('wire-reject2', TriageStatus.confirmed));
+      await pumpPage(tester, const TodayPage(), backend.overrides);
+      await expandCard(tester, 'wire-reject2');
+
+      final reject = find.byKey(const Key('reject-confirmed-clip'));
+      expect(reject, findsOneWidget);
+      await tester.tap(reject);
+      await tester.pump(const Duration(milliseconds: 300));
+
+      final trashed = await backend.recordings.byId('wire-reject2');
+      expect(trashed!.triage, TriageStatus.rejected);
+      expect(trashed.trashedAt, isNotNull, reason: '进最近删除必须写 trashedAt');
+      expect(trashed.trashRetentionDays, defaultTrashRetentionDays);
+    });
+  });
+}

@@ -158,6 +158,26 @@ void main() {
       await writer.closeAndTruncate(0);
     });
 
+    test('closeAndTruncate 之后再 write / 再 close 抛 StateError', () async {
+      final WavSegmentWriter writer = writerAtPath(tempDir.path, DateTime(2026));
+      await writer.open('rec-guard');
+      await writer.write(patternSamples(100));
+      await writer.closeAndTruncate(50);
+
+      await expectLater(writer.write(patternSamples(10)), throwsStateError);
+      await expectLater(writer.closeAndTruncate(10), throwsStateError);
+    });
+
+    test('closeAndTruncate 负数 clamp 到 0', () async {
+      final WavSegmentWriter writer = writerAtPath(tempDir.path, DateTime(2026));
+      final String path = await writer.open('rec-negative');
+      await writer.write(patternSamples(100));
+      await writer.closeAndTruncate(-1);
+
+      final (Float64List kept, _) = await readBack(path);
+      expect(kept, isEmpty);
+    });
+
     test('closeAndTruncate 之后可以再次 open（新文件从零计数）', () async {
       final WavSegmentWriter writer = writerAtPath(tempDir.path, DateTime(2026));
       final String p1 = await writer.open('rec-011');

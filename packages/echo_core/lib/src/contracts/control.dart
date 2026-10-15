@@ -55,10 +55,63 @@ final class RecorderStatus {
   String toString() => 'RecorderStatus($phase, $currentRecordingId)';
 }
 
+/// 录制中实时转写的一行（LiveClip 的 TLine 流）。
+///
+/// [text] 是到目前为止的识别文本：partial=true 表示这句话还没说完
+///（末尾还会继续追加字符），false 表示本行已定稿（说完一句/静音切分）。
+final class LiveUtterance {
+  const LiveUtterance({
+    required this.speaker,
+    required this.text,
+    required this.start,
+    this.partial = false,
+  });
+
+  /// 说话人编号（1 起；实时阶段可能尚未分离，用 1 占位）。
+  final int speaker;
+
+  /// 到目前为止的识别文本。
+  final String text;
+
+  /// 本行开始时刻（相对片段开头）。
+  final Duration start;
+
+  /// 本行是否还在增长中（界面据此画光标、提亮当前行）。
+  final bool partial;
+
+  LiveUtterance copyWith({String? text, bool? partial}) => LiveUtterance(
+    speaker: speaker,
+    text: text ?? this.text,
+    start: start,
+    partial: partial ?? this.partial,
+  );
+
+  @override
+  bool operator ==(Object other) =>
+      other is LiveUtterance &&
+      other.speaker == speaker &&
+      other.text == text &&
+      other.start == start &&
+      other.partial == partial;
+
+  @override
+  int get hashCode => Object.hash(speaker, text, start, partial);
+
+  @override
+  String toString() => 'LiveUtterance(s$speaker, ${partial ? '~' : ''}"$text")';
+}
+
 /// 自动录音的开关与状态。
 abstract interface class RecorderController {
   RecorderStatus get current;
   Stream<RecorderStatus> get status;
+
+  /// 录制中实时转写的文字流：每次识别有进展就发出当前片段的全部行
+  ///（已定稿行 + 末尾一条 partial 行）。只在录音中出现事件；停止/
+  /// 暂停后界面自行清空。跨 isolate 实现由代理转发服务侧引擎的同名流。
+  ///
+  /// 真实流式转写（sherpa OnlineStream）落地前，Demo 引擎用脚本模拟。
+  Stream<List<LiveUtterance>> get liveTranscript;
 
   /// 输入音频的实时电平流（0..1，按约 10 Hz 节流；停止 / 暂停时补发 0）。
   ///

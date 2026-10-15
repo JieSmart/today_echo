@@ -304,6 +304,122 @@ void main() {
       await _feed(h, speechSamples(9600));
       expect(recorder.current.phase, RecorderPhase.recording);
     });
+
+    test('启动音频输入失败：暂停并给出原因，不崩溃', () async {
+      final h = _Harness();
+      final errors = <Object>[];
+      final recorder = AutoRecorder(
+        source: h.source,
+        vad: h.vad,
+        writer: h.writer,
+        recordings: h.recordings,
+        diskSpace: h.disk,
+        dataDir: '/data',
+        onError: (error, _) => errors.add(error),
+      );
+      h.source.startError = 'microphone busy';
+      await recorder.startListening();
+      expect(recorder.current.phase, RecorderPhase.paused);
+      expect(recorder.current.pauseReason, contains('无法启动音频输入'));
+      expect(recorder.current.pauseReason, contains('microphone busy'));
+      expect(errors, isNotEmpty);
+      // 恢复后可正常启动。
+      h.source.startError = null;
+      await recorder.startListening();
+      expect(recorder.current.phase, RecorderPhase.listening);
+    });
+
+    test('输入流中途出错：收尾当前片段并停止，不崩溃', () async {
+      final h = _Harness();
+      h.listenStatus();
+      final errors = <Object>[];
+      final recorder = AutoRecorder(
+        source: h.source,
+        vad: h.vad,
+        writer: h.writer,
+        recordings: h.recordings,
+        diskSpace: h.disk,
+        dataDir: '/data',
+        onError: (error, _) => errors.add(error),
+      );
+      await recorder.startListening();
+      await _feed(h, speechSamples(9600));
+      expect(recorder.current.phase, RecorderPhase.recording);
+      h.source.emitError(StateError('device taken'));
+      await _pump();
+      expect(recorder.current.phase, RecorderPhase.stopped);
+      final saved = await _saved(h);
+      expect(saved, hasLength(1));
+      // 尾部裁剪：预录 8192 + 触发后写入的 2 帧（1024），此后再无写入。
+      expect(saved.single.duration, _samplesToDuration(8192 + 1024));
+      expect(errors, isNotEmpty);
+      // 输入源已死，后续喂入不再产生新片段。
+      await _feed(h, silenceSamples(1024));
+      expect(await _saved(h), hasLength(1));
+    });
+
+    test('关闭写盘失败：片段仍落库，error 带关闭失败说明', () async {
+      final h = _Harness();
+      h.listenStatus();
+      final recorder = AutoRecorder(
+        source: h.source,
+        vad: h.vad,
+        writer: h.writer,
+        recordings: h.recordings,
+        diskSpace: h.disk,
+        dataDir: '/data',
+        onError: (error, _) {},
+      );
+      await recorder.startListening();
+      await _feed(h, speechSamples(9600));
+      h.writer.closeError = 'flush failed';
+      await recorder.stopListening();
+      final saved = await _saved(h);
+      expect(saved, hasLength(1));
+      expect(saved.single.status, ProcessingStatus.recorded);
+      expect(saved.single.error, contains('关闭写盘失败'));
+      expect(saved.single.error, contains('flush failed'));
+      expect(recorder.current.phase, RecorderPhase.stopped);
+    });
+
+    test('片段落库失败：上报错误但不崩溃，停止流程照常完成', () async {
+      final h = _Harness();
+      final errors = <Object>[];
+      final recorder = AutoRecorder(
+        source: h.source,
+        vad: h.vad,
+        writer: h.writer,
+        recordings: h.recordings,
+        diskSpace: h.disk,
+        dataDir: '/data',
+        onError: (error, _) => errors.add(error),
+      );
+      await recorder.startListening();
+      await _feed(h, speechSamples(9600));
+      h.recordings.upsertError = 'database locked';
+      await recorder.stopListening();
+      expect(recorder.current.phase, RecorderPhase.stopped);
+      expect(errors, isNotEmpty);
+      expect(errors.single.toString(), contains('database locked'));
+    });
+
+    test('录音中 stopListening：收尾当前片段（尾部裁剪）后停止', () async {
+      final h = _Harness();
+      h.listenStatus();
+      await h.recorder.startListening();
+      await _feed(h, speechSamples(9600));
+      expect(h.recorder.current.phase, RecorderPhase.recording);
+      await _feed(h, silenceSamples(1024)); // 2 帧静音 < tailKeep，全保留
+      await h.recorder.stopListening();
+      expect(h.recorder.current.phase, RecorderPhase.stopped);
+      final saved = await _saved(h);
+      expect(saved, hasLength(1));
+      // 预录 8192 + 触发后写入的全部 4 帧（2048）。
+      expect(saved.single.duration, _samplesToDuration(8192 + 2048));
+      expect(saved.single.status, ProcessingStatus.recorded);
+      expect(h.source.stopCount, 1);
+      expect(h.statuses.last.phase, RecorderPhase.stopped);
+    });
   });
 
   test('状态流按 listening → recording → listening → stopped 顺序广播', () async {

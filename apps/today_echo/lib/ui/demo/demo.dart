@@ -26,11 +26,28 @@ final class DemoRecorderController implements RecorderController {
 
   final _controller = StreamController<RecorderStatus>.broadcast();
   final _levelController = StreamController<double>.broadcast();
+  final _liveTranscriptController = StreamController<List<LiveUtterance>>.broadcast();
   RecorderStatus _status = const RecorderStatus(phase: RecorderPhase.listening);
   int _segmentSeq = 0;
   Timer? _levelTimer;
+  Timer? _liveTimer;
   double _currentLevel = 0.0;
   double _tick = 0;
+
+  /// 实时转写脚本（原型 data.jsx LIVE.lines）：录音中逐字播放。
+  static const _liveScript = [
+    (1, '咱们把下周验收的物料过一遍。'),
+    (2, 'PPT 我今晚改到第三版，明早发群里。'),
+    (1, '场地那边确认下午两点可以进场调试。'),
+    (2, '好，那验收当天九点在东门集合。'),
+    (1, '对了，音频的备播文件记得带两份。'),
+  ];
+
+  /// 当前段的转写行（最后一条 partial）。
+  List<LiveUtterance> _liveLines = const [];
+  int _liveLineIdx = 0;
+  int _liveChars = 0;
+  int _liveHold = 0;
 
   @override
   RecorderStatus get current => _status;
@@ -45,6 +62,9 @@ final class DemoRecorderController implements RecorderController {
 
   @override
   Stream<double> get levels => _levelController.stream;
+
+  @override
+  Stream<List<LiveUtterance>> get liveTranscript => _liveTranscriptController.stream;
 
   void _emit(RecorderStatus status) {
     _status = status;
@@ -67,6 +87,89 @@ final class DemoRecorderController implements RecorderController {
     } else if (!active) {
       _levelTimer?.cancel();
       _levelTimer = null;
+    }
+    if (status.phase == RecorderPhase.recording) {
+      _startLiveTranscript();
+    } else {
+      _stopLiveTranscript();
+    }
+  }
+
+  /// 录音中：150ms 一 tick 逐字播放转写脚本（原型 app.jsx 的 JS 驱动节奏）。
+  void _startLiveTranscript() {
+    if (_liveTimer != null) {
+      return;
+    }
+    if (_liveLines.isEmpty) {
+      _liveLines = [
+        LiveUtterance(
+          speaker: _liveScript.first.$1,
+          text: '',
+          start: Duration.zero,
+          partial: true,
+        ),
+      ];
+      _liveLineIdx = 0;
+      _liveChars = 0;
+      _liveHold = 0;
+    }
+    _liveTimer = Timer.periodic(const Duration(milliseconds: 150), (_) {
+      if (_liveLineIdx >= _liveScript.length) {
+        // 脚本播完：整段保持已定稿状态，等真实引擎的下一轮（演示不清空，
+        // 避免字打完就闪没）。
+        _liveTimer?.cancel();
+        _liveTimer = null;
+        return;
+      }
+      final (speaker, line) = _liveScript[_liveLineIdx];
+      if (_liveHold > 0) {
+        // 句间停顿（原型 hold 10 tick）。
+        _liveHold -= 1;
+        return;
+      }
+      _liveChars += 1;
+      final done = _liveChars >= line.length;
+      _liveLines = [
+        ..._liveLines.take(_liveLines.length - 1),
+        LiveUtterance(
+          speaker: speaker,
+          text: line.substring(0, _liveChars),
+          start: _liveLines.last.start,
+          partial: !done,
+        ),
+      ];
+      if (done) {
+        _liveHold = 10;
+        _liveLineIdx += 1;
+        _liveChars = 0;
+        if (_liveLineIdx < _liveScript.length) {
+          _liveLines = [
+            ..._liveLines,
+            LiveUtterance(
+              speaker: _liveScript[_liveLineIdx].$1,
+              text: '',
+              start: _liveLines.last.start + const Duration(seconds: 4),
+              partial: true,
+            ),
+          ];
+        }
+      }
+      if (!_liveTranscriptController.isClosed) {
+        _liveTranscriptController.add(List.of(_liveLines));
+      }
+    });
+  }
+
+  void _stopLiveTranscript() {
+    _liveTimer?.cancel();
+    _liveTimer = null;
+    // 回到监听（下一段开录重播）或停止时清空。
+    _liveLines = const [];
+    _liveLineIdx = 0;
+    _liveChars = 0;
+    _liveHold = 0;
+    if (!_liveTranscriptController.isClosed) {
+      _liveTranscriptController.add(const []);
     }
   }
 
@@ -109,8 +212,11 @@ final class DemoRecorderController implements RecorderController {
   Future<void> dispose() async {
     _levelTimer?.cancel();
     _levelTimer = null;
+    _liveTimer?.cancel();
+    _liveTimer = null;
     await _controller.close();
     await _levelController.close();
+    await _liveTranscriptController.close();
   }
 }
 

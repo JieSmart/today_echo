@@ -84,6 +84,47 @@ void main() {
       expect(converter.convert(''), isEmpty);
       expect(converter.convert('\n\n'), isEmpty);
     });
+
+    test('blockquote 展平：引用内的段落与列表直接提升为普通块', () {
+      final blocks = converter.convert('> 引用第一段\n>\n> - 引用列表项');
+      expect(blocks.map((b) => b['block_type']), [2, 12]);
+      expect(runOf(blocks[0])['content'], '引用第一段');
+      expect(runOf(blocks[1])['content'], '引用列表项');
+    });
+
+    test('三层嵌套列表拍平后顺序正确（先父项，再子项，再孙项）', () {
+      final blocks = converter.convert('- 一级\n  - 二级\n    - 三级');
+      expect(blocks.map((b) => b['block_type']), everyElement(12));
+      expect(blocks.map((b) => runOf(b)['content']), ['一级', '二级', '三级']);
+    });
+
+    test('有序嵌无序：两层不同类型列表各自用对应的 block_type', () {
+      final blocks = converter.convert('1. 第一步\n   - 细节 A\n   - 细节 B\n2. 第二步');
+      expect(blocks.map((b) => b['block_type']), [13, 12, 12, 13]);
+      expect(runOf(blocks[1])['content'], '细节 A');
+    });
+
+    test('GFM 表格：当前实现丢弃表格块（锁定现状，改实现时更新此断言）', () {
+      final blocks = converter.convert('| 列A | 列B |\n| --- | --- |\n| 1 | 2 |');
+      // GFM 扩展集能解析出 table，但转换器没有对应 case，走 default 被丢弃。
+      // 若未来支持表格，此断言失败即提醒补块类型断言。
+      expect(blocks, isEmpty);
+    });
+
+    test('无语言标注的代码块 language 为空字符串', () {
+      final blocks = converter.convert('```\n裸代码\n```');
+      expect(blocks.single['block_type'], 14);
+      expect((blocks.single['style'] as Map)['language'], '');
+    });
+
+    test('段落内软换行（br）保留为换行 run', () {
+      final blocks = converter.convert('第一行  \n第二行');
+      final contents = [
+        for (final element in elementsOf(blocks.single)) (element['text_run'] as Map)['content'],
+      ];
+      // markdown 包把行尾两空格解析为 <br>，转换为内容为 '\n' 的 run。
+      expect(contents, contains('\n'));
+    });
   });
 
   group('行内元素', () {

@@ -35,6 +35,10 @@ final class DesktopRecorderController implements RecorderController {
   @override
   Stream<double> get levels => _levelController.stream;
 
+  /// 实时转写流：真实流式 ASR 落地前的占位（永不出事件的空流）。
+  @override
+  Stream<List<LiveUtterance>> get liveTranscript => const Stream.empty();
+
   /// 是否持有引擎（监听中 / 暂停中为 true）。
   bool get hasEngine => _engine != null;
 
