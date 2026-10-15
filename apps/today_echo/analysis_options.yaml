@@ -4,4 +4,8 @@ analyzer:
     - android/**
     - macos/**
     - web/**
+    # windowing 实验文件：只含 main SDK 的类名（WindowController 等），
+    # stable analyze 会报 undefined_class。它的正确性由 main SDK 的
+    # flutter analyze/test 把关（见 docs/CONTRIBUTING.md「多窗口备注」）。
+    - lib/ui/hud_window_root.dart
 include: ../../analysis_options.yaml

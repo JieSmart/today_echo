@@ -179,6 +179,15 @@
 
 波形（`live_waveform.dart`）：48 根 3px 宽、2px 间距的电平条，高 40；监听中靛紫、录音中红橙；无人声也保持 4% 低矮基线，让用户确认麦克风在工作。录音中还有「还有 N 段待处理 + 立即处理」的后处理行（白 70% / `onSurfaceVariant` + TextButton）。
 
+### 4.2.1 录制 HUD 小窗（`ui/hud/live_hud.dart`，独立窗口形态）
+
+开始监听后弹出的常驻迷你窗（300×250，官方实验性 windowing API 独立窗口，非主窗收起）：
+
+- 结构：状态行（8px 状态点 + 标题 + 录制中的等宽大号计时）→ 26px 实时电平波形 → 最近两行转写（`LiveUtterance.text`，空流占位文案；暂停时改为暂停原因）→ 右下「打开主窗口」按钮；整块可点恢复主窗。
+- 视觉：暗色 `surfaceDark` 底 + `lineSoft` 描边 radius 16，亮色 `paper` 底 + `paperHairline` 描边，无投影；HUD 窗常暗色（自带 MaterialApp 壳）。
+- 语义色同 §2.8：琥珀只出现在录制点 / 录制计时，青瓷只出现在监听点。
+- **窗口限制（2026-10-15 裁决，用户接受）**：windowing API 无 alwaysOnTop——HUD 不能置顶，会被其他应用遮挡；无透明 / 精确定位（位置由系统摆放）。satellite 类型在 macOS 未实现，HUD 用 regular 独立窗口（不跟随主窗）。
+
 ### 4.3 行式列表
 
 列表不用卡片，用「留白分隔 / 发丝线」：

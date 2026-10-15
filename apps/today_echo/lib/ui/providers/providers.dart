@@ -141,6 +141,27 @@ final summaryOfDayProvider = StreamProvider.autoDispose.family<DailySummary?, Da
   return ref.watch(summaryRepositoryProvider).watchDay(day);
 });
 
+/// 某月「有片段」的日期集合（日历打点用）。
+///
+/// [monthKey] = year * 100 + month。一次 all() 折叠出当月集合——契约层
+/// 没有 watchAll，翻月时 autoDispose 会重新拉；若日历常开翻月频繁，
+/// 升级路径是给 RecordingRepository 加按月 watch（见 calendar_panel 取舍注释）。
+/// 最近删除的片段也算「有数据」：日历回答的是「这一天有没有录过」，
+/// 而不是「现在还剩什么」。
+final recordedDaysProvider = FutureProvider.autoDispose.family<Set<DateTime>, int>((
+  ref,
+  monthKey,
+) async {
+  final recordings = await ref.watch(recordingRepositoryProvider).all();
+  final year = monthKey ~/ 100;
+  final month = monthKey % 100;
+  return {
+    for (final recording in recordings)
+      if (recording.startedAt.year == year && recording.startedAt.month == month)
+        DateTime(recording.startedAt.year, recording.startedAt.month, recording.startedAt.day),
+  };
+});
+
 // ---------------------------------------------------------------------------
 // 三分类（归置）provider。
 // ---------------------------------------------------------------------------

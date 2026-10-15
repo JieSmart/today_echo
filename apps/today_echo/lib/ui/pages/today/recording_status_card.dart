@@ -158,9 +158,8 @@ final class _RecordingStatusCardState extends ConsumerState<RecordingStatusCard>
               const SizedBox(height: 12),
               Text(
                 l10n.pauseReason(status.pauseReason!),
-                style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                  color: recording ? Colors.white70 : scheme.onSurfaceVariant,
-                ),
+                style: Theme.of(context).textTheme.bodyMedium
+                    ?.copyWith(color: recording ? Colors.white70 : scheme.onSurfaceVariant),
               ),
             ],
             if (pipeline.pending > 0) ...[
@@ -170,9 +169,7 @@ final class _RecordingStatusCardState extends ConsumerState<RecordingStatusCard>
                   Expanded(
                     child: Text(
                       l10n.pendingSegments(pipeline.pending),
-                      style: TextStyle(
-                        color: recording ? Colors.white70 : scheme.onSurfaceVariant,
-                      ),
+                      style: TextStyle(color: recording ? Colors.white70 : scheme.onSurfaceVariant),
                     ),
                   ),
                   TextButton(

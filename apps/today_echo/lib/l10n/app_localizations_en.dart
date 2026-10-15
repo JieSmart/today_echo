@@ -70,6 +70,18 @@ class AppLocalizationsEn extends AppLocalizations {
   String get pickDate => 'Pick a date';
 
   @override
+  String get prevMonth => 'Previous month';
+
+  @override
+  String get nextMonth => 'Next month';
+
+  @override
+  String get openMainWindow => 'Open main window';
+
+  @override
+  String get hudTranscriptPlaceholder => 'Live transcript will appear after post-processing';
+
+  @override
   String get emptyDay => 'No recordings on this day';
 
   @override

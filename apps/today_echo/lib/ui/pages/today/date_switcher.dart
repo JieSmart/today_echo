@@ -1,4 +1,5 @@
-/// 日期切换条：前一天 / 后一天按钮 + 日历选择。
+/// 日期切换条：前一天 / 后一天按钮（总结页用；「今天」页的日期
+/// 点击日历入口见 today_page 的 _TodayHead）。
 library;
 
 import 'package:flutter/material.dart';
@@ -35,10 +36,7 @@ final class DateSwitcher extends ConsumerWidget {
           child: Center(
             child: Text(
               // 跟随界面语言（而非机器 locale），避免中文界面里混出英文日期。
-              formatDate(
-                _startOfDay,
-                locale: Localizations.maybeLocaleOf(context)?.toString(),
-              ),
+              formatDate(_startOfDay, locale: Localizations.maybeLocaleOf(context)?.toString()),
               style: Theme.of(context).textTheme.titleMedium?.copyWith(
                 fontWeight: FontWeight.w600,
                 fontFeatures: const [FontFeature.tabularFigures()],
