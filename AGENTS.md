@@ -1,52 +1,37 @@
-# AGENTS.md — 今日回响 · Agent 工作手册
+# AGENTS.md — 今日回响 · 项目习惯引导
 
-> 本文件面向在本仓库干活的 AI agent（主 agent 与子 agent）。产品事实见 `docs/PRODUCT.md`，视觉规范见 `docs/DESIGN.md`，开发约定见 `docs/CONTRIBUTING.md`；本文件不重复其全部内容，只写 agent 必须遵守的流程铁律与已踩过的坑。与 CONTRIBUTING 冲突时，以本文件的 worktree 流程为准。
+> 面向在本仓库干活的 AI agent：这里写项目的全貌和做事的习惯，不是逐步操作手册。具体怎么做由你判断，只要不出下面这条轨道。细节以三份文档为准：`docs/PRODUCT.md`（产品事实）、`docs/DESIGN.md`（视觉规范）、`docs/CONTRIBUTING.md`（开发约定）。
 
-## 仓库结构（pub workspace）
+## 项目是什么
 
-Flutter monorepo，共享一个 `pubspec.lock`：`apps/today_echo`（Android + macOS App）+ `packages/` 下 7 个包（core / audio / speech / data / summary / platform / acceptance）。模块之间只通过 `echo_core` 的契约通信。职责分表见 `docs/CONTRIBUTING.md`。
+「今日回响」——全天自动录音、全程本机处理、按任务意义归置、点击才总结的声音日记。四条链路：录音（降噪→VAD→预录→实时转写）→ 处理（说话人分离→三分类判定）→ 总结（用户点击才发生）→ 留存（FTS5 检索、到期清理）。唯一用户是作者本人（非技术型中文用户）。隐私是红线：音频与转写全部本机完成，只有文字在用户点击总结时发给用户自己配置的大模型接口。
 
-## 铁律：一切开发都在 git worktree 进行
+## 仓库地图
 
-**新功能开发和问题修复一律在 git worktree 里做，不在主仓 main 上直接改。**主仓 main 只做两件事：验收合并、以及合并前把工作区 WIP commit 清干净。
+pub workspace，单 `pubspec.lock`：`apps/today_echo`（Android + macOS App：界面、后台录音服务、依赖装配）+ `packages/` 七包——core（领域模型与模块契约）、audio（采集/WAV）、speech（sherpa-onnx：VAD/降噪/转写/分离）、data（drift+SQLite，FTS5）、summary（Claude 协议总结+飞书）、platform（macOS 原生）、acceptance（端到端验收）。模块之间只经 echo_core 契约通信。职责分表见 CONTRIBUTING.md。
 
-标准流程（主 agent 视角）：
+## 做事习惯
 
-1. main 工作区有未提交改动时先 WIP commit，保证 main 干净；
-2. `git worktree add ../today_echo_wt_<主题> -b feat/<主题>`（修复用 `fix/<主题>`，重构用 `restyle/<主题>`）；
-3. 单任务派一个子 agent 进 worktree 干活；多个可并行任务各建一个 worktree，文件域互不重叠，互不进入对方的 worktree；
-4. 子 agent 完成后回 worktree 分支 commit，**不自行合并回 main**；
-5. 主 agent 统一验收：merge → 全量验证（见下）→ 必要时截图/像素验证；
-6. 合并完成后 `git worktree remove` 并删除已合并分支，不留残目录（用 `git worktree list` 复查）。
+- **开发不落在 main 上**：新功能与修复在 git worktree 里开分支干（`git worktree add ../today_echo_wt_<主题> -b feat|fix|restyle/<主题>`），main 只收验收过的合并。能并行的任务各开一个 worktree、文件域不重叠。纯文档、单行级小修例外。
+- **提交小步、中文说清意图**：一个提交说清做了什么与为什么，提交历史是写给验收者看的。
+- **交前自验**：`dart analyze` 零告警、`dart format .` 无 diff、受影响的包跑测试。运行器按包分：纯 Dart 包（echo_summary）`dart test`；依赖 Flutter 的（apps/today_echo、echo_acceptance）必须 `flutter test`。
+- **测试跟着行为走**：公开类有测试；音频逻辑用 WAV 文件或合成采样做确定性验证。
+- **文档跟代码走**：`docs/` 三文档描述已落地的事实，代码变了要追平；UI 信息不进 PRODUCT，产品行为不进 DESIGN。
+- **能用子 agent 就分担**：`.zcode/agents/` 四个——worktree-dev（通用开发）、echo-qa（只验不改）、ui-polish（视觉对齐）、docs-sync（文档回写）。主 agent 管分工与验收。
 
-需要改 `echo_core` 契约（`packages/echo_core/lib/src/contracts`）的任务：子 agent 可以改，但必须在汇报里单独说明改了什么、为什么，由主 agent 合并时统一把关。根 `pubspec.lock` 冲突以 `flutter pub get` 结果为准。
+## 基调与红线
 
-只有一个例外：纯文档改动、单行级 trivial 修正可直接在 main 上做。
+- 视觉基调「灯下誊写」：安静纸感，描边块 + 行式列表 + 留白，不用 Material 默认设计语言；颜色是状态不是装饰（琥珀 = 录制与主动、青瓷 = 监听/确认、靛紫只做交互态），无绿色系（青瓷是唯一豁免）、无多色渐变，色值只从 EchoColors/Aurora token 取。交互基准是 `docs/今日回响 产品设计原型/`，冲突以 DESIGN.md §7.5 裁决台账为准。
+- l10n 只改 `.arb` 源文件（中英两份）；`app_localizations*.dart` 是生成物，不手改。
+- LLM 层是 Claude 协议（Anthropic Messages 兼容）：baseUrl 记得带 `/v1`；maxTokens 给足（≥128000），thinking 块吃满预算会得到空 content。
+- 模型文件、录音文件、生成目录不进库。
 
-## 验证门槛（合并回 main 前必须全过）
+## 踩过的坑
 
-- `dart analyze` 零告警（仓库开了 strict-casts / strict-inference / strict-raw-types）；
-- `dart format .` 无 diff（page_width 100）；
-- 按包分测试运行器：**纯 Dart 包（echo_summary）用 `dart test`；依赖 Flutter 的包（apps/today_echo、echo_acceptance）必须 `flutter test`**——后者用 dart test 会报 `dart:ui is not available`；
-- 每个公开类有测试；音频相关逻辑用 WAV 文件或合成采样做确定性测试；echo_acceptance 全量较慢，可后台跑。
+- FittedBox 子级必须自然宽（定宽子级被恒定缩小）；行式条目折行用 Wrap 不用 Row。
+- InkWell 需要 Material 祖先，没有就点击静默失效。
+- 桌面 840px 断点起双栏；textScaler 2.0、窄宽度不溢出是验收口径。
+- window_manager 开不了第二个窗口（HUD 走主窗收起方案）；setAsFrameless 不可逆。
 
-## 已知陷阱（本项目踩过的坑，别再踩）
-
-- **l10n**：只改 `.arb` 源文件（中英两份都要），`app_localizations*.dart` 是生成物，不手改。
-- **LLM 层是 Claude 协议**（Anthropic Messages 兼容，`/v1/messages`）：baseUrl 必须带 `/v1`（缺了网关会返回 HTML 导致 ParseException）；maxTokens 给足（≥128000），否则 thinking 块吃满预算导致空 content。
-- **FittedBox + 定宽子级会恒定缩小**（不随空间恢复）：FittedBox 子级必须自然宽；行式条目折行用 Wrap，不用 Row。
-- **视觉硬约束**（详见 DESIGN.md）：无绿色（青瓷一族是唯一豁免）、无多色渐变、琥珀=录制与主动、青瓷=监听/确认/成功、靛紫只做交互态；不使用 Material 默认设计语言（纸感、描边块、发丝线）；色值只从主题 token（EchoColors/Aurora）取。
-- **桌面 840px 断点**起双栏布局；大字号（textScaler 2.0）与窄宽度下不溢出是硬要求。
-- **InkWell 需要 Material 祖先**，无 Material 处点击静默失效。
-- **文档分工**：UI/视觉信息只进 DESIGN.md，产品层只进 PRODUCT.md，两者不混写；交互行为以 `docs/今日回响 产品设计原型/` 为最终基准。
-
-## 常用子 agent（`.zcode/agents/`）
-
-按任务派发，不必事事主 agent 亲自做：
-
-- **worktree-dev** — 通用开发子 agent：在指定 worktree 里完成一个功能或修复，做到可合并状态；
-- **echo-qa** — 验收子 agent：全量 analyze / format / 按包测试，出可判定的通过/失败清单，只验证不修码；
-- **ui-polish** — UI 子 agent：按 DESIGN.md「灯下誊写」规范与原型做界面实现与视觉对齐；
-- **docs-sync** — 文档子 agent：代码变更后回写 PRODUCT / DESIGN / CONTRIBUTING 三文档。
-
-并行开发时优先「worktree-dev × N + echo-qa 收尾」的组合；视觉类任务直接用 ui-polish（同样在 worktree 里干）。
+---
+轨道就这一条：本机跑、安静纸感、文字不出设备、main 只收验收过的合并。轨道之内，细节你定。
