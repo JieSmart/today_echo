@@ -37,7 +37,9 @@ typedef EchoActivateMainWindow = Future<void> Function();
 /// - [initialSettings]：数据库还没有设置行时写入的初始设置（跳过引导）；
 /// - [frameSourceFactory]：替换音频输入源（测试用 WavFileFrameSource）；
 /// - [enableDesktopShell]：是否启用托盘与关窗隐藏。
-Future<void> runTodayEchoApp({
+/// 返回 [AppAssembly]（一般调用方忽略；真机验收可拿 recorder 触发
+/// 监听态做端到端验证）。
+Future<AppAssembly?> runTodayEchoApp({
   Directory? dataRootOverride,
   AppSettings? initialSettings,
   AudioFrameSourceFactory? frameSourceFactory,
@@ -67,6 +69,7 @@ Future<void> runTodayEchoApp({
     app = windowingRootBuilder(app);
   }
   runAppOrWidget(riverpod.ProviderScope(overrides: assembly.overrides, child: app));
+  return assembly;
 }
 
 /// 音频源工厂的类型别名（与 bootstrap 的注入点一致）。

@@ -2,13 +2,23 @@
 ///
 /// 官方实验性 windowing API（flutter/flutter#30701，main channel +
 /// `flutter config --enable-windowing`）下，主窗与 HUD 都是
-/// `WindowController`（regular 独立窗口），`Window` widget 挂进同一棵
-/// widget 树共享 Riverpod 状态。
+/// `WindowController`（regular 独立窗口），挂在 `WindowManager` 的
+/// `WindowRegistry` 里共享 Riverpod 状态。
 ///
 /// **本文件只在 main SDK（windowing 特性开启）下可编译**——stable 3.47 的
 /// `_window.dart` 类名不同（RegularWindowController）且特性关闭。stable
 /// 路径不加载本文件（见 run_app.dart 的 windowing_gate 分流与
 /// hud_window_transition.dart 的纯函数拆分）。
+///
+/// ## 结构（真机踩坑后的正确形态，勿改回）
+/// - 多窗口必须经 `WindowManager` + `WindowRegistry`（Stack 混多 View 的
+///   RenderObject 会断言「找不到渲染树根」）；主窗走 initialWindows，
+///   HUD 动态 register/unregister。
+/// - **注册 HUD 的 context 必须在某个窗口内容之内**（registry scope 在
+///   WindowManager 内部）：从窗口树根的 context 调
+///   `WindowRegistry.maybeOf` 会静默得到 null——HUD 原生窗已建（有标题）
+///   但 Flutter 内容从不挂载，呈现纯黑窗。这就是 [_HudCoordinator] 存在
+///   的原因：它包在主窗 builder 里，负责订阅录音状态并注册/注销 HUD。
 ///
 /// ## 已知限制（用户拍板接受，务必保留备注）
 /// - **不能置顶**：windowing API 无 alwaysOnTop，HUD 会被其他应用盖住；
@@ -29,6 +39,7 @@ import 'package:flutter/src/widgets/_window.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../l10n/app_localizations.dart';
+import 'theme/theme.dart';
 import 'hud/hud_window_transition.dart';
 import 'hud/live_hud.dart';
 import 'providers/providers.dart';
@@ -42,27 +53,20 @@ const _mainWindowConstraints = BoxConstraints(minWidth: 520, minHeight: 480);
 /// HUD 窗口内容尺寸（原主窗收起方案 300×250 的延续）。
 const _hudWindowSize = Size(300, 250);
 
-/// windowing 模式根组件：持有主窗与 HUD 两个控制器，订阅录音状态
-/// 驱动 HUD 显隐（状态机见 hud_window_transition.dart）。
-/// `child` 是原 app 树（ProviderScope 内的 TodayEchoApp）。
-///
-/// `Window` widget 无 sibling 参数，多窗口用 [Stack] 把各窗口的 Window
-/// 都挂上（每个 Window 只往自己的 rootView 渲染，Stack 本身不参与布局）。
-final class EchoWindowingRoot extends ConsumerStatefulWidget {
+/// windowing 模式根组件：创建主窗并交给 [WindowManager] 挂载；
+/// `child` 是原 app 树（ProviderScope 内的 TodayEchoApp），
+/// 被 [_HudCoordinator] 包住（见文件头的结构说明）。
+final class EchoWindowingRoot extends StatefulWidget {
   const EchoWindowingRoot({super.key, required this.child});
 
   final Widget child;
 
   @override
-  ConsumerState<EchoWindowingRoot> createState() => _EchoWindowingRootState();
+  State<EchoWindowingRoot> createState() => _EchoWindowingRootState();
 }
 
-final class _EchoWindowingRootState extends ConsumerState<EchoWindowingRoot> {
-  WindowController? _mainWindow;
-  WindowController? _hudWindow;
-  WindowEntry? _hudEntry;
-  StreamSubscription<RecorderStatus>? _statusSubscription;
-  RecorderPhase? _lastPhase;
+final class _EchoWindowingRootState extends State<EchoWindowingRoot> {
+  late final WindowController _mainWindow;
 
   /// 当前主窗控制器的全局引用：托盘「打开主窗口」与 HUD 恢复按钮共用
   /// （windowing 无 windowManager.show，激活 = activate）。
@@ -78,8 +82,54 @@ final class _EchoWindowingRootState extends ConsumerState<EchoWindowingRoot> {
       delegate: EchoMainWindowDelegate(),
     );
     activeMainWindow = _mainWindow;
-    // windowing 主窗也是普通 NSWindow，window_manager 的 hide/show 仍适用
-    // （托盘「打开主窗」与关窗隐藏继续走 desktop_shell 的既有路径）。
+  }
+
+  @override
+  void dispose() {
+    activeMainWindow = null;
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return WindowManager(
+      initialWindows: [
+        WindowEntry(
+          controller: _mainWindow,
+          builder: (_) => _HudCoordinator(child: widget.child),
+        ),
+      ],
+    );
+  }
+}
+
+/// HUD 协调器：包在主窗内容里（registry scope 之内），订阅录音状态，
+/// stopped ↔ 非 stopped 时注册/注销 HUD 窗口（状态机见
+/// hud_window_transition.dart）。
+final class _HudCoordinator extends ConsumerStatefulWidget {
+  const _HudCoordinator({required this.child});
+
+  final Widget child;
+
+  @override
+  ConsumerState<_HudCoordinator> createState() => _HudCoordinatorState();
+}
+
+final class _HudCoordinatorState extends ConsumerState<_HudCoordinator> {
+  WindowController? _hudWindow;
+  WindowEntry? _hudEntry;
+  WindowRegistry? _registry;
+  StreamSubscription<RecorderStatus>? _statusSubscription;
+  RecorderPhase? _lastPhase;
+
+  @override
+  void initState() {
+    super.initState();
+    // 基线取订阅当下的相位（status 流是纯广播、不重放当前值）：否则用户
+    // 主动「开始监听」时收到的第一个事件就是 listening，会被
+    // hudWindowTransitionFor 的「首个事件=启动恢复，不动窗口」语义吞掉，
+    // HUD 永不出现。真机踩过（2026-10-15）。
+    _lastPhase = ref.read(recorderControllerProvider).current.phase;
     _statusSubscription = ref.read(recorderControllerProvider).status.listen((status) {
       final transition = hudWindowTransitionFor(_lastPhase, status.phase);
       _lastPhase = status.phase;
@@ -94,15 +144,42 @@ final class _EchoWindowingRootState extends ConsumerState<EchoWindowingRoot> {
     });
   }
 
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    // 在 build 外（状态流回调）注册也要拿 registry：在此缓存。
+    // 本组件的 context 在主窗内容内，scope 一定找得到。
+    _registry = WindowRegistry.maybeOf(context);
+    assert(_registry != null, 'HUD 协调器必须在 WindowManager 之下');
+  }
+
   void _showHud() {
     if (_hudWindow != null) {
       return;
     }
-    final hud = WindowController(size: _hudWindowSize, title: '今日回响 · 录制');
+    final hud = WindowController(
+      size: _hudWindowSize,
+      title: '今日回响 · 录制',
+      delegate: _HudWindowDelegate(
+        // 用户点 HUD 红色关闭：窗口已销毁，同步注销 + 清状态（停止录音
+        // 路径的 _hideHud 先清了 _hudWindow，这里天然去重）。
+        onDestroyed: () {
+          if (!mounted || _hudWindow == null) {
+            return;
+          }
+          final entry = _hudEntry;
+          _hudEntry = null;
+          if (entry != null) {
+            _registry?.unregister(entry);
+          }
+          setState(() => _hudWindow = null);
+        },
+      ),
+    );
     hud.activate();
     final entry = WindowEntry(controller: hud, builder: (_) => const HudWindowContent());
     _hudEntry = entry;
-    WindowRegistry.maybeOf(context)?.register(entry);
+    _registry?.register(entry);
     setState(() => _hudWindow = hud);
   }
 
@@ -113,31 +190,31 @@ final class _EchoWindowingRootState extends ConsumerState<EchoWindowingRoot> {
     }
     final entry = _hudEntry;
     _hudEntry = null;
+    _hudWindow = null;
     if (entry != null) {
-      WindowRegistry.maybeOf(context)?.unregister(entry);
+      _registry?.unregister(entry);
     }
-    setState(() => _hudWindow = null);
+    // 先清状态再 destroy：onWindowDestroyed 回调据此去重。
+    if (mounted) {
+      setState(() {});
+    }
     hud.destroy();
   }
 
   @override
   void dispose() {
     _statusSubscription?.cancel();
+    final entry = _hudEntry;
+    _hudEntry = null;
+    if (entry != null) {
+      _registry?.unregister(entry);
+    }
     _hudWindow?.destroy();
-    activeMainWindow = null;
     super.dispose();
   }
 
   @override
-  Widget build(BuildContext context) {
-    // 多窗口的正确挂法（同官方 multiple_windows 示例）：WindowManager +
-    // WindowRegistry + ViewCollection——Stack 混多 View 的 RenderObject 会
-    // 断言「找不到渲染树根」（每窗是独立渲染树）。
-    // 主窗走 initialWindows；HUD 动态 register/unregister（见 _showHud/_hideHud）。
-    return WindowManager(
-      initialWindows: [WindowEntry(controller: _mainWindow!, builder: (_) => widget.child)],
-    );
-  }
+  Widget build(BuildContext context) => widget.child;
 }
 
 /// 激活（并恢复最小化的）主窗：托盘与 HUD 的「打开主窗口」共用。
@@ -166,6 +243,16 @@ final class EchoMainWindowDelegate extends WindowControllerDelegate {
   }
 }
 
+/// HUD 窗生命周期代理：销毁后回调（用户红叉 / 主动 destroy 共用）。
+final class _HudWindowDelegate extends WindowControllerDelegate {
+  _HudWindowDelegate({required this.onDestroyed});
+
+  final void Function() onDestroyed;
+
+  @override
+  void onWindowDestroyed() => onDestroyed();
+}
+
 /// HUD 窗内容：兄弟窗口不继承主窗 context，自带最小 MaterialApp 壳
 /// （暗色「灯下誊写」纸面；ProviderScope 在 runWidget 根之上，仍然共享）。
 final class HudWindowContent extends ConsumerWidget {
@@ -174,7 +261,9 @@ final class HudWindowContent extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     return MaterialApp(
-      themeMode: ThemeMode.dark,
+      // HUD 永远暗色（DESIGN §4.2.1）：光给 themeMode 不够——MaterialApp 在
+      // 没提供 dark 主题时会回落到亮色默认，必须显式给 EchoTheme.dark。
+      theme: EchoTheme.dark(),
       localizationsDelegates: AppLocalizations.localizationsDelegates,
       supportedLocales: AppLocalizations.supportedLocales,
       home: Scaffold(
