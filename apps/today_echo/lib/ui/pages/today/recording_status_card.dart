@@ -1,6 +1,7 @@
 /// 顶部录音状态卡：监听中 / 录音中（计时） / 已暂停（原因） / 已停止。
 /// 录音中时整块变成墨黑底 + 红橙录制点 + 白波形与大号计时（「状态即颜色」），
-/// 平时是暖纸上的细描边块。另有后处理「还有 N 段待处理」+「立即处理」。
+/// 平时是暖纸上的细描边块。另有后处理「还有 N 段待处理」+「立即处理」，
+/// 以及录制中的「结束本段」（波形下方右对齐，与 HUD 两态按钮对齐）。
 library;
 
 import 'dart:async';
@@ -153,6 +154,27 @@ final class _RecordingStatusCardState extends ConsumerState<RecordingStatusCard>
                 status.phase == RecorderPhase.recording) ...[
               const SizedBox(height: 16),
               LiveWaveform(key: ValueKey('waveform-${status.phase.name}')),
+            ],
+            // 结束本段：收尾当前片段、不打断监听（与 HUD 的两态按钮对齐，
+            // key 平行命名 hud-finish-segment）。不放标题行——计时 + 按钮 +
+            // 开关都是定宽集群，textScaler 2.0 + 360 窄宽实测右溢出 118px
+            // （收紧间距/字号补不回），故独立成行右对齐保住不溢出。
+            if (recording) ...[
+              const SizedBox(height: 12),
+              Align(
+                alignment: Alignment.centerRight,
+                child: TextButton.icon(
+                  key: const Key('card-finish-segment'),
+                  style: TextButton.styleFrom(
+                    visualDensity: VisualDensity.compact,
+                    padding: const EdgeInsets.symmetric(horizontal: 8),
+                    foregroundColor: Colors.white70,
+                  ),
+                  onPressed: () => unawaited(controller.finishSegment()),
+                  icon: Icon(LucideIcons.square, size: 14, semanticLabel: l10n.finishSegment),
+                  label: Text(l10n.finishSegment),
+                ),
+              ),
             ],
             if (status.phase == RecorderPhase.paused && status.pauseReason != null) ...[
               const SizedBox(height: 12),
