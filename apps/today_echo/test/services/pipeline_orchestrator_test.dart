@@ -64,6 +64,8 @@ void main() {
     var calls = 0;
     final orchestrator = PipelineOrchestrator(recorder: recorder, pipeline: () async => calls++);
     await orchestrator.start();
+    // 补跑是 fire-and-forget（不阻塞界面启动），泵完微任务再断言。
+    await pumpEventQueue();
     expect(calls, 1);
     await orchestrator.stop();
   });
@@ -73,6 +75,7 @@ void main() {
     var calls = 0;
     final orchestrator = PipelineOrchestrator(recorder: recorder, pipeline: () async => calls++);
     await orchestrator.start();
+    await pumpEventQueue();
     expect(calls, 1);
 
     recorder.emit(const RecorderStatus(phase: RecorderPhase.listening));
@@ -102,6 +105,7 @@ void main() {
       powerState: power,
     );
     await orchestrator.start();
+    await pumpEventQueue();
 
     power.emit(false);
     await pumpEventQueue();

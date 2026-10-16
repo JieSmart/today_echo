@@ -50,7 +50,12 @@ final class PipelineOrchestrator {
   /// 是否已启动。
   bool get isRunning => _subscriptions.isNotEmpty;
 
-  /// 启动全部触发源。立即跑一次后处理（启动补跑）+ 后续步骤。
+  /// 启动全部触发源，并立即**异步**跑一次后处理（启动补跑）+ 后续步骤。
+  ///
+  /// 补跑不 await（2026-10-16 真机事故修复）：高档转写一段 5 分钟音频要
+  /// 数分钟，assemble() 若等它完成，主窗迟迟不出现，用户以为死机强退，
+  /// 片段永远停在半程、下次启动再阻塞——死循环。异常经 _onError 观测
+  /// （补跑抛错同样不能炸掉启动：那会让 assemble 抛出、界面永不出现）。
   Future<void> start() async {
     if (isRunning) {
       return;
@@ -66,7 +71,7 @@ final class PipelineOrchestrator {
       );
     }
     diskWatchdog?.start();
-    await _runAll();
+    _runPostProcessing();
   }
 
   /// 停止全部触发源。
