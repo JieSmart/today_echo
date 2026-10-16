@@ -40,11 +40,20 @@ void main() {
     expect(find.text('开始下载 475 MB'), findsOneWidget);
     expect(find.byKey(const Key('onboarding-finish')), findsNothing);
 
-    await tester.tap(find.byKey(const Key('model-start')));
+    // 清单出现：中档 10 个文件全部待下载。
+    expect(find.text('下载内容'), findsOneWidget);
+    expect(find.text('待下载'), findsNWidgets(10));
+    expect(find.byKey(const Key('model-file-0')), findsOneWidget);
+
+    // 下载内容清单较长，开始按钮可能要滚动后才能点到。
+    await tapVisible(tester, find.byKey(const Key('model-start')));
     await tester.pumpAndSettle();
     expect(find.text('下载完成 · sha256 校验通过'), findsOneWidget);
+    // 全部完成后清单隐藏，只剩整体进度块的完成态。
+    expect(find.byKey(const Key('model-file-0')), findsNothing);
+    expect(find.text('已完成'), findsNothing);
 
-    await tester.tap(find.byKey(const Key('onboarding-finish')));
+    await tapVisible(tester, find.byKey(const Key('onboarding-finish')));
     await tester.pumpAndSettle();
     expect((await backend.settings.load()).onboardingDone, isTrue);
     expect(find.text('监听中'), findsWidgets); // 状态胶囊 + 状态卡（demo 常驻监听）

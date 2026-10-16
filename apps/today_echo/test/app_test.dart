@@ -22,9 +22,10 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('onboarding-next')).hitTestable().first);
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const Key('model-start')).hitTestable().first);
+    // 下载内容清单较长，开始/完成按钮可能要滚动后才能点到。
+    await tapVisible(tester, find.byKey(const Key('model-start')));
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const Key('onboarding-finish')).hitTestable().first);
+    await tapVisible(tester, find.byKey(const Key('onboarding-finish')));
     await tester.pumpAndSettle();
 
     // 状态胶囊与录音状态卡都显示常驻的「监听中」。

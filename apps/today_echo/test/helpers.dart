@@ -92,3 +92,11 @@ void setWindowSize(WidgetTester tester, Size size) {
   tester.view.devicePixelRatio = 1.0;
   addTearDown(tester.view.reset);
 }
+
+/// 点击可能被长内容（如下载清单）推出一屏之外的控件：先滚动到可见再点。
+/// 点完不额外 pump，由调用方决定推进多少时间。
+Future<void> tapVisible(WidgetTester tester, Finder finder) async {
+  await tester.ensureVisible(finder);
+  await tester.pump();
+  await tester.tap(finder);
+}

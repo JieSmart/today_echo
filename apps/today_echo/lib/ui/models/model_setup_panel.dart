@@ -1,11 +1,12 @@
 /// 模型安装面板（引导第 3 步与「设置 → 本机语音模型」共用），版式对齐原型
 /// screens-onboard.jsx / screens-settings.jsx：环境 chips 行（.envline）→
-/// 档位卡片（.tiers/.tier）→ 下载进度条（.dl-wrap/.dl-line/.dl-bar）→ 操作行
-/// （.ob-foot：左 quiet 按钮 + spacer + 右主按钮）。
+/// 档位卡片（.tiers/.tier）→ 下载内容清单（选中档位将下载的文件）→ 下载进度条
+/// （.dl-wrap/.dl-line/.dl-bar）→ 操作行（.ob-foot：左 quiet 按钮 + spacer +
+/// 右主按钮）。
 ///
 /// 颜色一律取 ColorScheme 语义角色与 EchoColors（DESIGN.md §2.8）：琥珀 = 主动
-/// （下载按钮、进度条、推荐 tag），青瓷 = 确认 / 成功（环境通过、当前档 tag、
-/// 下载完成），整页跟随系统亮暗。
+/// （下载按钮、进度条、推荐 tag、正在下载/校验中的文件行），青瓷 = 确认 / 成功
+/// （环境通过、当前档 tag、下载完成、已完成的文件行），整页跟随系统亮暗。
 library;
 
 import 'package:echo_core/echo_core.dart';
@@ -38,6 +39,7 @@ final class ModelSetupPanel extends ConsumerWidget {
         const SizedBox(height: 10),
         _TierCards(state: state, onSelect: controller.select),
         const SizedBox(height: 12),
+        _ManifestList(state: state),
         _DownloadBlock(state: state),
         _Actions(state: state, controller: controller, leading: leading, footer: footer),
       ],
@@ -341,6 +343,186 @@ final class _TierCard extends StatelessWidget {
               ],
             ),
           ),
+        ),
+      ),
+    );
+  }
+}
+
+// ---------------------------------------------------------------------------
+// 下载内容清单（选中档位将下载的文件，随下载实时变化）
+// ---------------------------------------------------------------------------
+
+/// 选中档位的文件清单小节：标题 + 描边块内行式列表（行间发丝线）。
+///
+/// 取数规则：下载中（快照属于选中档位）用快照的逐文件实时状态，否则用
+/// 控制器按磁盘现状标注的清单。全部已完成（已装档位无需下载）、未选中档位
+/// 或清单为空时整节隐藏，不制造噪音；可见时自带与下方进度块的间距。
+final class _ManifestList extends StatelessWidget {
+  const _ManifestList({required this.state});
+
+  final ModelSetupState state;
+
+  @override
+  Widget build(BuildContext context) {
+    final snap = state.snapshot;
+    final selected = state.selected;
+    final files = snap != null && snap.tier == selected ? snap.files : state.manifest;
+    if (selected == null || files == null || files.isEmpty) return const SizedBox.shrink();
+    if (files.every((f) => f.state == FileState.done)) return const SizedBox.shrink();
+
+    final l10n = AppLocalizations.of(context)!;
+    final scheme = Theme.of(context).colorScheme;
+    final textTheme = Theme.of(context).textTheme;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Padding(
+          padding: const EdgeInsets.only(bottom: 8),
+          child: Text(
+            l10n.manifestTitle,
+            style: textTheme.titleSmall?.copyWith(
+              color: scheme.onSurfaceVariant,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+        ),
+        Container(
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(13),
+            border: Border.all(color: scheme.outlineVariant),
+          ),
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(12),
+            child: Column(
+              children: [
+                for (var i = 0; i < files.length; i++)
+                  _ManifestRow(
+                    key: Key('model-file-$i'),
+                    file: files[i],
+                    isLast: i == files.length - 1,
+                  ),
+              ],
+            ),
+          ),
+        ),
+        const SizedBox(height: 12),
+      ],
+    );
+  }
+}
+
+/// 清单中的一行：左「模型种类 + 文件名小字」，右「状态 + 等宽体积/进度」。
+///
+/// 状态配色：待下载 = 弱化、正在下载 / 校验中 = 琥珀（主动）、已完成 = 青瓷
+/// （确认）。放大字号时左右各占一行折行（Wrap），不横向溢出。
+final class _ManifestRow extends StatelessWidget {
+  const _ManifestRow({super.key, required this.file, this.isLast = false});
+
+  final FileProgress file;
+
+  /// 是否最后一行（不加底部分隔线）。
+  final bool isLast;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context)!;
+    final scheme = Theme.of(context).colorScheme;
+    final textTheme = Theme.of(context).textTheme;
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    final jade = dark ? EchoColors.jade : EchoColors.jadeDeep;
+
+    final done = file.state == FileState.done;
+    final active = file.state == FileState.downloading || file.state == FileState.verifying;
+    final statusColor = done ? jade : (active ? scheme.primary : scheme.onSurfaceVariant);
+    final status = switch (file.state) {
+      FileState.waiting => l10n.fileStateWaiting,
+      FileState.downloading => l10n.fileStateDownloading,
+      FileState.verifying => l10n.fileStateVerifying,
+      FileState.done => l10n.fileStateDone,
+    };
+
+    // 右下的等宽计数：待下载给总量；有断点（.part）给「已收 / 共」；
+    // 下载中给实时「已收 / 总量」；校验中 / 已完成给总量。
+    final String count;
+    if (file.state == FileState.downloading) {
+      count = l10n.ringBytes(formatBytes(file.receivedBytes), formatBytes(file.totalBytes));
+    } else if (file.state == FileState.waiting && file.receivedBytes > 0) {
+      count = l10n.fileResumed(formatBytes(file.receivedBytes), formatBytes(file.totalBytes));
+    } else {
+      count = formatBytes(file.totalBytes);
+    }
+
+    final lineStyle = textTheme.bodySmall?.copyWith(fontSize: 11.5, color: scheme.onSurface);
+    final monoStyle = lineStyle?.copyWith(
+      color: scheme.onSurfaceVariant,
+      fontFamily: EchoFonts.mono,
+      fontFamilyFallback: EchoFonts.monoFallback,
+      fontFeatures: const [FontFeature.tabularFigures()],
+    );
+
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 9),
+      decoration: BoxDecoration(
+        border: isLast
+            ? null
+            : Border(bottom: BorderSide(color: dark ? EchoColors.lineSoft : scheme.outlineVariant)),
+      ),
+      child: LayoutBuilder(
+        builder: (context, constraints) => Wrap(
+          alignment: WrapAlignment.spaceBetween,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          spacing: 12,
+          runSpacing: 4,
+          children: [
+            ConstrainedBox(
+              constraints: BoxConstraints(maxWidth: constraints.maxWidth),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    kindLabel(file.kind, l10n),
+                    style: lineStyle?.copyWith(fontWeight: FontWeight.w500),
+                  ),
+                  const SizedBox(height: 1),
+                  Text(
+                    file.name,
+                    style: textTheme.bodySmall?.copyWith(
+                      fontSize: 11,
+                      color: scheme.onSurfaceVariant,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            ConstrainedBox(
+              constraints: BoxConstraints(maxWidth: constraints.maxWidth),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.end,
+                children: [
+                  Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      if (done) ...[
+                        Icon(LucideIcons.check, size: 12, color: jade),
+                        const SizedBox(width: 4),
+                      ],
+                      Text(
+                        status,
+                        style: textTheme.bodySmall?.copyWith(
+                          fontSize: 11.5,
+                          color: statusColor,
+                          fontWeight: FontWeight.w500,
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 1),
+                  Text(count, style: monoStyle),
+                ],
+              ),
+            ),
+          ],
         ),
       ),
     );

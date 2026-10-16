@@ -38,6 +38,7 @@ final class ModelSetupState {
     this.report,
     this.selected,
     this.snapshot,
+    this.manifest,
     this.error,
     this.liveAsrMissing = false,
   });
@@ -53,6 +54,11 @@ final class ModelSetupState {
 
   /// 最近一次下载进度。
   final ModelDownloadSnapshot? snapshot;
+
+  /// 选中档位将下载的文件清单（不联网，按磁盘现状标注）；下载中界面优先
+  /// 显示 [snapshot] 的逐文件实时状态，快照不存在时回落到这里。
+  final List<FileProgress>? manifest;
+
   final String? error;
 
   /// 已装档位缺实时字幕模型（老安装未补全）：模型页提示单独补全。
@@ -96,16 +102,19 @@ final class ModelSetupState {
     EnvironmentReport? report,
     ModelTier? selected,
     ModelDownloadSnapshot? snapshot,
+    List<FileProgress>? manifest,
     String? error,
     bool? liveAsrMissing,
     bool clearError = false,
     bool clearSnapshot = false,
+    bool clearManifest = false,
   }) => ModelSetupState(
     phase: phase ?? this.phase,
     tiers: tiers ?? this.tiers,
     report: report ?? this.report,
     selected: selected ?? this.selected,
     snapshot: clearSnapshot ? null : (snapshot ?? this.snapshot),
+    manifest: clearManifest ? null : (manifest ?? this.manifest),
     error: clearError ? null : (error ?? this.error),
     liveAsrMissing: liveAsrMissing ?? this.liveAsrMissing,
   );
@@ -130,6 +139,10 @@ final class ModelSetupController extends Notifier<ModelSetupState> {
     return _checking ??= _check().whenComplete(() => _checking = null);
   }
 
+  /// 选中档位的下载清单；选中为 null（理论上仅在检查中）时清空。
+  List<FileProgress>? _manifestOf(ModelTier? tier) =>
+      tier == null ? null : _manager.manifestFor(tier);
+
   Future<void> _check() async {
     state = state.copyWith(phase: SetupPhase.checking, clearError: true);
     try {
@@ -142,6 +155,7 @@ final class ModelSetupController extends Notifier<ModelSetupState> {
         phase: report.installed == selected ? SetupPhase.done : SetupPhase.ready,
         report: report,
         selected: selected,
+        manifest: _manifestOf(selected),
         liveAsrMissing: liveAsrMissing,
       );
     } catch (e) {
@@ -154,6 +168,7 @@ final class ModelSetupController extends Notifier<ModelSetupState> {
     state = state.copyWith(
       selected: tier,
       phase: tier == state.installed ? SetupPhase.done : SetupPhase.ready,
+      manifest: _manifestOf(tier),
       clearSnapshot: true,
       clearError: true,
     );
@@ -178,6 +193,7 @@ final class ModelSetupController extends Notifier<ModelSetupState> {
             final installed = await _manager.installedTier();
             final liveAsrMissing = installed != null && !await _manager.liveAsrReady();
             final report = state.report;
+            final selected = state.selected;
             state = state.copyWith(
               phase: SetupPhase.done,
               report: report == null
@@ -190,6 +206,10 @@ final class ModelSetupController extends Notifier<ModelSetupState> {
                       recommended: report.recommended,
                       installed: installed,
                     ),
+              // 下载完成后磁盘已变（新档落盘、旧档独有文件被清理），刷新清单；
+              // 全部 done 时界面会隐藏整节。
+              manifest: _manifestOf(selected),
+              clearManifest: selected == null,
               liveAsrMissing: liveAsrMissing,
             );
             ref.invalidate(modelReadyProvider);
