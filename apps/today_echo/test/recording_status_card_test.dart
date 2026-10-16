@@ -1,4 +1,5 @@
-/// 录音状态卡测试：四种状态显示与开关调用 controller、后处理进度与「立即处理」。
+/// 录音状态卡测试：四种状态显示与开关调用 controller、后处理进度与「立即处理」、
+/// 录制中「结束本段」两态、textScaler 2.0 窄宽不溢出。
 library;
 
 import 'package:echo_core/echo_core.dart';
@@ -10,20 +11,40 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:today_echo/l10n/app_localizations.dart';
 import 'package:today_echo/ui/demo/demo.dart';
 import 'package:today_echo/ui/pages/today/recording_status_card.dart';
+import 'package:today_echo/ui/providers/providers.dart';
+
+import 'helpers.dart';
 
 Future<void> _pump(
   WidgetTester tester,
   DemoBackend backend, {
   List<Override> extra = const [],
+
+  /// 传入时完全替代 backend.overrides（Riverpod 不允许同一 provider 覆盖
+  /// 两次）：spy 类测试用 recorderControllerProvider 的 spy 替身，再补上
+  /// 状态卡也依赖的 pipelineControllerProvider。
+  List<Override>? overridesOnly,
+  TextScaler? textScaler,
 }) async {
+  if (textScaler != null) {
+    // 文字放大口径：手机窄宽 + textScaler 2.0（验收硬标准）。
+    setWindowSize(tester, const Size(360, 800));
+  }
+  Widget home = const Scaffold(body: RecordingStatusCard());
+  if (textScaler != null) {
+    home = MediaQuery(
+      data: MediaQueryData(textScaler: textScaler),
+      child: home,
+    );
+  }
   await tester.pumpWidget(
     ProviderScope(
-      overrides: [...backend.overrides, ...extra],
+      overrides: overridesOnly ?? [...backend.overrides, ...extra],
       child: MaterialApp(
         locale: const Locale('zh'),
         localizationsDelegates: AppLocalizations.localizationsDelegates,
         supportedLocales: AppLocalizations.supportedLocales,
-        home: const Scaffold(body: RecordingStatusCard()),
+        home: home,
       ),
     ),
   );
@@ -76,6 +97,82 @@ void main() {
 
     expect(find.text('已暂停'), findsOneWidget);
     expect(find.text('原因：磁盘剩余空间不足'), findsOneWidget);
+  });
+
+  testWidgets('监听/暂停/停止：不显示「结束本段」按钮', (tester) async {
+    final backend = DemoBackend();
+    await _pump(tester, backend);
+
+    // 初始监听中。
+    expect(find.byKey(const Key('card-finish-segment')), findsNothing);
+
+    // 暂停。
+    backend.recorder.debugSetStatus(
+      const RecorderStatus(phase: RecorderPhase.paused, pauseReason: '磁盘剩余空间不足'),
+    );
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('card-finish-segment')), findsNothing);
+
+    // 停止。
+    backend.recorder.debugSetStatus(RecorderStatus.stopped);
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('card-finish-segment')), findsNothing);
+  });
+
+  testWidgets('录制中：「结束本段」按钮出现，点击调用 finishSegment 不打断监听', (tester) async {
+    final backend = DemoBackend();
+    final spy = _SpyRecorderController(backend.recorder);
+    await _pump(
+      tester,
+      backend,
+      overridesOnly: [
+        recorderControllerProvider.overrideWithValue(spy),
+        pipelineControllerProvider.overrideWithValue(backend.pipeline),
+      ],
+    );
+
+    backend.recorder.debugSetStatus(
+      RecorderStatus(
+        phase: RecorderPhase.recording,
+        currentRecordingId: 'r1',
+        segmentStartedAt: DateTime.now(),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('card-finish-segment')), findsOneWidget);
+
+    // 点击：finishSegment 被调且不触发停止监听；demo 语义下回监听中、按钮消失。
+    await tester.tap(find.byKey(const Key('card-finish-segment')));
+    await tester.pumpAndSettle();
+    expect(spy.finishSegmentCalls, 1);
+    expect(spy.stopListeningCalls, 0);
+    expect(find.text('监听中'), findsOneWidget);
+    expect(find.byKey(const Key('card-finish-segment')), findsNothing);
+
+    // 收尾：回到 stopped 取消演示电平定时器，避免悬挂。
+    backend.recorder.debugSetStatus(RecorderStatus.stopped);
+    await tester.pumpAndSettle();
+  });
+
+  testWidgets('textScaler 2.0 + 手机窄宽（360）：录制态状态卡不溢出', (tester) async {
+    final backend = DemoBackend();
+    await _pump(tester, backend, textScaler: TextScaler.linear(2.0));
+
+    backend.recorder.debugSetStatus(
+      RecorderStatus(
+        phase: RecorderPhase.recording,
+        currentRecordingId: 'r1',
+        segmentStartedAt: DateTime.now(),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    // 验收硬标准：放大文字 + 窄宽下状态卡（含计时/结束本段/开关）无溢出异常。
+    expect(tester.takeException(), isNull);
+
+    // 收尾：回到 stopped 取消演示电平定时器，避免悬挂。
+    backend.recorder.debugSetStatus(RecorderStatus.stopped);
+    await tester.pumpAndSettle();
   });
 
   testWidgets('后处理进度：显示待处理数，「立即处理」逐步消化待处理', (tester) async {
@@ -154,4 +251,41 @@ void main() {
     backend.recorder.debugSetStatus(RecorderStatus.stopped);
     await tester.pumpAndSettle();
   });
+}
+
+/// 包装 Demo 控制器记录方法调用（「结束本段」按钮的行为断言用，
+/// 与 live_hud_test 的 spy 同款）。
+final class _SpyRecorderController implements RecorderController {
+  _SpyRecorderController(this._inner);
+
+  final DemoRecorderController _inner;
+  var stopListeningCalls = 0;
+  var finishSegmentCalls = 0;
+
+  @override
+  RecorderStatus get current => _inner.current;
+
+  @override
+  Stream<RecorderStatus> get status => _inner.status;
+
+  @override
+  Stream<double> get levels => _inner.levels;
+
+  @override
+  Stream<List<LiveUtterance>> get liveTranscript => _inner.liveTranscript;
+
+  @override
+  Future<void> startListening() => _inner.startListening();
+
+  @override
+  Future<void> stopListening() {
+    stopListeningCalls += 1;
+    return _inner.stopListening();
+  }
+
+  @override
+  Future<void> finishSegment() {
+    finishSegmentCalls += 1;
+    return _inner.finishSegment();
+  }
 }
