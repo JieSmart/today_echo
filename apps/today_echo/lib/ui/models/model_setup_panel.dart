@@ -1,8 +1,11 @@
-/// 「回响 · 极光」模型安装面板：中央渐变光环显示进度 / 速度 / 剩余时间，
-/// 质量档位切换（低 / 中 / 高，附体积与说明），环境检查清单，逐文件进度。
+/// 模型安装面板（引导第 3 步与「设置 → 本机语音模型」共用），版式对齐原型
+/// screens-onboard.jsx / screens-settings.jsx：环境 chips 行（.envline）→
+/// 档位卡片（.tiers/.tier）→ 下载进度条（.dl-wrap/.dl-line/.dl-bar）→ 操作行
+/// （.ob-foot：左 quiet 按钮 + spacer + 右主按钮）。
 ///
-/// 引导页与设置里的模型页都嵌入它；宽屏时左右分栏（光环 + 档位 | 检查 + 文件），
-/// 窄屏时上下堆叠。
+/// 颜色一律取 ColorScheme 语义角色与 EchoColors（DESIGN.md §2.8）：琥珀 = 主动
+/// （下载按钮、进度条、推荐 tag），青瓷 = 确认 / 成功（环境通过、当前档 tag、
+/// 下载完成），整页跟随系统亮暗。
 library;
 
 import 'package:echo_core/echo_core.dart';
@@ -11,67 +14,204 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../l10n/app_localizations.dart';
-import 'aurora.dart';
+import '../theme/theme.dart';
 import 'model_setup_controller.dart';
 import 'model_setup_format.dart';
 
 final class ModelSetupPanel extends ConsumerWidget {
-  const ModelSetupPanel({super.key, this.footer});
+  const ModelSetupPanel({super.key, this.leading, this.footer});
 
-  /// 面板底部额外的操作（如引导页的「开始使用」）。
+  /// 操作行左侧的弱按钮（引导页的「上一步」，原型 ob-foot）。
+  final Widget? leading;
+
+  /// 操作行右侧追加的动作（如引导页的「开始使用」）。
   final Widget? footer;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final state = ref.watch(modelSetupProvider);
     final controller = ref.read(modelSetupProvider.notifier);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _EnvLine(state: state, onRecheck: controller.check),
+        const SizedBox(height: 10),
+        _TierCards(state: state, onSelect: controller.select),
+        const SizedBox(height: 12),
+        _DownloadBlock(state: state),
+        _Actions(state: state, controller: controller, leading: leading, footer: footer),
+      ],
+    );
+  }
+}
+
+// ---------------------------------------------------------------------------
+// 环境 chips（原型 .envline）
+// ---------------------------------------------------------------------------
+
+/// 环境一行小胶囊：内存 / 剩余空间 / 下载源，行尾「重新检查」。
+final class _EnvLine extends StatelessWidget {
+  const _EnvLine({required this.state, required this.onRecheck});
+
+  final ModelSetupState state;
+  final VoidCallback onRecheck;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context)!;
+    final report = state.report;
+    final checking = state.phase == SetupPhase.checking;
+
+    final chips = <Widget>[];
+    if (report == null) {
+      chips.add(_EnvChip(text: l10n.envChecking, level: null));
+    } else {
+      final mem = report.totalMemoryBytes;
+      final memSize = mem == null ? l10n.envUnknown : formatBytes(mem, binary: true);
+      chips.add(
+        _EnvChip(
+          text: report.memory == CheckLevel.ok
+              ? l10n.envMemChipOk(memSize)
+              : l10n.envMemChipLow(memSize),
+          level: report.memory,
+        ),
+      );
+
+      final free = report.freeDiskBytes;
+      final info = state.selected == null ? null : state.infoOf(state.selected!);
+      final diskLevel = state.diskLevel;
+      final String diskText;
+      if (diskLevel == CheckLevel.blocked && free != null && info != null) {
+        diskText = l10n.envDiskBlocked(
+          formatBytes(info.downloadBytes + EnvironmentReport.reserveBytes),
+          formatBytes(free),
+        );
+      } else {
+        final size = free == null ? l10n.envUnknown : formatBytes(free);
+        diskText = diskLevel == CheckLevel.ok
+            ? l10n.envDiskChipOk(size)
+            : l10n.envDiskChipLow(size);
+      }
+      chips.add(_EnvChip(text: diskText, level: diskLevel ?? CheckLevel.warning));
+
+      final best = report.bestSource;
+      chips.add(
+        best == null
+            ? _EnvChip(text: l10n.envNetworkDown, level: CheckLevel.blocked)
+            : _EnvChip(
+                text: l10n.envSourceChip(sourceLabel(best.source, l10n)),
+                level: CheckLevel.ok,
+              ),
+      );
+    }
+    chips.add(
+      TextButton.icon(
+        key: const Key('env-recheck'),
+        onPressed: checking || state.phase == SetupPhase.downloading ? null : onRecheck,
+        icon: const Icon(LucideIcons.refreshCw, size: 14),
+        label: Text(l10n.envRecheck),
+        style: TextButton.styleFrom(
+          visualDensity: VisualDensity.compact,
+          padding: const EdgeInsets.symmetric(horizontal: 10),
+          minimumSize: const Size(0, 32),
+        ),
+      ),
+    );
+    return Wrap(
+      spacing: 8,
+      runSpacing: 6,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      children: chips,
+    );
+  }
+}
+
+/// 一枚环境胶囊：ok = 青瓷对勾、warning = 琥珀警、blocked = 红、null = 检查中 spinner。
+final class _EnvChip extends StatelessWidget {
+  const _EnvChip({required this.text, required this.level});
+
+  final String text;
+  final CheckLevel? level;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final textTheme = Theme.of(context).textTheme;
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    final (IconData? icon, Color color) = switch (level) {
+      null => (null, scheme.onSurfaceVariant),
+      CheckLevel.ok => (LucideIcons.check, dark ? EchoColors.jade : EchoColors.jadeDeep),
+      CheckLevel.warning => (LucideIcons.triangleAlert, scheme.primary),
+      CheckLevel.blocked => (LucideIcons.circleX, scheme.error),
+    };
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(8),
+        border: Border.all(color: scheme.outlineVariant),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.center,
+        children: [
+          if (icon == null)
+            const SizedBox.square(dimension: 12, child: CircularProgressIndicator(strokeWidth: 1.6))
+          else
+            Icon(icon, size: 12, color: color),
+          const SizedBox(width: 6),
+          // 大字号下长 chip（如空间结论）允许折行，不横向溢出。
+          Flexible(
+            child: Text(
+              text,
+              style: textTheme.bodySmall?.copyWith(fontSize: 11.5, color: scheme.onSurfaceVariant),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+// ---------------------------------------------------------------------------
+// 档位卡片（原型 .tiers/.tier）
+// ---------------------------------------------------------------------------
+
+final class _TierCards extends StatelessWidget {
+  const _TierCards({required this.state, required this.onSelect});
+
+  final ModelSetupState state;
+  final ValueChanged<ModelTier> onSelect;
+
+  @override
+  Widget build(BuildContext context) {
     return LayoutBuilder(
       builder: (context, constraints) {
-        final wide = constraints.maxWidth >= 860;
-        final ring = _RingBlock(state: state, size: wide ? 340 : 260);
-        final tiers = _TierPicker(state: state, onSelect: controller.select);
-        final actions = _Actions(state: state, controller: controller, footer: footer);
-        final checks = _EnvironmentChecks(state: state, onRecheck: controller.check);
-        final files = _FileList(state: state);
+        // 宽屏三张并排（原型 .tiers 三列网格），窄屏单列。
+        final wide = constraints.maxWidth >= 640;
+        final cards = [
+          for (final tier in ModelTier.values)
+            _TierCard(key: Key('tier-${tier.name}'), state: state, tier: tier, onSelect: onSelect),
+        ];
         if (wide) {
-          return Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Expanded(
-                flex: 6,
-                child: Column(
-                  children: [
-                    ring,
-                    const SizedBox(height: 28),
-                    tiers,
-                    const SizedBox(height: 24),
-                    actions,
-                  ],
-                ),
-              ),
-              const SizedBox(width: 48),
-              Expanded(
-                flex: 4,
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [checks, const SizedBox(height: 28), files],
-                ),
-              ),
-            ],
+          // IntrinsicHeight 让三张卡等高（Row 的 stretch 在无界高度里会断言）。
+          return IntrinsicHeight(
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                for (var i = 0; i < cards.length; i++) ...[
+                  if (i > 0) const SizedBox(width: 10),
+                  Expanded(child: cards[i]),
+                ],
+              ],
+            ),
           );
         }
         return Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Center(child: ring),
-            const SizedBox(height: 24),
-            tiers,
-            const SizedBox(height: 20),
-            actions,
-            const SizedBox(height: 28),
-            checks,
-            const SizedBox(height: 24),
-            files,
+            for (var i = 0; i < cards.length; i++) ...[
+              if (i > 0) const SizedBox(height: 10),
+              cards[i],
+            ],
           ],
         );
       },
@@ -79,239 +219,127 @@ final class ModelSetupPanel extends ConsumerWidget {
   }
 }
 
-// ---------------------------------------------------------------------------
-// 光环
-// ---------------------------------------------------------------------------
-
-final class _RingBlock extends StatelessWidget {
-  const _RingBlock({required this.state, required this.size});
+/// 一张档位卡：档名 + 「已安装 / 推荐」tag + 等宽体积 + 三条卖点；
+/// 选中卡 = 青瓷描边 + 淡底，下载中锁定不可切换。
+final class _TierCard extends StatelessWidget {
+  const _TierCard({super.key, required this.state, required this.tier, required this.onSelect});
 
   final ModelSetupState state;
-  final double size;
-
-  @override
-  Widget build(BuildContext context) {
-    final l10n = AppLocalizations.of(context)!;
-    final text = Theme.of(context).textTheme;
-    final snap = state.snapshot;
-    final verifying = snap?.current?.state == FileState.verifying;
-    final (double? progress, String title) = switch (state.phase) {
-      SetupPhase.checking => (null, l10n.ringChecking),
-      SetupPhase.ready => (0.0, l10n.ringReady),
-      SetupPhase.downloading => (
-        snap?.fraction ?? 0,
-        verifying ? l10n.ringVerifying : l10n.ringDownloading,
-      ),
-      SetupPhase.paused => (snap?.fraction ?? 0, l10n.ringPaused),
-      SetupPhase.done => (1.0, l10n.ringDone),
-      SetupPhase.failed => (snap?.fraction ?? 0, l10n.ringFailed),
-    };
-    final readyInfo = state.phase == SetupPhase.ready && state.selected != null
-        ? state.infoOf(state.selected!)
-        : null;
-    // 未开始下载时中心显示要下载的体积，开始后才显示百分比。
-    final percent = progress == null
-        ? '…'
-        : readyInfo != null
-        ? formatBytes(readyInfo.downloadBytes)
-        : '${(progress * 100).floor()}%';
-    final lines = <String>[];
-    if (snap != null && state.phase != SetupPhase.done) {
-      lines.add(l10n.ringBytes(formatBytes(snap.receivedBytes), formatBytes(snap.totalBytes)));
-      if (state.phase == SetupPhase.downloading) {
-        final eta = snap.remaining;
-        lines.add(
-          eta == null
-              ? l10n.ringEtaUnknown
-              : l10n.ringSpeed(formatSpeed(snap.bytesPerSecond), formatEta(eta, l10n)),
-        );
-      }
-    }
-
-    final big = TextStyle(
-      fontSize: readyInfo != null ? size * 0.17 : size * 0.27,
-      height: 1.05,
-      fontWeight: FontWeight.w700,
-      fontFeatures: const [FontFeature.tabularFigures()],
-    );
-    return Semantics(
-      label: '$title $percent',
-      value: lines.join('，'),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          AuroraRing(
-            progress: progress,
-            size: size,
-            // 光环内只放标题与百分比；放大字号时整体缩小，不挤出光环。
-            child: Padding(
-              padding: EdgeInsets.all(size * 0.2),
-              child: FittedBox(
-                fit: BoxFit.scaleDown,
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(
-                      title,
-                      style: text.titleMedium?.copyWith(
-                        color: Aurora.ink,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                    const SizedBox(height: 4),
-                    AuroraText(percent, style: big),
-                  ],
-                ),
-              ),
-            ),
-          ),
-          for (final l in lines)
-            Padding(
-              padding: const EdgeInsets.only(top: 6),
-              child: Text(
-                l,
-                textAlign: TextAlign.center,
-                style: text.bodyMedium?.copyWith(
-                  color: Aurora.muted,
-                  fontFeatures: const [FontFeature.tabularFigures()],
-                ),
-              ),
-            ),
-        ],
-      ),
-    );
-  }
-}
-
-// ---------------------------------------------------------------------------
-// 档位
-// ---------------------------------------------------------------------------
-
-final class _TierPicker extends StatelessWidget {
-  const _TierPicker({required this.state, required this.onSelect});
-
-  final ModelSetupState state;
+  final ModelTier tier;
   final ValueChanged<ModelTier> onSelect;
 
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
-    final text = Theme.of(context).textTheme;
+    final scheme = Theme.of(context).colorScheme;
+    final textTheme = Theme.of(context).textTheme;
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    final jade = dark ? EchoColors.jade : EchoColors.jadeDeep;
+
+    final selected = state.selected == tier;
+    final installed = state.installed == tier;
+    final recommended = state.report?.recommended == tier && !installed;
+    final info = state.infoOf(tier);
     final locked = state.phase == SetupPhase.downloading;
-    final selected = state.selected;
-    final info = selected == null ? null : state.infoOf(selected);
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.center,
-      children: [
-        Text(
-          l10n.qualityLabel,
-          style: text.labelLarge?.copyWith(color: Aurora.ink, fontWeight: FontWeight.w600),
+
+    final name = tierFullName(tier, l10n);
+    final tag = installed
+        ? l10n.tierInstalled
+        : recommended
+        ? l10n.tierRecommended
+        : null;
+    final borderColor = selected ? jade.withValues(alpha: 0.45) : scheme.outlineVariant;
+    final background = selected
+        ? EchoColors.jade.withValues(alpha: 0.08)
+        : scheme.surfaceContainerHigh;
+
+    Widget buildTag(String label, {required bool amber}) {
+      final fg = amber ? scheme.primary : jade;
+      return Container(
+        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
+        decoration: BoxDecoration(
+          color: fg.withValues(alpha: 0.12),
+          borderRadius: BorderRadius.circular(5),
+          border: Border.all(color: fg.withValues(alpha: amber ? 0.35 : 0.30)),
         ),
-        const SizedBox(height: 10),
-        DecoratedBox(
-          decoration: BoxDecoration(
-            color: Colors.white.withValues(alpha: 0.07),
-            borderRadius: BorderRadius.circular(999),
-          ),
-          child: Padding(
-            padding: const EdgeInsets.all(4),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                for (final tier in ModelTier.values)
-                  _TierPill(
-                    key: Key('tier-${tier.name}'),
-                    label: tierLabel(tier, l10n),
-                    badge: tier == state.installed
-                        ? l10n.tierInstalled
-                        : tier == state.report?.recommended
-                        ? l10n.tierRecommended
-                        : null,
-                    selected: tier == selected,
-                    onTap: locked ? null : () => onSelect(tier),
-                  ),
-              ],
-            ),
-          ),
+        child: Text(
+          label,
+          style: textTheme.labelSmall?.copyWith(fontSize: 10, color: fg, height: 1.4),
         ),
-        if (selected != null && info != null) ...[
-          const SizedBox(height: 14),
-          ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 440),
-            child: Text(
-              tierDescription(selected, l10n),
-              textAlign: TextAlign.center,
-              style: text.bodyMedium?.copyWith(color: Aurora.ink, height: 1.5),
-            ),
-          ),
-          const SizedBox(height: 6),
-          Text(
-            [
-              l10n.diskSize(formatBytes(info.diskBytes)),
-              if (info.supportsGlossary) l10n.tierGlossary,
-            ].join(' · '),
-            style: text.bodyMedium?.copyWith(
-              color: Aurora.muted,
-              fontFeatures: const [FontFeature.tabularFigures()],
-            ),
-          ),
-        ],
-      ],
-    );
-  }
-}
+      );
+    }
 
-final class _TierPill extends StatelessWidget {
-  const _TierPill({super.key, required this.label, required this.selected, this.badge, this.onTap});
-
-  final String label;
-  final String? badge;
-  final bool selected;
-  final VoidCallback? onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final text = Theme.of(context).textTheme;
     return Semantics(
       button: true,
       selected: selected,
-      label: badge == null ? label : '$label，$badge',
+      label: tag == null ? name : '$name，$tag',
       excludeSemantics: true,
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(999),
-        child: AnimatedContainer(
-          duration: const Duration(milliseconds: 200),
-          curve: Curves.easeOutCubic,
-          constraints: const BoxConstraints(minHeight: 48, minWidth: 76),
-          alignment: Alignment.center,
-          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
-          decoration: BoxDecoration(
-            color: selected ? Aurora.violet : null,
-            borderRadius: BorderRadius.circular(999),
-          ),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            mainAxisAlignment: MainAxisAlignment.center,
-            crossAxisAlignment: CrossAxisAlignment.center,
-            children: [
-              Text(
-                label,
-                style: text.titleSmall?.copyWith(
-                  color: selected ? Colors.white : Aurora.ink,
-                  fontWeight: FontWeight.w600,
+      child: Material(
+        color: background,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(13),
+          side: BorderSide(color: borderColor),
+        ),
+        child: InkWell(
+          onTap: locked ? null : () => onSelect(tier),
+          customBorder: RoundedRectangleBorder(borderRadius: BorderRadius.circular(13)),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 4,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    Text(
+                      name,
+                      style: textTheme.bodyMedium?.copyWith(
+                        color: scheme.onSurface,
+                        fontWeight: FontWeight.w500,
+                      ),
+                    ),
+                    if (tag != null) buildTag(tag, amber: recommended),
+                  ],
                 ),
-              ),
-              if (badge != null) ...[
-                const SizedBox(width: 8),
-                Text(
-                  badge!,
-                  style: text.labelMedium?.copyWith(
-                    color: selected ? Colors.white.withValues(alpha: 0.92) : Aurora.muted,
+                if (info != null) ...[
+                  const SizedBox(height: 2),
+                  Text(
+                    formatBytes(info.downloadBytes),
+                    style: textTheme.bodySmall?.copyWith(
+                      fontSize: 11,
+                      color: scheme.onSurfaceVariant,
+                      fontFamily: EchoFonts.mono,
+                      fontFamilyFallback: EchoFonts.monoFallback,
+                      fontFeatures: const [FontFeature.tabularFigures()],
+                    ),
                   ),
-                ),
+                ],
+                const SizedBox(height: 8),
+                for (final point in tierPoints(tier, l10n))
+                  Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 1.5),
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Icon(LucideIcons.check, size: 11, color: scheme.onSurfaceVariant),
+                        const SizedBox(width: 6),
+                        Expanded(
+                          child: Text(
+                            point,
+                            style: textTheme.bodySmall?.copyWith(
+                              fontSize: 11.5,
+                              color: scheme.onSurfaceVariant,
+                              height: 1.45,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
               ],
-            ],
+            ),
           ),
         ),
       ),
@@ -320,64 +348,198 @@ final class _TierPill extends StatelessWidget {
 }
 
 // ---------------------------------------------------------------------------
-// 操作按钮
+// 下载进度（原型 .dl-wrap/.dl-line/.dl-bar）
+// ---------------------------------------------------------------------------
+
+/// 描边块内两行 + 5px 细条：聚合进度替代旧光环与逐文件清单。
+final class _DownloadBlock extends StatelessWidget {
+  const _DownloadBlock({required this.state});
+
+  final ModelSetupState state;
+
+  @override
+  Widget build(BuildContext context) {
+    final snap = state.snapshot;
+    final phase = state.phase;
+    if (snap == null || phase == SetupPhase.checking || phase == SetupPhase.ready) {
+      return const SizedBox.shrink();
+    }
+
+    final l10n = AppLocalizations.of(context)!;
+    final scheme = Theme.of(context).colorScheme;
+    final textTheme = Theme.of(context).textTheme;
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    final jade = dark ? EchoColors.jade : EchoColors.jadeDeep;
+
+    final done = phase == SetupPhase.done;
+    final verifying = snap.current?.state == FileState.verifying;
+    final tierName = state.selected == null ? '' : tierFullName(state.selected!, l10n);
+    // 行 2（速度 · 剩余时间）只在下载中且不在校验时有意义。
+    final eta = snap.remaining;
+    final speedLine = phase == SetupPhase.downloading && !verifying
+        ? eta == null
+              ? l10n.ringEtaUnknown
+              : l10n.ringSpeed(formatSpeed(snap.bytesPerSecond), formatEta(eta, l10n))
+        : null;
+    final lineStyle = textTheme.bodySmall?.copyWith(fontSize: 11.5, color: scheme.onSurfaceVariant);
+    final monoStyle = lineStyle?.copyWith(
+      fontFamily: EchoFonts.mono,
+      fontFamilyFallback: EchoFonts.monoFallback,
+      fontFeatures: const [FontFeature.tabularFigures()],
+    );
+
+    final String title = switch (phase) {
+      SetupPhase.downloading => verifying ? l10n.ringVerifying : l10n.dlDownloading(tierName),
+      SetupPhase.paused => l10n.ringPaused,
+      SetupPhase.failed => l10n.ringFailed,
+      _ => l10n.dlDone,
+    };
+
+    Widget line(String left, String right) => Row(
+      children: [
+        Expanded(child: Text(left, style: lineStyle)),
+        const SizedBox(width: 12),
+        Text(right, style: monoStyle),
+      ],
+    );
+
+    return Semantics(
+      label: title,
+      value: l10n.ringBytes(formatBytes(snap.receivedBytes), formatBytes(snap.totalBytes)),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
+        decoration: BoxDecoration(
+          color: scheme.surfaceContainerHigh,
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(color: scheme.outlineVariant),
+        ),
+        child: done
+            ? Row(
+                children: [
+                  Icon(LucideIcons.check, size: 12, color: jade),
+                  const SizedBox(width: 6),
+                  Expanded(
+                    child: Text(
+                      l10n.dlDone,
+                      style: textTheme.bodySmall?.copyWith(
+                        fontSize: 11.5,
+                        color: jade,
+                        fontWeight: FontWeight.w500,
+                      ),
+                    ),
+                  ),
+                  Text(formatBytes(snap.totalBytes), style: monoStyle),
+                ],
+              )
+            : Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  line(
+                    title,
+                    l10n.ringBytes(formatBytes(snap.receivedBytes), formatBytes(snap.totalBytes)),
+                  ),
+                  const SizedBox(height: 7),
+                  _ProgressBar(value: snap.fraction),
+                  if (speedLine != null) ...[
+                    const SizedBox(height: 6),
+                    line(speedLine, '${(snap.fraction * 100).round()}%'),
+                  ],
+                ],
+              ),
+      ),
+    );
+  }
+}
+
+/// 5px 细进度条：琥珀填充、发丝线轨道（原型 .dl-bar）。
+final class _ProgressBar extends StatelessWidget {
+  const _ProgressBar({required this.value});
+
+  final double value;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return LayoutBuilder(
+      builder: (context, constraints) => ClipRRect(
+        borderRadius: BorderRadius.circular(3),
+        child: Container(
+          height: 5,
+          color: scheme.outlineVariant,
+          child: AnimatedContainer(
+            duration: const Duration(milliseconds: 300),
+            curve: Curves.easeOutCubic,
+            width: constraints.maxWidth * value.clamp(0.0, 1.0),
+            color: scheme.primary,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+// ---------------------------------------------------------------------------
+// 操作行（原型 .ob-foot）与附加提示
 // ---------------------------------------------------------------------------
 
 final class _Actions extends StatelessWidget {
-  const _Actions({required this.state, required this.controller, this.footer});
+  const _Actions({required this.state, required this.controller, this.leading, this.footer});
 
   final ModelSetupState state;
   final ModelSetupController controller;
+  final Widget? leading;
   final Widget? footer;
 
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
-    final text = Theme.of(context).textTheme;
+    final scheme = Theme.of(context).colorScheme;
+    final textTheme = Theme.of(context).textTheme;
     final selected = state.selected;
     final info = selected == null ? null : state.infoOf(selected);
     final size = info == null ? '' : formatBytes(info.downloadBytes);
-    final switching = state.installed != null && selected != state.installed;
+    final switching = state.installed != null && selected != null && selected != state.installed;
 
     final Widget? primary = switch (state.phase) {
       SetupPhase.checking => null,
-      SetupPhase.downloading => _AuroraButton(
+      SetupPhase.downloading => FilledButton.icon(
         key: const Key('model-pause'),
-        label: l10n.pauseDownload,
-        icon: LucideIcons.pause,
         onPressed: controller.pause,
+        icon: const Icon(LucideIcons.pause, size: 18),
+        label: Text(l10n.pauseDownload),
       ),
-      SetupPhase.paused => _AuroraButton(
+      SetupPhase.paused => FilledButton.icon(
         key: const Key('model-resume'),
-        label: l10n.resumeDownload,
-        icon: LucideIcons.play,
         onPressed: state.canStart ? controller.start : null,
+        icon: const Icon(LucideIcons.play, size: 18),
+        label: Text(l10n.resumeDownload),
       ),
-      SetupPhase.failed => _AuroraButton(
+      SetupPhase.failed => FilledButton.icon(
         key: const Key('model-retry'),
-        label: l10n.retryDownload,
-        icon: LucideIcons.rotateCcw,
         onPressed: state.canStart ? controller.start : null,
+        icon: const Icon(LucideIcons.rotateCcw, size: 18),
+        label: Text(l10n.retryDownload),
       ),
-      SetupPhase.ready => _AuroraButton(
+      SetupPhase.ready => FilledButton.icon(
         key: const Key('model-start'),
-        label: switching
-            ? l10n.switchTier(tierLabel(selected!, l10n), size)
-            : l10n.startDownload(size),
-        icon: LucideIcons.download,
         onPressed: state.canStart ? controller.start : null,
+        icon: const Icon(LucideIcons.download, size: 18),
+        label: Text(
+          switching ? l10n.switchTier(tierLabel(selected, l10n), size) : l10n.startDownload(size),
+        ),
       ),
       SetupPhase.done => null,
     };
 
+    final trailing = <Widget>[?primary, ?footer];
+
     return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Wrap(
-          alignment: WrapAlignment.center,
-          spacing: 12,
-          runSpacing: 12,
-          children: [?primary, ?footer],
-        ),
+        if (leading != null || trailing.isNotEmpty) ...[
+          const SizedBox(height: 12),
+          _ActionRow(leading: leading, trailing: trailing),
+        ],
         // 已装档位但缺实时字幕模型（老安装）：提示 + 单独补全按钮
         //（install 会跳过已就绪文件，只下载缺的部分）。
         if (state.liveAsrMissing && state.phase != SetupPhase.downloading) ...[
@@ -389,22 +551,61 @@ final class _Actions extends StatelessWidget {
           Text(
             state.error!,
             key: const Key('model-error'),
-            textAlign: TextAlign.center,
-            style: text.bodyMedium?.copyWith(color: Aurora.danger),
+            style: textTheme.bodySmall?.copyWith(color: scheme.error, fontSize: 12, height: 1.5),
           ),
         ],
         if (switching && state.phase != SetupPhase.done) ...[
           const SizedBox(height: 12),
-          ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 420),
-            child: Text(
-              l10n.switchNote,
-              textAlign: TextAlign.center,
-              style: text.bodyMedium?.copyWith(color: Aurora.muted, height: 1.5),
+          Text(
+            l10n.switchNote,
+            style: textTheme.bodySmall?.copyWith(
+              color: scheme.onSurfaceVariant,
+              fontSize: 11.5,
+              height: 1.6,
             ),
           ),
         ],
       ],
+    );
+  }
+}
+
+/// 左 quiet 按钮 + spacer + 右主按钮；放大字号时整行缩放不溢出
+///（FittedBox.scaleDown + minWidth，同今日页页头手法，见 AGENTS 踩坑记录）。
+final class _ActionRow extends StatelessWidget {
+  const _ActionRow({this.leading, this.trailing = const []});
+
+  final Widget? leading;
+  final List<Widget> trailing;
+
+  @override
+  Widget build(BuildContext context) {
+    return LayoutBuilder(
+      builder: (context, constraints) => FittedBox(
+        fit: BoxFit.scaleDown,
+        child: ConstrainedBox(
+          constraints: constraints.maxWidth.isFinite
+              ? BoxConstraints(minWidth: constraints.maxWidth)
+              : const BoxConstraints(),
+          child: Row(
+            mainAxisAlignment: leading == null
+                ? MainAxisAlignment.end
+                : MainAxisAlignment.spaceBetween,
+            children: [
+              ?leading,
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  for (var i = 0; i < trailing.length; i++) ...[
+                    if (i > 0) const SizedBox(width: 12),
+                    trailing[i],
+                  ],
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 }
@@ -419,22 +620,24 @@ final class _LiveAsrRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
-    final text = Theme.of(context).textTheme;
+    final scheme = Theme.of(context).colorScheme;
+    final textTheme = Theme.of(context).textTheme;
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    final jade = dark ? EchoColors.jade : EchoColors.jadeDeep;
     final selected = state.selected;
     final bytes = selected == null ? null : state.infoOf(selected)?.liveAsrBytes;
     return Container(
       key: const Key('live-asr-row'),
-      constraints: const BoxConstraints(maxWidth: 520),
-      padding: const EdgeInsets.all(18),
+      padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: Colors.white.withValues(alpha: 0.05),
+        color: scheme.surfaceContainerHigh,
         borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: Aurora.hairline),
+        border: Border.all(color: scheme.outlineVariant),
       ),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Icon(LucideIcons.captions, size: 20, color: Aurora.cyan),
+          Icon(LucideIcons.captions, size: 20, color: jade),
           const SizedBox(width: 12),
           Expanded(
             child: Column(
@@ -442,414 +645,30 @@ final class _LiveAsrRow extends StatelessWidget {
               children: [
                 Text(
                   l10n.liveAsrMissingTitle,
-                  style: text.titleSmall?.copyWith(color: Aurora.ink, fontWeight: FontWeight.w600),
+                  style: textTheme.titleSmall?.copyWith(
+                    color: scheme.onSurface,
+                    fontWeight: FontWeight.w600,
+                  ),
                 ),
                 const SizedBox(height: 4),
                 Text(
                   l10n.liveAsrMissingBody(bytes == null ? '' : formatBytes(bytes)),
-                  style: text.bodyMedium?.copyWith(color: Aurora.muted, height: 1.5),
+                  style: textTheme.bodySmall?.copyWith(
+                    color: scheme.onSurfaceVariant,
+                    fontSize: 12,
+                    height: 1.5,
+                  ),
                 ),
                 const SizedBox(height: 10),
-                AuroraButton(
+                OutlinedButton.icon(
                   key: const Key('live-asr-install'),
-                  label: l10n.liveAsrInstall,
-                  icon: LucideIcons.download,
-                  outlined: true,
                   onPressed: state.canStart ? controller.start : null,
+                  icon: const Icon(LucideIcons.download, size: 18),
+                  label: Text(l10n.liveAsrInstall),
                 ),
               ],
             ),
           ),
-        ],
-      ),
-    );
-  }
-}
-
-/// 极光风格的按钮：实心为渐变胶囊，outlined 为细边胶囊。
-final class AuroraButton extends StatelessWidget {
-  const AuroraButton({
-    super.key,
-    required this.label,
-    required this.onPressed,
-    this.icon,
-    this.outlined = false,
-  });
-
-  final String label;
-  final IconData? icon;
-  final bool outlined;
-  final VoidCallback? onPressed;
-
-  @override
-  Widget build(BuildContext context) =>
-      _AuroraButton(label: label, icon: icon, outlined: outlined, onPressed: onPressed);
-}
-
-final class _AuroraButton extends StatelessWidget {
-  const _AuroraButton({
-    super.key,
-    required this.label,
-    required this.onPressed,
-    this.icon,
-    this.outlined = false,
-  });
-
-  final String label;
-  final IconData? icon;
-  final bool outlined;
-  final VoidCallback? onPressed;
-
-  @override
-  Widget build(BuildContext context) {
-    final enabled = onPressed != null;
-    final fg = outlined ? Aurora.ink : Aurora.night;
-    final child = Row(
-      mainAxisSize: MainAxisSize.min,
-      mainAxisAlignment: MainAxisAlignment.center,
-      children: [
-        if (icon != null) ...[Icon(icon, size: 18, color: fg), const SizedBox(width: 8)],
-        Flexible(
-          child: Text(
-            label,
-            textAlign: TextAlign.center,
-            style: Theme.of(context).textTheme.labelLarge?.copyWith(
-              color: fg,
-              fontWeight: FontWeight.w600,
-              fontFeatures: const [FontFeature.tabularFigures()],
-            ),
-          ),
-        ),
-      ],
-    );
-    return Opacity(
-      opacity: enabled ? 1 : 0.4,
-      child: Material(
-        type: MaterialType.transparency,
-        child: Ink(
-          decoration: BoxDecoration(
-            color: outlined ? Colors.white.withValues(alpha: 0.12) : Colors.white,
-            border: outlined ? Border.all(color: Colors.white.withValues(alpha: 0.55)) : null,
-            borderRadius: BorderRadius.circular(999),
-          ),
-          child: InkWell(
-            onTap: onPressed,
-            borderRadius: BorderRadius.circular(999),
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(minHeight: 52, minWidth: 160),
-              child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 32, vertical: 14),
-                child: child,
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-// ---------------------------------------------------------------------------
-// 环境检查
-// ---------------------------------------------------------------------------
-
-final class _EnvironmentChecks extends StatelessWidget {
-  const _EnvironmentChecks({required this.state, required this.onRecheck});
-
-  final ModelSetupState state;
-  final VoidCallback onRecheck;
-
-  @override
-  Widget build(BuildContext context) {
-    final l10n = AppLocalizations.of(context)!;
-    final text = Theme.of(context).textTheme;
-    final report = state.report;
-    final checking = state.phase == SetupPhase.checking;
-
-    final rows = <_CheckRow>[];
-    if (report == null) {
-      for (final label in [l10n.envNetwork, l10n.envDisk, l10n.envMemory, l10n.envSystem]) {
-        rows.add(_CheckRow(label: label, value: l10n.envChecking, level: null));
-      }
-    } else {
-      final best = report.bestSource;
-      rows.add(
-        _CheckRow(
-          label: l10n.envNetwork,
-          value: best == null
-              ? l10n.envNetworkDown
-              : l10n.envNetworkOk(sourceLabel(best.source, l10n)),
-          level: report.network,
-          detail: best == null
-              ? null
-              : [
-                  for (final p in report.probes.skip(1))
-                    '${sourceLabel(p.source, l10n)} ${p.reachable ? l10n.envNetworkReachable : (p.error ?? '')}',
-                ].join(' · '),
-        ),
-      );
-      final free = report.freeDiskBytes;
-      final info = state.selected == null ? null : state.infoOf(state.selected!);
-      final diskLevel = state.diskLevel;
-      rows.add(
-        _CheckRow(
-          label: l10n.envDisk,
-          value: free == null
-              ? l10n.envUnknown
-              : diskLevel == CheckLevel.blocked && info != null
-              ? l10n.envDiskBlocked(
-                  formatBytes(info.downloadBytes + EnvironmentReport.reserveBytes),
-                  formatBytes(free),
-                )
-              : l10n.envDiskFree(formatBytes(free)),
-          level: diskLevel,
-          detail: diskLevel == CheckLevel.warning && free != null ? l10n.envDiskLow : null,
-        ),
-      );
-      final mem = report.totalMemoryBytes;
-      rows.add(
-        _CheckRow(
-          label: l10n.envMemory,
-          value: mem == null ? l10n.envUnknown : formatBytes(mem, binary: true),
-          level: report.memory,
-          detail: report.memory == CheckLevel.warning && mem != null ? l10n.envMemoryLow : null,
-        ),
-      );
-      rows.add(_CheckRow(label: l10n.envSystem, value: report.platformLabel, level: CheckLevel.ok));
-    }
-
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Row(
-          children: [
-            Expanded(
-              child: Text(
-                l10n.envTitle,
-                style: text.titleSmall?.copyWith(color: Aurora.ink, fontWeight: FontWeight.w600),
-              ),
-            ),
-            TextButton.icon(
-              key: const Key('env-recheck'),
-              onPressed: checking || state.phase == SetupPhase.downloading ? null : onRecheck,
-              icon: const Icon(LucideIcons.refreshCw, size: 16),
-              label: Text(l10n.envRecheck),
-              style: TextButton.styleFrom(foregroundColor: Aurora.ink),
-            ),
-          ],
-        ),
-        for (final r in rows) r,
-      ],
-    );
-  }
-}
-
-final class _CheckRow extends StatelessWidget {
-  const _CheckRow({required this.label, required this.value, required this.level, this.detail});
-
-  final String label;
-  final String value;
-  final CheckLevel? level;
-  final String? detail;
-
-  @override
-  Widget build(BuildContext context) {
-    final text = Theme.of(context).textTheme;
-    final (IconData icon, Color color) = switch (level) {
-      null => (LucideIcons.loaderCircle, Aurora.faint),
-      CheckLevel.ok => (LucideIcons.circleCheck, Aurora.cyan),
-      CheckLevel.warning => (LucideIcons.triangleAlert, Aurora.warn),
-      CheckLevel.blocked => (LucideIcons.circleX, Aurora.danger),
-    };
-    return Container(
-      padding: const EdgeInsets.symmetric(vertical: 12),
-      decoration: const BoxDecoration(
-        border: Border(bottom: BorderSide(color: Aurora.hairline)),
-      ),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Padding(
-            padding: const EdgeInsets.only(top: 2),
-            child: Icon(icon, size: 18, color: color),
-          ),
-          const SizedBox(width: 12),
-          SizedBox(
-            width: 72,
-            child: Text(label, style: text.bodyMedium?.copyWith(color: Aurora.muted)),
-          ),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.end,
-              children: [
-                Text(
-                  value,
-                  textAlign: TextAlign.end,
-                  style: text.bodyMedium?.copyWith(
-                    color: level == CheckLevel.blocked ? Aurora.danger : Aurora.ink,
-                    fontFeatures: const [FontFeature.tabularFigures()],
-                  ),
-                ),
-                if (detail != null && detail!.isNotEmpty)
-                  Text(
-                    detail!,
-                    textAlign: TextAlign.end,
-                    style: text.bodySmall?.copyWith(color: Aurora.muted),
-                  ),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-// ---------------------------------------------------------------------------
-// 文件清单
-// ---------------------------------------------------------------------------
-
-final class _FileList extends StatelessWidget {
-  const _FileList({required this.state});
-
-  final ModelSetupState state;
-
-  @override
-  Widget build(BuildContext context) {
-    final l10n = AppLocalizations.of(context)!;
-    final text = Theme.of(context).textTheme;
-    final files = state.snapshot?.files;
-    if (files == null || files.isEmpty) return const _PrivacyNote();
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Text(
-          l10n.filesTitle,
-          style: text.titleSmall?.copyWith(color: Aurora.ink, fontWeight: FontWeight.w600),
-        ),
-        const SizedBox(height: 4),
-        for (final f in files) _FileRow(file: f),
-      ],
-    );
-  }
-}
-
-/// 尚未开始下载时，右栏下方说明模型与录音都留在本机。
-final class _PrivacyNote extends StatelessWidget {
-  const _PrivacyNote();
-
-  @override
-  Widget build(BuildContext context) {
-    final l10n = AppLocalizations.of(context)!;
-    final text = Theme.of(context).textTheme;
-    return Container(
-      padding: const EdgeInsets.all(18),
-      decoration: BoxDecoration(
-        color: Colors.white.withValues(alpha: 0.05),
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: Aurora.hairline),
-      ),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          const Icon(LucideIcons.shieldCheck, size: 20, color: Aurora.cyan),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  l10n.modelsPrivacy,
-                  style: text.titleSmall?.copyWith(color: Aurora.ink, fontWeight: FontWeight.w600),
-                ),
-                const SizedBox(height: 4),
-                Text(
-                  l10n.modelsSubtitle,
-                  style: text.bodyMedium?.copyWith(color: Aurora.muted, height: 1.5),
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-final class _FileRow extends StatelessWidget {
-  const _FileRow({required this.file});
-
-  final FileProgress file;
-
-  @override
-  Widget build(BuildContext context) {
-    final l10n = AppLocalizations.of(context)!;
-    final text = Theme.of(context).textTheme;
-    final active = file.state == FileState.downloading || file.state == FileState.verifying;
-    final done = file.state == FileState.done;
-    final color = done ? Aurora.muted : (active ? Aurora.ink : Aurora.muted);
-    final size = done || file.state == FileState.waiting
-        ? formatBytes(file.totalBytes)
-        : '${formatBytes(file.receivedBytes)} / ${formatBytes(file.totalBytes)}';
-    return Container(
-      padding: const EdgeInsets.symmetric(vertical: 10),
-      decoration: const BoxDecoration(
-        border: Border(bottom: BorderSide(color: Aurora.hairline)),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Row(
-            children: [
-              Expanded(
-                child: Text.rich(
-                  TextSpan(
-                    children: [
-                      TextSpan(text: kindLabel(file.kind, l10n)),
-                      TextSpan(
-                        text: '  ${file.name}',
-                        style: text.bodySmall?.copyWith(color: Aurora.faint),
-                      ),
-                    ],
-                  ),
-                  style: text.bodyMedium?.copyWith(color: color),
-                  overflow: TextOverflow.ellipsis,
-                ),
-              ),
-              const SizedBox(width: 12),
-              Text(
-                size,
-                style: text.bodyMedium?.copyWith(
-                  color: color,
-                  fontFeatures: const [FontFeature.tabularFigures()],
-                ),
-              ),
-              const SizedBox(width: 8),
-              SizedBox(
-                width: 18,
-                child: done
-                    ? const Icon(LucideIcons.check, size: 16, color: Aurora.cyan)
-                    : file.state == FileState.verifying
-                    ? const SizedBox.square(
-                        dimension: 14,
-                        child: CircularProgressIndicator(strokeWidth: 2, color: Aurora.violet),
-                      )
-                    : null,
-              ),
-            ],
-          ),
-          if (active && file.state == FileState.downloading) ...[
-            const SizedBox(height: 10),
-            ClipRRect(
-              borderRadius: BorderRadius.circular(2),
-              child: LinearProgressIndicator(
-                value: file.totalBytes == 0 ? null : file.receivedBytes / file.totalBytes,
-                minHeight: 3,
-                backgroundColor: Colors.white.withValues(alpha: 0.16),
-                valueColor: const AlwaysStoppedAnimation(Aurora.violet),
-              ),
-            ),
-          ],
         ],
       ),
     );

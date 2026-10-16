@@ -72,8 +72,8 @@ abstract final class EchoColors {
   static const sidebarLight = paper;
 
   /// 说话人标签五色循环（原型 .spk1–.spk5，低饱和不抢状态色）。
-  /// 按 DESIGN.md §6.6，品牌色只允许在 EchoColors/Aurora 定义——这组
-  /// 色板属于品牌色定义，集中在此，页面代码只取用不新造。
+  /// 品牌色只允许在 EchoColors 定义——这组色板属于品牌色定义，
+  /// 集中在此，页面代码只取用不新造。
   static const speakerPalette = <Color>[
     Color(0xFF9FB4C7),
     Color(0xFFA9C4B4),

@@ -27,7 +27,7 @@ Future<void> pumpApp(
   tester.platformDispatcher
     ..localeTestValue = const Locale('zh')
     ..localesTestValue = const [Locale('zh')]
-    // 极光光环在「减少动态效果」下不转，pumpAndSettle 才能结束。
+    // 波形等常驻动画在「减少动态效果」下不转，pumpAndSettle 才能结束。
     ..accessibilityFeaturesTestValue = const FakeAccessibilityFeatures(disableAnimations: true);
   addTearDown(tester.platformDispatcher.clearAllTestValues);
   await tester.pumpWidget(

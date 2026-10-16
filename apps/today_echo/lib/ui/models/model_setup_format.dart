@@ -46,23 +46,21 @@ String tierLabel(ModelTier tier, AppLocalizations l10n) => switch (tier) {
   ModelTier.high => l10n.tierHigh,
 };
 
-String tierDescription(ModelTier tier, AppLocalizations l10n) => switch (tier) {
-  ModelTier.low => l10n.tierLowDesc,
-  ModelTier.medium => l10n.tierMediumDesc,
-  ModelTier.high => l10n.tierHighDesc,
+/// 档位卡标题：档位 + 上游模型名（原型 data.jsx TIERS 的 name）。
+String tierFullName(ModelTier tier, AppLocalizations l10n) => switch (tier) {
+  ModelTier.low => l10n.tierLowFull,
+  ModelTier.medium => l10n.tierMediumFull,
+  ModelTier.high => l10n.tierHighFull,
+};
+
+/// 档位卡的三条卖点（原型 data.jsx TIERS 的 points）。
+List<String> tierPoints(ModelTier tier, AppLocalizations l10n) => switch (tier) {
+  ModelTier.low => [l10n.tierLowPoint1, l10n.tierLowPoint2, l10n.tierLowPoint3],
+  ModelTier.medium => [l10n.tierMediumPoint1, l10n.tierMediumPoint2, l10n.tierMediumPoint3],
+  ModelTier.high => [l10n.tierHighPoint1, l10n.tierHighPoint2, l10n.tierHighPoint3],
 };
 
 String sourceLabel(DownloadSource source, AppLocalizations l10n) => switch (source) {
   DownloadSource.github => l10n.sourceGithub,
   DownloadSource.hfMirror => l10n.sourceHfMirror,
-};
-
-String kindLabel(SpeechModelKind kind, AppLocalizations l10n) => switch (kind) {
-  SpeechModelKind.vad => l10n.kindVad,
-  SpeechModelKind.asr => l10n.kindAsr,
-  SpeechModelKind.punctuation => l10n.kindPunctuation,
-  SpeechModelKind.diarizationSegmentation => l10n.kindSegmentation,
-  SpeechModelKind.speakerEmbedding => l10n.kindSpeaker,
-  SpeechModelKind.denoise => l10n.kindDenoise,
-  SpeechModelKind.liveAsr => l10n.kindLiveAsr,
 };

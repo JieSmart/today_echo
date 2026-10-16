@@ -3,10 +3,11 @@ library;
 
 import 'package:echo_core/echo_core.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'package:today_echo/ui/app.dart';
 import 'package:today_echo/ui/demo/demo.dart';
-import 'package:today_echo/ui/models/model_setup_panel.dart' show AuroraButton;
 
 import 'helpers.dart';
 
@@ -22,7 +23,7 @@ void main() {
 
     // 第 2 步：未授权麦克风时「下一步」禁用（onPressed == null）。
     expect(find.text('麦克风权限'), findsWidgets);
-    final nextDisabled = tester.widget<AuroraButton>(find.byKey(const Key('onboarding-next')));
+    final nextDisabled = tester.widget<FilledButton>(find.byKey(const Key('onboarding-next')));
     expect(nextDisabled.onPressed, isNull);
     await tester.tap(find.byKey(const Key('request-mic')));
     await tester.pumpAndSettle();
@@ -30,20 +31,18 @@ void main() {
     await tester.tap(find.byKey(const Key('onboarding-next')));
     await tester.pumpAndSettle();
 
-    // 第 3 步：环境检查结果与推荐档位。
-    expect(find.text('本机语音模型'), findsWidgets);
-    expect(find.text('GitHub 可用'), findsOneWidget);
-    expect(find.text('60.2 GB 可用'), findsOneWidget);
-    expect(find.text('24 GB'), findsOneWidget);
-    expect(find.text('macOS 26.6 · Apple M4 Pro'), findsOneWidget);
+    // 第 3 步：标题、环境 chips 与推荐档位卡片。
+    expect(find.text('下载转写模型'), findsOneWidget);
+    expect(find.text('内存 24 GB · 充足'), findsOneWidget);
+    expect(find.text('剩余空间 60.2 GB · 足够安装任意档位'), findsOneWidget);
+    expect(find.text('已自动选择下载源 GitHub'), findsOneWidget);
     expect(find.text('推荐'), findsOneWidget);
     expect(find.text('开始下载 475 MB'), findsOneWidget);
     expect(find.byKey(const Key('onboarding-finish')), findsNothing);
 
     await tester.tap(find.byKey(const Key('model-start')));
     await tester.pumpAndSettle();
-    expect(find.text('模型已就绪'), findsOneWidget);
-    expect(find.text('100%'), findsOneWidget);
+    expect(find.text('下载完成 · sha256 校验通过'), findsOneWidget);
 
     await tester.tap(find.byKey(const Key('onboarding-finish')));
     await tester.pumpAndSettle();
@@ -73,7 +72,7 @@ void main() {
 
     // 拒绝后：无已授权标记，下一步仍禁用，按钮可重试。
     expect(find.text('麦克风已授权'), findsNothing);
-    expect(tester.widget<AuroraButton>(find.byKey(const Key('onboarding-next'))).onPressed, isNull);
+    expect(tester.widget<FilledButton>(find.byKey(const Key('onboarding-next'))).onPressed, isNull);
     expect(find.byKey(const Key('request-mic')), findsOneWidget);
 
     // 权限恢复后重试可通过。
@@ -82,7 +81,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('麦克风已授权'), findsAtLeastNWidgets(1));
     expect(
-      tester.widget<AuroraButton>(find.byKey(const Key('onboarding-next'))).onPressed,
+      tester.widget<FilledButton>(find.byKey(const Key('onboarding-next'))).onPressed,
       isNotNull,
     );
   });
@@ -102,18 +101,18 @@ void main() {
     // granted 态文案两行共用「麦克风已授权」：授权后出现两处（麦克风行未授权仍是按钮）。
     expect(find.text('麦克风已授权'), findsOneWidget);
     // 麦克风未授权 → 下一步仍禁用。
-    expect(tester.widget<AuroraButton>(find.byKey(const Key('onboarding-next'))).onPressed, isNull);
+    expect(tester.widget<FilledButton>(find.byKey(const Key('onboarding-next'))).onPressed, isNull);
   });
 
-  testWidgets('返回按钮回到上一步', (tester) async {
+  testWidgets('底部「上一步」回到上一步', (tester) async {
     final backend = DemoBackend();
     await pumpApp(tester, backend);
     await tester.tap(find.byKey(const Key('onboarding-next')));
     await tester.pumpAndSettle();
-    await tester.tap(find.byTooltip('上一步'));
+    await tester.tap(find.text('上一步'));
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('onboarding-next')), findsOneWidget);
-    expect(find.byTooltip('上一步'), findsNothing);
+    expect(find.text('上一步'), findsNothing);
   });
 
   testWidgets('已完成引导时直接进入主界面', (tester) async {
@@ -135,5 +134,49 @@ void main() {
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
     expect(find.byKey(Key('tier-${ModelTier.high.name}')), findsOneWidget);
+  });
+
+  testWidgets('英文 + 2 倍字号 + 窄屏：引导三步不溢出（长文案路径）', (tester) async {
+    tester.platformDispatcher
+      ..localeTestValue = const Locale('en')
+      ..localesTestValue = const [Locale('en')]
+      ..textScaleFactorTestValue = 2.0;
+    addTearDown(tester.platformDispatcher.clearAllTestValues);
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+    final errors = <FlutterErrorDetails>[];
+    final old = FlutterError.onError;
+    FlutterError.onError = errors.add;
+    final backend = DemoBackend();
+    await tester.pumpWidget(
+      ProviderScope(overrides: backend.overrides, child: const TodayEchoApp()),
+    );
+    await tester.pumpAndSettle();
+
+    Future<void> goNext() async {
+      await tester.scrollUntilVisible(
+        find.byKey(const Key('onboarding-next')),
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('onboarding-next')).hitTestable().first);
+      await tester.pumpAndSettle();
+    }
+
+    await goNext(); // → 授权
+    await tester.scrollUntilVisible(
+      find.byKey(const Key('request-mic')),
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('request-mic')).hitTestable().first);
+    await tester.pumpAndSettle();
+    await goNext(); // → 模型下载
+    await tester.pumpAndSettle();
+    FlutterError.onError = old;
+    expect(errors.map((e) => e.exceptionAsString()), isEmpty);
   });
 }

@@ -390,12 +390,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String get modelsTitle => '本机语音模型';
 
   @override
-  String get modelsSubtitle => '录音只在这台设备上转成文字，模型下载一次即可离线使用。';
-
-  @override
-  String get modelsPrivacy => '录音不出这台设备';
-
-  @override
   String get tierLow => '低';
 
   @override
@@ -405,13 +399,40 @@ class AppLocalizationsZh extends AppLocalizations {
   String get tierHigh => '高';
 
   @override
-  String get tierLowDesc => '最省空间，中低端手机也快；标点由独立模型补上。';
+  String get tierLowFull => '低档 · Paraformer small';
 
   @override
-  String get tierMediumDesc => '准确、快，自带标点，中英混说友好。';
+  String get tierMediumFull => '中档 · SenseVoice';
 
   @override
-  String get tierHighDesc => '最准，能用术语表认出专有名词；体积大、转写慢。';
+  String get tierHighFull => '高档 · Qwen3-ASR 0.6B';
+
+  @override
+  String get tierLowPoint1 => '最省空间，中低端手机也快';
+
+  @override
+  String get tierLowPoint2 => '标点由独立模型补上';
+
+  @override
+  String get tierLowPoint3 => '适合空间紧张的设备';
+
+  @override
+  String get tierMediumPoint1 => '准确、快，自带标点';
+
+  @override
+  String get tierMediumPoint2 => '中英混说友好（上游公开说法）';
+
+  @override
+  String get tierMediumPoint3 => '转写与判定平衡之选';
+
+  @override
+  String get tierHighPoint1 => '最准，支持术语表热词';
+
+  @override
+  String get tierHighPoint2 => '转写较慢';
+
+  @override
+  String get tierHighPoint3 => '需要较大内存与空间';
 
   @override
   String get tierRecommended => '推荐';
@@ -420,59 +441,35 @@ class AppLocalizationsZh extends AppLocalizations {
   String get tierInstalled => '已安装';
 
   @override
-  String get tierGlossary => '支持术语表';
-
-  @override
-  String get qualityLabel => '质量';
-
-  @override
-  String downloadSize(String size) {
-    return '下载 $size';
-  }
-
-  @override
-  String diskSize(String size) {
-    return '占用 $size';
-  }
-
-  @override
-  String get envTitle => '环境检查';
-
-  @override
   String get envChecking => '正在检查…';
 
   @override
   String get envRecheck => '重新检查';
 
   @override
-  String get envNetwork => '网络';
-
-  @override
-  String get envDisk => '剩余空间';
-
-  @override
-  String get envMemory => '内存';
-
-  @override
-  String get envSystem => '系统';
-
-  @override
   String get envUnknown => '未知';
-
-  @override
-  String envNetworkOk(String source) {
-    return '$source 可用';
-  }
-
-  @override
-  String get envNetworkReachable => '可用';
 
   @override
   String get envNetworkDown => '两个下载源都连不上，请检查网络';
 
   @override
-  String envDiskFree(String size) {
-    return '$size 可用';
+  String envMemChipOk(String size) {
+    return '内存 $size · 充足';
+  }
+
+  @override
+  String envMemChipLow(String size) {
+    return '内存 $size · 偏低';
+  }
+
+  @override
+  String envDiskChipOk(String size) {
+    return '剩余空间 $size · 足够安装任意档位';
+  }
+
+  @override
+  String envDiskChipLow(String size) {
+    return '剩余空间 $size · 偏低';
   }
 
   @override
@@ -481,22 +478,15 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
-  String get envDiskLow => '安装后剩余不到 5 GB，录音空间会比较紧张';
-
-  @override
-  String get envMemoryLow => '内存较小，建议选「低」档';
+  String envSourceChip(String source) {
+    return '已自动选择下载源 $source';
+  }
 
   @override
   String get sourceGithub => 'GitHub';
 
   @override
   String get sourceHfMirror => '国内镜像';
-
-  @override
-  String get ringChecking => '正在检查环境';
-
-  @override
-  String get ringReady => '准备就绪';
 
   @override
   String get ringDownloading => '正在下载';
@@ -508,10 +498,15 @@ class AppLocalizationsZh extends AppLocalizations {
   String get ringPaused => '已暂停';
 
   @override
-  String get ringDone => '模型已就绪';
+  String get ringFailed => '下载没有完成';
 
   @override
-  String get ringFailed => '下载没有完成';
+  String dlDownloading(String tier) {
+    return '正在下载 $tier（支持断点续传）';
+  }
+
+  @override
+  String get dlDone => '下载完成 · sha256 校验通过';
 
   @override
   String ringBytes(String received, String total) {
@@ -547,30 +542,6 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get switchNote => '新档下载完成后，旧档文件会自动删除；下载期间仍用旧档转写。';
-
-  @override
-  String get filesTitle => '文件';
-
-  @override
-  String get kindVad => '人声检测';
-
-  @override
-  String get kindAsr => '语音识别';
-
-  @override
-  String get kindPunctuation => '标点';
-
-  @override
-  String get kindSegmentation => '说话人分段';
-
-  @override
-  String get kindSpeaker => '声纹';
-
-  @override
-  String get kindDenoise => '降噪';
-
-  @override
-  String get kindLiveAsr => '实时字幕';
 
   @override
   String get liveAsrMissingTitle => '实时字幕模型未安装';
@@ -948,4 +919,19 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get onboardingTimeHint => '接下来需要 2 分钟';
+
+  @override
+  String get onboardingStepPrivacy => '隐私说明';
+
+  @override
+  String get onboardingStepAuth => '授权';
+
+  @override
+  String get onboardingStepModel => '模型下载';
+
+  @override
+  String get onboardingModelHeadline => '下载转写模型';
+
+  @override
+  String get onboardingModelLead => '转写在本机完成，需要先把模型下载到这台设备。';
 }

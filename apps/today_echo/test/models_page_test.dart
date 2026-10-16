@@ -88,18 +88,24 @@ Future<void> pumpModels(
 
 void main() {
   group('ModelsPage', () {
-    testWidgets('未安装：默认选中推荐的中档，显示体积与说明', (tester) async {
+    testWidgets('未安装：默认选中推荐的中档，卡片显示全名、体积与卖点', (tester) async {
       await pumpModels(tester, ScriptedModelManager());
-      expect(find.text('准备就绪'), findsOneWidget);
-      expect(find.text('准确、快，自带标点，中英混说友好。'), findsOneWidget);
-      // 光环中心显示要下载的体积，说明行显示占用。
+      expect(find.text('中档 · SenseVoice'), findsOneWidget);
+      expect(find.text('准确、快，自带标点'), findsOneWidget);
+      // 卡片上的等宽体积（demo 中档下载总量）。
       expect(find.text('475 MB'), findsOneWidget);
-      expect(find.text('占用 475 MB'), findsOneWidget);
       expect(find.text('开始下载 475 MB'), findsOneWidget);
-      expect(find.text('录音不出这台设备'), findsOneWidget);
+      expect(find.text('已自动选择下载源 GitHub'), findsOneWidget);
     });
 
-    testWidgets('切换到高档显示术语表支持与 1.27 GB', (tester) async {
+    testWidgets('点低档卡切换选中，开始按钮体积随之变化', (tester) async {
+      await pumpModels(tester, ScriptedModelManager());
+      await tester.tap(find.byKey(const Key('tier-low')));
+      await tester.pumpAndSettle();
+      expect(find.text('开始下载 397 MB'), findsOneWidget);
+    });
+
+    testWidgets('切换到高档显示术语表卖点与 1.27 GB', (tester) async {
       await pumpModels(tester, ScriptedModelManager());
       await tester.tap(find.byKey(const Key('tier-high')));
       await tester.pumpAndSettle();
@@ -107,12 +113,12 @@ void main() {
       expect(find.text('开始下载 1.27 GB'), findsOneWidget);
     });
 
-    testWidgets('空间不足：显示需要与剩余，开始按钮禁用', (tester) async {
+    testWidgets('空间不足：chip 给出需求量与剩余，开始按钮禁用', (tester) async {
       await pumpModels(tester, ScriptedModelManager(free: 800 * 1000 * 1000));
       expect(find.textContaining('空间不够'), findsOneWidget);
       await tester.tap(find.byKey(const Key('model-start')));
       await tester.pumpAndSettle();
-      expect(find.text('准备就绪'), findsOneWidget, reason: '禁用的按钮不应开始下载');
+      expect(find.text('开始下载 475 MB'), findsOneWidget, reason: '禁用的按钮不应开始下载');
     });
 
     testWidgets('两个下载源都不可达：提示检查网络，开始按钮禁用', (tester) async {
@@ -120,32 +126,33 @@ void main() {
       expect(find.text('两个下载源都连不上，请检查网络'), findsOneWidget);
       await tester.tap(find.byKey(const Key('model-start')));
       await tester.pumpAndSettle();
-      expect(find.text('准备就绪'), findsOneWidget);
+      expect(find.text('开始下载 475 MB'), findsOneWidget);
     });
 
-    testWidgets('下载中显示逐文件清单与暂停；暂停后可继续直到完成', (tester) async {
+    testWidgets('下载中显示进度行与暂停；暂停后可继续直到完成', (tester) async {
       await pumpModels(tester, ScriptedModelManager());
       await tester.tap(find.byKey(const Key('model-start')));
       await tester.pump(const Duration(milliseconds: 12));
-      expect(find.text('正在下载'), findsOneWidget);
-      expect(find.text('文件'), findsOneWidget);
-      expect(find.textContaining('人声检测'), findsWidgets);
+      // 进度行两行文字：行 1 标题（含断点续传说明）+ 右侧「已收 / 总量」。
+      expect(find.textContaining('正在下载'), findsOneWidget);
+      expect(find.textContaining('支持断点续传'), findsOneWidget);
+      expect(find.textContaining('/ 475 MB'), findsOneWidget);
       await tester.tap(find.byKey(const Key('model-pause')));
       await tester.pumpAndSettle();
       expect(find.text('已暂停'), findsOneWidget);
       await tester.tap(find.byKey(const Key('model-resume')));
       await tester.pumpAndSettle();
-      expect(find.text('模型已就绪'), findsOneWidget);
+      expect(find.text('下载完成 · sha256 校验通过'), findsOneWidget);
     });
 
-    testWidgets('下载中间进度：光环显示已下载/总体积，百分比介于 0–100', (tester) async {
+    testWidgets('下载中间进度：进度行显示已下载/总体积，百分比介于 0–100', (tester) async {
       await pumpModels(tester, ScriptedModelManager());
       await tester.tap(find.byKey(const Key('model-start')));
       // 推进若干 tick（每 5ms 一个、每文件 4 tick），处于中间进度；总量含
       // 实时字幕模型后需推进 12 tick（约 8.8 MB / 475 MB）百分比才过 1%。
       await tester.pump(const Duration(milliseconds: 60));
 
-      // 光环信息行：「x MB / 475 MB」形态。
+      // 进度信息行：「x MB / 475 MB」形态。
       expect(find.textContaining('/ 475 MB'), findsOneWidget);
       // 百分比文本存在且合理（0 < p <= 100）。
       final percentTexts = find
@@ -162,7 +169,7 @@ void main() {
 
       // 收尾完成下载，避免悬挂定时器。
       await tester.pumpAndSettle(const Duration(seconds: 5));
-      expect(find.text('模型已就绪'), findsOneWidget);
+      expect(find.text('下载完成 · sha256 校验通过'), findsOneWidget);
     });
 
     testWidgets('环境重新检查按钮：就绪态点击后回到就绪结果', (tester) async {
@@ -173,7 +180,7 @@ void main() {
       await tester.tap(find.byKey(const Key('env-recheck')));
       await tester.pumpAndSettle();
       // 重新检查后回到就绪（环境结果重新渲染）。
-      expect(find.text('准备就绪'), findsOneWidget);
+      expect(find.text('开始下载 475 MB'), findsOneWidget);
       expect(find.byKey(const Key('env-recheck')), findsOneWidget);
     });
 
@@ -181,17 +188,17 @@ void main() {
       await pumpModels(tester, ScriptedModelManager(failFirstInstall: true));
       await tester.tap(find.byKey(const Key('model-start')));
       await tester.pumpAndSettle();
-      expect(find.text('下载没有完成'), findsOneWidget);
+      // 首个快照未产生即失败：无进度行，但错误与重试可见。
       expect(find.byKey(const Key('model-error')), findsOneWidget);
+      expect(find.byKey(const Key('model-retry')), findsOneWidget);
       await tester.tap(find.byKey(const Key('model-retry')));
       await tester.pumpAndSettle();
-      expect(find.text('模型已就绪'), findsOneWidget);
+      expect(find.text('下载完成 · sha256 校验通过'), findsOneWidget);
     });
 
     testWidgets('已安装中档：显示「已安装」；选高档出现切换按钮与旧档删除说明', (tester) async {
       await pumpModels(tester, ScriptedModelManager(ready: true));
       expect(find.text('已安装'), findsOneWidget);
-      expect(find.text('模型已就绪'), findsOneWidget);
       expect(find.byKey(const Key('model-start')), findsNothing);
       await tester.tap(find.byKey(const Key('tier-high')));
       await tester.pumpAndSettle();
@@ -210,11 +217,11 @@ void main() {
       expect(errors.map((e) => e.exceptionAsString()), isEmpty);
     });
 
-    testWidgets('档位按钮有语义标签，触控区不小于 48', (tester) async {
+    testWidgets('档位卡片有语义标签，触控区不小于 48', (tester) async {
       await pumpModels(tester, ScriptedModelManager());
       final size = tester.getSize(find.byKey(const Key('tier-low')));
       expect(size.height, greaterThanOrEqualTo(48));
-      expect(find.bySemanticsLabel('中，推荐'), findsOneWidget);
+      expect(find.bySemanticsLabel('中档 · SenseVoice，推荐'), findsOneWidget);
     });
   });
 
@@ -262,12 +269,22 @@ void main() {
       expect(formatEta(const Duration(seconds: 125), l10n), '2 分 5 秒');
       expect(formatEta(const Duration(minutes: 75), l10n), '1 小时 15 分');
     });
+
+    test('档位全名与卖点：三档各一条全名、三条卖点', () {
+      for (final tier in ModelTier.values) {
+        expect(tierFullName(tier, l10n), isNotEmpty);
+        expect(tierPoints(tier, l10n).length, 3);
+        for (final point in tierPoints(tier, l10n)) {
+          expect(point, isNotEmpty);
+        }
+      }
+    });
   });
 
   testWidgets('已安装档位但缺实时字幕模型：显示补全行，补全后消失', (tester) async {
     await pumpModels(tester, MissingLiveAsrManager());
-    // 档位本体已就绪（光环 done），但实时字幕行提示缺模型。
-    expect(find.text('模型已就绪'), findsOneWidget);
+    // 档位本体已就绪（卡片带「已安装」tag），但实时字幕行提示缺模型。
+    expect(find.text('已安装'), findsOneWidget);
     expect(find.byKey(const Key('live-asr-row')), findsOneWidget);
     expect(find.text('实时字幕模型未安装'), findsOneWidget);
     expect(find.textContaining('198 MB'), findsOneWidget);
@@ -275,7 +292,7 @@ void main() {
     // 点补全：走 install（demo 逐 tick 模拟），完成后 liveAsrReady 变 true，行消失。
     await tester.tap(find.byKey(const Key('live-asr-install')));
     await tester.pumpAndSettle(const Duration(seconds: 5));
-    expect(find.text('模型已就绪'), findsOneWidget);
+    expect(find.text('下载完成 · sha256 校验通过'), findsOneWidget);
     expect(find.byKey(const Key('live-asr-row')), findsNothing);
   });
 }
