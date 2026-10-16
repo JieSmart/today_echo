@@ -2,7 +2,7 @@
 
 本文档从已落地代码反推本应用的视觉设计系统。所有 token 与规则均可在代码中找到出处；绿色仅限青瓷一族、无多色渐变、琥珀=录制与主动、不使用 Material 风格设计语言等视觉承诺由本文档统一维护（2026-10-14 原型方向裁决后全面更新，裁决记录见 §7.5）。
 
-> §7 记录了 `docs/今日回响 产品设计原型/`（2026-10-14 新增的可交互设计原型）给出的下一版视觉方向与差异清单；§1–6 描述的是当前已落地代码的设计系统，两者冲突之处以 §7.4「待决事项」为准逐项裁决。
+> §7 记录了 `docs/今日回响 产品设计原型/`（2026-10-14 新增的可交互设计原型）给出的下一版视觉方向与差异清单；§1–6 描述的是当前已落地代码的设计系统，两者冲突之处以 §7.5 裁决台账为准逐项裁决。
 
 ---
 
@@ -11,7 +11,7 @@
 - **安静**：界面平时近乎无彩——暖纸灰或深夜蓝黑底上只有墨色文字与发丝线，App 常驻后台但不抢注意力（`apps/today_echo/lib/ui/theme/theme.dart` 文件头注释）。
 - **纸感**：亮色主题是暖纸灰 `#F1EEE8`，像一本纸上的日记；界面语言是「描边块 + 行式列表 + 留白」，不使用 Material 风格设计语言（不用其投影卡片、tonal 色彩与默认组件气质）。
 - **状态即颜色**：颜色是状态信号而不是装饰。红橙 `#C9412E` 出现，就代表「正在录音」；靛紫 `#5B5BD6` 出现，就代表「这里可以交互/已被选中」。
-- **名字的意象**：「今日回响」——一天的声音在夜里回响成文字；模型页保留深夜底「回响光环」作为这一意象的具象表达（`apps/today_echo/lib/ui/models/aurora.dart`）。
+- **名字的意象**：「今日回响」——一天的声音在夜里回响成文字；这一意象由暗色主题的夜墨底与总结正文的衬线「誊写」质感承载（`EchoColors.night` 族、`EchoFonts.serif`），不做单独的整页换肤（2026-10-16 裁决移除「回响 · 极光」皮肤，见 §7.5）。
 
 ---
 
@@ -72,25 +72,6 @@
 | `surfaceContainerLow` | `sidebarLight` | `sidebarDark` |
 | `surfaceContainer` / `High` / `Highest` | `Colors.white` | `sidebarDark` |
 
-### 2.5 「回响 · 极光」配色（模型下载页专属，`apps/today_echo/lib/ui/models/aurora.dart` 的 `Aurora`）
-
-模型页整页换肤为更深的夜色 + 单色光环，不影响其余页面：
-
-| Token | 值 | 用途 |
-|---|---|---|
-| `Aurora.night` | `#0B0A1A` | 极光页底色 |
-| `Aurora.violetGlow` | `#3B1F8F` | 左上角径向辉光 |
-| `Aurora.tealGlow` | `#0E6E8C` | 右下角径向辉光 |
-| `Aurora.ring` = `Aurora.violet` | `#8E7BFF` | **光环与进度数字的单一强调色，不做多色渐变，从头到尾一致** |
-| `Aurora.ink` | `#F4F2FF` | 极光页正文 |
-| `Aurora.muted` | `#CAC5EE` | 极光页次要文字 |
-| `Aurora.faint` | `#9D98C4` | 极光页禁用态（TextButton disabled） |
-| `Aurora.hairline` | `#14FFFFFF` | 极光页发丝线 |
-| `Aurora.warn` | `#FFC46B` | 警告 |
-| `Aurora.danger` | `#FF6B7D` | 危险 |
-
-（`Aurora.cyan` `#4FD1E8` 不做强调色，只用于「通过/完成」类图标：模型页环境检查 `CheckLevel.ok` 与文件下载完成的 check 对勾、实时字幕补全行的 captions 图标（`_LiveAsrRow`），`model_setup_panel.dart` / `onboarding_page.dart`。）
-
 ### 2.7 品牌字体（`EchoFonts`，2026-10-14 引入）
 
 唯一定义处：`apps/today_echo/lib/ui/theme/theme.dart` 的 `EchoFonts`；资产注册在 `apps/today_echo/pubspec.yaml`（`assets/fonts/`）：
@@ -109,8 +90,8 @@
 1. **琥珀 = 录制与主动操作**（2026-10-14 裁决，取代旧「红橙只属录音中」）：录制点、波形、计时、主按钮、待确认徽标。监听中/暂停/停止一律回到 `onSurfaceVariant` 灰（`recording_status_card.dart` 的 phase→accent switch）。
 2. **琥珀 = 交互选中态**（§7.5 裁决，取代旧「靛紫做交互态」）：选中、开关 on 态、滑块/进度、命中高亮都落在琥珀一族；`theme.dart` 已把 `ColorScheme.primary` 显式指向琥珀（亮 `recordingInk` / 暗 `recording`），Material 消费端不再出现紫灰。不做纯装饰。
 3. **绿色仅限青瓷一族**：`jade`/`jadeDeep` 只用于监听·确认·成功语义；其他任何场景不引入绿色（用户 2026-10-14 裁决豁免青瓷）。
-4. **无多色渐变**：光环、按钮、文字不用渐变；进度环从头到尾是单一紫色。背景辉光是单色径向淡出（`RadialGradient` 单色 → alpha 0），不算多色渐变。
-5. 界面元素优先取 `ColorScheme` 语义角色（`surface` / `onSurfaceVariant` / `outlineVariant` / `primaryContainer`…），不要硬编码 hex；硬编码 hex 只允许出现在 `EchoColors` / `Aurora` 两处定义里。
+4. **无多色渐变**：进度条、按钮、文字不用渐变；进度强调从头到尾单一琥珀（`model_setup_panel.dart` 的 `_ProgressBar` 填充色）。
+5. 界面元素优先取 `ColorScheme` 语义角色（`surface` / `onSurfaceVariant` / `outlineVariant` / `primaryContainer`…），不要硬编码 hex；硬编码 hex 只允许出现在 `EchoColors` 一处定义里（`theme.dart`，2026-10-16 起 Aurora 删除后为唯一定义处）。
 6. **亮色用 Ink 档**：暗色族状态色直接上暖纸底对比度不足，亮色取 `recordingInk`/`jadeDeep`/`slateInk`/`dangerInk`。
 
 ---
@@ -134,7 +115,8 @@
 - **内容区单列**：与原型一致，宽屏内容区也是一列、限宽居中——
   - 今日页：内容 `maxWidth: 720`（`PageFrame`），页头一行（衬线日期 22px w600 + 日期切换小箭头 + 状态胶囊 + 总结按钮推到行尾；实现是 `FittedBox.scaleDown > ConstrainedBox(minWidth: 可用宽) > min Row(spaceBetween)`——1× 字号下缩放比为 1 日期不缩小，textScaler 2.0 时整行收缩不溢出；不要用定宽 `SizedBox`（恒定缩小）或 `Spacer`（FittedBox 子级无界约束断言））→ 副标题 → 横幅 → 过滤胶囊 → 内联状态卡 → 时间线（`today_page.dart`）；
   - 搜索页：内容 `maxWidth: 720`，搜索框 → 建议行 / 结果列表（`search_page.dart`）；
-  - 设置页：两组分栏，左右各一个 `Expanded`，中缝 32px（`settings_page.dart` 的 `_SettingsColumns`）。
+  - 设置页：两组分栏，左右各一个 `Expanded`，中缝 32px（`settings_page.dart` 的 `_SettingsColumns`）；
+  - 首启引导 / 「设置 → 本机语音模型」页：内容 `maxWidth: 720` 限宽居中（`onboarding_page.dart`、`models_page.dart`；模型页为标准 Scaffold + AppBar，跟随系统亮暗、无整页换肤，2026-10-16 裁决）。
 - **阅读行宽**：Markdown 正文限制 680px 居中（`summary_page.dart`）；片段详情整页限宽 760px（`segment_detail_page.dart`）。
 
 ### 3.3 窄屏骨架（< 840）
@@ -216,14 +198,17 @@
 | 已转写 | `primaryContainer` | `onPrimaryContainer`（唯一带主色底的徽标） |
 | 失败 | `EchoColors.error` 12% alpha | `EchoColors.error` |
 
-### 4.5 光环组件（模型页专属，`aurora.dart`）
+### 4.5 首启引导与模型安装面板（`onboarding_page.dart`、`model_setup_panel.dart`，2026-10-16 按原型重做）
 
-- `AuroraBackground`：深夜底 `#0B0A1A` + 两团单色径向辉光（左上紫 `#3B1F8F`、右下青 `#0E6E8C`，radius 1.1，淡出到 alpha 0）。
-- `AuroraRing`：默认 320px；进度环线宽 = 宽度 × 0.072，圆头；实环之上叠一层同色 `MaskFilter.blur` 辉晕；轨道与内圈是 7–8% 白的细线；外圈 72 段虚线随 24s 慢转，暗示「声音在扩散」——**系统开启「减少动态效果」时不转**（`MediaQuery.maybeDisableAnimationsOf`）。
-- `progress == null` 表示「检查中」，光环做无限慢转。
-- `AuroraText`：光环中心的大号百分比数字，统一 `Aurora.ring` 单色，不用渐变填色。
-- 光环是进度的唯一载体：粗环 + 柔光辉晕 + 大号百分比，单一强调色从头到尾一致。
-- 「实时字幕模型未安装」补全行（`_LiveAsrRow`，`model_setup_panel.dart`，同属模型页极光皮肤的非光环组件）：已装档位但缺实时字幕模型（老安装）时显示在操作区下方——白 5% alpha 底 + `Aurora.hairline` 描边 radius 16 的行块（限宽 520），左 20px `captions` 图标（`Aurora.cyan`），标题 `Aurora.ink` w600、说明（补全体积 + 录音与后处理不受影响）`Aurora.muted`，下方 `AuroraButton` outlined「下载实时字幕模型」（下载中隐藏该行）。
+引导页（隐私说明 → 授权 → 模型下载三步）与「设置 → 本机语音模型」页共用 `ModelSetupPanel`，整页跟随系统亮暗的标准 EchoTheme、内容限宽 720 居中，版式对齐原型 `screens-onboard.jsx` / `screens-settings.jsx` 的 `.ob-steps` / `.envline` / `.tiers` / `.dl-wrap` / `.ob-foot`。「回响 · 极光」整页皮肤（AuroraBackground / AuroraRing / AuroraText / AuroraButton）与逐文件清单已移除（§7.5），下载状态改由聚合进度条承载。颜色一律取 `ColorScheme` 语义角色与 `EchoColors`（§2.8）：琥珀 = 主动（下载按钮、进度条、推荐 tag），青瓷 = 确认 / 成功（环境通过、已装 tag、下载完成）。
+
+- **步骤指示**（`_StepHeader`，原型 .ob-steps）：引导页页头只有三步指示、无返回箭头——20px 圆圈（圈内等宽数字 + tabular figures）+ 步骤名 + 步骤间 40px 发丝线；已完成 = 青瓷对勾 + 青瓷 12% 淡底，当前 = 琥珀描边数字（`scheme.primary`），未来 = 灰（`outlineVariant` 描边 + `onSurfaceVariant`）；青瓷取暗 `jade` / 亮 `jadeDeep`。Semantics 读出「第几步 / 共几步：步骤名」；整行 FittedBox.scaleDown + minWidth（同今日页页头手法），textScaler 2.0 / 长文案整体收缩不溢出。
+- **引导正文与 ob-foot 操作行**：模型步 = 衬线大标题（`headlineSmall` w600 + `EchoFonts.serif`）+ lead（`onSurfaceVariant`）+ `ModelSetupPanel`（`leading` 参数承载「上一步」，`footer` 追加「开始使用」，Key `onboarding-finish`）；「上一步」等弱按钮一律放正文底部（左 quiet 按钮 + spacer + 右主按钮，`_ObFoot` / `_ActionRow`，FittedBox.scaleDown + minWidth 整行缩放不溢出）；步与步 250ms AnimatedSwitcher 过渡。
+- **环境 chips 行**（`_EnvLine` / `_EnvChip`，原型 .envline）：内存 / 剩余空间 / 下载源三枚小胶囊（radius 8 + `outlineVariant` 描边）+ 行尾「重新检查」TextButton（Key `env-recheck`，检查中 / 下载中禁用）；chip 前置 12px 级别图标——ok = 青瓷对勾、warning = 琥珀警（`scheme.primary`）、blocked = 红（`scheme.error`）、检查中 = 12px spinner；Wrap 排布，长 chip 允许折行不横向溢出。
+- **档位卡片**（`_TierCards` / `_TierCard`，原型 .tiers/.tier）：面板宽 ≥640px 三张并排（`IntrinsicHeight` 等高，Row stretch 在无界高度里会断言）、窄屏单列；每张卡 = 档位全名 + 「已安装 / 推荐」小 tag（radius 5、青瓷 / 琥珀 12% 底 + 同色 30–35% 描边，已装 = 青瓷、推荐 = 琥珀）+ 等宽体积（JetBrainsMono + tabular figures）+ 三条要点（11px check 图标 + `onSurfaceVariant` 小字）；选中 = 青瓷 45% alpha 描边 + 8% 淡底，未选中 = `surfaceContainerHigh` 底 + `outlineVariant` 描边，radius 13；下载中锁定切换（onTap 置 null）；Semantics button + selected。
+- **下载进度块**（`_DownloadBlock` / `_ProgressBar`，原型 .dl-wrap/.dl-bar）：`surfaceContainerHigh` 底 + `outlineVariant` 描边 radius 12 的描边块，两行 + 5px 细条——行 1 状态标题（正在下载 / 正在校验 / 已暂停 / 失败）+ 右侧等宽「已收 / 总量」，中间 5px 进度条（`outlineVariant` 轨道 + 琥珀 `scheme.primary` 填充，300ms AnimatedContainer），行 2 速度 · 剩余时间 + 右侧百分比；完成态收敛为一行：青瓷对勾 + 「下载完成 · sha256 校验通过」+ 总量。聚合进度是下载状态的唯一载体；Semantics label + value（已收 / 总量）。
+- **操作行**（`_Actions`）：标准 `FilledButton.icon`（暂停 / 继续 / 重试 / 开始或切换档位下载，Key `model-pause` / `model-resume` / `model-retry` / `model-start`）+ 可选 footer；切换档位时下方给出「新档下载完成后旧档自动删除、期间仍用旧档转写」说明（`onSurfaceVariant` 小字），失败错误用 `scheme.error` 小字（Key `model-error`）。
+- **实时字幕补全行**（`_LiveAsrRow`，保留、已换主题色）：已装档位但缺实时字幕模型（老安装）时显示在操作区下方——`surfaceContainerHigh` 底 + `outlineVariant` 描边 radius 16 的行块，左 20px `captions` 图标（青瓷），标题 `onSurface` w600、说明（补全体积 + 录音与后处理不受影响）`onSurfaceVariant`，下方 `OutlinedButton.icon`「下载实时字幕模型」（Key `live-asr-install`，下载中隐藏该行）。
 
 ### 4.6 按钮
 
@@ -234,7 +219,6 @@
 | 行内/弱操作 | `TextButton` | 「立即处理」、取消、复制链接 |
 | 大开关 | `IconButton.filledTonal` | 录音状态卡的麦克风/停止按钮（录音中底改白 12%） |
 | 播放 | `IconButton.filled` | 片段详情的播放/暂停 |
-| 极光页专属 | `AuroraButton`（自绘胶囊：实心白底 / outlined 白 12% 底 + 细边） | 模型下载与首次引导页（`model_setup_panel.dart`、`onboarding_page.dart`） |
 | 输入框 | `InputDecorationTheme(border: OutlineInputBorder())` | 全局统一描边输入框（`theme.dart`） |
 
 ### 4.7 其他全局约定
@@ -251,7 +235,6 @@
 - **亮色（暖纸灰 `#F1EEE8`）**：白天线下开会、MacBook 常亮桌面的主场景。
 - **暗色（深夜蓝黑 `#14161A`）**：晚上回看「今天干了什么」的场景——产品定位就是「夜里回响成文字」，系统切暗色时 App 自然进入夜色。
 - **例外**：
-  - 模型下载 / 首次引导页整页使用「回响 · 极光」主题（`Aurora.theme` 包裹），无论系统亮暗都是深夜底 + 紫色光环（`aurora.dart`）；
   - 加载中 / 出错的过渡态 `MaterialApp` 只注册亮色主题（`app.dart`）。
 
 ---
@@ -259,11 +242,11 @@
 ## 6. 反例清单（明确不要做）
 
 1. **不要绿色（青瓷一族除外）**——用户明确不喜欢绿色；2026-10-14 裁决：唯一豁免是青瓷一族（`jade #8FBBA9` / 亮色 `jadeDeep #477462`），只用于监听·确认·成功语义，其他任何状态/图表/徽标仍不引入绿色。
-2. **不要双色/多色渐变**——进度环、按钮、文字都不用渐变；进度强调从头到尾单一紫色（`aurora.dart` 的 `ring` 注释）。
+2. **不要双色/多色渐变**——进度条、按钮、文字都不用渐变；进度强调从头到尾单一琥珀（`model_setup_panel.dart` 的 `_ProgressBar` 填充色）。
 3. **不使用 Material 风格设计语言**——AppBar 与 Card 的 elevation 一律 0；容器层级用「1px outlineVariant 描边 + 16–20px 圆角」表达，不用阴影。内容列表用行式 + 留白/发丝线，不用 `Card` 包每一行。`ColorScheme` 只是实现底座（token 的取色通道），不是视觉方向：不接受 Material You 的 tonal 紫灰 tint（见 §2.4 的中和处理）、不用 Material 的投影层级与悬浮感、组件气质一律向「纸面 + 墨 + 发丝线」收敛。
 4. **不要 FAB**——导航只有宽屏侧栏与窄屏底栏，页面内不放悬浮按钮；主要动作用 FilledButton / IconButton.filledTonal 放在固定位置。
 5. **状态色不得当装饰**——2026-10-14 裁决后的语义：琥珀（`recording` 琥珀 `#E2A75C`，亮色文本档 `recordingInk`）= 录制与主动操作；青瓷 = 监听与确认；红（`danger`/`dangerInk`）= 最近删除与危险；靛紫只出现在交互选中态。其余界面保持近乎无彩。
-6. **不要硬编码散落的 hex**——品牌色/状态色只允许在 `EchoColors`（`theme.dart`，含 `speakerPalette` 说话人五色）与 `Aurora`（`aurora.dart`）定义，页面代码一律取 `ColorScheme` 语义角色或 `EchoColors` 常量。
+6. **不要硬编码散落的 hex**——品牌色/状态色只允许在 `EchoColors`（`theme.dart`，含 `speakerPalette` 说话人五色）一处定义，页面代码一律取 `ColorScheme` 语义角色或 `EchoColors` 常量。
 7. **不要让数字跳动**——所有随时间变化的数字必须加 `FontFeature.tabularFigures()`（见 §3.4）。
 8. **不要用暗色 token 直接上亮色**——暗色族状态色（琥珀/青瓷/青灰/红）对暖纸底对比度仅 1.8–2.7:1，亮色一律用对应 Ink 档（`recordingInk`/`jadeDeep`/`slateInk`/`dangerInk`，均 ≥4.5:1）。
 
@@ -313,10 +296,16 @@
 
 原型遗留工件问题（不影响代码）：三级灰 `--ink3 #787E88` 对 surface 仅 3.96:1 低于 AA，**代码侧已用提亮档 `nightFaint #8B929E` 落实**；jade/red/slate 的 dim/line token 与月浸靛青换肤不完整仍是原型工件自身的待修项。
 
-### 7.5 裁决记录（2026-10-14，用户）
+### 7.5 裁决记录
+
+**2026-10-14（用户）**
 
 - **青瓷保留**（「按照原型来做」）：jade `#8FBBA9` = 监听/确认/成功；亮色文本档 jadeDeep `#477462`（对 paper 4.6:1）。
 - **琥珀 = 录制 + 主动**：取代「红橙只属录音中」旧条款；亮色文本档 recordingInk `#8A5F26`、slateInk `#626C7D`、dangerInk `#945151`（全部对 paper ≥4.5:1，WCAG 实测）。
 - **两套品牌字体引入**：NotoSerifSC + JetBrainsMono（pubspec fonts 注册，`EchoFonts` 为唯一定义处）。
 - **说话人五色**：属品牌色定义，集中在 `EchoColors.speakerPalette`（§6 第 6 条的「唯一定义处」规则不豁免、以集中定义满足）。
 - **判定口径（产品层随裁决落码）**：任务意义判定发大模型且每段自动（只发文字）——归置页副标题、隐私流向图、首启文案均已按此口径（privacyFlowLocalDesc 止于「区分说话人」，privacyFlowWhenSummary =「判定每段自动 · 总结在你点击时」）。
+
+**2026-10-16（用户）**
+
+- **「回响 · 极光」皮肤移除**（用户反馈「第一次的模型引导和下载和原型的样式不一样」）：首启引导页与「设置 → 本机语音模型」页按原型回归「灯下誊写」标准主题（整页跟随系统亮暗）；`aurora.dart`（Aurora token、AuroraBackground / AuroraRing / AuroraText / AuroraButton）与逐文件清单全部删除，下载进度改用 5px 聚合进度条，品牌色唯一定义处回到 `theme.dart` 的 `EchoColors`（组件语言见 §4.5）。
