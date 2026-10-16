@@ -1,6 +1,7 @@
 /// LiveHud 组件测试：状态行（青瓷监听点 / 琥珀录制点 + 等宽计时递增）、
 /// 波形、最近两行转写（LiveUtterance 契约）渲染与空态占位、点击恢复主
-/// 窗口回调、暂停原因、停止按钮（监听中=停监听；录制中=+结束本段）。
+/// 窗口回调、暂停原因、停止按钮（监听中=停监听；录制中=+结束本段）、
+/// 整窗拖动手势（pan 起手触发 onStartDrag，tap 路径不触发）。
 library;
 
 import 'package:echo_core/echo_core.dart';
@@ -20,6 +21,7 @@ Future<void> _pump(
   DemoBackend backend, {
   List<Override> extra = const [],
   VoidCallback? onRestoreMain,
+  VoidCallback? onStartDrag,
 
   /// 传入时完全替代 backend.overrides（Riverpod 不允许同一 provider 覆盖
   /// 两次）：HUD 全部依赖都派生自 recorderControllerProvider，spy 类测试
@@ -38,7 +40,9 @@ Future<void> _pump(
         locale: const Locale('zh'),
         localizationsDelegates: AppLocalizations.localizationsDelegates,
         supportedLocales: AppLocalizations.supportedLocales,
-        home: Scaffold(body: LiveHud(onRestoreMain: onRestoreMain ?? () {})),
+        home: Scaffold(
+          body: LiveHud(onRestoreMain: onRestoreMain ?? () {}, onStartDrag: onStartDrag),
+        ),
       ),
     ),
   );
@@ -140,6 +144,37 @@ void main() {
     expect(restored, 2);
   });
 
+  testWidgets('整窗拖动：位移超 touch slop 触发一次 onStartDrag；原地单击不触发', (tester) async {
+    final backend = DemoBackend();
+    var drags = 0;
+    var restored = 0;
+    await _pump(tester, backend, onRestoreMain: () => restored++, onStartDrag: () => drags++);
+
+    // 原地单击 HUD 内容区：tap 在竞技场胜出 → 恢复主窗，不触发拖动。
+    await tester.tap(find.text('实时转写将在后处理完成后生成'));
+    expect(restored, 1);
+    expect(drags, 0);
+
+    // 拖动 HUD 内容区：down 后分步 moveBy——slop 内不动，超过 slop 后
+    // pan 胜出，恰好触发一次拖动回调；up 时 tap 已被否决（不误触恢复）。
+    var gesture = await tester.startGesture(tester.getCenter(find.byKey(const Key('live-hud'))));
+    await gesture.moveBy(const Offset(6, 6)); // touch slop（18）内，pan 未胜出。
+    expect(drags, 0);
+    await gesture.moveBy(const Offset(30, 30)); // 超过 slop，pan 胜出。
+    await gesture.up();
+    await tester.pump();
+    expect(drags, 1);
+    expect(restored, 1);
+
+    // 从按钮上起手拖动：整窗可拖，同样触发（按钮 tap 被竞技场否决）。
+    gesture = await tester.startGesture(tester.getCenter(find.byKey(const Key('hud-restore'))));
+    await gesture.moveBy(const Offset(0, 40));
+    await gesture.up();
+    await tester.pump();
+    expect(drags, 2);
+    expect(restored, 1);
+  });
+
   testWidgets('监听中：只有「停止监听」按钮，点击后停止监听', (tester) async {
     final backend = DemoBackend();
     final spy = _SpyRecorderController(backend.recorder);
@@ -165,10 +200,12 @@ void main() {
   testWidgets('录制中：「结束本段」+「停止监听」两个按钮，动作各自生效', (tester) async {
     final backend = DemoBackend();
     final spy = _SpyRecorderController(backend.recorder);
+    var drags = 0;
     await _pump(
       tester,
       backend,
       overridesOnly: [recorderControllerProvider.overrideWithValue(spy)],
+      onStartDrag: () => drags++,
     );
 
     backend.recorder.debugSetStatus(
@@ -190,6 +227,9 @@ void main() {
     await tester.tap(find.byKey(const Key('hud-stop-listening')));
     await tester.pumpAndSettle();
     expect(spy.stopListeningCalls, 1);
+
+    // 按钮点击是 tap 路径（原地松手），不触发整窗拖动。
+    expect(drags, 0);
 
     // 收尾：回 stopped 清掉演示定时器。
     backend.recorder.debugSetStatus(RecorderStatus.stopped);

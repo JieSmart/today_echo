@@ -1,5 +1,7 @@
 /// 录制 HUD 小窗：主窗口收起后的常驻迷你界面（监听 / 录制状态 + 波形 +
-/// 最近两行转写 + 停止按钮 + 「打开主窗口」）。整个 HUD 可点击恢复主窗口。
+/// 最近两行转写 + 停止按钮 + 「打开主窗口」）。整个 HUD 可点击恢复主窗口，
+/// 也可整窗拖动（[onStartDrag] 在 pan 起手时触发 AppKit 的
+/// performWindowDragWithEvent:，去边框后无标题栏的替代移动方式）。
 ///
 /// 视觉遵循 DESIGN.md「灯下誊写」：暗色用 surfaceDark 底 + lineSoft 描边
 /// radius 16，亮色用 paper 底 + paperHairline 描边；无投影。语义色严格按
@@ -34,10 +36,14 @@ const _dotSize = 8.0;
 
 /// 录制 HUD 小窗。
 final class LiveHud extends ConsumerStatefulWidget {
-  const LiveHud({super.key, required this.onRestoreMain});
+  const LiveHud({super.key, required this.onRestoreMain, this.onStartDrag});
 
   /// 点击 HUD（或「打开主窗口」按钮）后恢复主窗口的回调。
   final VoidCallback onRestoreMain;
+
+  /// 拖动（pan）起手回调：触发整窗拖动（HUD 去系统边框后无标题栏，
+  /// 整窗可拖是唯一的移动方式，接线见 ui/hud_window_root.dart）。
+  final VoidCallback? onStartDrag;
 
   @override
   ConsumerState<LiveHud> createState() => _LiveHudState();
@@ -163,6 +169,13 @@ final class _LiveHudState extends ConsumerState<LiveHud> with SingleTickerProvid
       child: GestureDetector(
         key: const Key('live-hud'),
         onTap: widget.onRestoreMain,
+        // 整窗拖动：位移超过 touch slop 后 pan 在手势竞技场胜出，触发
+        // 窗口拖动（performWindowDragWithEvent:）。竞技场语义：
+        // 原地松手 → tap 胜出 → 恢复主窗（onTap，不触发拖动）；位移超
+        // slop → pan 胜出 → tap 被否决（拖动路径不会误触恢复）；按钮自身
+        // 的 tap（结束本段 / 停止监听 / 打开主窗口）在无位移时照常胜出，
+        // 从按钮上起手拖动也会拖窗——整窗可拖，符合需求。
+        onPanStart: (_) => widget.onStartDrag?.call(),
         child: AnimatedContainer(
           duration: const Duration(milliseconds: 150),
           margin: const EdgeInsets.all(6),
