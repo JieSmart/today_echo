@@ -49,7 +49,11 @@ final class LiveHud extends ConsumerStatefulWidget {
   ConsumerState<LiveHud> createState() => _LiveHudState();
 }
 
-final class _LiveHudState extends ConsumerState<LiveHud> with SingleTickerProviderStateMixin {
+// 呼吸控制器随录制状态反复建/拆（停止后再录制要建第二个），必须用
+// TickerProviderStateMixin：SingleTickerProviderStateMixin 一生只发一个
+// ticker，旧控制器 dispose 后也不重置，第二次建即抛 multiple tickers。
+final class _LiveHudState extends ConsumerState<LiveHud>
+    with TickerProviderStateMixin {
   Timer? _ticker;
   AnimationController? _breath;
   bool _hovered = false;
@@ -81,8 +85,10 @@ final class _LiveHudState extends ConsumerState<LiveHud> with SingleTickerProvid
 
     final shouldBreath = recording && !MediaQuery.disableAnimationsOf(context);
     if (shouldBreath && _breath == null) {
-      _breath = AnimationController(vsync: this, duration: const Duration(milliseconds: 900))
-        ..repeat(reverse: true);
+      _breath = AnimationController(
+        vsync: this,
+        duration: const Duration(milliseconds: 900),
+      )..repeat(reverse: true);
     } else if (!shouldBreath && _breath != null) {
       final controller = _breath!;
       _breath = null;
@@ -120,7 +126,8 @@ final class _LiveHudState extends ConsumerState<LiveHud> with SingleTickerProvid
     final l10n = AppLocalizations.of(context)!;
     final scheme = Theme.of(context).colorScheme;
     final dark = Theme.of(context).brightness == Brightness.dark;
-    final status = ref.watch(recorderStatusProvider).value ?? RecorderStatus.stopped;
+    final status =
+        ref.watch(recorderStatusProvider).value ?? RecorderStatus.stopped;
     _syncAnimation(status);
 
     // 语义色按 §2.8：录制 = 琥珀（亮色用 Deep/Ink 档保对比度），
@@ -136,7 +143,10 @@ final class _LiveHudState extends ConsumerState<LiveHud> with SingleTickerProvid
       ),
       RecorderPhase.listening => (
         l10n.recorderListening,
-        _dot(dark ? EchoColors.jade : EchoColors.jadeDeep, scheme.outlineVariant),
+        _dot(
+          dark ? EchoColors.jade : EchoColors.jadeDeep,
+          scheme.outlineVariant,
+        ),
         dark ? EchoColors.jade : EchoColors.jadeDeep,
       ),
       RecorderPhase.paused => (
@@ -154,8 +164,11 @@ final class _LiveHudState extends ConsumerState<LiveHud> with SingleTickerProvid
     // 最近两行转写（时间升序，取末尾两条）；空流时显示占位文案。
     // LiveUtterance 契约落地后取 .text；HUD 单行省略，partial 行尾不加
     // 光标（紧凑窗省空间，主窗时间线负责完整呈现）。
-    final utterances = ref.watch(liveTranscriptProvider).value ?? const <LiveUtterance>[];
-    final recent = utterances.length > 2 ? utterances.sublist(utterances.length - 2) : utterances;
+    final utterances =
+        ref.watch(liveTranscriptProvider).value ?? const <LiveUtterance>[];
+    final recent = utterances.length > 2
+        ? utterances.sublist(utterances.length - 2)
+        : utterances;
     final lines = [for (final u in recent) u.text];
 
     final borderColor = _hovered
@@ -200,15 +213,20 @@ final class _LiveHudState extends ConsumerState<LiveHud> with SingleTickerProvid
                         title,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: Theme.of(context).textTheme.titleSmall
-                            ?.copyWith(color: scheme.onSurface, fontWeight: FontWeight.w600),
+                        style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                          color: scheme.onSurface,
+                          fontWeight: FontWeight.w600,
+                        ),
                       ),
                     ),
-                    if (status.phase == RecorderPhase.recording && status.segmentStartedAt != null)
+                    if (status.phase == RecorderPhase.recording &&
+                        status.segmentStartedAt != null)
                       Text(
                         // clock.now()：走 package:clock 的 zone clock，测试
                         // （fakeAsync）里随 pump 推进，可断言计时递增。
-                        formatDuration(clock.now().difference(status.segmentStartedAt!)),
+                        formatDuration(
+                          clock.now().difference(status.segmentStartedAt!),
+                        ),
                         key: const Key('hud-timer'),
                         style: Theme.of(context).textTheme.titleLarge?.copyWith(
                           color: accentText,
@@ -227,7 +245,9 @@ final class _LiveHudState extends ConsumerState<LiveHud> with SingleTickerProvid
                 // ③ 最近两行转写（降级：空流时占位文案）；暂停时优先显示
                 // 暂停原因一行小字（HUD 不展示波形，原因要留在视野里）。
                 Expanded(
-                  child: status.phase == RecorderPhase.paused && status.pauseReason != null
+                  child:
+                      status.phase == RecorderPhase.paused &&
+                          status.pauseReason != null
                       ? Text(
                           l10n.pauseReason(status.pauseReason!),
                           maxLines: 2,
@@ -289,11 +309,16 @@ final class _LiveHudState extends ConsumerState<LiveHud> with SingleTickerProvid
                               key: const Key('hud-finish-segment'),
                               style: TextButton.styleFrom(
                                 visualDensity: VisualDensity.compact,
-                                padding: const EdgeInsets.symmetric(horizontal: 8),
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 8,
+                                ),
                                 foregroundColor: scheme.onSurfaceVariant,
                               ),
-                              onPressed: () =>
-                                  unawaited(ref.read(recorderControllerProvider).finishSegment()),
+                              onPressed: () => unawaited(
+                                ref
+                                    .read(recorderControllerProvider)
+                                    .finishSegment(),
+                              ),
                               icon: Icon(
                                 LucideIcons.square,
                                 size: 14,
@@ -306,11 +331,16 @@ final class _LiveHudState extends ConsumerState<LiveHud> with SingleTickerProvid
                               key: const Key('hud-stop-listening'),
                               style: TextButton.styleFrom(
                                 visualDensity: VisualDensity.compact,
-                                padding: const EdgeInsets.symmetric(horizontal: 8),
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 8,
+                                ),
                                 foregroundColor: scheme.onSurface,
                               ),
-                              onPressed: () =>
-                                  unawaited(ref.read(recorderControllerProvider).stopListening()),
+                              onPressed: () => unawaited(
+                                ref
+                                    .read(recorderControllerProvider)
+                                    .stopListening(),
+                              ),
                               icon: Icon(
                                 LucideIcons.circleStop,
                                 size: 14,

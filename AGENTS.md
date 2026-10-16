@@ -32,6 +32,7 @@ pub workspace，单 `pubspec.lock`：`apps/today_echo`（Android + macOS App：�
 - InkWell 需要 Material 祖先，没有就点击静默失效。
 - 桌面 840px 断点起双栏；textScaler 2.0、窄宽度不溢出是验收口径。
 - window_manager 开不了第二个窗口（HUD 已改走官方 windowing API 独立窗，见 CONTRIBUTING「多窗口备注」）；setAsFrameless 不可逆。
+- AnimationController 会随状态反复建/拆的 State 必须用 TickerProviderStateMixin：Single 版一生只发一个 ticker（旧控制器 dispose 后也不重置），第二次建即抛 multiple tickers。
 
 ---
 轨道就这一条：本机跑、安静纸感、文字不出设备、main 只收验收过的合并。轨道之内，细节你定。
