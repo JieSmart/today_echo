@@ -344,6 +344,71 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('下载完成 · sha256 校验通过'), findsOneWidget);
     });
+
+    testWidgets('速度与剩余时间按 0.5 秒节流，进度与字节计数保持实时', (tester) async {
+      final manager = SnapshotScriptManager([
+        // t=0：1 KB/s，剩余 16 分 40 秒。
+        (
+          ModelDownloadSnapshot(
+            tier: ModelTier.medium,
+            source: DownloadSource.github,
+            bytesPerSecond: 1000,
+            files: [file(SpeechModelKind.asr, 'b.onnx', FileState.downloading)],
+          ),
+          const Duration(milliseconds: 100),
+        ),
+        // t=100ms：2 KB/s，剩余 4 分 10 秒。
+        (
+          ModelDownloadSnapshot(
+            tier: ModelTier.medium,
+            source: DownloadSource.github,
+            bytesPerSecond: 2000,
+            files: [file(SpeechModelKind.asr, 'b.onnx', FileState.downloading, received: 500000)],
+          ),
+          const Duration(milliseconds: 800),
+        ),
+        // t=900ms：收尾（已完成），流结束进入完成态。
+        (
+          ModelDownloadSnapshot(
+            tier: ModelTier.medium,
+            source: DownloadSource.github,
+            bytesPerSecond: 10000,
+            files: [file(SpeechModelKind.asr, 'b.onnx', FileState.done, received: 1000000)],
+          ),
+          Duration.zero,
+        ),
+      ]);
+      await pumpModels(tester, manager);
+      await tapVisible(tester, find.byKey(const Key('model-start')));
+
+      // 首个快照直接显示。
+      await tester.pump();
+      expect(find.textContaining('16 分 40 秒'), findsOneWidget);
+
+      // 新快照到达（t=100ms 后）：进度行与清单的已收字节实时更新，
+      // 但速度文字仍显示旧值。
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(
+        find.descendant(
+          of: find.byKey(const Key('model-file-0')),
+          matching: find.textContaining('500 KB'),
+        ),
+        findsOneWidget,
+      );
+      expect(find.textContaining('16 分 40 秒'), findsOneWidget);
+      expect(find.textContaining('4 分 10 秒'), findsNothing);
+
+      // 500ms 节流窗口过后才上屏。
+      await tester.pump(const Duration(milliseconds: 500));
+      expect(find.textContaining('4 分 10 秒'), findsOneWidget);
+      expect(find.textContaining('16 分 40 秒'), findsNothing);
+
+      // 收尾：显式推进到脚本结束（pumpAndSettle 只在有排帧时推进时钟），
+      // 流完成后进入完成态，节流定时器随行销毁，不悬挂。
+      await tester.pump(const Duration(milliseconds: 500));
+      await tester.pumpAndSettle();
+      expect(find.text('下载完成 · sha256 校验通过'), findsOneWidget);
+    });
   });
 
   group('ModelSetupController', () {

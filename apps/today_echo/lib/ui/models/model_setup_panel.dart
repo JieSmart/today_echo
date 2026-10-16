@@ -9,6 +9,8 @@
 /// （环境通过、当前档 tag、下载完成、已完成的文件行），整页跟随系统亮暗。
 library;
 
+import 'dart:async';
+
 import 'package:echo_core/echo_core.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -624,13 +626,84 @@ final class _DownloadBlock extends StatelessWidget {
                   _ProgressBar(value: snap.fraction),
                   if (speedLine != null) ...[
                     const SizedBox(height: 6),
-                    line(speedLine, '${(snap.fraction * 100).round()}%'),
+                    // 只有「速度 · 剩余时间」做 0.5s 节流（数值变化太快晃眼）；
+                    // 进度条、字节计数与百分比仍每个快照实时。
+                    Row(
+                      children: [
+                        Expanded(
+                          child: _SpeedLine(text: speedLine, style: lineStyle),
+                        ),
+                        const SizedBox(width: 12),
+                        Text('${(snap.fraction * 100).round()}%', style: monoStyle),
+                      ],
+                    ),
                   ],
                 ],
               ),
       ),
     );
   }
+}
+
+/// 「速度 · 剩余时间」行：0.5s 节流上屏。
+///
+/// 新快照只更新缓存，不立即重绘；一次性 [Timer] 在 500ms 后把最近一次的
+/// 值上屏（值没变不重排，因此不会卡住 pumpAndSettle）。首次显示（挂载时）
+/// 直接显示当前值，不做节流。
+final class _SpeedLine extends StatefulWidget {
+  const _SpeedLine({required this.text, required this.style});
+
+  final String text;
+  final TextStyle? style;
+
+  @override
+  State<_SpeedLine> createState() => _SpeedLineState();
+}
+
+final class _SpeedLineState extends State<_SpeedLine> {
+  static const _throttle = Duration(milliseconds: 500);
+
+  String _shown = '';
+  String? _pending;
+  Timer? _timer;
+
+  @override
+  void initState() {
+    super.initState();
+    _shown = widget.text;
+  }
+
+  @override
+  void didUpdateWidget(_SpeedLine oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.text == _shown) {
+      // 值回到当前显示：取消还没上屏的更新，避免多余重绘。
+      _pending = null;
+      _timer?.cancel();
+      _timer = null;
+      return;
+    }
+    _pending = widget.text;
+    _timer ??= Timer(_throttle, _flush);
+  }
+
+  void _flush() {
+    _timer = null;
+    final pending = _pending;
+    _pending = null;
+    if (pending == null || pending == _shown) return;
+    setState(() => _shown = pending);
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) =>
+      Text(_shown, style: widget.style, maxLines: 1, overflow: TextOverflow.ellipsis);
 }
 
 /// 5px 细进度条：琥珀填充、发丝线轨道（原型 .dl-bar）。
