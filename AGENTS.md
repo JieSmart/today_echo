@@ -21,7 +21,7 @@ pub workspace，单 `pubspec.lock`：`apps/today_echo`（Android + macOS App：�
 
 ## 基调与红线
 
-- 视觉基调「灯下誊写」：安静纸感，描边块 + 行式列表 + 留白，不用 Material 默认设计语言；颜色是状态不是装饰（琥珀 = 录制与主动、青瓷 = 监听/确认、靛紫只做交互态），无绿色系（青瓷是唯一豁免）、无多色渐变，色值只从 EchoColors/Aurora token 取。交互基准是 `docs/今日回响 产品设计原型/`，冲突以 DESIGN.md §7.5 裁决台账为准。
+- 视觉基调「灯下誊写」：安静纸感，描边块 + 行式列表 + 留白，不用 Material 默认设计语言；颜色是状态不是装饰（琥珀 = 录制与主动、青瓷 = 监听/确认），无绿色系（青瓷是唯一豁免）、无多色渐变，色值只从 EchoColors token 取。交互基准是 `docs/今日回响 产品设计原型/`，冲突以 DESIGN.md §7.5 裁决台账为准。
 - l10n 只改 `.arb` 源文件（中英两份）；`app_localizations*.dart` 是生成物，不手改。
 - LLM 层是 Claude 协议（Anthropic Messages 兼容）：baseUrl 记得带 `/v1`；maxTokens 给足（≥128000），thinking 块吃满预算会得到空 content。
 - 模型文件、录音文件、生成目录不进库。
@@ -31,7 +31,7 @@ pub workspace，单 `pubspec.lock`：`apps/today_echo`（Android + macOS App：�
 - FittedBox 子级必须自然宽（定宽子级被恒定缩小）；行式条目折行用 Wrap 不用 Row。
 - InkWell 需要 Material 祖先，没有就点击静默失效。
 - 桌面 840px 断点起双栏；textScaler 2.0、窄宽度不溢出是验收口径。
-- window_manager 开不了第二个窗口（HUD 走主窗收起方案）；setAsFrameless 不可逆。
+- window_manager 开不了第二个窗口（HUD 已改走官方 windowing API 独立窗，见 CONTRIBUTING「多窗口备注」）；setAsFrameless 不可逆。
 
 ---
 轨道就这一条：本机跑、安静纸感、文字不出设备、main 只收验收过的合并。轨道之内，细节你定。
