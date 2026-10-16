@@ -89,7 +89,7 @@
 | `Aurora.warn` | `#FFC46B` | 警告 |
 | `Aurora.danger` | `#FF6B7D` | 危险 |
 
-（`Aurora.cyan` `#4FD1E8` 不做强调色，只用于「通过/完成」对勾：模型页环境检查 `CheckLevel.ok` 与文件下载完成的 check 图标，`model_setup_panel.dart` / `onboarding_page.dart`。）
+（`Aurora.cyan` `#4FD1E8` 不做强调色，只用于「通过/完成」类图标：模型页环境检查 `CheckLevel.ok` 与文件下载完成的 check 对勾、实时字幕补全行的 captions 图标（`_LiveAsrRow`），`model_setup_panel.dart` / `onboarding_page.dart`。）
 
 ### 2.7 品牌字体（`EchoFonts`，2026-10-14 引入）
 
@@ -183,10 +183,19 @@
 
 开始监听后弹出的常驻迷你窗（300×250，官方实验性 windowing API 独立窗口，非主窗收起）：
 
-- 结构：状态行（8px 状态点 + 标题 + 录制中的等宽大号计时）→ 26px 实时电平波形 → 最近两行转写（`LiveUtterance.text`，空流占位文案；暂停时改为暂停原因）→ 右下「打开主窗口」按钮；整块可点恢复主窗。
+- 结构：状态行（8px 状态点 + 标题 + 录制中的等宽大号计时）→ 26px 实时电平波形 → 最近两行转写（`LiveUtterance.text`，来自引擎的流式识别、时间升序取末尾两条；单行省略、partial 行尾不加光标——紧凑窗省空间，完整时间线在主窗「今天」页；空时占位文案；暂停时改为暂停原因）→ 右下「打开主窗口」按钮；整块可点恢复主窗。
 - 视觉：暗色 `surfaceDark` 底 + `lineSoft` 描边 radius 16，亮色 `paper` 底 + `paperHairline` 描边，无投影；HUD 窗常暗色（自带 MaterialApp 壳）。
 - 语义色同 §2.8：琥珀只出现在录制点 / 录制计时，青瓷只出现在监听点。
 - **窗口限制（2026-10-15 裁决，用户接受）**：windowing API 无 alwaysOnTop——HUD 不能置顶，会被其他应用遮挡；无透明 / 精确定位（位置由系统摆放）。satellite 类型在 macOS 未实现，HUD 用 regular 独立窗口（不跟随主窗）。
+
+### 4.2.2 「今天」页录制中的片段卡 LiveClip（`today_page.dart` `_LiveClip`，原型 .clip.is-live）
+
+时间线顶部的正在录制片段卡，实时字幕的主呈现处（HUD 只取末尾两行，这里负责完整近况）：
+
+- 容器与结构：琥珀 6% alpha 底 + 45% alpha 琥珀描边、radius 14（`EchoColors.recording`，录制语义见 §2.8）——等宽时钟（tabular figures，文字放大 200% 时先省略、保行不溢出）+ `LiveBadge`（琥珀 13% 底小胶囊 + 5px 琥珀点，`triage_badge.dart`）→ 等宽计时（w600 + tabular）→ 28px `LiveWaveform` → 实时转写行 → 说明行（13px mic 图标 + `onSurfaceVariant` 小字）。
+- **转写行数上限**：行数随片段时长无上限增长，卡内只显示最近 **6 行**（`maxVisibleLines`，`today_page.dart`；完整文字稿在片段详情页）。HUD 同理只取末尾两行。
+- 转写行（`_LiveTranscriptLine`，原型 TLine）：等宽时间戳（tabular）+ 说话人标签（`surfaceContainerHigh` 底 radius 5、字色取 `speakerPalette` 循环；实时阶段一律「说话人 1」，分离在录完后做）+ 文本；**partial 行用正文色（更亮）+ 末尾闪烁光标**（`_BlinkingCaret`），已定稿行用 `onSurfaceVariant`。
+- 实时字幕模型未安装（老安装未补全）且没有字幕行时，说明行从「实时转写中…」改为补全指引「实时字幕未启用：模型未安装，可在「设置 → 本机语音模型」补全。」（`liveTranscriptUnavailable`）；已有行（真实识别 / Demo 脚本模拟）则保持原说明。
 
 ### 4.3 行式列表
 
@@ -213,6 +222,7 @@
 - `progress == null` 表示「检查中」，光环做无限慢转。
 - `AuroraText`：光环中心的大号百分比数字，统一 `Aurora.ring` 单色，不用渐变填色。
 - 光环是进度的唯一载体：粗环 + 柔光辉晕 + 大号百分比，单一强调色从头到尾一致。
+- 「实时字幕模型未安装」补全行（`_LiveAsrRow`，`model_setup_panel.dart`，同属模型页极光皮肤的非光环组件）：已装档位但缺实时字幕模型（老安装）时显示在操作区下方——白 5% alpha 底 + `Aurora.hairline` 描边 radius 16 的行块（限宽 520），左 20px `captions` 图标（`Aurora.cyan`），标题 `Aurora.ink` w600、说明（补全体积 + 录音与后处理不受影响）`Aurora.muted`，下方 `AuroraButton` outlined「下载实时字幕模型」（下载中隐藏该行）。
 
 ### 4.6 按钮
 
