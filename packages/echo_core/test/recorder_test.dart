@@ -227,6 +227,48 @@ void main() {
     });
   });
 
+  group('手动结束片段（finishSegment）', () {
+    test('录制中结束：裁尾静音、落库、回监听，后续人声再开新段', () async {
+      final h = _Harness();
+      h.listenStatus();
+      await h.recorder.startListening();
+      await _feed(h, speechSamples(8192)); // 恰好 16 帧触发（预录 8192）
+      await _feed(h, speechSamples(1024)); // 人声推进到 9216
+      await _feed(h, silenceSamples(165376)); // 静音超 tailKeep(10s) 但远未到静音超时
+      expect(h.recorder.current.phase, RecorderPhase.recording);
+      await h.recorder.finishSegment();
+      expect(h.recorder.current.phase, RecorderPhase.listening);
+      final saved = await _saved(h);
+      expect(saved, hasLength(1));
+      // 与静音超时同口径：人声 9216 + 尾部保留 160000（静音 165376 > tailKeep）。
+      expect(saved.single.duration, _samplesToDuration(9216 + 160000));
+      expect(saved.single.status, ProcessingStatus.recorded);
+      // 监听未打断：再次人声触发新片段。
+      await _feed(h, speechSamples(8192));
+      expect(h.recorder.current.phase, RecorderPhase.recording);
+      expect(h.writer.openedIds, hasLength(2));
+    });
+
+    test('监听中（未在录音）是空操作', () async {
+      final h = _Harness();
+      h.listenStatus();
+      await h.recorder.startListening();
+      await _feed(h, silenceSamples(1024));
+      await h.recorder.finishSegment();
+      expect(h.recorder.current.phase, RecorderPhase.listening);
+      expect(await _saved(h), isEmpty);
+    });
+
+    test('停止态是空操作', () async {
+      final h = _Harness();
+      await h.recorder.startListening();
+      await h.recorder.stopListening();
+      await h.recorder.finishSegment();
+      expect(h.recorder.current.phase, RecorderPhase.stopped);
+      expect(await _saved(h), isEmpty);
+    });
+  });
+
   group('磁盘空间', () {
     test('开始监听时磁盘不足则暂停并给出原因，恢复后可继续', () async {
       final h = _Harness(freeBytes: 50 * _mb);

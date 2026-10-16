@@ -195,6 +195,12 @@ final class DemoRecorderController implements RecorderController {
     _emit(const RecorderStatus(phase: RecorderPhase.listening));
   }
 
+  @override
+  Future<void> finishSegment() async {
+    // 模拟手动收尾当前片段：回到监听（转写脚本由 _emit 自动停播清屏）。
+    _emit(const RecorderStatus(phase: RecorderPhase.listening));
+  }
+
   /// 测试辅助：直接设置状态。
   void debugSetStatus(RecorderStatus status) => _emit(status);
 

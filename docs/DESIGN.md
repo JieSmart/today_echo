@@ -181,12 +181,13 @@
 
 ### 4.2.1 录制 HUD 小窗（`ui/hud/live_hud.dart`，独立窗口形态）
 
-开始监听后弹出的常驻迷你窗（300×250，官方实验性 windowing API 独立窗口，非主窗收起）：
+开始监听后弹出的常驻迷你窗（300×250，官方实验性 windowing API 独立窗口，非主窗收起；无系统标题栏与边框——经 `windowHandle` + objc `setStyleMask:` 改 Borderless，见 `hud_window_root.dart`，只剩自绘圆角纸面）：
 
-- 结构：状态行（8px 状态点 + 标题 + 录制中的等宽大号计时）→ 26px 实时电平波形 → 最近两行转写（`LiveUtterance.text`，来自引擎的流式识别、时间升序取末尾两条；单行省略、partial 行尾不加光标——紧凑窗省空间，完整时间线在主窗「今天」页；空时占位文案；暂停时改为暂停原因）→ 右下「打开主窗口」按钮；整块可点恢复主窗。
+- 结构：状态行（8px 状态点 + 标题 + 录制中的等宽大号计时）→ 26px 实时电平波形 → 最近两行转写（`LiveUtterance.text`，来自引擎的流式识别、时间升序取末尾两条；单行省略、partial 行尾不加光标——紧凑窗省空间，完整时间线在主窗「今天」页；空时占位文案；暂停时改为暂停原因）→ 底部按钮行；整块可点恢复主窗。
+- 底部按钮行：左侧停止按钮组 + 右侧「打开主窗口」。监听 / 暂停中只有「停止监听」（`circleStop` 图标，`onSurface`）；录制中多一枚「结束本段」（`square` 图标，`onSurfaceVariant`，收尾当前片段不打断监听）。停止按钮组包 Wrap（textScaler 放大按按钮折行，不横向溢出）。
 - 视觉：暗色 `surfaceDark` 底 + `lineSoft` 描边 radius 16，亮色 `paper` 底 + `paperHairline` 描边，无投影；HUD 窗常暗色（自带 MaterialApp 壳）。
 - 语义色同 §2.8：琥珀只出现在录制点 / 录制计时，青瓷只出现在监听点。
-- **窗口限制（2026-10-15 裁决，用户接受）**：windowing API 无 alwaysOnTop——HUD 不能置顶，会被其他应用遮挡；无透明 / 精确定位（位置由系统摆放）。satellite 类型在 macOS 未实现，HUD 用 regular 独立窗口（不跟随主窗）。
+- **窗口限制（2026-10-15 裁决，用户接受）**：windowing API 无 alwaysOnTop——HUD 不能置顶，会被其他应用遮挡；无透明 / 精确定位（位置由系统摆放）。satellite 类型在 macOS 未实现，HUD 用 regular 独立窗口（不跟随主窗）。去系统边框（2026-10-16）追加取舍：无系统红叉（关闭走「停止监听」，状态回 stopped 自动销毁窗）、不可拖边缩放（固定 300×250）、不可拖标题栏移动。
 
 ### 4.2.2 「今天」页录制中的片段卡 LiveClip（`today_page.dart` `_LiveClip`，原型 .clip.is-live）
 

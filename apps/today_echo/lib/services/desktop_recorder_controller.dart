@@ -63,6 +63,12 @@ final class DesktopRecorderController implements RecorderController {
     _statusController.add(RecorderStatus.stopped);
   }
 
+  @override
+  Future<void> finishSegment() async {
+    // 无引擎（停止/暂停）时引擎侧本就是空操作，直接短路。
+    await _engine?.recorder.finishSegment();
+  }
+
   /// 设置变化后重建引擎（监听中会先收尾当前片段再以新配置启动）。
   Future<void> rebuildEngine() async {
     if (_engine == null || _rebuilding) {

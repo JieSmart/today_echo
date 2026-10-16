@@ -121,6 +121,12 @@ abstract interface class RecorderController {
 
   Future<void> startListening();
   Future<void> stopListening();
+
+  /// 结束当前录音片段但继续监听（不打断监听，下一次人声会再触发新片段）。
+  ///
+  /// 录制中调用时按静音超时同样的口径收尾（裁尾部静音）并回到 listening；
+  /// 未在录制（listening / paused / stopped）时是空操作。
+  Future<void> finishSegment();
 }
 
 /// 后处理（降噪 → 转写 → 说话人分离）的进度。

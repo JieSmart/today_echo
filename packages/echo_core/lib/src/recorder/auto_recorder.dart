@@ -6,6 +6,7 @@
 /// - 连续静音超过阈值（默认 5 分钟）结束片段，并裁掉尾部多余静音，只保留最后一次人声后
 ///   tailKeep（默认 10 秒，与静音超时取较小值）；
 /// - 单段超过 maxSegment（默认 60 分钟）时无缝切到新文件：不再需要触发防抖，也不丢样本；
+/// - finishSegment 手动结束当前片段（同静音超时的收尾口径），不打断监听；
 /// - 磁盘剩余空间低于 [minFreeBytes] 时暂停监听并给出原因（开始监听时与每次开新片段前检查）；
 /// - 输入流结束（如 WAV 读完）时收尾当前片段；
 /// - 写盘异常时结束本段并把片段标记为 failed，不崩溃。
@@ -198,6 +199,20 @@ final class AutoRecorder implements RecorderController {
     }
     _emitZeroLevel();
     _setStatus(RecorderStatus.stopped);
+  }
+
+  @override
+  Future<void> finishSegment() async {
+    if (!_active || !_recording) {
+      return;
+    }
+    // 先等在途帧处理完（与 stopListening 同样的排队语义）：期间片段可能
+    // 已因静音超时 / 写盘失败自行结束，复查 _recording 再收尾。
+    await _chain;
+    if (!_active || !_recording) {
+      return;
+    }
+    await _endSegment();
   }
 
   // ---------------------------------------------------------------------------

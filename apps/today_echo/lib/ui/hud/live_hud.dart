@@ -1,5 +1,5 @@
 /// 录制 HUD 小窗：主窗口收起后的常驻迷你界面（监听 / 录制状态 + 波形 +
-/// 最近两行转写 + 「打开主窗口」）。整个 HUD 可点击恢复主窗口。
+/// 最近两行转写 + 停止按钮 + 「打开主窗口」）。整个 HUD 可点击恢复主窗口。
 ///
 /// 视觉遵循 DESIGN.md「灯下誊写」：暗色用 surfaceDark 底 + lineSoft 描边
 /// radius 16，亮色用 paper 底 + paperHairline 描边；无投影。语义色严格按
@@ -260,23 +260,69 @@ final class _LiveHudState extends ConsumerState<LiveHud> with SingleTickerProvid
                           ],
                         ),
                 ),
-                // ④ 底部按钮行：恢复主窗口（点 HUD 本体等效）。
-                Align(
-                  alignment: Alignment.centerRight,
-                  child: TextButton.icon(
-                    key: const Key('hud-restore'),
-                    style: TextButton.styleFrom(
-                      visualDensity: VisualDensity.compact,
-                      foregroundColor: scheme.onSurfaceVariant,
+                // ④ 底部按钮行：左侧停止按钮组（监听中只有「停止监听」；
+                // 录制中加「结束本段」=收尾当前片段不打断监听），右侧恢复
+                // 主窗口（点 HUD 本体等效）。停止按钮包 Wrap：textScaler
+                // 放大时按按钮折行，不横向溢出（300 紧凑窗）。
+                Row(
+                  children: [
+                    Expanded(
+                      child: Wrap(
+                        spacing: 6,
+                        runSpacing: 4,
+                        children: [
+                          if (status.phase == RecorderPhase.recording)
+                            TextButton.icon(
+                              key: const Key('hud-finish-segment'),
+                              style: TextButton.styleFrom(
+                                visualDensity: VisualDensity.compact,
+                                padding: const EdgeInsets.symmetric(horizontal: 8),
+                                foregroundColor: scheme.onSurfaceVariant,
+                              ),
+                              onPressed: () =>
+                                  unawaited(ref.read(recorderControllerProvider).finishSegment()),
+                              icon: Icon(
+                                LucideIcons.square,
+                                size: 14,
+                                semanticLabel: l10n.finishSegment,
+                              ),
+                              label: Text(l10n.finishSegment),
+                            ),
+                          if (status.phase != RecorderPhase.stopped)
+                            TextButton.icon(
+                              key: const Key('hud-stop-listening'),
+                              style: TextButton.styleFrom(
+                                visualDensity: VisualDensity.compact,
+                                padding: const EdgeInsets.symmetric(horizontal: 8),
+                                foregroundColor: scheme.onSurface,
+                              ),
+                              onPressed: () =>
+                                  unawaited(ref.read(recorderControllerProvider).stopListening()),
+                              icon: Icon(
+                                LucideIcons.circleStop,
+                                size: 14,
+                                semanticLabel: l10n.stopListening,
+                              ),
+                              label: Text(l10n.stopListening),
+                            ),
+                        ],
+                      ),
                     ),
-                    onPressed: widget.onRestoreMain,
-                    icon: Icon(
-                      LucideIcons.panelLeftOpen,
-                      size: 14,
-                      semanticLabel: l10n.openMainWindow,
+                    TextButton.icon(
+                      key: const Key('hud-restore'),
+                      style: TextButton.styleFrom(
+                        visualDensity: VisualDensity.compact,
+                        foregroundColor: scheme.onSurfaceVariant,
+                      ),
+                      onPressed: widget.onRestoreMain,
+                      icon: Icon(
+                        LucideIcons.panelLeftOpen,
+                        size: 14,
+                        semanticLabel: l10n.openMainWindow,
+                      ),
+                      label: Text(l10n.openMainWindow),
                     ),
-                    label: Text(l10n.openMainWindow),
-                  ),
+                  ],
                 ),
               ],
             ),

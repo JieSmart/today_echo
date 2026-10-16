@@ -25,6 +25,10 @@
 ///   也不支持透明 / 精确 setPosition（regular 窗位置由系统摆放）。
 /// - **satellite 未实现**：macOS 上 `SatelliteWindowController` 抛
 ///   UnimplementedError，HUD 用 regular 窗口替代（丢失「跟随主窗」语义）。
+/// - **HUD 去系统边框后的取舍**（2026-10-16，FFI 改 styleMask，见
+///   [_stripHudSystemChrome]）：无系统红叉（关闭走「停止监听」，状态回
+///   stopped 自动销毁窗）、不可拖边缩放（固定 300×250）、不可拖标题栏
+///   移动（Borderless 无标题栏可拖，位置仍由系统摆放）。
 /// - **API 实验性**：`_window.dart` 官方声明 patch 版本级破坏变更，升级
 ///   main SDK 后此文件可能需要适配（类名已从 RegularWindowController →
 ///   WindowController 改过一次）。
@@ -32,10 +36,13 @@
 library;
 
 import 'dart:async';
+import 'dart:ffi' as ffi;
 
 import 'package:echo_core/echo_core.dart';
+import 'package:ffi/ffi.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/src/widgets/_window.dart';
+import 'package:flutter/src/widgets/_window_macos.dart' show BaseWindowControllerMacOS;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../l10n/app_localizations.dart';
@@ -52,6 +59,70 @@ const _mainWindowConstraints = BoxConstraints(minWidth: 520, minHeight: 480);
 
 /// HUD 窗口内容尺寸（原主窗收起方案 300×250 的延续）。
 const _hudWindowSize = Size(300, 250);
+
+/// 把 HUD 的 NSWindow 去掉系统装饰（标题栏 + 边框）：windowing API 未暴露
+/// 窗口样式，engine 原生侧给 regular 窗硬编码 Titled|Closable|Miniaturizable；
+/// 官方 escape hatch 是 [BaseWindowControllerMacOS.windowHandle]——直接给出
+/// NSWindow 指针（注释允许使用者自改、自担副作用）。必须在第一帧显示前
+/// 调用（构造即建窗、onFirstFrame 才显示），无闪烁。
+///
+/// 取舍：Borderless 后无系统红叉、不可拖边缩放、也不可拖标题栏移动——
+/// HUD 固定 300×250，关闭走「停止监听」（状态回 stopped 自动销毁窗口）。
+void _stripHudSystemChrome(WindowController hud) {
+  if (hud is! BaseWindowControllerMacOS) {
+    return; // windowing 目前仅 macOS；防御性兜底。
+  }
+  // BaseWindowControllerMacOS 与 WindowController 是平行接口（macOS 实现
+  // 类同时实现两者），is! 不会触发类型提升，需显式 cast。
+  final handle = (hud as BaseWindowControllerMacOS).windowHandle;
+  _HudChrome.setStyleMaskBorderless(handle);
+  _HudChrome.setContentSize(handle, _hudWindowSize);
+}
+
+/// macOS objc 运行时的最小 FFI 绑定（仅 HUD 去边框用，懒初始化）。
+///
+/// 选择子（selector）字符串常驻不释放：选择子在进程内本身是缓存的，
+/// 几十字节的有意驻留。
+final class _HudChrome {
+  _HudChrome._();
+
+  static final ffi.DynamicLibrary _libobjc = ffi.DynamicLibrary.process();
+
+  static final void Function(ffi.Pointer<ffi.Void>, ffi.Pointer<ffi.Void>, int) _setStyleMask =
+      _libobjc.lookupFunction<
+        ffi.Void Function(ffi.Pointer<ffi.Void>, ffi.Pointer<ffi.Void>, ffi.Uint64),
+        void Function(ffi.Pointer<ffi.Void>, ffi.Pointer<ffi.Void>, int)
+      >('objc_msgSend');
+
+  /// setContentSize:(NSSize{width,height})——arm64 的结构体按值传参走两个
+  /// 浮点寄存器，可安全映射为两个 Double；x86_64 按值传参走栈，该映射不
+  /// 成立，跳过（Intel 机上 HUD 比设计值高一个标题栏，可接受）。
+  static final void Function(ffi.Pointer<ffi.Void>, ffi.Pointer<ffi.Void>, double, double)?
+  _setContentSize = ffi.Abi.current() == ffi.Abi.macosArm64
+      ? _libobjc.lookupFunction<
+          ffi.Void Function(ffi.Pointer<ffi.Void>, ffi.Pointer<ffi.Void>, ffi.Double, ffi.Double),
+          void Function(ffi.Pointer<ffi.Void>, ffi.Pointer<ffi.Void>, double, double)
+        >('objc_msgSend')
+      : null;
+
+  static final ffi.Pointer<ffi.Void> _setStyleMaskSel = _sel('setStyleMask:');
+  static final ffi.Pointer<ffi.Void> _setContentSizeSel = _sel('setContentSize:');
+
+  static ffi.Pointer<ffi.Void> _sel(String name) =>
+      _libobjc.lookupFunction<
+        ffi.Pointer<ffi.Void> Function(ffi.Pointer<Utf8>),
+        ffi.Pointer<ffi.Void> Function(ffi.Pointer<Utf8>)
+      >('sel_registerName')(name.toNativeUtf8());
+
+  /// styleMask 改为 NSWindowStyleMaskBorderless(0)：去标题栏与系统边框。
+  static void setStyleMaskBorderless(ffi.Pointer<ffi.Void> window) =>
+      _setStyleMask(window, _setStyleMaskSel, 0);
+
+  /// 内容尺寸拨回设计值：去标题栏后 frame 不变、内容区变高一个标题栏，
+  /// 用 setContentSize: 把可视区域恢复成 [size]。
+  static void setContentSize(ffi.Pointer<ffi.Void> window, Size size) =>
+      _setContentSize?.call(window, _setContentSizeSel, size.width, size.height);
+}
 
 /// windowing 模式根组件：创建主窗并交给 [WindowManager] 挂载；
 /// `child` 是原 app 树（ProviderScope 内的 TodayEchoApp），
@@ -176,6 +247,8 @@ final class _HudCoordinatorState extends ConsumerState<_HudCoordinator> {
         },
       ),
     );
+    // 去系统装饰：必须在 activate / 第一帧之前（构造即建窗、尚未显示）。
+    _stripHudSystemChrome(hud);
     hud.activate();
     final entry = WindowEntry(controller: hud, builder: (_) => const HudWindowContent());
     _hudEntry = entry;
