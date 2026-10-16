@@ -490,9 +490,17 @@ final class DemoSecretStore implements SecretStore {
 
 /// 演示模型管理：环境检查给出固定的测速与空间；install 逐文件模拟下载。
 base class DemoModelManager implements ModelManager {
-  DemoModelManager({this.ready = false, this.tickDelay = const Duration(milliseconds: 10)});
+  DemoModelManager({
+    this.ready = false,
+    this.liveAsrInstalled = true,
+    this.tickDelay = const Duration(milliseconds: 10),
+  });
 
   bool ready;
+
+  /// 实时字幕模型是否已落盘（演示内存态；install 随档位一并下载后置 true）。
+  bool liveAsrInstalled;
+
   ModelTier? _tier;
   bool _paused = false;
   final Duration tickDelay;
@@ -638,9 +646,34 @@ base class DemoModelManager implements ModelManager {
   @override
   Future<bool> isReady() async => ready;
 
-  /// 演示里实时字幕由脚本模拟（DemoRecorderController），模型恒视为就绪。
+  /// 演示里实时字幕由脚本模拟（DemoRecorderController），默认随档位就绪；
+  /// [liveAsrInstalled] 为 false 时模拟「老安装缺实时字幕」的补全场景。
   @override
-  Future<bool> liveAsrReady() async => ready;
+  Future<bool> liveAsrReady() async => ready && liveAsrInstalled;
+
+  /// 选中档位的下载清单：已装档位的非实时字幕文件标 done，
+  /// 其余（含缺的实时字幕文件）waiting，与真实实现的磁盘口径一致。
+  @override
+  List<FileProgress> manifestFor(ModelTier tier) {
+    final installed = ready ? (_tier ?? ModelTier.medium) : null;
+    final sizes = _sizes[tier]!;
+    final kinds = _kinds[tier]!;
+    final names = _names[tier]!;
+    return List.unmodifiable([
+      for (var i = 0; i < sizes.length; i++)
+        FileProgress(
+          kind: kinds[i],
+          name: names[i],
+          totalBytes: sizes[i],
+          receivedBytes: _demoDone(tier, installed, kinds[i]) ? sizes[i] : 0,
+          state: _demoDone(tier, installed, kinds[i]) ? FileState.done : FileState.waiting,
+        ),
+    ]);
+  }
+
+  /// 演示口径：文件属于已装档位即视为落盘；实时字幕文件还要求 [liveAsrInstalled]。
+  bool _demoDone(ModelTier tier, ModelTier? installed, SpeechModelKind kind) =>
+      installed == tier && (kind != SpeechModelKind.liveAsr || liveAsrInstalled);
 
   @override
   List<ModelTierInfo> tiers() => [
@@ -700,6 +733,8 @@ base class DemoModelManager implements ModelManager {
     }
     ready = true;
     _tier = tier;
+    // 档位文件与随附的实时字幕模型一并落盘。
+    liveAsrInstalled = true;
     yield snap(sizes.length, FileState.done);
   }
 

@@ -408,6 +408,81 @@ void main() {
     });
   });
 
+  group('manifestFor', () {
+    test('空目录：全部 waiting、0 已收，总量与清单一致', () {
+      final files = manager().manifestFor(ModelTier.medium);
+      expect(files, hasLength(3));
+      expect(files.every((f) => f.state == FileState.waiting), isTrue);
+      expect(files.every((f) => f.receivedBytes == 0), isTrue);
+      expect(
+        files.fold<int>(0, (s, f) => s + f.totalBytes),
+        shared.bytes.length + mid.bytes.length + midHfOnly.bytes.length,
+      );
+    });
+
+    test('已完整落盘的文件标 done，.part 带已收字节，缺失为 waiting 0', () async {
+      // 先完整安装中档（shared 等文件落盘），再给高档放半个 .part。
+      await manager().install(ModelTier.medium).drain<void>();
+      File('${onDisk(high).path}.part')
+        ..createSync(recursive: true)
+        ..writeAsBytesSync(high.bytes.sublist(0, 10));
+      final files = manager().manifestFor(ModelTier.high);
+      // 共用文件已完整落盘 → done（下载时会跳过）。
+      final sharedFile = files.firstWhere((f) => f.name == shared.file.name);
+      expect(sharedFile.state, FileState.done);
+      expect(sharedFile.receivedBytes, shared.bytes.length);
+      // 高档独有文件只有 .part → waiting、已收断点字节。
+      final highFile = files.firstWhere((f) => f.state != FileState.done);
+      expect(highFile.state, FileState.waiting);
+      expect(highFile.receivedBytes, 10);
+      expect(highFile.totalBytes, high.bytes.length);
+    });
+
+    test('已装档位缺实时字幕模型时，liveAsr 文件显示为待下载', () {
+      final liveAsr = Fixture('live/zip.onnx', 'live-model', kind: SpeechModelKind.liveAsr);
+      final m = SherpaModelManager(
+        modelsRoot: root.path,
+        device: FakeDevice(),
+        tierFiles: {
+          ModelTier.medium: [shared.file, mid.file, liveAsr.file],
+        },
+        downloader: downloader,
+        probeFile: shared.file,
+      );
+      // 档位本体（shared + mid）落盘，liveAsr 缺失。
+      for (final f in [shared, mid]) {
+        onDisk(f)
+          ..createSync(recursive: true)
+          ..writeAsBytesSync(f.bytes);
+      }
+      final files = m.manifestFor(ModelTier.medium);
+      expect(files.firstWhere((f) => f.kind == SpeechModelKind.liveAsr).state, FileState.waiting);
+      expect(files.firstWhere((f) => f.kind == SpeechModelKind.vad).state, FileState.done);
+    });
+
+    test('与 install() 首个快照逐文件一致：下载前看到的 = 实际下载做的', () async {
+      File('${onDisk(mid).path}.part')
+        ..createSync(recursive: true)
+        ..writeAsBytesSync(mid.bytes.sublist(0, 5));
+      final m = manager();
+      final manifest = m.manifestFor(ModelTier.medium);
+      final first = await m.install(ModelTier.medium).first;
+      expect(first.files, hasLength(manifest.length));
+      for (var i = 0; i < manifest.length; i++) {
+        expect(first.files[i].kind, manifest[i].kind);
+        expect(first.files[i].name, manifest[i].name);
+        expect(first.files[i].totalBytes, manifest[i].totalBytes);
+        expect(first.files[i].receivedBytes, manifest[i].receivedBytes);
+        expect(first.files[i].state, manifest[i].state);
+      }
+    });
+
+    test('返回不可变列表，外部修改不影响后续读取', () {
+      final m = manager();
+      expect(() => m.manifestFor(ModelTier.low).clear(), throwsUnsupportedError);
+    });
+  });
+
   group('ModelDownloadSnapshot', () {
     const files = [
       FileProgress(

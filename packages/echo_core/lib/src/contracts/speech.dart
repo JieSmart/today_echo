@@ -39,6 +39,11 @@ abstract interface class ModelManager {
   /// 环境检查：系统、内存、剩余空间、各下载源连通性，并给出推荐档位。
   Future<EnvironmentReport> checkEnvironment();
 
+  /// 选中 [tier] 将下载的文件清单（不联网）：按磁盘现状标注——已完整落盘
+  /// 的文件为 done（下载时会跳过），有 `.part` 的带已收字节，其余 waiting。
+  /// 已装档位缺实时字幕模型时，liveAsr 文件会显示为待下载。
+  List<FileProgress> manifestFor(ModelTier tier);
+
   /// 下载 [tier] 所需的全部文件。已存在且校验通过的文件跳过；中断后可续传。
   ///
   /// 流结束即安装完成；完成后若存在其他档位的独有文件，会自动删除。
