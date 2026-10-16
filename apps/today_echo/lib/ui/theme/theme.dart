@@ -56,10 +56,13 @@ abstract final class EchoColors {
   static const night = Color(0xFF0D1015);
   static const nightInk = Color(0xFFE9E6DD);
   static const nightMuted = Color(0xFFA8ACB4);
+
   /// 原型 ink3 提亮一档（#787E88 对 surface 仅 3.96:1，提亮至 AA）。
   static const nightFaint = Color(0xFF8B929E);
+
   /// 原型 --line-soft：卡片 / 发丝线描边（surface 上的分隔）。
   static const lineSoft = Color(0xFF232933);
+
   /// 原型 --line：亮一档的主描边（悬浮块、输入框、过滤胶囊选中态）。
   static const line = Color(0xFF2B323E);
 
@@ -91,30 +94,28 @@ abstract final class EchoTheme {
 
   static ThemeData _build(Brightness brightness) {
     final dark = brightness == Brightness.dark;
-    final scheme = ColorScheme.fromSeed(
-      seedColor: EchoColors.seed,
-      brightness: brightness,
-    ).copyWith(
-      // 主色直接取琥珀一族（fromSeed 只当取色通道）：
-      // 亮色用深琥珀 ink 档（对暖纸底有对比度），暗色用原型 accent 本色，
-      // 开关/滑块/选中态/进度条等 Material 消费端不再出现紫灰 tint。
-      primary: dark ? EchoColors.recording : EchoColors.recordingInk,
-      onPrimary: dark ? const Color(0xFF221809) : EchoColors.paper,
-      surface: dark ? EchoColors.night : EchoColors.paper,
-      onSurface: dark ? EchoColors.nightInk : EchoColors.paperInk,
-      onSurfaceVariant: dark ? EchoColors.nightMuted : EchoColors.paperMuted,
-      // 描边对齐原型：卡片 / 行分隔用 --line-soft，主描边用 --line，
-      // 暗色下卡片明显浮在夜底之上（不再「黑上贴灰」）。
-      outlineVariant: dark ? EchoColors.lineSoft : EchoColors.paperHairline,
-      outline: dark ? EchoColors.line : EchoColors.paperHairline,
-      // 中和 Material you 的 tonal surface：分层一律用中性灰阶，
-      // 亮色不发灰、暗色为夜墨族分层（侧栏等 surfaceContainerLow 消费处直接受益）。
-      surfaceContainerLowest: dark ? EchoColors.night : EchoColors.paper,
-      surfaceContainerLow: dark ? EchoColors.sidebarDark : EchoColors.sidebarLight,
-      surfaceContainer: dark ? EchoColors.surfaceDark : Colors.white,
-      surfaceContainerHigh: dark ? EchoColors.surfaceDark : Colors.white,
-      surfaceContainerHighest: dark ? EchoColors.surfaceDark : Colors.white,
-    );
+    final scheme = ColorScheme.fromSeed(seedColor: EchoColors.seed, brightness: brightness)
+        .copyWith(
+          // 主色直接取琥珀一族（fromSeed 只当取色通道）：
+          // 亮色用深琥珀 ink 档（对暖纸底有对比度），暗色用原型 accent 本色，
+          // 开关/滑块/选中态/进度条等 Material 消费端不再出现紫灰 tint。
+          primary: dark ? EchoColors.recording : EchoColors.recordingInk,
+          onPrimary: dark ? const Color(0xFF221809) : EchoColors.paper,
+          surface: dark ? EchoColors.night : EchoColors.paper,
+          onSurface: dark ? EchoColors.nightInk : EchoColors.paperInk,
+          onSurfaceVariant: dark ? EchoColors.nightMuted : EchoColors.paperMuted,
+          // 描边对齐原型：卡片 / 行分隔用 --line-soft，主描边用 --line，
+          // 暗色下卡片明显浮在夜底之上（不再「黑上贴灰」）。
+          outlineVariant: dark ? EchoColors.lineSoft : EchoColors.paperHairline,
+          outline: dark ? EchoColors.line : EchoColors.paperHairline,
+          // 中和 Material you 的 tonal surface：分层一律用中性灰阶，
+          // 亮色不发灰、暗色为夜墨族分层（侧栏等 surfaceContainerLow 消费处直接受益）。
+          surfaceContainerLowest: dark ? EchoColors.night : EchoColors.paper,
+          surfaceContainerLow: dark ? EchoColors.sidebarDark : EchoColors.sidebarLight,
+          surfaceContainer: dark ? EchoColors.surfaceDark : Colors.white,
+          surfaceContainerHigh: dark ? EchoColors.surfaceDark : Colors.white,
+          surfaceContainerHighest: dark ? EchoColors.surfaceDark : Colors.white,
+        );
     return ThemeData(
       useMaterial3: true,
       colorScheme: scheme,
