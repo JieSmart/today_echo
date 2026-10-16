@@ -27,12 +27,16 @@ Future<void> _pump(
   /// 两次）：HUD 全部依赖都派生自 recorderControllerProvider，spy 类测试
   /// 只需覆盖它一个。
   List<Override>? overridesOnly,
+
+  /// 默认关掉呼吸动画（「减少动态效果」），pumpAndSettle 才能结束；
+  /// 呼吸动画自身的回归测试传 false。
+  bool disableAnimations = true,
 }) async {
-  // 呼吸动画与 pumpPage 一致地关掉（「减少动态效果」），pumpAndSettle 才能结束。
-  tester.platformDispatcher.accessibilityFeaturesTestValue = const FakeAccessibilityFeatures(
-    disableAnimations: true,
-  );
-  addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
+  if (disableAnimations) {
+    tester.platformDispatcher.accessibilityFeaturesTestValue =
+        const FakeAccessibilityFeatures(disableAnimations: true);
+    addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
+  }
   await tester.pumpWidget(
     ProviderScope(
       overrides: overridesOnly ?? [...backend.overrides, ...extra],
@@ -41,7 +45,10 @@ Future<void> _pump(
         localizationsDelegates: AppLocalizations.localizationsDelegates,
         supportedLocales: AppLocalizations.supportedLocales,
         home: Scaffold(
-          body: LiveHud(onRestoreMain: onRestoreMain ?? () {}, onStartDrag: onStartDrag),
+          body: LiveHud(
+            onRestoreMain: onRestoreMain ?? () {},
+            onStartDrag: onStartDrag,
+          ),
         ),
       ),
     ),
@@ -60,7 +67,9 @@ void main() {
     expect(find.byKey(const Key('hud-timer')), findsNothing);
 
     // 亮色测试环境：青瓷用 Deep 档（§2.8 亮色用 Deep/Ink 档保对比度）。
-    final dot = tester.widget<Container>(find.byKey(const Key('hud-status-dot')));
+    final dot = tester.widget<Container>(
+      find.byKey(const Key('hud-status-dot')),
+    );
     expect((dot.decoration as BoxDecoration).color, EchoColors.jadeDeep);
   });
 
@@ -73,8 +82,17 @@ void main() {
         liveTranscriptProvider.overrideWith(
           (ref) => Stream.value(const [
             LiveUtterance(speaker: 1, text: '第一句话', start: Duration.zero),
-            LiveUtterance(speaker: 1, text: '第二句话', start: Duration(seconds: 3)),
-            LiveUtterance(speaker: 2, text: '第三句话', start: Duration(seconds: 6), partial: true),
+            LiveUtterance(
+              speaker: 1,
+              text: '第二句话',
+              start: Duration(seconds: 3),
+            ),
+            LiveUtterance(
+              speaker: 2,
+              text: '第三句话',
+              start: Duration(seconds: 6),
+              partial: true,
+            ),
           ]),
         ),
       ],
@@ -113,12 +131,55 @@ void main() {
     await tester.pumpAndSettle();
   });
 
+  testWidgets('呼吸点：停止后再录制不抛 multiple tickers（回归）', (tester) async {
+    final backend = DemoBackend();
+    await _pump(tester, backend, disableAnimations: false);
+
+    // 第一次录制：呼吸点是 AnimatedBuilder（呼吸循环运行中，不能
+    // pumpAndSettle，固定时长推进即可）。
+    backend.recorder.debugSetStatus(
+      RecorderStatus(phase: RecorderPhase.recording, currentRecordingId: 'r1'),
+    );
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(
+      tester.widget(find.byKey(const Key('hud-status-dot'))),
+      isA<AnimatedBuilder>(),
+    );
+
+    // 停止：呼吸控制器拆掉，点回落静态容器。
+    backend.recorder.debugSetStatus(RecorderStatus.stopped);
+    await tester.pump();
+    expect(
+      tester.widget(find.byKey(const Key('hud-status-dot'))),
+      isA<Container>(),
+    );
+
+    // 再次录制：此前在这里抛「multiple tickers were created」（Single
+    // ticker 混入一生只发一个 ticker，且每次 build 重试重抛）；修复后
+    // 呼吸点照常重建。
+    backend.recorder.debugSetStatus(
+      RecorderStatus(phase: RecorderPhase.recording, currentRecordingId: 'r2'),
+    );
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(
+      tester.widget(find.byKey(const Key('hud-status-dot'))),
+      isA<AnimatedBuilder>(),
+    );
+
+    // 收尾：回 stopped 拆呼吸控制器与计时定时器，避免悬挂。
+    backend.recorder.debugSetStatus(RecorderStatus.stopped);
+    await tester.pump();
+  });
+
   testWidgets('暂停态：显示「已暂停」与原因，无波形', (tester) async {
     final backend = DemoBackend();
     await _pump(tester, backend);
 
     backend.recorder.debugSetStatus(
-      const RecorderStatus(phase: RecorderPhase.paused, pauseReason: '磁盘剩余空间不足'),
+      const RecorderStatus(
+        phase: RecorderPhase.paused,
+        pauseReason: '磁盘剩余空间不足',
+      ),
     );
     await tester.pumpAndSettle();
 
@@ -148,7 +209,12 @@ void main() {
     final backend = DemoBackend();
     var drags = 0;
     var restored = 0;
-    await _pump(tester, backend, onRestoreMain: () => restored++, onStartDrag: () => drags++);
+    await _pump(
+      tester,
+      backend,
+      onRestoreMain: () => restored++,
+      onStartDrag: () => drags++,
+    );
 
     // 原地单击 HUD 内容区：tap 在竞技场胜出 → 恢复主窗，不触发拖动。
     await tester.tap(find.text('实时转写将在后处理完成后生成'));
@@ -157,7 +223,9 @@ void main() {
 
     // 拖动 HUD 内容区：down 后分步 moveBy——slop 内不动，超过 slop 后
     // pan 胜出，恰好触发一次拖动回调；up 时 tap 已被否决（不误触恢复）。
-    var gesture = await tester.startGesture(tester.getCenter(find.byKey(const Key('live-hud'))));
+    var gesture = await tester.startGesture(
+      tester.getCenter(find.byKey(const Key('live-hud'))),
+    );
     await gesture.moveBy(const Offset(6, 6)); // touch slop（18）内，pan 未胜出。
     expect(drags, 0);
     await gesture.moveBy(const Offset(30, 30)); // 超过 slop，pan 胜出。
@@ -167,7 +235,9 @@ void main() {
     expect(restored, 1);
 
     // 从按钮上起手拖动：整窗可拖，同样触发（按钮 tap 被竞技场否决）。
-    gesture = await tester.startGesture(tester.getCenter(find.byKey(const Key('hud-restore'))));
+    gesture = await tester.startGesture(
+      tester.getCenter(find.byKey(const Key('hud-restore'))),
+    );
     await gesture.moveBy(const Offset(0, 40));
     await gesture.up();
     await tester.pump();
@@ -241,7 +311,10 @@ void main() {
     await _pump(tester, backend);
 
     backend.recorder.debugSetStatus(
-      const RecorderStatus(phase: RecorderPhase.paused, pauseReason: '磁盘剩余空间不足'),
+      const RecorderStatus(
+        phase: RecorderPhase.paused,
+        pauseReason: '磁盘剩余空间不足',
+      ),
     );
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('hud-stop-listening')), findsOneWidget);
