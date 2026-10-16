@@ -27,8 +27,10 @@
 ///   UnimplementedError，HUD 用 regular 窗口替代（丢失「跟随主窗」语义）。
 /// - **HUD 去系统边框后的取舍**（2026-10-16，FFI 改 styleMask，见
 ///   [_stripHudSystemChrome]）：无系统红叉（关闭走「停止监听」，状态回
-///   stopped 自动销毁窗）、不可拖边缩放（固定 300×250）、不可拖标题栏
-///   移动（Borderless 无标题栏可拖，位置仍由系统摆放）。
+///   stopped 自动销毁窗）、不可拖边缩放（固定 300×250）。Borderless 本
+///   无标题栏可拖，2026-10-16 用户要求整窗可拖（推翻早先「不可拖动」
+///   的取舍），已经 FFI `performWindowDragWithEvent:`（派发 AppKit 主
+///   线程，见 [_HudChrome.startWindowDrag]）实现。
 /// - **API 实验性**：`_window.dart` 官方声明 patch 版本级破坏变更，升级
 ///   main SDK 后此文件可能需要适配（类名已从 RegularWindowController →
 ///   WindowController 改过一次）。
@@ -66,23 +68,28 @@ const _hudWindowSize = Size(300, 250);
 /// NSWindow 指针（注释允许使用者自改、自担副作用）。必须在第一帧显示前
 /// 调用（构造即建窗、onFirstFrame 才显示），无闪烁。
 ///
-/// 取舍：Borderless 后无系统红叉、不可拖边缩放、也不可拖标题栏移动——
-/// HUD 固定 300×250，关闭走「停止监听」（状态回 stopped 自动销毁窗口）。
-void _stripHudSystemChrome(WindowController hud) {
+/// 返回去边框后的 NSWindow 指针，供整窗拖动闭包使用；非 macOS 平台返回
+/// 空指针（[ffi.nullptr]），拖动调用会静默兜底。
+///
+/// 取舍：Borderless 后无系统红叉、不可拖边缩放——HUD 固定 300×250，关闭
+/// 走「停止监听」（状态回 stopped 自动销毁窗口）；移动靠整窗拖动（见
+/// [_HudChrome.startWindowDrag]）。
+ffi.Pointer<ffi.Void> _stripHudSystemChrome(WindowController hud) {
   if (hud is! BaseWindowControllerMacOS) {
-    return; // windowing 目前仅 macOS；防御性兜底。
+    return ffi.nullptr; // windowing 目前仅 macOS；防御性兜底。
   }
   // BaseWindowControllerMacOS 与 WindowController 是平行接口（macOS 实现
   // 类同时实现两者），is! 不会触发类型提升，需显式 cast。
   final handle = (hud as BaseWindowControllerMacOS).windowHandle;
   _HudChrome.setStyleMaskBorderless(handle);
   _HudChrome.setContentSize(handle, _hudWindowSize);
+  return handle;
 }
 
-/// macOS objc 运行时的最小 FFI 绑定（仅 HUD 去边框用，懒初始化）。
+/// macOS objc 运行时的最小 FFI 绑定（HUD 去边框 + 整窗拖动用，懒初始化）。
 ///
-/// 选择子（selector）字符串常驻不释放：选择子在进程内本身是缓存的，
-/// 几十字节的有意驻留。
+/// 选择子（selector）与类名字符串常驻不释放：选择子在进程内本身是缓存
+/// 的，类名几十字节的有意驻留，同 [toNativeUtf8] 的既有取舍。
 final class _HudChrome {
   _HudChrome._();
 
@@ -92,6 +99,43 @@ final class _HudChrome {
       _libobjc.lookupFunction<
         ffi.Void Function(ffi.Pointer<ffi.Void>, ffi.Pointer<ffi.Void>, ffi.Uint64),
         void Function(ffi.Pointer<ffi.Void>, ffi.Pointer<ffi.Void>, int)
+      >('objc_msgSend');
+
+  /// 返回指针的 objc_msgSend：取 NSApp（[NSApplication sharedApplication]）
+  /// 与其 currentEvent 用。
+  static final ffi.Pointer<ffi.Void> Function(ffi.Pointer<ffi.Void>, ffi.Pointer<ffi.Void>)
+  _msgSendReturningPointer = _libobjc
+      .lookupFunction<
+        ffi.Pointer<ffi.Void> Function(ffi.Pointer<ffi.Void>, ffi.Pointer<ffi.Void>),
+        ffi.Pointer<ffi.Void> Function(ffi.Pointer<ffi.Void>, ffi.Pointer<ffi.Void>)
+      >('objc_msgSend');
+
+  /// performSelectorOnMainThread:withObject:waitUntilDone:——把选择子连同
+  /// 实参派发到 AppKit 主线程执行。BOOL 形参按 Uint8 映射（arm64/x86_64
+  /// 都走寄存器低位字节）。
+  static final void Function(
+    ffi.Pointer<ffi.Void>,
+    ffi.Pointer<ffi.Void>,
+    ffi.Pointer<ffi.Void>,
+    ffi.Pointer<ffi.Void>,
+    int,
+  )
+  _performOnMainThread = _libobjc
+      .lookupFunction<
+        ffi.Void Function(
+          ffi.Pointer<ffi.Void>,
+          ffi.Pointer<ffi.Void>,
+          ffi.Pointer<ffi.Void>,
+          ffi.Pointer<ffi.Void>,
+          ffi.Uint8,
+        ),
+        void Function(
+          ffi.Pointer<ffi.Void>,
+          ffi.Pointer<ffi.Void>,
+          ffi.Pointer<ffi.Void>,
+          ffi.Pointer<ffi.Void>,
+          int,
+        )
       >('objc_msgSend');
 
   /// setContentSize:(NSSize{width,height})——arm64 的结构体按值传参走两个
@@ -105,8 +149,25 @@ final class _HudChrome {
         >('objc_msgSend')
       : null;
 
+  static final ffi.Pointer<ffi.Void> Function(ffi.Pointer<Utf8>) _objcGetClass = _libobjc
+      .lookupFunction<
+        ffi.Pointer<ffi.Void> Function(ffi.Pointer<Utf8>),
+        ffi.Pointer<ffi.Void> Function(ffi.Pointer<Utf8>)
+      >('objc_getClass');
+
+  /// 类名字符串常驻不释放，同选择子的取舍。
+  static final ffi.Pointer<ffi.Void> _nsApplicationClass = _objcGetClass(
+    'NSApplication'.toNativeUtf8(),
+  );
+
   static final ffi.Pointer<ffi.Void> _setStyleMaskSel = _sel('setStyleMask:');
   static final ffi.Pointer<ffi.Void> _setContentSizeSel = _sel('setContentSize:');
+  static final ffi.Pointer<ffi.Void> _sharedApplicationSel = _sel('sharedApplication');
+  static final ffi.Pointer<ffi.Void> _currentEventSel = _sel('currentEvent');
+  static final ffi.Pointer<ffi.Void> _performWindowDragSel = _sel('performWindowDragWithEvent:');
+  static final ffi.Pointer<ffi.Void> _performSelectorOnMainThreadSel = _sel(
+    'performSelectorOnMainThread:withObject:waitUntilDone:',
+  );
 
   static ffi.Pointer<ffi.Void> _sel(String name) =>
       _libobjc.lookupFunction<
@@ -122,6 +183,30 @@ final class _HudChrome {
   /// 用 setContentSize: 把可视区域恢复成 [size]。
   static void setContentSize(ffi.Pointer<ffi.Void> window, Size size) =>
       _setContentSize?.call(window, _setContentSizeSel, size.width, size.height);
+
+  /// 整窗开始拖动（window_manager 插件 startDragging 的同款手法）：
+  /// event = [NSApp currentEvent]——必须在拖动手势回调期间取，此刻即
+  /// 鼠标按下序列的事件；再让 window 执行
+  /// performWindowDragWithEvent:（进入系统模态跟踪循环，直到松手）。
+  ///
+  /// 为何必须派发主线程：Dart FFI 在 UI isolate 线程执行，不是 AppKit
+  /// 主线程，而 performWindowDragWithEvent: 的模态跟踪循环只能在主线程
+  /// 跑——直接 objc_msgSend 会卡死/崩溃。故经
+  /// performSelectorOnMainThread:withObject:waitUntilDone: 把
+  /// 「window 执行 performWindowDragWithEvent: 连同 event」派发到主线程
+  /// （waitUntilDone:NO，不阻塞 UI isolate）。[window] 为空指针时静默
+  /// 返回（非 macOS 平台的兜底路径）。
+  static void startWindowDrag(ffi.Pointer<ffi.Void> window) {
+    if (window == ffi.nullptr) {
+      return; // windowing 目前仅 macOS；防御性兜底。
+    }
+    final app = _msgSendReturningPointer(_nsApplicationClass, _sharedApplicationSel);
+    final event = _msgSendReturningPointer(app, _currentEventSel);
+    if (event == ffi.nullptr) {
+      return; // 无进行中的鼠标事件：理论上拖动手势回调里不会发生，兜底。
+    }
+    _performOnMainThread(window, _performSelectorOnMainThreadSel, _performWindowDragSel, event, 0);
+  }
 }
 
 /// windowing 模式根组件：创建主窗并交给 [WindowManager] 挂载；
@@ -248,9 +333,14 @@ final class _HudCoordinatorState extends ConsumerState<_HudCoordinator> {
       ),
     );
     // 去系统装饰：必须在 activate / 第一帧之前（构造即建窗、尚未显示）。
-    _stripHudSystemChrome(hud);
+    // 返回的 handle 供整窗拖动闭包用（Borderless 无标题栏，拖动靠手势 +
+    // FFI performWindowDragWithEvent:）。
+    final hudHandle = _stripHudSystemChrome(hud);
     hud.activate();
-    final entry = WindowEntry(controller: hud, builder: (_) => const HudWindowContent());
+    final entry = WindowEntry(
+      controller: hud,
+      builder: (_) => HudWindowContent(onStartDrag: () => _HudChrome.startWindowDrag(hudHandle)),
+    );
     _hudEntry = entry;
     _registry?.register(entry);
     setState(() => _hudWindow = hud);
@@ -329,7 +419,11 @@ final class _HudWindowDelegate extends WindowControllerDelegate {
 /// HUD 窗内容：兄弟窗口不继承主窗 context，自带最小 MaterialApp 壳
 /// （暗色「灯下誊写」纸面；ProviderScope 在 runWidget 根之上，仍然共享）。
 final class HudWindowContent extends ConsumerWidget {
-  const HudWindowContent({super.key});
+  const HudWindowContent({super.key, required this.onStartDrag});
+
+  /// 整窗拖动起手回调：Borderless 后无标题栏可拖，LiveHud 的 pan 手势
+  /// 触发 FFI performWindowDragWithEvent:（见 [_HudChrome.startWindowDrag]）。
+  final VoidCallback onStartDrag;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -341,7 +435,7 @@ final class HudWindowContent extends ConsumerWidget {
       supportedLocales: AppLocalizations.supportedLocales,
       home: Scaffold(
         backgroundColor: Colors.transparent,
-        body: LiveHud(onRestoreMain: activateMainWindow),
+        body: LiveHud(onRestoreMain: activateMainWindow, onStartDrag: onStartDrag),
       ),
     );
   }

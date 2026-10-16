@@ -10,7 +10,7 @@
 
 - **安静**：界面平时近乎无彩——暖纸灰或深夜蓝黑底上只有墨色文字与发丝线，App 常驻后台但不抢注意力（`apps/today_echo/lib/ui/theme/theme.dart` 文件头注释）。
 - **纸感**：亮色主题是暖纸灰 `#F1EEE8`，像一本纸上的日记；界面语言是「描边块 + 行式列表 + 留白」，不使用 Material 风格设计语言（不用其投影卡片、tonal 色彩与默认组件气质）。
-- **状态即颜色**：颜色是状态信号而不是装饰。红橙 `#C9412E` 出现，就代表「正在录音」；靛紫 `#5B5BD6` 出现，就代表「这里可以交互/已被选中」。
+- **状态即颜色**：颜色是状态信号而不是装饰。琥珀 `#E2A75C` 出现，就代表「正在录音 / 主动操作 / 可交互选中」；青瓷出现，就代表「监听 / 确认」（语义细分见 §2.8）。
 - **名字的意象**：「今日回响」——一天的声音在夜里回响成文字；这一意象由暗色主题的夜墨底与总结正文的衬线「誊写」质感承载（`EchoColors.night` 族、`EchoFonts.serif`），不做单独的整页换肤（2026-10-16 裁决移除「回响 · 极光」皮肤，见 §7.5）。
 
 ---
@@ -25,7 +25,7 @@
 
 | Token | 值 | 用途 |
 |---|---|---|
-| `EchoColors.seed`（靛紫） | `#5B5BD6` | 交互主色：选中态、链接、开关、搜索命中高亮。`ColorScheme.fromSeed` 的种子色。**只做交互态，不做装饰** |
+| `EchoColors.seed`（琥珀） | `#E2A75C` | `ColorScheme.fromSeed` 的种子色 = 交互主色：选中态、链接、开关、搜索命中高亮。2026-10-14 裁决后交互态不再用靛紫，seed 与 `recording` 同值（`theme.dart` 注释）。**只做交互态，不做装饰** |
 | `EchoColors.recording`（琥珀） | `#E2A75C` | 录制 · 主动操作：录制点、波形、计时、主按钮、待确认徽标（录制与主动语义，2026-10-14 裁决取代旧红橙） |
 | `EchoColors.recordingDeep` | `#C98F45` | 琥珀深一档（暗色选中态描边、按下态） |
 | `EchoColors.recordingInk` | `#8A5F26` | 琥珀的亮色文本档（对 paper 4.8:1） |
@@ -154,22 +154,22 @@
 
 | 状态 | 容器 | 录制点（10px 圆） | 其他 |
 |---|---|---|---|
-| 录音中 | **墨黑块** `EchoColors.paperInk`，无边框，radius 20 | **红橙** `#C9412E` | 标题白色 w600；右侧大号计时白色 `headlineSmall` + tabular figures；波形红橙；按钮底白 12% + 白图标 |
-| 监听中 | 暖纸底 + 描边 | 暖灰常亮（`onSurfaceVariant`） | 波形用主色（靛紫） |
+| 录音中 | **墨黑块** `EchoColors.paperInk`，无边框，radius 20 | **琥珀** `EchoColors.recording`（`#E2A75C`） | 标题白色 w600；右侧大号计时白色 `headlineSmall` + tabular figures；波形琥珀；按钮底白 12% + 白图标；波形下方右对齐「结束本段」（见下） |
+| 监听中 | 暖纸底 + 描边 | 暖灰常亮（`onSurfaceVariant`） | 波形用主色（琥珀族，亮色 ink 档） |
 | 已暂停 | 暖纸底 + 描边 | `outlineVariant` | 显示暂停原因（`onSurfaceVariant`） |
 | 已停止 | 暖纸底 + 描边 | `outlineVariant` | — |
 
-波形（`live_waveform.dart`）：48 根 3px 宽、2px 间距的电平条，高 40；监听中靛紫、录音中红橙；无人声也保持 4% 低矮基线，让用户确认麦克风在工作。录音中还有「还有 N 段待处理 + 立即处理」的后处理行（白 70% / `onSurfaceVariant` + TextButton）。
+波形（`live_waveform.dart`）：48 根 3px 宽、2px 间距的电平条，高 40；录音中 `EchoColors.recording`（琥珀）、监听中 `scheme.primary`（同为琥珀族，亮色取 ink 档）；无人声也保持 4% 低矮基线，让用户确认麦克风在工作。录音中还有「还有 N 段待处理 + 立即处理」的后处理行（白 70% / `onSurfaceVariant` + TextButton）。录制中在波形下方另有独立一行**右对齐**的「结束本段」`TextButton.icon`（14px `square` 图标、`white70`、紧凑密度，Key `card-finish-segment`；收尾当前片段、不打断监听，与 HUD 的同名按钮对齐——HUD 侧两态按钮见 §4.2.1，主窗大开关继续承担「停止监听」）。不放标题行——计时 + 开关是定宽集群，textScaler 2.0 + 360px 窄宽实测右溢出 118px（收紧间距 / 字号补不回），故独立成行右对齐保住不溢出（`recording_status_card_test.dart`、`text_scale_test.dart` 固化）；监听 / 暂停 / 停止态不显示。
 
 ### 4.2.1 录制 HUD 小窗（`ui/hud/live_hud.dart`，独立窗口形态）
 
 开始监听后弹出的常驻迷你窗（300×250，官方实验性 windowing API 独立窗口，非主窗收起；无系统标题栏与边框——经 `windowHandle` + objc `setStyleMask:` 改 Borderless，见 `hud_window_root.dart`，只剩自绘圆角纸面）：
 
-- 结构：状态行（8px 状态点 + 标题 + 录制中的等宽大号计时）→ 26px 实时电平波形 → 最近两行转写（`LiveUtterance.text`，来自引擎的流式识别、时间升序取末尾两条；单行省略、partial 行尾不加光标——紧凑窗省空间，完整时间线在主窗「今天」页；空时占位文案；暂停时改为暂停原因）→ 底部按钮行；整块可点恢复主窗。
+- 结构：状态行（8px 状态点 + 标题 + 录制中的等宽大号计时）→ 26px 实时电平波形 → 最近两行转写（`LiveUtterance.text`，来自引擎的流式识别、时间升序取末尾两条；单行省略、partial 行尾不加光标——紧凑窗省空间，完整时间线在主窗「今天」页；空时占位文案；暂停时改为暂停原因）→ 底部按钮行；整块可点恢复主窗，pan 起手整窗拖动（见下「窗口限制」）。
 - 底部按钮行：左侧停止按钮组 + 右侧「打开主窗口」。监听 / 暂停中只有「停止监听」（`circleStop` 图标，`onSurface`）；录制中多一枚「结束本段」（`square` 图标，`onSurfaceVariant`，收尾当前片段不打断监听）。停止按钮组包 Wrap（textScaler 放大按按钮折行，不横向溢出）。
 - 视觉：暗色 `surfaceDark` 底 + `lineSoft` 描边 radius 16，亮色 `paper` 底 + `paperHairline` 描边，无投影；HUD 窗常暗色（自带 MaterialApp 壳）。
 - 语义色同 §2.8：琥珀只出现在录制点 / 录制计时，青瓷只出现在监听点。
-- **窗口限制（2026-10-15 裁决，用户接受）**：windowing API 无 alwaysOnTop——HUD 不能置顶，会被其他应用遮挡；无透明 / 精确定位（位置由系统摆放）。satellite 类型在 macOS 未实现，HUD 用 regular 独立窗口（不跟随主窗）。去系统边框（2026-10-16）追加取舍：无系统红叉（关闭走「停止监听」，状态回 stopped 自动销毁窗）、不可拖边缩放（固定 300×250）、不可拖标题栏移动。
+- **窗口限制（2026-10-15 裁决，用户接受）**：windowing API 无 alwaysOnTop——HUD 不能置顶，会被其他应用遮挡；无透明 / 精确定位（位置由系统摆放）。satellite 类型在 macOS 未实现，HUD 用 regular 独立窗口（不跟随主窗）。去系统边框（2026-10-16）追加取舍：无系统红叉（关闭走「停止监听」，状态回 stopped 自动销毁窗）、不可拖边缩放（固定 300×250）；移动方式为**整窗可拖**（2026-10-16 用户要求，推翻同日早先「不可拖动」的取舍，裁决见 §7.5）——根 GestureDetector 的 pan 起手触发 `hud_window_root.dart` 的 `_HudChrome.startWindowDrag`（FFI 取 `NSApp.currentEvent`，经 `performSelectorOnMainThread:withObject:waitUntilDone:` 派发到 AppKit 主线程执行 `performWindowDragWithEvent:`）。手势竞技场语义：原地松手 tap 胜出恢复主窗，位移超 touch slop 后 pan 胜出拖窗；按钮（结束本段 / 停止监听 / 打开主窗口）无位移点击照常，从按钮上起手拖动也拖窗。
 
 ### 4.2.2 「今天」页录制中的片段卡 LiveClip（`today_page.dart` `_LiveClip`，原型 .clip.is-live）
 
@@ -245,7 +245,7 @@
 2. **不要双色/多色渐变**——进度条、按钮、文字都不用渐变；进度强调从头到尾单一琥珀（`model_setup_panel.dart` 的 `_ProgressBar` 填充色）。
 3. **不使用 Material 风格设计语言**——AppBar 与 Card 的 elevation 一律 0；容器层级用「1px outlineVariant 描边 + 16–20px 圆角」表达，不用阴影。内容列表用行式 + 留白/发丝线，不用 `Card` 包每一行。`ColorScheme` 只是实现底座（token 的取色通道），不是视觉方向：不接受 Material You 的 tonal 紫灰 tint（见 §2.4 的中和处理）、不用 Material 的投影层级与悬浮感、组件气质一律向「纸面 + 墨 + 发丝线」收敛。
 4. **不要 FAB**——导航只有宽屏侧栏与窄屏底栏，页面内不放悬浮按钮；主要动作用 FilledButton / IconButton.filledTonal 放在固定位置。
-5. **状态色不得当装饰**——2026-10-14 裁决后的语义：琥珀（`recording` 琥珀 `#E2A75C`，亮色文本档 `recordingInk`）= 录制与主动操作；青瓷 = 监听与确认；红（`danger`/`dangerInk`）= 最近删除与危险；靛紫只出现在交互选中态。其余界面保持近乎无彩。
+5. **状态色不得当装饰**——2026-10-14 裁决后的语义：琥珀（`recording` 琥珀 `#E2A75C`，亮色文本档 `recordingInk`）= 录制与主动操作；青瓷 = 监听与确认；红（`danger`/`dangerInk`）= 最近删除与危险；交互选中态也走琥珀一族（`seed` 已换 `#E2A75C`，代码中已无靛紫 token，见 §2.8 第 2 条）。其余界面保持近乎无彩。
 6. **不要硬编码散落的 hex**——品牌色/状态色只允许在 `EchoColors`（`theme.dart`，含 `speakerPalette` 说话人五色）一处定义，页面代码一律取 `ColorScheme` 语义角色或 `EchoColors` 常量。
 7. **不要让数字跳动**——所有随时间变化的数字必须加 `FontFeature.tabularFigures()`（见 §3.4）。
 8. **不要用暗色 token 直接上亮色**——暗色族状态色（琥珀/青瓷/青灰/红）对暖纸底对比度仅 1.8–2.7:1，亮色一律用对应 Ink 档（`recordingInk`/`jadeDeep`/`slateInk`/`dangerInk`，均 ≥4.5:1）。
@@ -309,3 +309,4 @@
 **2026-10-16（用户）**
 
 - **「回响 · 极光」皮肤移除**（用户反馈「第一次的模型引导和下载和原型的样式不一样」）：首启引导页与「设置 → 本机语音模型」页按原型回归「灯下誊写」标准主题（整页跟随系统亮暗）；`aurora.dart`（Aurora token、AuroraBackground / AuroraRing / AuroraText / AuroraButton）与逐文件清单全部删除，下载进度改用 5px 聚合进度条，品牌色唯一定义处回到 `theme.dart` 的 `EchoColors`（组件语言见 §4.5）。
+- **HUD 整窗可拖**（推翻同日去边框时「不可拖动（用户拍板接受）」的旧取舍）：用户明确要求去边框小窗整窗可拖；pan 手势 + FFI `performWindowDragWithEvent:` 派发 AppKit 主线程的实现与手势竞技场语义见 §4.2.1。
