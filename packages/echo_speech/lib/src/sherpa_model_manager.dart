@@ -74,14 +74,24 @@ final class SherpaModelManager implements ModelManager {
   SpeechModelPaths pathsFor(ModelTier tier) => SpeechModelPaths(modelsRoot, tier);
 
   bool _filesPresent(ModelTier tier) {
-    final files = _files(tier);
-    if (files.isEmpty) return false;
+    // 实时字幕模型（liveAsr）不参与档位完整性判定：老安装缺它时档位仍视为
+    // 已安装（后处理照常），只是录制没有实时字幕，由模型页单独补全。
+    final files = _files(tier).where((f) => f.kind != SpeechModelKind.liveAsr);
+    var any = false;
     for (final f in files) {
+      any = true;
       final file = File(_abs(f));
       if (!file.existsSync() || file.lengthSync() != f.bytes) return false;
     }
-    return true;
+    return any;
   }
+
+  /// 清单中的实时字幕模型文件（三档共用同一组路径，取并集）。
+  Set<ModelFile> get _liveAsrFiles => {
+    for (final list in _tierFiles.values)
+      for (final f in list)
+        if (f.kind == SpeechModelKind.liveAsr) f,
+  };
 
   @override
   Future<ModelTier?> installedTier() async {
@@ -103,6 +113,14 @@ final class SherpaModelManager implements ModelManager {
   Future<bool> isReady() async => await installedTier() != null;
 
   @override
+  Future<bool> liveAsrReady() async {
+    final files = _liveAsrFiles;
+    // 注入的清单（测试）不含实时字幕模型时视为就绪，避免界面误报待补全。
+    if (files.isEmpty) return true;
+    return files.every(_isDone);
+  }
+
+  @override
   List<ModelTierInfo> tiers() => [
     for (final t in ModelTier.values)
       ModelTierInfo(
@@ -110,6 +128,10 @@ final class SherpaModelManager implements ModelManager {
         downloadBytes: _sum(_files(t)),
         diskBytes: _sum(_files(t)),
         supportsGlossary: t == ModelTier.high,
+        liveAsrBytes: _sum([
+          for (final f in _files(t))
+            if (f.kind == SpeechModelKind.liveAsr) f,
+        ]),
       ),
   ];
 

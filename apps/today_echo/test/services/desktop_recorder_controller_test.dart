@@ -93,6 +93,34 @@ final class FakeDiskSpace implements DiskSpace {
   Future<int> freeBytes(String path) async => bytes;
 }
 
+/// 实时转写替身：只做行流转发与释放记录。
+final class FakeLive implements LiveTranscriber {
+  final _controller = StreamController<List<LiveUtterance>>.broadcast();
+
+  var disposed = false;
+
+  @override
+  Stream<List<LiveUtterance>> get lines => _controller.stream;
+
+  @override
+  void push(Float32List frame) {}
+
+  @override
+  void reset() {}
+
+  @override
+  void dispose() {
+    disposed = true;
+    unawaited(_controller.close());
+  }
+
+  void emit(List<LiveUtterance> lines) {
+    if (!_controller.isClosed) {
+      _controller.add(lines);
+    }
+  }
+}
+
 void main() {
   late FakeDiskSpace disk;
   late int factoryCalls;
@@ -197,10 +225,52 @@ void main() {
       RecordingEngine throwingFactory() {
         throw StateError('boom');
       }
+
       final controller = DesktopRecorderController(engineFactory: throwingFactory);
       await controller.startListening();
       await controller.stopListening();
       expect(controller.current.phase, RecorderPhase.stopped);
+      await controller.dispose();
+    });
+  });
+
+  test('实时转写行经控制器转发；释放引擎时转写器随之释放并清屏', () async {
+    await withClock(Clock.fixed(DateTime(2026, 10, 12, 9)), () async {
+      final live = FakeLive();
+      RecordingEngine liveEngineFactory() {
+        factoryCalls++;
+        return RecordingEngine(
+          recorder: AutoRecorder(
+            source: FakeFrameSource(),
+            vad: ThresholdVad(),
+            writer: MemoryWriter(),
+            recordings: MemoryRecordings(),
+            diskSpace: disk,
+            dataDir: '/data',
+            liveTranscriber: live,
+          ),
+          source: FakeFrameSource(),
+          vad: ThresholdVad(),
+          live: live,
+        );
+      }
+
+      final controller = DesktopRecorderController(engineFactory: liveEngineFactory);
+      final events = <List<LiveUtterance>>[];
+      final sub = controller.liveTranscript.listen(events.add);
+      await controller.startListening();
+
+      live.emit(const [LiveUtterance(speaker: 1, text: '你好', start: Duration.zero, partial: true)]);
+      await Future<void>.delayed(Duration.zero);
+      expect(events, hasLength(1));
+      expect(events.single.single.text, '你好');
+
+      await controller.stopListening();
+      expect(live.disposed, isTrue);
+      // teardown 补发的空表经异步广播流投递，需要一拍才到。
+      await Future<void>.delayed(Duration.zero);
+      expect(events.last, isEmpty);
+      await sub.cancel();
       await controller.dispose();
     });
   });

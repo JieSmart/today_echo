@@ -64,4 +64,5 @@ String kindLabel(SpeechModelKind kind, AppLocalizations l10n) => switch (kind) {
   SpeechModelKind.diarizationSegmentation => l10n.kindSegmentation,
   SpeechModelKind.speakerEmbedding => l10n.kindSpeaker,
   SpeechModelKind.denoise => l10n.kindDenoise,
+  SpeechModelKind.liveAsr => l10n.kindLiveAsr,
 };

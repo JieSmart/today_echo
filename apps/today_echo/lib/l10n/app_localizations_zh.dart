@@ -570,6 +570,23 @@ class AppLocalizationsZh extends AppLocalizations {
   String get kindDenoise => '降噪';
 
   @override
+  String get kindLiveAsr => '实时字幕';
+
+  @override
+  String get liveAsrMissingTitle => '实时字幕模型未安装';
+
+  @override
+  String liveAsrMissingBody(String size) {
+    return '录制中的实时字幕需要流式识别模型（约 $size，三档共用）。录音与后处理不受影响。';
+  }
+
+  @override
+  String get liveAsrInstall => '下载实时字幕模型';
+
+  @override
+  String get liveTranscriptUnavailable => '实时字幕未启用：模型未安装，可在「设置 → 本机语音模型」补全。';
+
+  @override
   String get modelsManage => '管理';
 
   @override

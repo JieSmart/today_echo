@@ -1,8 +1,8 @@
-/// RecorderStatus 与跨 isolate JSON 的编解码。
+/// RecorderStatus 与实时转写行跨 isolate 传输的编解码。
 ///
 /// Android 前台服务的 TaskHandler isolate 与主 isolate 之间只允许传
-/// 基础类型与 Map/List，因此录音状态以 JSON map 形式传输；本文件是该
-/// 协议的唯一编解码处（纯函数，可独立测试）。
+/// 基础类型与 Map/List，因此录音状态与实时转写行以 JSON map 形式传输；
+/// 本文件是该协议的唯一编解码处（纯函数，可独立测试）。
 library;
 
 import 'package:echo_core/echo_core.dart';
@@ -36,4 +36,44 @@ RecorderStatus decodeRecorderStatus(Object? data) {
     segmentStartedAt: startedAtMs is int ? DateTime.fromMillisecondsSinceEpoch(startedAtMs) : null,
     pauseReason: pauseReason is String ? pauseReason : null,
   );
+}
+
+/// 把一批实时转写行编码为可跨 isolate 传输的 map（字段与 LiveUtterance 一一对应）。
+List<Map<String, Object?>> encodeLiveUtterances(List<LiveUtterance> lines) => [
+  for (final line in lines)
+    <String, Object?>{
+      'speaker': line.speaker,
+      'text': line.text,
+      'startMs': line.start.inMilliseconds,
+      'partial': line.partial,
+    },
+];
+
+/// 把 [encodeLiveUtterances] 的产物解码回转写行；结构非法的条目跳过（不崩溃）。
+List<LiveUtterance> decodeLiveUtterances(Object? data) {
+  if (data is! List) {
+    return const [];
+  }
+  final lines = <LiveUtterance>[];
+  for (final item in data) {
+    if (item is! Map) {
+      continue;
+    }
+    final speaker = item['speaker'];
+    final text = item['text'];
+    final startMs = item['startMs'];
+    final partial = item['partial'];
+    if (speaker is! int || text is! String || startMs is! int || partial is! bool) {
+      continue;
+    }
+    lines.add(
+      LiveUtterance(
+        speaker: speaker,
+        text: text,
+        start: Duration(milliseconds: startMs),
+        partial: partial,
+      ),
+    );
+  }
+  return lines;
 }

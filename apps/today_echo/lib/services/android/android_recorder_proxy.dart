@@ -21,12 +21,17 @@ final class AndroidRecorderConfig {
   const AndroidRecorderConfig({
     required this.dataRoot,
     required this.vadModelPath,
+    this.liveAsrModelRoot,
     required this.silenceTimeoutMinutes,
     required this.minFreeBytes,
   });
 
   final String dataRoot;
   final String vadModelPath;
+
+  /// 实时字幕模型根目录（模型在其中的 asr/streaming-zipformer/ 下）；为 null
+  /// 或文件不齐全时服务侧引擎不装实时转写器。
+  final String? liveAsrModelRoot;
   final int silenceTimeoutMinutes;
   final int minFreeBytes;
 
@@ -34,6 +39,7 @@ final class AndroidRecorderConfig {
     'cmd': cmd,
     'dataRoot': dataRoot,
     'vadModelPath': vadModelPath,
+    'liveAsrModelRoot': liveAsrModelRoot,
     'silenceTimeoutMinutes': silenceTimeoutMinutes,
     'minFreeBytes': minFreeBytes,
   };
@@ -47,6 +53,7 @@ final class AndroidForegroundRecorderProxy implements RecorderController {
 
   final _statusController = StreamController<RecorderStatus>.broadcast();
   final _levelController = StreamController<double>.broadcast();
+  final _liveTranscriptController = StreamController<List<LiveUtterance>>.broadcast();
   RecorderStatus _current = RecorderStatus.stopped;
   var _listenRequested = false;
 
@@ -62,9 +69,9 @@ final class AndroidForegroundRecorderProxy implements RecorderController {
   @override
   Stream<double> get levels => _levelController.stream;
 
-  /// 实时转写流：跨 isolate 转发尚未接线前的占位（永不出事件的空流）。
+  /// 实时转写流：服务 isolate 的流式识别行经此转发（见 recorder_status_codec）。
   @override
-  Stream<List<LiveUtterance>> get liveTranscript => const Stream.empty();
+  Stream<List<LiveUtterance>> get liveTranscript => _liveTranscriptController.stream;
 
   /// 初始化通信端口与插件配置（App 启动时调用一次），并注册数据回调。
   void init() {
@@ -185,6 +192,13 @@ final class AndroidForegroundRecorderProxy implements RecorderController {
       // 引擎内部错误已由状态流体现（paused/failed），这里仅留观测点。
       return;
     }
+    if (data is Map && data['evt'] == 'live') {
+      // 实时转写行：文本变化时才发（频率与电平流同量级），直接解码转发。
+      if (!_liveTranscriptController.isClosed) {
+        _liveTranscriptController.add(decodeLiveUtterances(data['lines']));
+      }
+      return;
+    }
     if (data is Map && data['level'] is double) {
       // 电平事件高频，直接转发，不进状态编解码。
       _levelController.add(data['level'] as double);
@@ -211,5 +225,6 @@ final class AndroidForegroundRecorderProxy implements RecorderController {
     FlutterForegroundTask.removeTaskDataCallback(_onTaskData);
     _statusController.close();
     _levelController.close();
+    _liveTranscriptController.close();
   }
 }

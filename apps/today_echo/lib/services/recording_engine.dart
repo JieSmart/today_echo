@@ -1,4 +1,5 @@
-/// 录音引擎的装配：AutoRecorder + 音频源 + Silero VAD + WAV 写盘器。
+/// 录音引擎的装配：AutoRecorder + 音频源 + Silero VAD + WAV 写盘器
+/// （+ 可选的流式实时转写器）。
 ///
 /// 同一份装配用于两处（保证行为一致）：
 /// - macOS：主 isolate 直接运行（无前台服务约束）；
@@ -6,15 +7,23 @@
 ///
 /// 设置驱动的参数（静音超时、磁盘阈值）在装配时固化；设置变化后由
 /// 控制器一侧重建引擎（见 DesktopRecorderController / AndroidRecorderProxy）。
+/// 实时字幕模型是否就绪在装配时检查一次：监听中补下载的模型要到引擎重建
+/// （重开监听 / 改设置）后才生效。
 library;
 
 import 'package:echo_audio/echo_audio.dart';
 import 'package:echo_core/echo_core.dart';
 import 'package:echo_speech/echo_speech.dart';
+import 'package:path/path.dart' as p;
 
 /// 一套装配完成的录音引擎。
 final class RecordingEngine {
-  const RecordingEngine({required this.recorder, required this.source, required this.vad});
+  const RecordingEngine({
+    required this.recorder,
+    required this.source,
+    required this.vad,
+    this.live,
+  });
 
   /// 自动录音状态机（对外即 [RecorderController]）。
   final AutoRecorder recorder;
@@ -24,6 +33,10 @@ final class RecordingEngine {
 
   /// 人声检测器（引擎停止后需 [VoiceDetector.dispose] 释放原生资源）。
   final VoiceDetector vad;
+
+  /// 流式实时转写器（实时字幕模型未安装时为 null，录制没有实时字幕）；
+  /// 引擎停止后同样需 [LiveTranscriber.dispose]。
+  final LiveTranscriber? live;
 }
 
 /// 按当前设置装配一套录音引擎。
@@ -34,6 +47,8 @@ final class RecordingEngine {
 /// - [silenceTimeoutMinutes] 覆盖连续无人声结束片段的时长；
 /// - [recordings] 为片段仓储（Android 服务 isolate 内传空实现，由主 isolate
 ///   对账补录，见 startup_repair.dart）；
+/// - [liveAsrModelRoot] 为实时字幕模型（streaming-zipformer）所在目录；
+///   四个文件齐全才装配实时转写器，否则录制没有实时字幕（不阻塞录音）；
 /// - [sourceOverride] 供测试 / 集成验收注入 WAV 文件源。
 RecordingEngine buildRecordingEngine({
   required String dataRoot,
@@ -42,11 +57,14 @@ RecordingEngine buildRecordingEngine({
   required int silenceTimeoutMinutes,
   required RecordingRepository recordings,
   required DiskSpace diskSpace,
+  String? liveAsrModelRoot,
   AudioFrameSource? sourceOverride,
   void Function(Object error, StackTrace stackTrace)? onError,
 }) {
   final source = sourceOverride ?? MicFrameSource();
   final vad = SileroVoiceDetector(modelPath: vadModelPath);
+  // 模型不齐全（老安装未补全 / 下载中断）时静默降级为纯录制，不给用户报错。
+  final live = _liveTranscriberIfReady(liveAsrModelRoot, onError);
   final recorder = AutoRecorder(
     source: source,
     vad: vad,
@@ -58,9 +76,36 @@ RecordingEngine buildRecordingEngine({
       silenceTimeout: Duration(minutes: silenceTimeoutMinutes),
     ),
     minFreeBytes: minFreeBytes,
+    liveTranscriber: live,
     onError: onError,
   );
-  return RecordingEngine(recorder: recorder, source: source, vad: vad);
+  return RecordingEngine(recorder: recorder, source: source, vad: vad, live: live);
+}
+
+/// 实时字幕模型四个文件齐全时返回转写器，否则返回 null。
+LiveTranscriber? _liveTranscriberIfReady(
+  String? modelRoot,
+  void Function(Object error, StackTrace stackTrace)? onError,
+) {
+  if (modelRoot == null) {
+    return null;
+  }
+  final paths = SpeechModelPaths(modelRoot, ModelTier.medium);
+  if (!paths.liveAsrPresent) {
+    return null;
+  }
+  try {
+    return SherpaLiveTranscriber(
+      encoderPath: p.join(paths.liveAsrDir, 'encoder-epoch-99-avg-1.int8.onnx'),
+      decoderPath: p.join(paths.liveAsrDir, 'decoder-epoch-99-avg-1.int8.onnx'),
+      joinerPath: p.join(paths.liveAsrDir, 'joiner-epoch-99-avg-1.int8.onnx'),
+      tokensPath: p.join(paths.liveAsrDir, 'tokens.txt'),
+    );
+  } catch (error, stackTrace) {
+    // 模型文件存在但加载失败（损坏 / 版本不符）：降级为纯录制，不让录音不可用。
+    onError?.call(error, stackTrace);
+    return null;
+  }
 }
 
 /// 服务 isolate 内不可用的 [DiskSpace]：调用即抛错。

@@ -502,8 +502,8 @@ final class _Timeline extends StatelessWidget {
 
 /// 正在录制的片段卡（原型 .clip.is-live / LiveClip）：琥珀描边块 + LiveBadge +
 /// 等宽计时 + 实时波形 + 实时转写 TLine 流（partial 行提亮 + 打字光标）+
-/// 说明行。真实流式转写（sherpa OnlineStream）落地前，Demo 引擎用脚本
-/// 模拟逐字；真实引擎的 liveTranscript 是空流，此时只显示波形与说明行。
+/// 说明行。数据来自引擎的流式识别（liveTranscript）；实时字幕模型未安装时
+/// 无行、说明行改为补全指引；Demo 引擎用脚本模拟逐字。
 final class _LiveClip extends ConsumerStatefulWidget {
   const _LiveClip({required this.startedAt});
 
@@ -512,6 +512,10 @@ final class _LiveClip extends ConsumerStatefulWidget {
   @override
   ConsumerState<_LiveClip> createState() => _LiveClipState();
 }
+
+/// 展示的最近转写行数上限：行数随片段时长无上限增长，只保留末尾若干行
+/// （完整文字稿在片段详情页）；HUD 同理只取末尾两行。
+const maxVisibleLines = 6;
 
 final class _LiveClipState extends ConsumerState<_LiveClip> {
   Timer? _ticker;
@@ -539,6 +543,15 @@ final class _LiveClipState extends ConsumerState<_LiveClip> {
     final text = Theme.of(context).textTheme;
     final elapsed = DateTime.now().difference(widget.startedAt);
     final lines = ref.watch(liveTranscriptProvider).value ?? const <LiveUtterance>[];
+    // 行数无上限（一个片段可以说很久）：只展示最近几行，完整文字稿在片段
+    // 详情页；HUD 同理只取末尾两行。
+    final visible = lines.length > maxVisibleLines
+        ? lines.sublist(lines.length - maxVisibleLines)
+        : lines;
+    // 实时字幕模型未装（老安装未补全）且没有字幕行时，底部说明改为补全指引；
+    // 已有行（demo 脚本 / 真实识别）则保持「正在实时转写」。
+    final liveAsrReady = ref.watch(liveAsrReadyProvider).value ?? true;
+    final showUnavailable = !liveAsrReady && visible.isEmpty;
     return Container(
       decoration: BoxDecoration(
         color: EchoColors.recording.withValues(alpha: 0.06),
@@ -592,10 +605,10 @@ final class _LiveClipState extends ConsumerState<_LiveClip> {
             SizedBox(height: 28, child: LiveWaveform()),
             // 实时转写行（原型 .tl-line）：等宽时间戳 + 说话人标签 + 文本，
             // 正在输出的 partial 行更亮、末尾光标闪烁（.caret blink）。
-            if (lines.isNotEmpty) ...[
+            if (visible.isNotEmpty) ...[
               const SizedBox(height: 10),
-              for (var i = 0; i < lines.length; i++)
-                _LiveTranscriptLine(line: lines[i], startedAt: widget.startedAt),
+              for (var i = 0; i < visible.length; i++)
+                _LiveTranscriptLine(line: visible[i], startedAt: widget.startedAt),
             ],
             const SizedBox(height: 12),
             Row(
@@ -605,7 +618,7 @@ final class _LiveClipState extends ConsumerState<_LiveClip> {
                 const SizedBox(width: 9),
                 Expanded(
                   child: Text(
-                    l10n.liveTranscribing,
+                    showUnavailable ? l10n.liveTranscriptUnavailable : l10n.liveTranscribing,
                     style: text.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
                   ),
                 ),

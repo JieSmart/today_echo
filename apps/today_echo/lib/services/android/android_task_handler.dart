@@ -34,6 +34,7 @@ final class EchoRecorderTaskHandler extends TaskHandler {
   RecordingEngine? _engine;
   StreamSubscription<RecorderStatus>? _subscription;
   StreamSubscription<double>? _levelSubscription;
+  StreamSubscription<List<LiveUtterance>>? _liveSubscription;
 
   /// 引擎配置（startListening / reinit 命令携带）。
   Map<String, Object?>? _config;
@@ -87,6 +88,7 @@ final class EchoRecorderTaskHandler extends TaskHandler {
   Map<String, Object?> _configOf(Map data) => <String, Object?>{
     'dataRoot': data['dataRoot'],
     'vadModelPath': data['vadModelPath'],
+    'liveAsrModelRoot': data['liveAsrModelRoot'],
     'silenceTimeoutMinutes': data['silenceTimeoutMinutes'],
     'minFreeBytes': data['minFreeBytes'],
   };
@@ -100,6 +102,7 @@ final class EchoRecorderTaskHandler extends TaskHandler {
     final engine = buildRecordingEngine(
       dataRoot: config['dataRoot'] as String,
       vadModelPath: config['vadModelPath'] as String,
+      liveAsrModelRoot: config['liveAsrModelRoot'] as String?,
       silenceTimeoutMinutes: config['silenceTimeoutMinutes'] as int,
       minFreeBytes: config['minFreeBytes'] as int,
       recordings: const NoopRecordingRepository(),
@@ -115,6 +118,14 @@ final class EchoRecorderTaskHandler extends TaskHandler {
     // 实时电平转发给主 isolate（界面波形）；约 10 Hz，开销可忽略。
     _levelSubscription = engine.recorder.levels.listen((level) {
       FlutterForegroundTask.sendDataToMain(<String, Object?>{'level': level});
+    });
+    // 实时转写行转发给主 isolate（HUD 与「今天」页字幕）；文本变化时才发，
+    // 帧率与电平流同量级，跨 isolate 开销可忽略。
+    _liveSubscription = engine.recorder.liveTranscript.listen((lines) {
+      FlutterForegroundTask.sendDataToMain(<String, Object?>{
+        'evt': 'live',
+        'lines': encodeLiveUtterances(lines),
+      });
     });
     _engine = engine;
     await engine.recorder.startListening();
@@ -133,8 +144,12 @@ final class EchoRecorderTaskHandler extends TaskHandler {
     final levelSubscription = _levelSubscription;
     _levelSubscription = null;
     await levelSubscription?.cancel();
+    final liveSubscription = _liveSubscription;
+    _liveSubscription = null;
+    await liveSubscription?.cancel();
     await engine.recorder.stopListening();
     engine.vad.dispose();
+    engine.live?.dispose();
   }
 
   /// 设置变化后的重建：收尾当前片段，用新配置重启。

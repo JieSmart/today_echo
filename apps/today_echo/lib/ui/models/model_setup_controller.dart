@@ -39,6 +39,7 @@ final class ModelSetupState {
     this.selected,
     this.snapshot,
     this.error,
+    this.liveAsrMissing = false,
   });
 
   static const initial = ModelSetupState(phase: SetupPhase.checking, tiers: []);
@@ -54,6 +55,9 @@ final class ModelSetupState {
   final ModelDownloadSnapshot? snapshot;
   final String? error;
 
+  /// 已装档位缺实时字幕模型（老安装未补全）：模型页提示单独补全。
+  final bool liveAsrMissing;
+
   ModelTier? get installed => report?.installed;
 
   ModelTierInfo? infoOf(ModelTier tier) {
@@ -64,18 +68,21 @@ final class ModelSetupState {
   }
 
   /// 选中档位的磁盘检查结论。
+  ///
+  /// 补全实时字幕（selected == installed）时只按缺的那部分体积检查。
   CheckLevel? get diskLevel {
     final r = report;
     final s = selected;
     final info = s == null ? null : infoOf(s);
     if (r == null || info == null) return null;
-    return r.diskFor(info.downloadBytes);
+    final need = s == installed && liveAsrMissing ? info.liveAsrBytes : info.downloadBytes;
+    return r.diskFor(need);
   }
 
-  /// 是否可以开始下载选中的档位。
+  /// 是否可以开始下载选中的档位（含：已装档位缺实时字幕时的补全）。
   bool get canStart =>
       selected != null &&
-      selected != installed &&
+      (selected != installed || liveAsrMissing) &&
       report?.network != CheckLevel.blocked &&
       diskLevel != CheckLevel.blocked &&
       (phase == SetupPhase.ready ||
@@ -90,6 +97,7 @@ final class ModelSetupState {
     ModelTier? selected,
     ModelDownloadSnapshot? snapshot,
     String? error,
+    bool? liveAsrMissing,
     bool clearError = false,
     bool clearSnapshot = false,
   }) => ModelSetupState(
@@ -99,6 +107,7 @@ final class ModelSetupState {
     selected: selected ?? this.selected,
     snapshot: clearSnapshot ? null : (snapshot ?? this.snapshot),
     error: clearError ? null : (error ?? this.error),
+    liveAsrMissing: liveAsrMissing ?? this.liveAsrMissing,
   );
 }
 
@@ -125,11 +134,15 @@ final class ModelSetupController extends Notifier<ModelSetupState> {
     state = state.copyWith(phase: SetupPhase.checking, clearError: true);
     try {
       final report = await _manager.checkEnvironment();
+      final liveAsrMissing = report.installed != null && !await _manager.liveAsrReady();
       final selected = state.selected ?? report.installed ?? report.recommended;
+      // 注意：已装档位缺实时字幕时 phase 仍为 done（档位本体完整），补全入口
+      // 由模型页的实时字幕行单独承担，不走主下载按钮。
       state = state.copyWith(
         phase: report.installed == selected ? SetupPhase.done : SetupPhase.ready,
         report: report,
         selected: selected,
+        liveAsrMissing: liveAsrMissing,
       );
     } catch (e) {
       state = state.copyWith(phase: SetupPhase.failed, error: '环境检查失败：$e');
@@ -163,6 +176,7 @@ final class ModelSetupController extends Notifier<ModelSetupState> {
           onDone: () async {
             if (state.phase != SetupPhase.downloading) return;
             final installed = await _manager.installedTier();
+            final liveAsrMissing = installed != null && !await _manager.liveAsrReady();
             final report = state.report;
             state = state.copyWith(
               phase: SetupPhase.done,
@@ -176,8 +190,10 @@ final class ModelSetupController extends Notifier<ModelSetupState> {
                       recommended: report.recommended,
                       installed: installed,
                     ),
+              liveAsrMissing: liveAsrMissing,
             );
             ref.invalidate(modelReadyProvider);
+            ref.invalidate(liveAsrReadyProvider);
           },
           cancelOnError: true,
         );

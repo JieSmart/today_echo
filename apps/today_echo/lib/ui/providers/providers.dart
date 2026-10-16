@@ -227,6 +227,11 @@ final modelReadyProvider = FutureProvider<bool>((ref) {
   return ref.watch(modelManagerProvider).isReady();
 });
 
+/// 实时字幕模型（流式识别，三档共用）是否就绪；false 时录制没有实时字幕。
+final liveAsrReadyProvider = FutureProvider<bool>((ref) {
+  return ref.watch(modelManagerProvider).liveAsrReady();
+});
+
 /// 全文检索的一条结果：命中句子 + 所属片段（用于显示日期时间、跳转定位）。
 final class SearchEntry {
   const SearchEntry({required this.hit, this.recording});

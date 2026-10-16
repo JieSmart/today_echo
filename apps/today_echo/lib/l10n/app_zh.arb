@@ -319,6 +319,18 @@
     "kindSegmentation": "说话人分段",
     "kindSpeaker": "声纹",
     "kindDenoise": "降噪",
+    "kindLiveAsr": "实时字幕",
+    "liveAsrMissingTitle": "实时字幕模型未安装",
+    "liveAsrMissingBody": "录制中的实时字幕需要流式识别模型（约 {size}，三档共用）。录音与后处理不受影响。",
+    "@liveAsrMissingBody": {
+        "placeholders": {
+            "size": {
+                "type": "String"
+            }
+        }
+    },
+    "liveAsrInstall": "下载实时字幕模型",
+    "liveTranscriptUnavailable": "实时字幕未启用：模型未安装，可在「设置 → 本机语音模型」补全。",
     "modelsManage": "管理",
     "modelsCurrent": "当前：{tier} 档",
     "@modelsCurrent": {

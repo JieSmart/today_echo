@@ -1137,6 +1137,36 @@ abstract class AppLocalizations {
   /// **'降噪'**
   String get kindDenoise;
 
+  /// No description provided for @kindLiveAsr.
+  ///
+  /// In zh, this message translates to:
+  /// **'实时字幕'**
+  String get kindLiveAsr;
+
+  /// No description provided for @liveAsrMissingTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'实时字幕模型未安装'**
+  String get liveAsrMissingTitle;
+
+  /// No description provided for @liveAsrMissingBody.
+  ///
+  /// In zh, this message translates to:
+  /// **'录制中的实时字幕需要流式识别模型（约 {size}，三档共用）。录音与后处理不受影响。'**
+  String liveAsrMissingBody(String size);
+
+  /// No description provided for @liveAsrInstall.
+  ///
+  /// In zh, this message translates to:
+  /// **'下载实时字幕模型'**
+  String get liveAsrInstall;
+
+  /// No description provided for @liveTranscriptUnavailable.
+  ///
+  /// In zh, this message translates to:
+  /// **'实时字幕未启用：模型未安装，可在「设置 → 本机语音模型」补全。'**
+  String get liveTranscriptUnavailable;
+
   /// No description provided for @modelsManage.
   ///
   /// In zh, this message translates to:

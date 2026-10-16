@@ -57,4 +57,41 @@ void main() {
     expect(map['silenceTimeoutMinutes'], 5);
     expect(map['minFreeBytes'], 100 * 1024 * 1024);
   });
+
+  test('handleTaskData(live) → 实时转写流转发', () async {
+    final proxy = AndroidForegroundRecorderProxy(configProvider: configOf);
+    proxy.init();
+    final events = <List<LiveUtterance>>[];
+    final sub = proxy.liveTranscript.listen(events.add);
+    proxy.handleTaskData(<String, Object?>{
+      'evt': 'live',
+      'lines': encodeLiveUtterances(const [
+        LiveUtterance(speaker: 1, text: '你好', start: Duration.zero, partial: true),
+      ]),
+    });
+    await Future<void>.delayed(Duration.zero);
+    expect(events, hasLength(1));
+    expect(events.single.single.text, '你好');
+    await sub.cancel();
+    proxy.dispose();
+  });
+
+  test('buildCommand 携带实时字幕模型根目录', () {
+    const config = AndroidRecorderConfig(
+      dataRoot: '/data',
+      vadModelPath: '/models/vad/silero_vad.onnx',
+      liveAsrModelRoot: '/models',
+      silenceTimeoutMinutes: 3,
+      minFreeBytes: 100,
+    );
+    final cmd = config.buildCommand('startListening');
+    expect(cmd['liveAsrModelRoot'], '/models');
+    const legacy = AndroidRecorderConfig(
+      dataRoot: '/data',
+      vadModelPath: '/models/vad/silero_vad.onnx',
+      silenceTimeoutMinutes: 3,
+      minFreeBytes: 100,
+    );
+    expect(legacy.buildCommand('startListening')['liveAsrModelRoot'], isNull);
+  });
 }

@@ -378,6 +378,12 @@ final class _Actions extends StatelessWidget {
           runSpacing: 12,
           children: [?primary, ?footer],
         ),
+        // 已装档位但缺实时字幕模型（老安装）：提示 + 单独补全按钮
+        //（install 会跳过已就绪文件，只下载缺的部分）。
+        if (state.liveAsrMissing && state.phase != SetupPhase.downloading) ...[
+          const SizedBox(height: 16),
+          _LiveAsrRow(state: state, controller: controller),
+        ],
         if (state.error != null) ...[
           const SizedBox(height: 12),
           Text(
@@ -399,6 +405,63 @@ final class _Actions extends StatelessWidget {
           ),
         ],
       ],
+    );
+  }
+}
+
+/// 实时字幕模型补全行：档位已装但流式识别模型缺文件时提示（体积 + 下载按钮）。
+final class _LiveAsrRow extends StatelessWidget {
+  const _LiveAsrRow({required this.state, required this.controller});
+
+  final ModelSetupState state;
+  final ModelSetupController controller;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context)!;
+    final text = Theme.of(context).textTheme;
+    final selected = state.selected;
+    final bytes = selected == null ? null : state.infoOf(selected)?.liveAsrBytes;
+    return Container(
+      key: const Key('live-asr-row'),
+      constraints: const BoxConstraints(maxWidth: 520),
+      padding: const EdgeInsets.all(18),
+      decoration: BoxDecoration(
+        color: Colors.white.withValues(alpha: 0.05),
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: Aurora.hairline),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Icon(LucideIcons.captions, size: 20, color: Aurora.cyan),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  l10n.liveAsrMissingTitle,
+                  style: text.titleSmall?.copyWith(color: Aurora.ink, fontWeight: FontWeight.w600),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  l10n.liveAsrMissingBody(bytes == null ? '' : formatBytes(bytes)),
+                  style: text.bodyMedium?.copyWith(color: Aurora.muted, height: 1.5),
+                ),
+                const SizedBox(height: 10),
+                AuroraButton(
+                  key: const Key('live-asr-install'),
+                  label: l10n.liveAsrInstall,
+                  icon: LucideIcons.download,
+                  outlined: true,
+                  onPressed: state.canStart ? controller.start : null,
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
     );
   }
 }

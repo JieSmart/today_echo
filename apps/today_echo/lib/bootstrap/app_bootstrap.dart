@@ -215,10 +215,13 @@ final class AppBootstrap {
     // ------------------------------------------------------------------
     final localState = AppLocalState(p.join(paths.root.path, 'state.json'));
     final vadModelPath = speech.vadModelPath;
+    // 实时字幕模型根目录：引擎装配时检查四个文件是否齐全，齐全才启用实时字幕。
+    final liveAsrModelRoot = paths.models.path;
 
     AndroidRecorderConfig androidConfigOf() => AndroidRecorderConfig(
       dataRoot: paths.root.path,
       vadModelPath: vadModelPath,
+      liveAsrModelRoot: liveAsrModelRoot,
       silenceTimeoutMinutes: settings.silenceTimeoutMinutes,
       minFreeBytes: settings.minFreeSpaceMb * 1024 * 1024,
     );
@@ -231,6 +234,7 @@ final class AppBootstrap {
         engineFactory: () => buildRecordingEngine(
           dataRoot: paths.root.path,
           vadModelPath: vadModelPath,
+          liveAsrModelRoot: liveAsrModelRoot,
           silenceTimeoutMinutes: settings.silenceTimeoutMinutes,
           minFreeBytes: settings.minFreeSpaceMb * 1024 * 1024,
           recordings: recordings,

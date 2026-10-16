@@ -7,6 +7,8 @@
 /// 会自动回落到可用的来源。体积与 sha256 为 2026-10 实测，上游更新时需同步修改。
 library;
 
+import 'dart:io';
+
 import 'package:echo_core/echo_core.dart' show DownloadSource, ModelTier, SpeechModelKind;
 import 'package:path/path.dart' as p;
 
@@ -200,11 +202,56 @@ const _qwen3 = [
   ),
 ];
 
-/// 三档各需的文件。
+/// 实时字幕模型：流式双语 zipformer（中英），录制中逐字识别。
+/// 三档共用同一组文件（kind 为 liveAsr，不参与档位完整性判定，见
+/// sherpa_model_manager 的 _filesPresent）；GitHub 只有 tar.bz2 打包，
+/// 单文件地址只在镜像提供。体积与 sha256 为 2026-10 实测。
+const _streamingZipformerRepo =
+    'csukuangfj/sherpa-onnx-streaming-zipformer-bilingual-zh-en-2023-02-20/resolve/main';
+const kLiveAsrFiles = [
+  ModelFile(
+    kind: SpeechModelKind.liveAsr,
+    path: 'asr/streaming-zipformer/encoder-epoch-99-avg-1.int8.onnx',
+    bytes: 181895032,
+    sha256: '8fa764187a261844f859d7143ebaa563af5d10adfece4c18a8f414c88cba2a9b',
+    hf: '$_streamingZipformerRepo/encoder-epoch-99-avg-1.int8.onnx',
+  ),
+  ModelFile(
+    kind: SpeechModelKind.liveAsr,
+    path: 'asr/streaming-zipformer/decoder-epoch-99-avg-1.int8.onnx',
+    bytes: 13091040,
+    sha256: '1a70c593d71e53f023f5f55b0b4cfff5055abb786ee3992e5f63dc2e273cc4fa',
+    hf: '$_streamingZipformerRepo/decoder-epoch-99-avg-1.int8.onnx',
+  ),
+  ModelFile(
+    kind: SpeechModelKind.liveAsr,
+    path: 'asr/streaming-zipformer/joiner-epoch-99-avg-1.int8.onnx',
+    bytes: 3228404,
+    sha256: '1ed689c5ed19dbaa725d9d191bb4822b5f4855a39e1ffd28cbc1f340d25b2ee0',
+    hf: '$_streamingZipformerRepo/joiner-epoch-99-avg-1.int8.onnx',
+  ),
+  ModelFile(
+    kind: SpeechModelKind.liveAsr,
+    path: 'asr/streaming-zipformer/tokens.txt',
+    bytes: 56317,
+    sha256: 'a8e0e4ec53810e433789b54a5c0134a7eaa2ffca595a6334d54c00da858841d3',
+    hf: '$_streamingZipformerRepo/tokens.txt',
+  ),
+];
+
+/// 三档各需的文件（实时字幕模型三档共用，随档位一起下载）。
 final Map<ModelTier, List<ModelFile>> kTierFiles = {
-  ModelTier.low: [_vadV5, _gtcrn, _pyannote, _campplus, ..._paraformer, ..._punct],
-  ModelTier.medium: [_vadV5, _gtcrn, _pyannote, _campplus, ..._senseVoice],
-  ModelTier.high: [_vadV5, _gtcrn, _pyannote, _eres2netv2, ..._qwen3],
+  ModelTier.low: [
+    _vadV5,
+    _gtcrn,
+    _pyannote,
+    _campplus,
+    ..._paraformer,
+    ..._punct,
+    ...kLiveAsrFiles,
+  ],
+  ModelTier.medium: [_vadV5, _gtcrn, _pyannote, _campplus, ..._senseVoice, ...kLiveAsrFiles],
+  ModelTier.high: [_vadV5, _gtcrn, _pyannote, _eres2netv2, ..._qwen3, ...kLiveAsrFiles],
 };
 
 /// 连通性探测用的文件：两个来源都有单文件版本。
@@ -236,4 +283,16 @@ final class SpeechModelPaths {
 
   /// 低档的独立标点模型目录。
   String get punctuationDir => _at('punct/ct-transformer');
+
+  /// 实时字幕模型目录（三档共用）；四个文件齐全时实时字幕可用。
+  String get liveAsrDir => _at('asr/streaming-zipformer');
+
+  /// 实时字幕模型是否四个文件都在（按清单的字节数粗判，供引擎装配前检查）。
+  bool get liveAsrPresent {
+    for (final f in kLiveAsrFiles) {
+      final file = File(_at(f.path));
+      if (!file.existsSync() || file.lengthSync() != f.bytes) return false;
+    }
+    return true;
+  }
 }

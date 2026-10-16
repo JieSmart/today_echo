@@ -37,7 +37,7 @@ void main() {
     expect(find.text('24 GB'), findsOneWidget);
     expect(find.text('macOS 26.6 · Apple M4 Pro'), findsOneWidget);
     expect(find.text('推荐'), findsOneWidget);
-    expect(find.text('开始下载 277 MB'), findsOneWidget);
+    expect(find.text('开始下载 475 MB'), findsOneWidget);
     expect(find.byKey(const Key('onboarding-finish')), findsNothing);
 
     await tester.tap(find.byKey(const Key('model-start')));
@@ -73,10 +73,7 @@ void main() {
 
     // 拒绝后：无已授权标记，下一步仍禁用，按钮可重试。
     expect(find.text('麦克风已授权'), findsNothing);
-    expect(
-      tester.widget<AuroraButton>(find.byKey(const Key('onboarding-next'))).onPressed,
-      isNull,
-    );
+    expect(tester.widget<AuroraButton>(find.byKey(const Key('onboarding-next'))).onPressed, isNull);
     expect(find.byKey(const Key('request-mic')), findsOneWidget);
 
     // 权限恢复后重试可通过。
@@ -105,10 +102,7 @@ void main() {
     // granted 态文案两行共用「麦克风已授权」：授权后出现两处（麦克风行未授权仍是按钮）。
     expect(find.text('麦克风已授权'), findsOneWidget);
     // 麦克风未授权 → 下一步仍禁用。
-    expect(
-      tester.widget<AuroraButton>(find.byKey(const Key('onboarding-next'))).onPressed,
-      isNull,
-    );
+    expect(tester.widget<AuroraButton>(find.byKey(const Key('onboarding-next'))).onPressed, isNull);
   });
 
   testWidgets('返回按钮回到上一步', (tester) async {

@@ -44,6 +44,41 @@ final class ThresholdVad implements VoiceDetector {
   void dispose() {}
 }
 
+/// 实时转写的测试替身：记录 reset 与喂入的采样数，行由测试手动发（[emit]）。
+final class FakeLiveTranscriber implements LiveTranscriber {
+  final _controller = StreamController<List<LiveUtterance>>.broadcast();
+
+  /// 每次喂入的帧长度（按顺序）。
+  final pushedFrameLengths = <int>[];
+  var resetCount = 0;
+  var disposed = false;
+
+  @override
+  Stream<List<LiveUtterance>> get lines => _controller.stream;
+
+  @override
+  void push(Float32List frame) => pushedFrameLengths.add(frame.length);
+
+  @override
+  void reset() {
+    resetCount++;
+    emit(const []);
+  }
+
+  /// 测试辅助：向 lines 流发出当前行。
+  void emit(List<LiveUtterance> lines) {
+    if (!_controller.isClosed) {
+      _controller.add(lines);
+    }
+  }
+
+  @override
+  void dispose() {
+    disposed = true;
+    unawaited(_controller.close());
+  }
+}
+
 /// 内存音频输入源：测试通过 [emit] 注入采样，通过 [close] 模拟输入结束（如 WAV 读完），
 /// 通过 [emitError] 模拟麦克风中途出错，通过 [startError] 模拟启动失败（无权限/被占用）。
 final class FakeFrameSource implements AudioFrameSource {
@@ -170,8 +205,10 @@ final class MemoryRecordingRepository implements RecordingRepository {
   @override
   Future<List<Recording>> expiredTrash() async => _sorted()
       .where(
-        (recording) => recording.triage == TriageStatus.rejected && recording.trashSchedule != null
-            && recording.trashSchedule!.daysLeft == 0,
+        (recording) =>
+            recording.triage == TriageStatus.rejected &&
+            recording.trashSchedule != null &&
+            recording.trashSchedule!.daysLeft == 0,
       )
       .toList();
 

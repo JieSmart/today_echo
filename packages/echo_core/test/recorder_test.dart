@@ -14,7 +14,7 @@ const _mb = 1024 * 1024;
 final _fixedNow = DateTime(2026, 10, 12, 9, 0, 0);
 
 class _Harness {
-  _Harness({int freeBytes = 1 << 40})
+  _Harness({int freeBytes = 1 << 40, this.live})
     : source = FakeFrameSource(),
       vad = ThresholdVad(),
       writer = MemorySegmentWriter(),
@@ -27,6 +27,7 @@ class _Harness {
       recordings: recordings,
       diskSpace: disk,
       dataDir: '/data',
+      liveTranscriber: live,
     );
   }
 
@@ -35,6 +36,9 @@ class _Harness {
   final MemorySegmentWriter writer;
   final MemoryRecordingRepository recordings;
   final FakeDiskSpace disk;
+
+  /// 实时转写替身；不传时录制没有实时字幕。
+  final FakeLiveTranscriber? live;
   late final AutoRecorder recorder;
   final statuses = <RecorderStatus>[];
 
@@ -478,6 +482,74 @@ void main() {
       await _feed(h, quiet);
       expect(h.recorder.current.phase, RecorderPhase.listening);
       expect(h.writer.openedIds, isEmpty);
+    });
+  });
+
+  group('实时转写', () {
+    test('写盘的帧喂给实时转写器（含预录），仅监听不写盘时不喂', () async {
+      final live = FakeLiveTranscriber();
+      final h = _Harness(live: live);
+      await h.recorder.startListening();
+      // 只有静音：不录音，也就没有喂转写器。
+      await _feed(h, silenceSamples(3200));
+      expect(live.pushedFrameLengths, isEmpty);
+      // 触发录音：预录帧（触发前的静音 + 人声）与之后的帧都写盘、都喂。
+      await _feed(h, speechSamples(9600));
+      await _feed(h, silenceSamples(1024));
+      expect(h.recorder.current.phase, RecorderPhase.recording);
+      final pushed = live.pushedFrameLengths.fold<int>(0, (a, b) => a + b);
+      expect(pushed, 3200 + 9600 + 1024);
+      expect(live.pushedFrameLengths.every((n) => n == 512), isTrue);
+    });
+
+    test('转写器产出的行转发到 liveTranscript；片段结束后清空', () async {
+      final live = FakeLiveTranscriber();
+      final h = _Harness(live: live);
+      final events = <List<LiveUtterance>>[];
+      h.recorder.liveTranscript.listen(events.add);
+      await h.recorder.startListening();
+      await _feed(h, speechSamples(9600));
+      const line = LiveUtterance(speaker: 1, text: '你好', start: Duration.zero, partial: true);
+      live.emit(const [line]);
+      await _pump();
+      // 开段时 reset 已发出一次空行，随后是转写器给出的行。
+      expect(events, [
+        isEmpty,
+        const [line],
+      ]);
+      // 连续静音到超时：片段关闭，实时字幕清空。
+      await _feed(h, silenceSamples(16000 * 60 * 5 + 512));
+      expect(h.recorder.current.phase, RecorderPhase.listening);
+      expect(events.last, isEmpty);
+    });
+
+    test('每个片段开始都会复位转写器（含第一段）', () async {
+      final live = FakeLiveTranscriber();
+      final h = _Harness(live: live);
+      final events = <List<LiveUtterance>>[];
+      h.recorder.liveTranscript.listen(events.add);
+      await h.recorder.startListening();
+      await _feed(h, speechSamples(9600));
+      expect(live.resetCount, 1); // 第一段开段即复位。
+      // 静音超时结束第一段：只清空行，不复位识别状态。
+      await _feed(h, silenceSamples(16000 * 60 * 5 + 512));
+      expect(live.resetCount, 1);
+      // 再次说话开新段：再复位一次。
+      await _feed(h, speechSamples(9600));
+      expect(h.recorder.current.phase, RecorderPhase.recording);
+      expect(live.resetCount, 2);
+      expect(events.where((e) => e.isEmpty), isNotEmpty);
+    });
+
+    test('没有转写器时录制全程不发事件，片段关闭只发一次空表', () async {
+      final h = _Harness();
+      final events = <List<LiveUtterance>>[];
+      h.recorder.liveTranscript.listen(events.add);
+      await h.recorder.startListening();
+      await _feed(h, speechSamples(9600));
+      await _feed(h, silenceSamples(16000 * 60 * 5 + 512));
+      await h.recorder.stopListening();
+      expect(events, [isEmpty]); // 只有段末清空这一个事件
     });
   });
 }

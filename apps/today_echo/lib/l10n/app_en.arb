@@ -317,6 +317,18 @@
     "kindSegmentation": "Speaker segmentation",
     "kindSpeaker": "Voiceprint",
     "kindDenoise": "Noise reduction",
+    "kindLiveAsr": "Live captions",
+    "liveAsrMissingTitle": "Live caption model not installed",
+    "liveAsrMissingBody": "Live captions while recording need the streaming model (about {size}, shared by all tiers). Recording and processing are unaffected.",
+    "@liveAsrMissingBody": {
+        "placeholders": {
+            "size": {
+                "type": "String"
+            }
+        }
+    },
+    "liveAsrInstall": "Download live caption model",
+    "liveTranscriptUnavailable": "Live captions are off: model not installed. Complete it in Settings → Speech models.",
     "modelsManage": "Manage",
     "modelsCurrent": "Current: {tier}",
     "@modelsCurrent": {

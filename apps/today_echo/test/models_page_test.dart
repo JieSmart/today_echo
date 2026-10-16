@@ -59,6 +59,23 @@ final class ScriptedModelManager extends DemoModelManager {
   }
 }
 
+/// 已装档位但实时字幕模型缺失的管理器：liveAsrReady 受 [liveInstalled] 控制，
+/// install 完成后视为补全成功。
+final class MissingLiveAsrManager extends DemoModelManager {
+  MissingLiveAsrManager() : super(ready: true);
+
+  var liveInstalled = false;
+
+  @override
+  Future<bool> liveAsrReady() async => liveInstalled;
+
+  @override
+  Stream<ModelDownloadSnapshot> install(ModelTier tier, {DownloadSource? source}) async* {
+    yield* super.install(tier, source: source);
+    liveInstalled = true;
+  }
+}
+
 Future<void> pumpModels(
   WidgetTester tester,
   DemoModelManager manager, {
@@ -76,18 +93,18 @@ void main() {
       expect(find.text('准备就绪'), findsOneWidget);
       expect(find.text('准确、快，自带标点，中英混说友好。'), findsOneWidget);
       // 光环中心显示要下载的体积，说明行显示占用。
-      expect(find.text('277 MB'), findsOneWidget);
-      expect(find.text('占用 277 MB'), findsOneWidget);
-      expect(find.text('开始下载 277 MB'), findsOneWidget);
+      expect(find.text('475 MB'), findsOneWidget);
+      expect(find.text('占用 475 MB'), findsOneWidget);
+      expect(find.text('开始下载 475 MB'), findsOneWidget);
       expect(find.text('录音不出这台设备'), findsOneWidget);
     });
 
-    testWidgets('切换到高档显示术语表支持与 1.07 GB', (tester) async {
+    testWidgets('切换到高档显示术语表支持与 1.27 GB', (tester) async {
       await pumpModels(tester, ScriptedModelManager());
       await tester.tap(find.byKey(const Key('tier-high')));
       await tester.pumpAndSettle();
       expect(find.textContaining('支持术语表'), findsOneWidget);
-      expect(find.text('开始下载 1.07 GB'), findsOneWidget);
+      expect(find.text('开始下载 1.27 GB'), findsOneWidget);
     });
 
     testWidgets('空间不足：显示需要与剩余，开始按钮禁用', (tester) async {
@@ -124,11 +141,12 @@ void main() {
     testWidgets('下载中间进度：光环显示已下载/总体积，百分比介于 0–100', (tester) async {
       await pumpModels(tester, ScriptedModelManager());
       await tester.tap(find.byKey(const Key('model-start')));
-      // 推进若干 tick（每 5ms 一个），处于中间进度。
-      await tester.pump(const Duration(milliseconds: 40));
+      // 推进若干 tick（每 5ms 一个、每文件 4 tick），处于中间进度；总量含
+      // 实时字幕模型后需推进 12 tick（约 8.8 MB / 475 MB）百分比才过 1%。
+      await tester.pump(const Duration(milliseconds: 60));
 
-      // 光环信息行：「x MB / 277 MB」形态。
-      expect(find.textContaining('/ 277 MB'), findsOneWidget);
+      // 光环信息行：「x MB / 475 MB」形态。
+      expect(find.textContaining('/ 475 MB'), findsOneWidget);
       // 百分比文本存在且合理（0 < p <= 100）。
       final percentTexts = find
           .textContaining(RegExp(r'^\d+(\.\d+)?%$'))
@@ -177,7 +195,7 @@ void main() {
       expect(find.byKey(const Key('model-start')), findsNothing);
       await tester.tap(find.byKey(const Key('tier-high')));
       await tester.pumpAndSettle();
-      expect(find.text('切换到「高」· 下载 1.07 GB'), findsOneWidget);
+      expect(find.text('切换到「高」· 下载 1.27 GB'), findsOneWidget);
       expect(find.textContaining('旧档文件会自动删除'), findsOneWidget);
     });
 
@@ -244,5 +262,20 @@ void main() {
       expect(formatEta(const Duration(seconds: 125), l10n), '2 分 5 秒');
       expect(formatEta(const Duration(minutes: 75), l10n), '1 小时 15 分');
     });
+  });
+
+  testWidgets('已安装档位但缺实时字幕模型：显示补全行，补全后消失', (tester) async {
+    await pumpModels(tester, MissingLiveAsrManager());
+    // 档位本体已就绪（光环 done），但实时字幕行提示缺模型。
+    expect(find.text('模型已就绪'), findsOneWidget);
+    expect(find.byKey(const Key('live-asr-row')), findsOneWidget);
+    expect(find.text('实时字幕模型未安装'), findsOneWidget);
+    expect(find.textContaining('199 MB'), findsOneWidget);
+
+    // 点补全：走 install（demo 逐 tick 模拟），完成后 liveAsrReady 变 true，行消失。
+    await tester.tap(find.byKey(const Key('live-asr-install')));
+    await tester.pumpAndSettle(const Duration(seconds: 5));
+    expect(find.text('模型已就绪'), findsOneWidget);
+    expect(find.byKey(const Key('live-asr-row')), findsNothing);
   });
 }

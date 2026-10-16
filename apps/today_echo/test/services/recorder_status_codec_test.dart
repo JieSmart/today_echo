@@ -45,4 +45,31 @@ void main() {
     expect(status.segmentStartedAt, isNull);
     expect(status.pauseReason, isNull);
   });
+
+  test('实时转写行往返编解码', () {
+    final lines = [
+      const LiveUtterance(
+        speaker: 1,
+        text: '你好',
+        start: Duration(milliseconds: 1250),
+        partial: true,
+      ),
+      const LiveUtterance(speaker: 2, text: '今天天气不错', start: Duration(seconds: 3)),
+      const LiveUtterance(speaker: 1, text: '', start: Duration.zero, partial: true),
+    ];
+    expect(decodeLiveUtterances(encodeLiveUtterances(lines)), lines);
+  });
+
+  test('实时转写行解码容错：非 List 返回空表，非法条目跳过', () {
+    expect(decodeLiveUtterances(null), isEmpty);
+    expect(decodeLiveUtterances('junk'), isEmpty);
+    expect(
+      decodeLiveUtterances([
+        'junk',
+        {'speaker': 1},
+        {'speaker': 1, 'text': '好', 'startMs': 5, 'partial': true},
+      ]),
+      const [LiveUtterance(speaker: 1, text: '好', start: Duration(milliseconds: 5), partial: true)],
+    );
+  });
 }

@@ -20,9 +20,12 @@ final class DesktopRecorderController implements RecorderController {
   RecordingEngine? _engine;
   StreamSubscription<RecorderStatus>? _subscription;
   StreamSubscription<double>? _levelSubscription;
+  StreamSubscription<List<LiveUtterance>>? _liveSubscription;
   final _statusController = StreamController<RecorderStatus>.broadcast();
   // 电平流：无引擎时立即给出 0（界面据此清空波形），有引擎时转发引擎的电平。
   final _levelController = StreamController<double>.broadcast();
+  // 实时转写流：有引擎时转发引擎的流式识别行，无引擎时不发事件。
+  final _liveTranscriptController = StreamController<List<LiveUtterance>>.broadcast();
   RecorderStatus _current = RecorderStatus.stopped;
   var _rebuilding = false;
 
@@ -35,9 +38,8 @@ final class DesktopRecorderController implements RecorderController {
   @override
   Stream<double> get levels => _levelController.stream;
 
-  /// 实时转写流：真实流式 ASR 落地前的占位（永不出事件的空流）。
   @override
-  Stream<List<LiveUtterance>> get liveTranscript => const Stream.empty();
+  Stream<List<LiveUtterance>> get liveTranscript => _liveTranscriptController.stream;
 
   /// 是否持有引擎（监听中 / 暂停中为 true）。
   bool get hasEngine => _engine != null;
@@ -90,6 +92,11 @@ final class DesktopRecorderController implements RecorderController {
       _statusController.add(status);
     });
     _levelSubscription = engine.recorder.levels.listen(_levelController.add);
+    _liveSubscription = engine.recorder.liveTranscript.listen((lines) {
+      if (!_liveTranscriptController.isClosed) {
+        _liveTranscriptController.add(lines);
+      }
+    });
     _engine = engine;
     await engine.recorder.startListening();
   }
@@ -106,8 +113,16 @@ final class DesktopRecorderController implements RecorderController {
     final levelSubscription = _levelSubscription;
     _levelSubscription = null;
     await levelSubscription?.cancel();
+    final liveSubscription = _liveSubscription;
+    _liveSubscription = null;
+    await liveSubscription?.cancel();
     await engine.recorder.stopListening();
     engine.vad.dispose();
+    // 实时转写器随引擎释放；其关流会自然结束 AutoRecorder 内部的转发订阅。
+    engine.live?.dispose();
+    if (!_liveTranscriptController.isClosed) {
+      _liveTranscriptController.add(const []);
+    }
     _levelController.add(0.0);
   }
 
@@ -116,5 +131,6 @@ final class DesktopRecorderController implements RecorderController {
     await _teardownEngine();
     await _statusController.close();
     await _levelController.close();
+    await _liveTranscriptController.close();
   }
 }

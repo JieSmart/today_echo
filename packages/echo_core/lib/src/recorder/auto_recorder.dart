@@ -9,6 +9,8 @@
 /// - 磁盘剩余空间低于 [minFreeBytes] 时暂停监听并给出原因（开始监听时与每次开新片段前检查）；
 /// - 输入流结束（如 WAV 读完）时收尾当前片段；
 /// - 写盘异常时结束本段并把片段标记为 failed，不崩溃。
+/// - 持有 [LiveTranscriber] 时，把每个写入盘的帧（含片段开头的预录帧）喂给它做
+///   流式识别，并把它产出的行转发到 [liveTranscript]；新片段开始时复位。
 ///
 /// 所有计时按采样点数（不按墙钟）累计，保证用 WAV 文件喂入时结果可复现；
 /// 墙钟时间（片段 startedAt）通过 `package:clock` 提供，可在测试中固定。
@@ -43,6 +45,7 @@ final class AutoRecorder implements RecorderController {
     required this._dataDir,
     this.config = const RecorderConfig(),
     this.minFreeBytes = 100 * 1024 * 1024,
+    this.liveTranscriber,
     this.onError,
   }) {
     _frameSize = _vad.frameSize;
@@ -52,6 +55,12 @@ final class AutoRecorder implements RecorderController {
     _silenceSamplesLimit = config.samplesOf(config.silenceTimeout);
     _maxSegmentSamples = config.samplesOf(config.maxSegment);
     _tailKeepSamples = config.samplesOf(config.tailKeep);
+    // 订阅随 LiveTranscriber.dispose 关流而结束（引擎收尾时释放），无需持有引用。
+    liveTranscriber?.lines.listen((lines) {
+      if (!_liveTranscriptController.isClosed) {
+        _liveTranscriptController.add(lines);
+      }
+    });
   }
 
   final AudioFrameSource _source;
@@ -60,6 +69,9 @@ final class AutoRecorder implements RecorderController {
   final RecordingRepository _recordings;
   final DiskSpace _diskSpace;
   final String _dataDir;
+
+  /// 录制中的实时转写器；null（实时字幕模型未安装）时没有实时字幕。
+  final LiveTranscriber? liveTranscriber;
 
   /// 录音规则参数。
   final RecorderConfig config;
@@ -82,11 +94,9 @@ final class AutoRecorder implements RecorderController {
 
   final _statusController = StreamController<RecorderStatus>.broadcast(sync: true);
   final _levelController = StreamController<double>.broadcast(sync: true);
-  // 实时转写流：流式 ASR 落地前没有生产者，挂一个空广播流占位，
-  // 界面拿到「永不发事件」的流即显示纯波形形态。
-  final _liveTranscriptController = StreamController<List<LiveUtterance>>.broadcast(
-    sync: true,
-  );
+  // 实时转写流：有 LiveTranscriber 时转发其行（构造函数里接线），没有时
+  // 是「永不发事件」的空流，界面显示纯波形形态。
+  final _liveTranscriptController = StreamController<List<LiveUtterance>>.broadcast(sync: true);
   var _status = RecorderStatus.stopped;
 
   /// 距上次发出电平已累计的采样数（用于约 [levelInterval] 发一次）。
@@ -329,6 +339,7 @@ final class AutoRecorder implements RecorderController {
       Duration(microseconds: preRollSamples * Duration.microsecondsPerSecond ~/ config.sampleRate),
     );
     _vad.reset();
+    liveTranscriber?.reset();
     _setStatus(_recordingStatus);
     for (final frame in preRollFrames) {
       if (!await _write(frame)) {
@@ -367,6 +378,7 @@ final class AutoRecorder implements RecorderController {
     _segmentStartAbs = _totalAbs;
     _segmentStartedAtWall = clock.now();
     _vad.reset();
+    liveTranscriber?.reset();
     _setStatus(_recordingStatus);
   }
 
@@ -386,6 +398,10 @@ final class AutoRecorder implements RecorderController {
     _segmentStartedAtWall = null;
     _consecutiveSpeechSamples = 0;
     _discardPreRoll();
+    // 片段结束：清空实时字幕（回到监听/停止后界面不再显示上一段的字）。
+    if (!_liveTranscriptController.isClosed) {
+      _liveTranscriptController.add(const []);
+    }
 
     final keep = math.max(0, math.min(keepSamples, samples));
     try {
@@ -428,6 +444,8 @@ final class AutoRecorder implements RecorderController {
     _segmentSamples += frame.length;
     try {
       await _writer.write(frame);
+      // 只转写已成功写盘的帧：实时字幕与片段文件内容保持一致。
+      liveTranscriber?.push(frame);
       return true;
     } catch (error, stackTrace) {
       _reportError(error, stackTrace);

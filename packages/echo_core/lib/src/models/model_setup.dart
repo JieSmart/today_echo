@@ -2,7 +2,19 @@
 library;
 
 /// 模型的种类，每种对应一组需要下载的文件。
-enum SpeechModelKind { vad, asr, punctuation, diarizationSegmentation, speakerEmbedding, denoise }
+///
+/// [liveAsr] 是录制中实时字幕用的流式识别模型（三档共用同一组文件），
+/// 随档位一起下载，但不参与「档位是否完整安装」的判定——老安装缺它时
+/// 后处理照常工作，只是实时字幕不可用，模型页可单独补全。
+enum SpeechModelKind {
+  vad,
+  asr,
+  punctuation,
+  diarizationSegmentation,
+  speakerEmbedding,
+  denoise,
+  liveAsr,
+}
 
 /// 本地语音模型的质量档位。
 enum ModelTier {
@@ -23,6 +35,7 @@ final class ModelTierInfo {
     required this.downloadBytes,
     required this.diskBytes,
     required this.supportsGlossary,
+    this.liveAsrBytes = 0,
   });
 
   final ModelTier tier;
@@ -35,6 +48,10 @@ final class ModelTierInfo {
 
   /// 转写时能否直接使用术语表（热词）。
   final bool supportsGlossary;
+
+  /// 附带的实时字幕模型（流式识别，三档共用）体积；已含在 [downloadBytes]
+  /// 中。已装档位缺它时只需再下载这部分。
+  final int liveAsrBytes;
 }
 
 /// 下载源。

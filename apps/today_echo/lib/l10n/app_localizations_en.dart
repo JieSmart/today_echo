@@ -581,6 +581,24 @@ class AppLocalizationsEn extends AppLocalizations {
   String get kindDenoise => 'Noise reduction';
 
   @override
+  String get kindLiveAsr => 'Live captions';
+
+  @override
+  String get liveAsrMissingTitle => 'Live caption model not installed';
+
+  @override
+  String liveAsrMissingBody(String size) {
+    return 'Live captions while recording need the streaming model (about $size, shared by all tiers). Recording and processing are unaffected.';
+  }
+
+  @override
+  String get liveAsrInstall => 'Download live caption model';
+
+  @override
+  String get liveTranscriptUnavailable =>
+      'Live captions are off: model not installed. Complete it in Settings → Speech models.';
+
+  @override
   String get modelsManage => 'Manage';
 
   @override

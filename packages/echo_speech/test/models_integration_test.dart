@@ -1,8 +1,9 @@
 /// 真实模型集成测试（tag: models）。
 ///
-/// 首次运行会通过 SherpaModelManager 把三档模型（约 1.4 GB）下载到包目录 `.models/`
-/// （已 gitignore）；已存在且校验通过的文件跳过。用 `say` + `afconvert` 生成真实中文
-/// 语音，覆盖 VAD、三档转写、说话人分离与 GTCRN 降噪，并输出性能计时。
+/// 首次运行会通过 SherpaModelManager 把三档模型（约 1.6 GB，含三档共用的实时
+/// 字幕流式模型约 198 MB）下载到包目录 `.models/`（已 gitignore）；已存在且校验
+/// 通过的文件跳过。用 `say` + `afconvert` 生成真实中文语音，覆盖 VAD、三档转写、
+/// 流式实时转写、说话人分离与 GTCRN 降噪，并输出性能计时。
 ///
 /// 运行：在 packages/echo_speech 目录下执行 `flutter test`。
 library;
@@ -14,6 +15,7 @@ import 'dart:typed_data';
 import 'package:echo_core/echo_core.dart';
 import 'package:echo_speech/echo_speech.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:path/path.dart' as p;
 import 'package:sherpa_onnx/sherpa_onnx.dart' as sherpa;
 
 const modelsRoot = '.models';
@@ -198,7 +200,10 @@ void main() {
     test('非 16 kHz WAV 抛 ArgumentError（未实现重采样，宁报错不降质）', () async {
       final badRateWav = '${fixtures.path}/44k.wav';
       ensureSherpaBindings();
-      expect(sherpa.writeWave(filename: badRateWav, samples: Float32List(1600), sampleRate: 44100), isTrue);
+      expect(
+        sherpa.writeWave(filename: badRateWav, samples: Float32List(1600), sampleRate: 44100),
+        isTrue,
+      );
       final transcriber = TieredTranscriber(paths: paths);
       await expectLater(
         transcriber.transcribe(badRateWav),
@@ -300,6 +305,64 @@ void main() {
       // ignore: avoid_print
       print('噪声段 RMS：输入 $noisyLeadRms → 降噪后 $denoisedLeadRms');
       expect(denoisedLeadRms, lessThan(noisyLeadRms * 0.6));
+    }, timeout: Timeout(Duration(minutes: 5)));
+  });
+
+  group('SherpaLiveTranscriber（真实模型）', () {
+    test('逐帧喂入：partial 行逐字增长，静音后 endpoint 定稿，reset 清空', () {
+      // 三档模型齐全后流式识别文件也应齐全（setUpAll 已按清单下载）。
+      expect(paths.liveAsrPresent, isTrue, reason: '实时字幕模型四个文件应已安装');
+
+      final t = SherpaLiveTranscriber(
+        encoderPath: p.join(paths.liveAsrDir, 'encoder-epoch-99-avg-1.int8.onnx'),
+        decoderPath: p.join(paths.liveAsrDir, 'decoder-epoch-99-avg-1.int8.onnx'),
+        joinerPath: p.join(paths.liveAsrDir, 'joiner-epoch-99-avg-1.int8.onnx'),
+        tokensPath: p.join(paths.liveAsrDir, 'tokens.txt'),
+      );
+      try {
+        final events = <List<LiveUtterance>>[];
+        t.lines.listen(events.add);
+        final speech = synthesizeSpeech(voice: 'Tingting', text: '今天天气真不错，我们一起去公园散步吧。');
+        final sw = Stopwatch()..start();
+        void pushAll(Float32List samples) {
+          for (var offset = 0; offset < samples.length; offset += 512) {
+            final end = min(offset + 512, samples.length);
+            t.push(Float32List.sublistView(samples, offset, end));
+          }
+        }
+
+        pushAll(speech);
+        pushAll(silence(16000 * 2)); // 句尾静音触发 endpoint 定稿。
+        sw.stop();
+        // ignore: avoid_print
+        print('流式识别（${speech.length / 16000}s 语音）耗时 ${sw.elapsed}');
+
+        // 录制过程中出现过增长中的 partial 行。
+        expect(events, isNotEmpty);
+        expect(
+          events.any((lines) => lines.isNotEmpty && lines.last.partial),
+          isTrue,
+          reason: '说话期间应出现 partial 行',
+        );
+        // endpoint 后末行定稿（partial=false），文本命中关键词之一。
+        final finals = events.last.where((l) => !l.partial).map((l) => l.text).toList();
+        expect(finals, isNotEmpty, reason: '静音后应定稿当前行');
+        final text = finals.join();
+        // ignore: avoid_print
+        print('流式识别结果：$text');
+        const expected = ['公园', '散步', '天气', '不错', '一起'];
+        expect(expected.any(text.contains), isTrue, reason: '识别文本：$text');
+
+        // reset：清空行（发空表），随后可继续识别。
+        t.reset();
+        expect(events.last, isEmpty);
+        final second = synthesizeSpeech(voice: 'Tingting', text: '明天上午九点开会。');
+        pushAll(second);
+        pushAll(silence(16000 * 2));
+        expect(events.last, isNotEmpty);
+      } finally {
+        t.dispose();
+      }
     }, timeout: Timeout(Duration(minutes: 5)));
   });
 }

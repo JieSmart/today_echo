@@ -30,6 +30,9 @@ abstract interface class ModelManager {
   /// 是否已有可用的档位。
   Future<bool> isReady();
 
+  /// 实时字幕模型（流式识别，三档共用）是否已就绪；未就绪时录制没有实时字幕。
+  Future<bool> liveAsrReady();
+
   /// 各档的下载与占用体积（不联网，来自内置清单）。
   List<ModelTierInfo> tiers();
 

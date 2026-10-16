@@ -8,6 +8,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'package:today_echo/ui/demo/demo.dart';
 import 'package:today_echo/ui/pages/today/today_page.dart';
+import 'package:today_echo/ui/providers/providers.dart';
 
 import 'helpers.dart';
 
@@ -43,15 +44,10 @@ void main() {
     await _pump(tester, backend);
 
     // 结构断言：宽屏不再有「左 380 固定宽状态栏 + 右时间轴」双栏版式。
-    expect(
-      find.byWidgetPredicate((w) => w is SizedBox && w.width == 380),
-      findsNothing,
-    );
+    expect(find.byWidgetPredicate((w) => w is SizedBox && w.width == 380), findsNothing);
     // 内容区限宽 720（原型内容区 max-width ~720 视觉居中）。
     expect(
-      find.byWidgetPredicate(
-        (w) => w is ConstrainedBox && w.constraints.maxWidth == 720,
-      ),
+      find.byWidgetPredicate((w) => w is ConstrainedBox && w.constraints.maxWidth == 720),
       findsOneWidget,
     );
     // 页头一行：衬线日期 + 状态胶囊 + 总结按钮同页可见。
@@ -82,9 +78,7 @@ void main() {
     final today = DateTime.now();
     final day = DateTime(today.year, today.month, today.day);
     backend.recordings
-      ..put(
-        _rec('f-confirm', day, hour: 11, triage: TriageStatus.confirmed, title: '晨会纪要'),
-      )
+      ..put(_rec('f-confirm', day, hour: 11, triage: TriageStatus.confirmed, title: '晨会纪要'))
       ..put(_rec('f-pending', day, hour: 12, triage: TriageStatus.pending, title: '闲聊片段'))
       ..put(_rec('f-trash', day, hour: 13, triage: TriageStatus.rejected, title: '噪音片段'));
     await _pump(tester, backend);
@@ -132,10 +126,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('剩余空间不足，监听已暂停'), findsOneWidget);
-    expect(
-      find.text('已录内容不受影响，文字稿与音频都在。清理空间或调低阈值后会自动恢复监听。'),
-      findsOneWidget,
-    );
+    expect(find.text('已录内容不受影响，文字稿与音频都在。清理空间或调低阈值后会自动恢复监听。'), findsOneWidget);
     final button = find.byKey(const Key('go-settings'));
     expect(button, findsOneWidget);
     // 按钮可点：onPressed 已接（指向 /settings 的跳转）。
@@ -255,7 +246,12 @@ void main() {
       const Transcript(
         recordingId: 'retry-1',
         utterances: [
-          Utterance(start: Duration.zero, end: Duration(seconds: 4), text: '判定重试测试用文字稿', speaker: 1),
+          Utterance(
+            start: Duration.zero,
+            end: Duration(seconds: 4),
+            text: '判定重试测试用文字稿',
+            speaker: 1,
+          ),
         ],
       ),
     );
@@ -332,12 +328,7 @@ void main() {
       const Transcript(
         recordingId: 'no-title-transcript',
         utterances: [
-          Utterance(
-            start: Duration.zero,
-            end: Duration(seconds: 5),
-            speaker: 1,
-            text: '随手记一句灵感。',
-          ),
+          Utterance(start: Duration.zero, end: Duration(seconds: 5), speaker: 1, text: '随手记一句灵感。'),
         ],
       ),
     );
@@ -356,5 +347,67 @@ void main() {
 
     expect(find.textContaining('点击卡片展开文字稿'), findsOneWidget);
     expect(find.text('录音仅保存在本机；只有文字稿会被发送给你配置的大模型。'), findsOneWidget);
+  });
+
+  testWidgets('正在录制：实时转写行只显示最近 6 行', (tester) async {
+    _tallWindow(tester);
+    final backend = DemoBackend();
+    final lines = [
+      for (var i = 1; i <= 8; i++)
+        LiveUtterance(
+          speaker: 1,
+          text: '第$i句话',
+          start: Duration(seconds: i),
+          partial: i == 8,
+        ),
+    ];
+    await pumpPage(tester, const TodayPage(), [
+      ...backend.overrides,
+      liveTranscriptProvider.overrideWith((ref) => Stream.value(lines)),
+    ]);
+
+    backend.recorder.debugSetStatus(
+      RecorderStatus(
+        phase: RecorderPhase.recording,
+        currentRecordingId: 'live-cap',
+        segmentStartedAt: DateTime.now(),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    // 最早两行被截掉，最近 6 行可见（末尾 partial 行带光标，用包含匹配）。
+    expect(find.textContaining('第1句话'), findsNothing);
+    expect(find.textContaining('第2句话'), findsNothing);
+    for (var i = 3; i <= 8; i++) {
+      expect(find.textContaining('第$i句话'), findsOneWidget);
+    }
+
+    backend.recorder.debugSetStatus(RecorderStatus.stopped);
+    await tester.pumpAndSettle();
+  });
+
+  testWidgets('正在录制且未装实时字幕模型：说明行改为补全指引', (tester) async {
+    _tallWindow(tester);
+    final backend = DemoBackend();
+    await pumpPage(tester, const TodayPage(), [
+      ...backend.overrides,
+      liveAsrReadyProvider.overrideWith((ref) async => false),
+      liveTranscriptProvider.overrideWith((ref) => const Stream.empty()),
+    ]);
+
+    backend.recorder.debugSetStatus(
+      RecorderStatus(
+        phase: RecorderPhase.recording,
+        currentRecordingId: 'live-missing',
+        segmentStartedAt: DateTime.now(),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.textContaining('实时字幕未启用'), findsOneWidget);
+    expect(find.textContaining('实时转写中'), findsNothing);
+
+    backend.recorder.debugSetStatus(RecorderStatus.stopped);
+    await tester.pumpAndSettle();
   });
 }

@@ -69,11 +69,9 @@ final class DemoRecorderController implements RecorderController {
   void _emit(RecorderStatus status) {
     _status = status;
     _controller.add(status);
-    final active = status.phase == RecorderPhase.listening ||
-        status.phase == RecorderPhase.recording;
-    _currentLevel = active
-        ? (waveform ? (0.25 + 0.55 * (0.5 + 0.5 * _sin(_tick))) : 0.45)
-        : 0.0;
+    final active =
+        status.phase == RecorderPhase.listening || status.phase == RecorderPhase.recording;
+    _currentLevel = active ? (waveform ? (0.25 + 0.55 * (0.5 + 0.5 * _sin(_tick))) : 0.45) : 0.0;
     _emitLevel(_currentLevel);
     if (active && _levelTimer == null) {
       // 监听/录音期间用周期电平驱动波形滚动；dispose 时取消（避免测试悬挂定时器）。
@@ -102,12 +100,7 @@ final class DemoRecorderController implements RecorderController {
     }
     if (_liveLines.isEmpty) {
       _liveLines = [
-        LiveUtterance(
-          speaker: _liveScript.first.$1,
-          text: '',
-          start: Duration.zero,
-          partial: true,
-        ),
+        LiveUtterance(speaker: _liveScript.first.$1, text: '', start: Duration.zero, partial: true),
       ];
       _liveLineIdx = 0;
       _liveChars = 0;
@@ -337,12 +330,16 @@ final class DemoRecordingRepository implements RecordingRepository {
   Future<List<Recording>> byTriage(Set<TriageStatus> statuses) async => _byTriage(statuses);
 
   @override
-  Future<List<Recording>> expiredTrash() async => _recordings.values
-      .where(
-        (r) => r.triage == TriageStatus.rejected && r.trashSchedule != null && r.trashSchedule!.daysLeft == 0,
-      )
-      .toList()
-    ..sort((a, b) => a.startedAt.compareTo(b.startedAt));
+  Future<List<Recording>> expiredTrash() async =>
+      _recordings.values
+          .where(
+            (r) =>
+                r.triage == TriageStatus.rejected &&
+                r.trashSchedule != null &&
+                r.trashSchedule!.daysLeft == 0,
+          )
+          .toList()
+        ..sort((a, b) => a.startedAt.compareTo(b.startedAt));
 
   @override
   Stream<List<Recording>> watchDay(DateTime day) async* {
@@ -495,8 +492,32 @@ base class DemoModelManager implements ModelManager {
   final Duration tickDelay;
 
   static const _sizes = {
-    ModelTier.low: [2313101, 535638, 5992913, 28281138, 81828675, 75352, 75519198, 4207480],
-    ModelTier.medium: [2313101, 535638, 5992913, 28281138, 239233841, 315894],
+    ModelTier.low: [
+      2313101,
+      535638,
+      5992913,
+      28281138,
+      81828675,
+      75352,
+      75519198,
+      4207480,
+      181895032,
+      13091040,
+      3228404,
+      56317,
+    ],
+    ModelTier.medium: [
+      2313101,
+      535638,
+      5992913,
+      28281138,
+      239233841,
+      315894,
+      181895032,
+      13091040,
+      3228404,
+      56317,
+    ],
     ModelTier.high: [
       2313101,
       535638,
@@ -508,6 +529,10 @@ base class DemoModelManager implements ModelManager {
       1671853,
       12487,
       2776833,
+      181895032,
+      13091040,
+      3228404,
+      56317,
     ],
   };
 
@@ -521,6 +546,10 @@ base class DemoModelManager implements ModelManager {
       SpeechModelKind.asr,
       SpeechModelKind.punctuation,
       SpeechModelKind.punctuation,
+      SpeechModelKind.liveAsr,
+      SpeechModelKind.liveAsr,
+      SpeechModelKind.liveAsr,
+      SpeechModelKind.liveAsr,
     ],
     ModelTier.medium: [
       SpeechModelKind.vad,
@@ -529,6 +558,10 @@ base class DemoModelManager implements ModelManager {
       SpeechModelKind.speakerEmbedding,
       SpeechModelKind.asr,
       SpeechModelKind.asr,
+      SpeechModelKind.liveAsr,
+      SpeechModelKind.liveAsr,
+      SpeechModelKind.liveAsr,
+      SpeechModelKind.liveAsr,
     ],
     ModelTier.high: [
       SpeechModelKind.vad,
@@ -541,6 +574,10 @@ base class DemoModelManager implements ModelManager {
       SpeechModelKind.asr,
       SpeechModelKind.asr,
       SpeechModelKind.asr,
+      SpeechModelKind.liveAsr,
+      SpeechModelKind.liveAsr,
+      SpeechModelKind.liveAsr,
+      SpeechModelKind.liveAsr,
     ],
   };
 
@@ -554,6 +591,10 @@ base class DemoModelManager implements ModelManager {
       'tokens.txt',
       'model.int8.onnx',
       'tokens.json',
+      'encoder-epoch-99-avg-1.int8.onnx',
+      'decoder-epoch-99-avg-1.int8.onnx',
+      'joiner-epoch-99-avg-1.int8.onnx',
+      'tokens.txt',
     ],
     ModelTier.medium: [
       'silero_vad_v5.onnx',
@@ -561,6 +602,10 @@ base class DemoModelManager implements ModelManager {
       'pyannote-3.0.onnx',
       'campplus_zh-cn.onnx',
       'model.int8.onnx',
+      'tokens.txt',
+      'encoder-epoch-99-avg-1.int8.onnx',
+      'decoder-epoch-99-avg-1.int8.onnx',
+      'joiner-epoch-99-avg-1.int8.onnx',
       'tokens.txt',
     ],
     ModelTier.high: [
@@ -574,6 +619,10 @@ base class DemoModelManager implements ModelManager {
       'merges.txt',
       'tokenizer_config.json',
       'vocab.json',
+      'encoder-epoch-99-avg-1.int8.onnx',
+      'decoder-epoch-99-avg-1.int8.onnx',
+      'joiner-epoch-99-avg-1.int8.onnx',
+      'tokens.txt',
     ],
   };
 
@@ -583,6 +632,10 @@ base class DemoModelManager implements ModelManager {
   @override
   Future<bool> isReady() async => ready;
 
+  /// 演示里实时字幕由脚本模拟（DemoRecorderController），模型恒视为就绪。
+  @override
+  Future<bool> liveAsrReady() async => ready;
+
   @override
   List<ModelTierInfo> tiers() => [
     for (final t in ModelTier.values)
@@ -591,6 +644,7 @@ base class DemoModelManager implements ModelManager {
         downloadBytes: _sizes[t]!.fold(0, (a, b) => a + b),
         diskBytes: _sizes[t]!.fold(0, (a, b) => a + b),
         supportsGlossary: t == ModelTier.high,
+        liveAsrBytes: 198670793, // 四个流式识别文件之和，与真实清单一致。
       ),
   ];
 
@@ -796,6 +850,7 @@ final class DemoBackend {
   final recordings = DemoRecordingRepository();
   final transcripts = DemoTranscriptRepository();
   final summaries = DemoSummaryRepository();
+
   /// 三分类用户动作：内存版，直接操作上面的 DemoRecordingRepository
   /// （deleteNow 对 /demo/ 虚路径是尽力删除，文件不存在自然跳过）。
   late final triageActions = RecordingTriageActions(recordings: recordings);
@@ -957,12 +1012,7 @@ final class DemoBackend {
         Transcript(
           recordingId: rec6Id,
           utterances: const [
-            Utterance(
-              start: Duration.zero,
-              end: Duration(seconds: 4),
-              speaker: 1,
-              text: '中午吃什么？',
-            ),
+            Utterance(start: Duration.zero, end: Duration(seconds: 4), speaker: 1, text: '中午吃什么？'),
             Utterance(
               start: Duration(seconds: 4),
               end: Duration(seconds: 9),

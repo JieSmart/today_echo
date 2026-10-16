@@ -107,10 +107,10 @@ abstract interface class RecorderController {
   Stream<RecorderStatus> get status;
 
   /// 录制中实时转写的文字流：每次识别有进展就发出当前片段的全部行
-  ///（已定稿行 + 末尾一条 partial 行）。只在录音中出现事件；停止/
-  /// 暂停后界面自行清空。跨 isolate 实现由代理转发服务侧引擎的同名流。
-  ///
-  /// 真实流式转写（sherpa OnlineStream）落地前，Demo 引擎用脚本模拟。
+  ///（已定稿行 + 末尾一条 partial 行）。事件只在录音中产生；片段结束
+  ///（回到监听 / 停止）时补发一次空表清屏，之后不再有事件。跨 isolate
+  /// 实现由代理转发服务侧引擎的同名流。未安装实时字幕模型时录制全程
+  /// 无事件（段末清屏除外）。
   Stream<List<LiveUtterance>> get liveTranscript;
 
   /// 输入音频的实时电平流（0..1，按约 10 Hz 节流；停止 / 暂停时补发 0）。
