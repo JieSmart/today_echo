@@ -1047,6 +1047,84 @@ abstract class AppLocalizations {
   /// **'正在估算剩余时间'**
   String get ringEtaUnknown;
 
+  /// No description provided for @manifestTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'下载内容'**
+  String get manifestTitle;
+
+  /// No description provided for @kindVad.
+  ///
+  /// In zh, this message translates to:
+  /// **'人声检测'**
+  String get kindVad;
+
+  /// No description provided for @kindAsr.
+  ///
+  /// In zh, this message translates to:
+  /// **'语音识别'**
+  String get kindAsr;
+
+  /// No description provided for @kindPunctuation.
+  ///
+  /// In zh, this message translates to:
+  /// **'标点'**
+  String get kindPunctuation;
+
+  /// No description provided for @kindSegmentation.
+  ///
+  /// In zh, this message translates to:
+  /// **'说话人分段'**
+  String get kindSegmentation;
+
+  /// No description provided for @kindSpeaker.
+  ///
+  /// In zh, this message translates to:
+  /// **'声纹'**
+  String get kindSpeaker;
+
+  /// No description provided for @kindDenoise.
+  ///
+  /// In zh, this message translates to:
+  /// **'降噪'**
+  String get kindDenoise;
+
+  /// No description provided for @kindLiveAsr.
+  ///
+  /// In zh, this message translates to:
+  /// **'实时字幕'**
+  String get kindLiveAsr;
+
+  /// No description provided for @fileStateWaiting.
+  ///
+  /// In zh, this message translates to:
+  /// **'待下载'**
+  String get fileStateWaiting;
+
+  /// No description provided for @fileStateDownloading.
+  ///
+  /// In zh, this message translates to:
+  /// **'正在下载'**
+  String get fileStateDownloading;
+
+  /// No description provided for @fileStateVerifying.
+  ///
+  /// In zh, this message translates to:
+  /// **'校验中'**
+  String get fileStateVerifying;
+
+  /// No description provided for @fileStateDone.
+  ///
+  /// In zh, this message translates to:
+  /// **'已完成'**
+  String get fileStateDone;
+
+  /// No description provided for @fileResumed.
+  ///
+  /// In zh, this message translates to:
+  /// **'已收 {received} / 共 {total}'**
+  String fileResumed(String received, String total);
+
   /// No description provided for @startDownload.
   ///
   /// In zh, this message translates to:

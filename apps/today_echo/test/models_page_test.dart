@@ -59,22 +59,38 @@ final class ScriptedModelManager extends DemoModelManager {
   }
 }
 
-/// 已装档位但实时字幕模型缺失的管理器：liveAsrReady 受 [liveInstalled] 控制，
-/// install 完成后视为补全成功。
+/// 已装档位但实时字幕模型缺失的管理器：liveAsrInstalled 初始为 false，
+/// install 完成后由基类置 true，模拟补全成功。
 final class MissingLiveAsrManager extends DemoModelManager {
-  MissingLiveAsrManager() : super(ready: true);
+  MissingLiveAsrManager() : super(ready: true, liveAsrInstalled: false);
+}
 
-  var liveInstalled = false;
+/// 按脚本逐个发快照的模型管理器：每项 = (快照, 发出后等待的时长)。
+/// 首个快照监听即发（微任务），之后每项等待给定时长再发下一项，
+/// 用于精确控制下载中的逐文件状态与速度。
+final class SnapshotScriptManager extends DemoModelManager {
+  SnapshotScriptManager(this.script);
 
-  @override
-  Future<bool> liveAsrReady() async => liveInstalled;
+  final List<(ModelDownloadSnapshot, Duration)> script;
 
   @override
   Stream<ModelDownloadSnapshot> install(ModelTier tier, {DownloadSource? source}) async* {
-    yield* super.install(tier, source: source);
-    liveInstalled = true;
+    for (final (snap, delay) in script) {
+      yield snap;
+      await Future<void>.delayed(delay);
+    }
   }
 }
+
+/// 测试用单文件进度。
+FileProgress file(
+  SpeechModelKind kind,
+  String name,
+  FileState state, {
+  int received = 0,
+  int total = 1000000,
+}) =>
+    FileProgress(kind: kind, name: name, totalBytes: total, receivedBytes: received, state: state);
 
 Future<void> pumpModels(
   WidgetTester tester,
@@ -116,7 +132,7 @@ void main() {
     testWidgets('空间不足：chip 给出需求量与剩余，开始按钮禁用', (tester) async {
       await pumpModels(tester, ScriptedModelManager(free: 800 * 1000 * 1000));
       expect(find.textContaining('空间不够'), findsOneWidget);
-      await tester.tap(find.byKey(const Key('model-start')));
+      await tapVisible(tester, find.byKey(const Key('model-start')));
       await tester.pumpAndSettle();
       expect(find.text('开始下载 475 MB'), findsOneWidget, reason: '禁用的按钮不应开始下载');
     });
@@ -124,30 +140,31 @@ void main() {
     testWidgets('两个下载源都不可达：提示检查网络，开始按钮禁用', (tester) async {
       await pumpModels(tester, ScriptedModelManager(reachable: false));
       expect(find.text('两个下载源都连不上，请检查网络'), findsOneWidget);
-      await tester.tap(find.byKey(const Key('model-start')));
+      await tapVisible(tester, find.byKey(const Key('model-start')));
       await tester.pumpAndSettle();
-      expect(find.text('开始下载 475 MB'), findsOneWidget);
+      expect(find.text('开始下载 475 MB'), findsOneWidget, reason: '禁用的按钮不应开始下载');
     });
 
     testWidgets('下载中显示进度行与暂停；暂停后可继续直到完成', (tester) async {
       await pumpModels(tester, ScriptedModelManager());
-      await tester.tap(find.byKey(const Key('model-start')));
+      await tapVisible(tester, find.byKey(const Key('model-start')));
       await tester.pump(const Duration(milliseconds: 12));
       // 进度行两行文字：行 1 标题（含断点续传说明）+ 右侧「已收 / 总量」。
-      expect(find.textContaining('正在下载'), findsOneWidget);
+      // 「正在下载」同时出现在进度块标题与清单的当前文件行。
+      expect(find.textContaining('正在下载'), findsAtLeastNWidgets(1));
       expect(find.textContaining('支持断点续传'), findsOneWidget);
       expect(find.textContaining('/ 475 MB'), findsOneWidget);
-      await tester.tap(find.byKey(const Key('model-pause')));
+      await tapVisible(tester, find.byKey(const Key('model-pause')));
       await tester.pumpAndSettle();
       expect(find.text('已暂停'), findsOneWidget);
-      await tester.tap(find.byKey(const Key('model-resume')));
+      await tapVisible(tester, find.byKey(const Key('model-resume')));
       await tester.pumpAndSettle();
       expect(find.text('下载完成 · sha256 校验通过'), findsOneWidget);
     });
 
     testWidgets('下载中间进度：进度行显示已下载/总体积，百分比介于 0–100', (tester) async {
       await pumpModels(tester, ScriptedModelManager());
-      await tester.tap(find.byKey(const Key('model-start')));
+      await tapVisible(tester, find.byKey(const Key('model-start')));
       // 推进若干 tick（每 5ms 一个、每文件 4 tick），处于中间进度；总量含
       // 实时字幕模型后需推进 12 tick（约 8.8 MB / 475 MB）百分比才过 1%。
       await tester.pump(const Duration(milliseconds: 60));
@@ -186,12 +203,12 @@ void main() {
 
     testWidgets('下载失败显示原因与重试，重试后完成', (tester) async {
       await pumpModels(tester, ScriptedModelManager(failFirstInstall: true));
-      await tester.tap(find.byKey(const Key('model-start')));
+      await tapVisible(tester, find.byKey(const Key('model-start')));
       await tester.pumpAndSettle();
       // 首个快照未产生即失败：无进度行，但错误与重试可见。
       expect(find.byKey(const Key('model-error')), findsOneWidget);
       expect(find.byKey(const Key('model-retry')), findsOneWidget);
-      await tester.tap(find.byKey(const Key('model-retry')));
+      await tapVisible(tester, find.byKey(const Key('model-retry')));
       await tester.pumpAndSettle();
       expect(find.text('下载完成 · sha256 校验通过'), findsOneWidget);
     });
@@ -223,6 +240,175 @@ void main() {
       expect(size.height, greaterThanOrEqualTo(48));
       expect(find.bySemanticsLabel('中档 · SenseVoice，推荐'), findsOneWidget);
     });
+
+    testWidgets('下载内容清单：选档后出现且全部待下载，切换档位随之更新', (tester) async {
+      await pumpModels(tester, ScriptedModelManager());
+      // 默认选中中档：10 个文件全部待下载，标题与模型种类名可见。
+      expect(find.text('下载内容'), findsOneWidget);
+      expect(find.text('待下载'), findsNWidgets(10));
+      expect(find.text('语音识别'), findsNWidgets(2));
+      expect(find.text('实时字幕'), findsNWidgets(4));
+      expect(find.text('已完成'), findsNothing);
+
+      // 切到低档：12 个文件，且低档才有独立标点模型。
+      await tester.tap(find.byKey(const Key('tier-low')));
+      await tester.pumpAndSettle();
+      expect(find.text('待下载'), findsNWidgets(12));
+      expect(find.text('标点'), findsNWidgets(2));
+
+      // 切回中档：回到 10 个。
+      await tester.tap(find.byKey(const Key('tier-medium')));
+      await tester.pumpAndSettle();
+      expect(find.text('待下载'), findsNWidgets(10));
+    });
+
+    testWidgets('已安装档位：清单全部已完成，整节隐藏；切到未装档位再出现', (tester) async {
+      await pumpModels(tester, ScriptedModelManager(ready: true));
+      // 已装中档无需下载：不制造噪音。
+      expect(find.text('下载内容'), findsNothing);
+      expect(find.byKey(const Key('model-file-0')), findsNothing);
+
+      await tester.tap(find.byKey(const Key('tier-high')));
+      await tester.pumpAndSettle();
+      expect(find.text('下载内容'), findsOneWidget);
+      expect(find.text('待下载'), findsNWidgets(14));
+    });
+
+    testWidgets('下载中清单逐文件实时变化：已完成 / 正在下载 / 待下载 → 校验中 → 隐藏', (tester) async {
+      final manager = SnapshotScriptManager([
+        (
+          ModelDownloadSnapshot(
+            tier: ModelTier.medium,
+            source: DownloadSource.github,
+            bytesPerSecond: 0,
+            files: [
+              file(SpeechModelKind.vad, 'a.onnx', FileState.done, received: 1000000),
+              file(SpeechModelKind.asr, 'b.onnx', FileState.downloading, received: 500000),
+              file(SpeechModelKind.punctuation, 'c.onnx', FileState.waiting),
+            ],
+          ),
+          const Duration(milliseconds: 100),
+        ),
+        (
+          ModelDownloadSnapshot(
+            tier: ModelTier.medium,
+            source: DownloadSource.github,
+            bytesPerSecond: 0,
+            files: [
+              file(SpeechModelKind.vad, 'a.onnx', FileState.done, received: 1000000),
+              file(SpeechModelKind.asr, 'b.onnx', FileState.done, received: 1000000),
+              file(SpeechModelKind.punctuation, 'c.onnx', FileState.verifying, received: 1000000),
+            ],
+          ),
+          const Duration(milliseconds: 100),
+        ),
+        (
+          ModelDownloadSnapshot(
+            tier: ModelTier.medium,
+            source: DownloadSource.github,
+            bytesPerSecond: 0,
+            files: [
+              file(SpeechModelKind.vad, 'a.onnx', FileState.done, received: 1000000),
+              file(SpeechModelKind.asr, 'b.onnx', FileState.done, received: 1000000),
+              file(SpeechModelKind.punctuation, 'c.onnx', FileState.done, received: 1000000),
+            ],
+          ),
+          Duration.zero,
+        ),
+      ]);
+      await pumpModels(tester, manager);
+      await tapVisible(tester, find.byKey(const Key('model-start')));
+
+      // 第一个快照：三个文件三种状态，下载行右侧给实时的「已收 / 总量」。
+      await tester.pump();
+      Finder row(int i) => find.byKey(Key('model-file-$i'));
+      expect(find.descendant(of: row(0), matching: find.text('已完成')), findsOneWidget);
+      expect(find.descendant(of: row(1), matching: find.text('正在下载')), findsOneWidget);
+      expect(
+        find.descendant(of: row(1), matching: find.textContaining('500 KB / 1 MB')),
+        findsOneWidget,
+      );
+      expect(find.descendant(of: row(2), matching: find.text('待下载')), findsOneWidget);
+      expect(find.descendant(of: row(2), matching: find.textContaining('1 MB')), findsOneWidget);
+
+      // 第二个快照：标点文件进入校验中（琥珀），语音识别文件已完成。
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(find.descendant(of: row(1), matching: find.text('已完成')), findsOneWidget);
+      expect(find.descendant(of: row(2), matching: find.text('校验中')), findsOneWidget);
+
+      // 第三个快照：全部已完成 → 整节隐藏（即使下载流尚未结束）。
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(find.byKey(const Key('model-file-0')), findsNothing);
+      expect(find.text('下载内容'), findsNothing);
+
+      await tester.pumpAndSettle();
+      expect(find.text('下载完成 · sha256 校验通过'), findsOneWidget);
+    });
+
+    testWidgets('速度与剩余时间按 0.5 秒节流，进度与字节计数保持实时', (tester) async {
+      final manager = SnapshotScriptManager([
+        // t=0：1 KB/s，剩余 16 分 40 秒。
+        (
+          ModelDownloadSnapshot(
+            tier: ModelTier.medium,
+            source: DownloadSource.github,
+            bytesPerSecond: 1000,
+            files: [file(SpeechModelKind.asr, 'b.onnx', FileState.downloading)],
+          ),
+          const Duration(milliseconds: 100),
+        ),
+        // t=100ms：2 KB/s，剩余 4 分 10 秒。
+        (
+          ModelDownloadSnapshot(
+            tier: ModelTier.medium,
+            source: DownloadSource.github,
+            bytesPerSecond: 2000,
+            files: [file(SpeechModelKind.asr, 'b.onnx', FileState.downloading, received: 500000)],
+          ),
+          const Duration(milliseconds: 800),
+        ),
+        // t=900ms：收尾（已完成），流结束进入完成态。
+        (
+          ModelDownloadSnapshot(
+            tier: ModelTier.medium,
+            source: DownloadSource.github,
+            bytesPerSecond: 10000,
+            files: [file(SpeechModelKind.asr, 'b.onnx', FileState.done, received: 1000000)],
+          ),
+          Duration.zero,
+        ),
+      ]);
+      await pumpModels(tester, manager);
+      await tapVisible(tester, find.byKey(const Key('model-start')));
+
+      // 首个快照直接显示。
+      await tester.pump();
+      expect(find.textContaining('16 分 40 秒'), findsOneWidget);
+
+      // 新快照到达（t=100ms 后）：进度行与清单的已收字节实时更新，
+      // 但速度文字仍显示旧值。
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(
+        find.descendant(
+          of: find.byKey(const Key('model-file-0')),
+          matching: find.textContaining('500 KB'),
+        ),
+        findsOneWidget,
+      );
+      expect(find.textContaining('16 分 40 秒'), findsOneWidget);
+      expect(find.textContaining('4 分 10 秒'), findsNothing);
+
+      // 500ms 节流窗口过后才上屏。
+      await tester.pump(const Duration(milliseconds: 500));
+      expect(find.textContaining('4 分 10 秒'), findsOneWidget);
+      expect(find.textContaining('16 分 40 秒'), findsNothing);
+
+      // 收尾：显式推进到脚本结束（pumpAndSettle 只在有排帧时推进时钟），
+      // 流完成后进入完成态，节流定时器随行销毁，不悬挂。
+      await tester.pump(const Duration(milliseconds: 500));
+      await tester.pumpAndSettle();
+      expect(find.text('下载完成 · sha256 校验通过'), findsOneWidget);
+    });
   });
 
   group('ModelSetupController', () {
@@ -249,6 +435,29 @@ void main() {
       });
       await done.future;
       expect(container.read(modelSetupProvider).installed, ModelTier.medium);
+    });
+
+    test('清单随选中档位刷新：check 定档、select 切档', () async {
+      final manager = ScriptedModelManager();
+      final container = ProviderContainer(
+        overrides: [modelManagerProvider.overrideWithValue(manager)],
+      );
+      addTearDown(container.dispose);
+      final sub = container.listen(modelSetupProvider, (_, _) {});
+      addTearDown(sub.close);
+      final ctl = container.read(modelSetupProvider.notifier);
+      await ctl.check();
+      // 未安装时定档推荐的中档：清单 = 中档 10 个文件，全部待下载。
+      var state = container.read(modelSetupProvider);
+      expect(state.selected, ModelTier.medium);
+      expect(state.manifest, hasLength(10));
+      expect(state.manifest!.every((f) => f.state == FileState.waiting), isTrue);
+
+      ctl.select(ModelTier.high);
+      state = container.read(modelSetupProvider);
+      expect(state.manifest, hasLength(14));
+      // 切档后快照清空，清单接管显示。
+      expect(state.snapshot, isNull);
     });
   });
 
@@ -289,10 +498,18 @@ void main() {
     expect(find.text('实时字幕模型未安装'), findsOneWidget);
     expect(find.textContaining('198 MB'), findsOneWidget);
 
-    // 点补全：走 install（demo 逐 tick 模拟），完成后 liveAsrReady 变 true，行消失。
-    await tester.tap(find.byKey(const Key('live-asr-install')));
+    // 清单里只有实时字幕的四个文件待下载，其余已完成。
+    expect(find.byKey(const Key('model-file-0')), findsOneWidget);
+    expect(find.text('待下载'), findsNWidgets(4));
+    expect(find.text('已完成'), findsNWidgets(6));
+    expect(find.text('实时字幕'), findsNWidgets(4));
+
+    // 点补全：走 install（demo 逐 tick 模拟），完成后 liveAsrReady 变 true，
+    // 补全行与清单（全部已完成）一起消失。
+    await tapVisible(tester, find.byKey(const Key('live-asr-install')));
     await tester.pumpAndSettle(const Duration(seconds: 5));
     expect(find.text('下载完成 · sha256 校验通过'), findsOneWidget);
     expect(find.byKey(const Key('live-asr-row')), findsNothing);
+    expect(find.byKey(const Key('model-file-0')), findsNothing);
   });
 }

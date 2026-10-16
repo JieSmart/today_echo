@@ -299,6 +299,29 @@
         }
     },
     "ringEtaUnknown": "Estimating time left",
+    "manifestTitle": "Download contents",
+    "kindVad": "Voice detection",
+    "kindAsr": "Speech recognition",
+    "kindPunctuation": "Punctuation",
+    "kindSegmentation": "Speaker segmentation",
+    "kindSpeaker": "Voiceprint",
+    "kindDenoise": "Noise reduction",
+    "kindLiveAsr": "Live captions",
+    "fileStateWaiting": "Pending",
+    "fileStateDownloading": "Downloading",
+    "fileStateVerifying": "Verifying",
+    "fileStateDone": "Done",
+    "fileResumed": "{received} of {total} received",
+    "@fileResumed": {
+        "placeholders": {
+            "received": {
+                "type": "String"
+            },
+            "total": {
+                "type": "String"
+            }
+        }
+    },
     "startDownload": "Download {size}",
     "@startDownload": {
         "placeholders": {

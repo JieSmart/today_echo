@@ -64,3 +64,14 @@ String sourceLabel(DownloadSource source, AppLocalizations l10n) => switch (sour
   DownloadSource.github => l10n.sourceGithub,
   DownloadSource.hfMirror => l10n.sourceHfMirror,
 };
+
+/// 模型种类名（下载清单每行的左标签，如「语音识别」「实时字幕」）。
+String kindLabel(SpeechModelKind kind, AppLocalizations l10n) => switch (kind) {
+  SpeechModelKind.vad => l10n.kindVad,
+  SpeechModelKind.asr => l10n.kindAsr,
+  SpeechModelKind.punctuation => l10n.kindPunctuation,
+  SpeechModelKind.diarizationSegmentation => l10n.kindSegmentation,
+  SpeechModelKind.speakerEmbedding => l10n.kindSpeaker,
+  SpeechModelKind.denoise => l10n.kindDenoise,
+  SpeechModelKind.liveAsr => l10n.kindLiveAsr,
+};

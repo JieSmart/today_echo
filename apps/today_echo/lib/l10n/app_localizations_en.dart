@@ -531,6 +531,47 @@ class AppLocalizationsEn extends AppLocalizations {
   String get ringEtaUnknown => 'Estimating time left';
 
   @override
+  String get manifestTitle => 'Download contents';
+
+  @override
+  String get kindVad => 'Voice detection';
+
+  @override
+  String get kindAsr => 'Speech recognition';
+
+  @override
+  String get kindPunctuation => 'Punctuation';
+
+  @override
+  String get kindSegmentation => 'Speaker segmentation';
+
+  @override
+  String get kindSpeaker => 'Voiceprint';
+
+  @override
+  String get kindDenoise => 'Noise reduction';
+
+  @override
+  String get kindLiveAsr => 'Live captions';
+
+  @override
+  String get fileStateWaiting => 'Pending';
+
+  @override
+  String get fileStateDownloading => 'Downloading';
+
+  @override
+  String get fileStateVerifying => 'Verifying';
+
+  @override
+  String get fileStateDone => 'Done';
+
+  @override
+  String fileResumed(String received, String total) {
+    return '$received of $total received';
+  }
+
+  @override
   String startDownload(String size) {
     return 'Download $size';
   }

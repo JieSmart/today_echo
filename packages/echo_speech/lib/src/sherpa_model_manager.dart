@@ -214,21 +214,29 @@ final class SherpaModelManager implements ModelManager {
     _downloader.cancel();
   }
 
+  /// 下载开始前的文件状态：已完整落盘的标 done、有 `.part` 的带已收字节、
+  /// 其余 waiting。`install()` 的首个快照与 `manifestFor()` 共用，保证
+  /// 「下载前看到的清单」与「实际下载做的」逐文件一致。
+  List<FileProgress> _initialFiles(ModelTier tier) => [
+    for (final f in _files(tier))
+      FileProgress(
+        kind: f.kind,
+        name: f.name,
+        totalBytes: f.bytes,
+        receivedBytes: _isDone(f) ? f.bytes : _partBytes(f),
+        state: _isDone(f) ? FileState.done : FileState.waiting,
+      ),
+  ];
+
+  @override
+  List<FileProgress> manifestFor(ModelTier tier) => List.unmodifiable(_initialFiles(tier));
+
   @override
   Stream<ModelDownloadSnapshot> install(ModelTier tier, {DownloadSource? source}) async* {
     _pauseRequested = false;
     final files = _files(tier);
     final chosen = source ?? (await _probeAll()).firstOrNull?.source ?? DownloadSource.github;
-    final state = <FileProgress>[
-      for (final f in files)
-        FileProgress(
-          kind: f.kind,
-          name: f.name,
-          totalBytes: f.bytes,
-          receivedBytes: _isDone(f) ? f.bytes : _partBytes(f),
-          state: _isDone(f) ? FileState.done : FileState.waiting,
-        ),
-    ];
+    final state = _initialFiles(tier);
     final speed = _SpeedMeter(_speedWindow);
     ModelDownloadSnapshot snap(DownloadSource s) => ModelDownloadSnapshot(
       tier: tier,

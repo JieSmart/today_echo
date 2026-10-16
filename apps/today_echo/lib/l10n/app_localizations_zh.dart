@@ -525,6 +525,47 @@ class AppLocalizationsZh extends AppLocalizations {
   String get ringEtaUnknown => '正在估算剩余时间';
 
   @override
+  String get manifestTitle => '下载内容';
+
+  @override
+  String get kindVad => '人声检测';
+
+  @override
+  String get kindAsr => '语音识别';
+
+  @override
+  String get kindPunctuation => '标点';
+
+  @override
+  String get kindSegmentation => '说话人分段';
+
+  @override
+  String get kindSpeaker => '声纹';
+
+  @override
+  String get kindDenoise => '降噪';
+
+  @override
+  String get kindLiveAsr => '实时字幕';
+
+  @override
+  String get fileStateWaiting => '待下载';
+
+  @override
+  String get fileStateDownloading => '正在下载';
+
+  @override
+  String get fileStateVerifying => '校验中';
+
+  @override
+  String get fileStateDone => '已完成';
+
+  @override
+  String fileResumed(String received, String total) {
+    return '已收 $received / 共 $total';
+  }
+
+  @override
   String startDownload(String size) {
     return '开始下载 $size';
   }
