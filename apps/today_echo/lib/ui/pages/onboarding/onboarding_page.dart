@@ -1,7 +1,9 @@
 /// 首次启动引导：隐私说明 → 麦克风与通知权限 → 本机语音模型（环境检查 + 档位 + 下载）；
 /// 完成后写 settings.onboardingDone = true。
 ///
-/// 整个引导用「回响 · 极光」的深夜底色，最后一步嵌入与设置页相同的模型安装面板。
+/// 版式对齐原型 screens-onboard.jsx（.ob-steps / .ob-body / .ob-foot）：页头只有
+/// 三步指示（已完成 = 青瓷对勾、当前 = 琥珀数字），「上一步」在正文底部的
+/// ob-foot 里；整页跟随系统亮暗的标准 EchoTheme。
 library;
 
 import 'package:echo_core/echo_core.dart';
@@ -10,7 +12,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../../l10n/app_localizations.dart';
-import '../../models/aurora.dart';
 import '../../models/model_setup_controller.dart';
 import '../../models/model_setup_panel.dart';
 import '../../providers/providers.dart';
@@ -44,7 +45,7 @@ final class _OnboardingPageState extends ConsumerState<OnboardingPage> {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
     final setup = ref.watch(modelSetupProvider);
-    final steps = [l10n.onboardingPrivacyTitle, l10n.onboardingMicTitle, l10n.modelsTitle];
+    final steps = [l10n.onboardingStepPrivacy, l10n.onboardingStepAuth, l10n.onboardingStepModel];
 
     final Widget body = switch (_step) {
       0 => _PrivacyStep(onNext: () => setState(() => _step = 1)),
@@ -60,24 +61,21 @@ final class _OnboardingPageState extends ConsumerState<OnboardingPage> {
       _ => Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text(
-            l10n.modelsTitle,
-            style: Theme.of(context).textTheme.headlineSmall
-                ?.copyWith(color: Aurora.ink, fontWeight: FontWeight.w600),
-          ),
+          Text(l10n.onboardingModelHeadline, style: _titleStyle(context)),
           const SizedBox(height: 6),
-          Text(
-            l10n.modelsSubtitle,
-            style: Theme.of(context).textTheme.bodyMedium?.copyWith(color: Aurora.muted),
-          ),
-          const SizedBox(height: 28),
+          Text(l10n.onboardingModelLead, style: _leadStyle(context)),
+          const SizedBox(height: 24),
           ModelSetupPanel(
+            leading: TextButton(
+              onPressed: () => setState(() => _step = 1),
+              child: Text(l10n.onboardingBack),
+            ),
             footer: setup.installed != null
-                ? AuroraButton(
+                ? FilledButton.icon(
                     key: const Key('onboarding-finish'),
-                    label: l10n.onboardingStart,
-                    icon: LucideIcons.arrowRight,
                     onPressed: _finish,
+                    icon: const Icon(LucideIcons.arrowRight, size: 18),
+                    label: Text(l10n.onboardingStart),
                   )
                 : null,
           ),
@@ -85,40 +83,138 @@ final class _OnboardingPageState extends ConsumerState<OnboardingPage> {
       ),
     };
 
-    return Theme(
-      data: Aurora.theme(Theme.of(context)),
-      child: Scaffold(
-        backgroundColor: Aurora.night,
-        body: AuroraBackground(
-          child: SafeArea(
-            child: Column(
-              children: [
-                _StepHeader(
-                  steps: steps,
-                  current: _step,
-                  onBack: _step == 0 ? null : () => setState(() => _step -= 1),
-                ),
-                Expanded(
-                  // 内容不足一屏时垂直居中，超出时可滚动。
-                  child: LayoutBuilder(
-                    builder: (context, viewport) => SingleChildScrollView(
-                      padding: const EdgeInsets.fromLTRB(32, 8, 32, 40),
+    return Scaffold(
+      body: SafeArea(
+        child: Column(
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(32, 16, 32, 16),
+              child: _StepHeader(steps: steps, current: _step),
+            ),
+            Expanded(
+              // 内容不足一屏时垂直居中，超出时可滚动。
+              child: LayoutBuilder(
+                builder: (context, viewport) => SingleChildScrollView(
+                  padding: const EdgeInsets.fromLTRB(32, 0, 32, 40),
+                  child: ConstrainedBox(
+                    // 减去页头步骤指示（16 + 20 + 16）后的可用高度。
+                    constraints: BoxConstraints(minHeight: viewport.maxHeight - 52),
+                    child: Center(
                       child: ConstrainedBox(
-                        constraints: BoxConstraints(minHeight: viewport.maxHeight - 48),
-                        child: Center(
-                          child: ConstrainedBox(
-                            constraints: const BoxConstraints(maxWidth: 1100),
-                            child: AnimatedSwitcher(
-                              duration: const Duration(milliseconds: 250),
-                              switchInCurve: Curves.easeOutCubic,
-                              child: KeyedSubtree(key: ValueKey(_step), child: body),
-                            ),
+                        constraints: const BoxConstraints(maxWidth: 720),
+                        child: AnimatedSwitcher(
+                          duration: const Duration(milliseconds: 250),
+                          switchInCurve: Curves.easeOutCubic,
+                          // 步切换的过渡帧里 Stack 给新子级的约束是松的，
+                          // 撑满可用宽，避免行式内容（perm-row 等）按窄约束布局。
+                          child: KeyedSubtree(
+                            key: ValueKey(_step),
+                            child: SizedBox(width: double.infinity, child: body),
                           ),
                         ),
                       ),
                     ),
                   ),
                 ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// 原型 .ob-body h1：衬线 24px w600，亮暗同用 onSurface。
+TextStyle _titleStyle(BuildContext context) => Theme.of(context).textTheme.headlineSmall!.copyWith(
+  color: Theme.of(context).colorScheme.onSurface,
+  fontFamily: EchoFonts.serif,
+  fontFamilyFallback: EchoFonts.serifFallback,
+  fontWeight: FontWeight.w600,
+);
+
+/// 原型 .ob-body .lead：次要文字一行。
+TextStyle _leadStyle(BuildContext context) =>
+    Theme.of(context).textTheme.bodyMedium!
+        .copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant);
+
+/// 页头步骤指示（原型 .ob-steps）：20px 圆圈 + 步骤名，步骤间 1px 发丝线；
+/// 已完成 = 青瓷对勾 + 淡底，当前 = 琥珀描边数字，未来 = 灰。
+///
+/// 行结构同今日页页头：ConstrainedBox(minWidth) + spaceBetween 让步骤撑满整行，
+/// FittedBox.scaleDown 在内容超宽（textScaler 2.0 / 长语言文案）时整体收缩
+/// 不溢出；不能用 Expanded 连接线（FittedBox 子级约束无界，flex 会断言）。
+final class _StepHeader extends StatelessWidget {
+  const _StepHeader({required this.steps, required this.current});
+
+  final List<String> steps;
+  final int current;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final text = Theme.of(context).textTheme;
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    final jade = dark ? EchoColors.jade : EchoColors.jadeDeep;
+    return Semantics(
+      label: '${current + 1} / ${steps.length}：${steps[current]}',
+      child: LayoutBuilder(
+        builder: (context, constraints) => FittedBox(
+          fit: BoxFit.scaleDown,
+          alignment: Alignment.centerLeft,
+          child: ConstrainedBox(
+            constraints: constraints.maxWidth.isFinite
+                ? BoxConstraints(minWidth: constraints.maxWidth)
+                : const BoxConstraints(),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                for (var i = 0; i < steps.length; i++) ...[
+                  // 步骤间的 1px 发丝线（原型 .bar）。
+                  if (i > 0) Container(width: 40, height: 1, color: scheme.outlineVariant),
+                  Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Container(
+                        width: 20,
+                        height: 20,
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          border: Border.all(
+                            color: i < current
+                                ? jade
+                                : (i == current ? scheme.primary : scheme.outlineVariant),
+                            width: 1.2,
+                          ),
+                          color: i < current ? EchoColors.jade.withValues(alpha: 0.12) : null,
+                        ),
+                        child: Center(
+                          child: i < current
+                              ? Icon(LucideIcons.check, size: 12, color: jade)
+                              : Text(
+                                  '${i + 1}',
+                                  style: TextStyle(
+                                    fontSize: 10.5,
+                                    color: i == current ? scheme.primary : scheme.onSurfaceVariant,
+                                    fontFamily: EchoFonts.mono,
+                                    fontFamilyFallback: EchoFonts.monoFallback,
+                                    fontFeatures: const [FontFeature.tabularFigures()],
+                                  ),
+                                ),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Text(
+                        steps[i],
+                        style: text.bodySmall?.copyWith(
+                          fontSize: 11.5,
+                          color: i == current ? scheme.onSurface : scheme.onSurfaceVariant,
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
               ],
             ),
           ),
@@ -128,60 +224,46 @@ final class _OnboardingPageState extends ConsumerState<OnboardingPage> {
   }
 }
 
-/// 顶部：步骤进度（三段细条 + 当前步骤名）与返回按钮。
-final class _StepHeader extends StatelessWidget {
-  const _StepHeader({required this.steps, required this.current, this.onBack});
+/// 原型 .ob-foot：左 quiet 按钮 / 弱提示 + spacer + 右主按钮；
+/// 放大字号时整行缩放不溢出（FittedBox.scaleDown + minWidth，同今日页页头手法）。
+final class _ObFoot extends StatelessWidget {
+  const _ObFoot({this.leading, this.hint, this.trailing = const []});
 
-  final List<String> steps;
-  final int current;
-  final VoidCallback? onBack;
+  final Widget? leading;
+  final Widget? hint;
+  final List<Widget> trailing;
 
   @override
   Widget build(BuildContext context) {
-    final l10n = AppLocalizations.of(context)!;
-    final text = Theme.of(context).textTheme;
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 12, 32, 12),
-      child: Row(
-        children: [
-          SizedBox(
-            width: 48,
-            child: onBack == null
-                ? null
-                : IconButton(
-                    tooltip: l10n.onboardingBack,
-                    onPressed: onBack,
-                    icon: const Icon(LucideIcons.arrowLeft, color: Aurora.ink),
-                  ),
-          ),
-          const SizedBox(width: 8),
-          Text(
-            AppIdentity.nameZh,
-            style: text.titleSmall?.copyWith(color: Aurora.ink, fontWeight: FontWeight.w600),
-          ),
-          const Spacer(),
-          Semantics(
-            label: '${current + 1} / ${steps.length}：${steps[current]}',
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final left = leading ?? hint;
+        return FittedBox(
+          fit: BoxFit.scaleDown,
+          child: ConstrainedBox(
+            constraints: constraints.maxWidth.isFinite
+                ? BoxConstraints(minWidth: constraints.maxWidth)
+                : const BoxConstraints(),
             child: Row(
+              mainAxisAlignment: left == null
+                  ? MainAxisAlignment.end
+                  : MainAxisAlignment.spaceBetween,
               children: [
-                for (var i = 0; i < steps.length; i++)
-                  Padding(
-                    padding: const EdgeInsets.only(left: 6),
-                    child: AnimatedContainer(
-                      duration: const Duration(milliseconds: 250),
-                      width: i == current ? 44 : 24,
-                      height: 6,
-                      decoration: BoxDecoration(
-                        color: i <= current ? Aurora.violet : Colors.white.withValues(alpha: 0.24),
-                        borderRadius: BorderRadius.circular(3),
-                      ),
-                    ),
-                  ),
+                ?left,
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    for (var i = 0; i < trailing.length; i++) ...[
+                      if (i > 0) const SizedBox(width: 12),
+                      trailing[i],
+                    ],
+                  ],
+                ),
               ],
             ),
           ),
-        ],
-      ),
+        );
+      },
     );
   }
 }
@@ -197,56 +279,41 @@ final class _PrivacyStep extends StatelessWidget {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
     final text = Theme.of(context).textTheme;
+    final scheme = Theme.of(context).colorScheme;
     final narrow = MediaQuery.sizeOf(context).width < 640;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Text(
           l10n.onboardingPrivacyTitle,
-          style: text.bodySmall?.copyWith(color: Aurora.faint),
+          style: text.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
         ),
         const SizedBox(height: 8),
-        Text(
-          AppIdentity.nameZh,
-          style: text.headlineMedium?.copyWith(
-            color: Aurora.ink,
-            fontWeight: FontWeight.w600,
-            fontFamily: EchoFonts.serif,
-            fontFamilyFallback: EchoFonts.serifFallback,
-          ),
-        ),
+        Text(AppIdentity.nameZh, style: _titleStyle(context)),
         const SizedBox(height: 10),
-        Text(l10n.onboardingAppTagline, style: text.bodyMedium?.copyWith(color: Aurora.muted)),
-        const SizedBox(height: 20),
-        // 深色底上的隐私流向图（窄屏纵向）。
-        Theme(
-          data: Theme.of(context).copyWith(
-            colorScheme: Theme.of(context).colorScheme.copyWith(
-              surfaceContainerLow: Colors.white.withValues(alpha: 0.06),
-              surfaceContainerHigh: Colors.white.withValues(alpha: 0.10),
-              outlineVariant: Aurora.hairline,
-              onSurface: Aurora.ink,
-              onSurfaceVariant: Aurora.muted,
-            ),
-          ),
-          child: PrivacyFlowWidget(compact: narrow),
+        Text(
+          l10n.onboardingAppTagline,
+          style: text.bodyMedium?.copyWith(color: scheme.onSurfaceVariant),
         ),
         const SizedBox(height: 20),
-        Text(l10n.onboardingTrashNote, style: text.bodySmall?.copyWith(color: Aurora.muted, height: 1.7)),
+        PrivacyFlowWidget(compact: narrow),
+        const SizedBox(height: 20),
+        Text(
+          l10n.onboardingTrashNote,
+          style: text.bodySmall?.copyWith(color: scheme.onSurfaceVariant, height: 1.7),
+        ),
         const SizedBox(height: 28),
-        Row(
-          children: [
-            Expanded(
-              child: Text(
-                l10n.onboardingTimeHint,
-                style: text.bodySmall?.copyWith(color: Aurora.faint),
-              ),
-            ),
-            AuroraButton(
+        _ObFoot(
+          hint: Text(
+            l10n.onboardingTimeHint,
+            style: text.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
+          ),
+          trailing: [
+            FilledButton.icon(
               key: const Key('onboarding-next'),
-              label: l10n.onboardingIKnow,
-              icon: LucideIcons.arrowRight,
               onPressed: onNext,
+              icon: const Icon(LucideIcons.arrowRight, size: 18),
+              label: Text(l10n.onboardingIKnow),
             ),
           ],
         ),
@@ -255,7 +322,8 @@ final class _PrivacyStep extends StatelessWidget {
   }
 }
 
-/// 第 1 步：两项授权（原型 ob Step 1 的 perm-row）。麦克风必选，通知可跳过。
+/// 第 1 步：两项授权（原型 ob Step 1 的 perm-row）。麦克风必选，通知可跳过；
+/// 底部 ob-foot：左「上一步」+ 右「下一步」。
 final class _PermissionsStep extends ConsumerWidget {
   const _PermissionsStep({
     required this.micGranted,
@@ -295,15 +363,16 @@ final class _PermissionsStep extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context)!;
     final text = Theme.of(context).textTheme;
+    final scheme = Theme.of(context).colorScheme;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Text(
-          l10n.onboardingMicTitle,
-          style: text.headlineMedium?.copyWith(color: Aurora.ink, fontWeight: FontWeight.w600),
-        ),
+        Text(l10n.onboardingMicTitle, style: _titleStyle(context)),
         const SizedBox(height: 10),
-        Text(l10n.onboardingPermIntro, style: text.bodyMedium?.copyWith(color: Aurora.muted)),
+        Text(
+          l10n.onboardingPermIntro,
+          style: text.bodyMedium?.copyWith(color: scheme.onSurfaceVariant),
+        ),
         const SizedBox(height: 18),
         _PermRow(
           icon: LucideIcons.mic,
@@ -321,26 +390,32 @@ final class _PermissionsStep extends ConsumerWidget {
           onGrant: () => _request(ref, false),
         ),
         const SizedBox(height: 14),
-        Text(l10n.onboardingWindowNote, style: text.bodySmall?.copyWith(color: Aurora.faint, fontSize: 12, height: 1.6)),
+        Text(
+          l10n.onboardingWindowNote,
+          style: text.bodySmall?.copyWith(
+            color: scheme.onSurfaceVariant,
+            fontSize: 12,
+            height: 1.6,
+          ),
+        ),
         const SizedBox(height: 28),
-        Row(
-          children: [
-            // 「上一步」在页头（_StepHeader 返回箭头），正文不再重复放一个。
-            const Spacer(),
+        _ObFoot(
+          leading: TextButton(onPressed: onBack, child: Text(l10n.onboardingBack)),
+          trailing: [
             // 未授权麦克风时按钮仍渲染但禁用（key 不变，旧测试断言
             // 「授权前找不到可点的下一步」靠 onPressed=null 表达）。
-            AuroraButton(
+            FilledButton.icon(
               key: const Key('onboarding-next'),
               // 麦克风必选；通知可跳过（原型 disabled={!perm.mic}）。
-              label: l10n.onboardingNext,
-              icon: LucideIcons.arrowRight,
               onPressed: micGranted ? onNext : null,
+              icon: const Icon(LucideIcons.arrowRight, size: 18),
+              label: Text(l10n.onboardingNext),
             ),
           ],
         ),
         if (error != null) ...[
           const SizedBox(height: 12),
-          Text(error!, style: text.bodyMedium?.copyWith(color: Aurora.danger)),
+          Text(error!, style: text.bodyMedium?.copyWith(color: scheme.error)),
         ],
       ],
     );
@@ -348,7 +423,7 @@ final class _PermissionsStep extends ConsumerWidget {
 }
 
 /// 一项授权行（原型 .perm-row）：图标 + 标题/描述 + 右侧授权按钮。
-final class _PermRow extends ConsumerWidget {
+final class _PermRow extends StatelessWidget {
   const _PermRow({
     required this.icon,
     required this.title,
@@ -368,44 +443,70 @@ final class _PermRow extends ConsumerWidget {
   final bool isMic;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
     final text = Theme.of(context).textTheme;
+    final scheme = Theme.of(context).colorScheme;
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    final jade = dark ? EchoColors.jade : EchoColors.jadeDeep;
     return Container(
       padding: const EdgeInsets.symmetric(vertical: 13),
       decoration: BoxDecoration(
-        border: Border(bottom: BorderSide(color: Colors.white.withValues(alpha: 0.08))),
+        border: Border(bottom: BorderSide(color: scheme.outlineVariant)),
       ),
       child: Row(
         children: [
-          Icon(icon, size: 16, color: Aurora.ink),
+          Icon(icon, size: 16, color: scheme.onSurfaceVariant),
           const SizedBox(width: 13),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(title, style: text.bodyMedium?.copyWith(color: Aurora.ink, fontWeight: FontWeight.w600)),
+                Text(
+                  title,
+                  style: text.bodyMedium?.copyWith(
+                    color: scheme.onSurface,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
                 const SizedBox(height: 2),
-                Text(desc, style: text.bodySmall?.copyWith(color: Aurora.muted, height: 1.5)),
+                Text(
+                  desc,
+                  style: text.bodySmall?.copyWith(color: scheme.onSurfaceVariant, height: 1.5),
+                ),
               ],
             ),
           ),
           const SizedBox(width: 12),
-          granted
-              ? Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    const Icon(LucideIcons.circleCheck, size: 14, color: Aurora.cyan),
-                    const SizedBox(width: 6),
-                    Text(l10n.onboardingMicGranted, style: text.bodySmall?.copyWith(color: Aurora.cyan)),
-                  ],
-                )
-              : AuroraButton(
-                key: isMic ? const Key('request-mic') : const Key('request-notif'),
-                label: isMic ? l10n.onboardingRequestMic : title,
-                onPressed: onGrant,
-                outlined: true,
-              ),
+          // 大字号 + 长语言文案时按钮/已授权标记可能比剩余空间宽，
+          // Flexible 允许其收缩（标签省略），避免整行溢出。
+          Flexible(
+            child: granted
+                ? Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(LucideIcons.circleCheck, size: 14, color: jade),
+                      const SizedBox(width: 6),
+                      Flexible(
+                        child: Text(
+                          l10n.onboardingMicGranted,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: text.bodySmall?.copyWith(color: jade),
+                        ),
+                      ),
+                    ],
+                  )
+                : OutlinedButton(
+                    key: isMic ? const Key('request-mic') : const Key('request-notif'),
+                    onPressed: onGrant,
+                    child: Text(
+                      isMic ? l10n.onboardingRequestMic : title,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+          ),
         ],
       ),
     );

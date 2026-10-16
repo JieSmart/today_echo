@@ -4,7 +4,6 @@ library;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:today_echo/ui/models/aurora.dart';
 import 'package:today_echo/ui/theme/theme.dart';
 
 void main() {
@@ -47,27 +46,5 @@ void main() {
     // primary 显式指向琥珀一族，开关/滑块/选中态无紫残留。
     expect(EchoTheme.dark().colorScheme.primary, EchoColors.recording);
     expect(EchoTheme.light().colorScheme.primary, EchoColors.recordingInk);
-  });
-
-  test('模型页光环为单一强调色，极光配色里没有绿色', () {
-    expect(Aurora.ring, Aurora.violet);
-    // 夜色底上没有绿色系颜色：已知的全部颜色都不落在绿色色相段。
-    for (final color in [
-      Aurora.night,
-      Aurora.violetGlow,
-      Aurora.tealGlow,
-      Aurora.violet,
-      Aurora.cyan,
-      Aurora.ink,
-      Aurora.muted,
-      Aurora.faint,
-      Aurora.warn,
-      Aurora.danger,
-      Aurora.ring,
-    ]) {
-      final hsl = HSLColor.fromColor(color);
-      final isGreen = hsl.hue >= 70 && hsl.hue <= 170 && hsl.saturation > 0.2;
-      expect(isGreen, isFalse, reason: '颜色 ${color.toARGB32()} 不应是绿色');
-    }
   });
 }

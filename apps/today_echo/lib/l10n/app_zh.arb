@@ -191,54 +191,53 @@
     "loadFailed": "加载失败",
     "retry": "重试",
     "modelsTitle": "本机语音模型",
-    "modelsSubtitle": "录音只在这台设备上转成文字，模型下载一次即可离线使用。",
-    "modelsPrivacy": "录音不出这台设备",
     "tierLow": "低",
     "tierMedium": "中",
     "tierHigh": "高",
-    "tierLowDesc": "最省空间，中低端手机也快；标点由独立模型补上。",
-    "tierMediumDesc": "准确、快，自带标点，中英混说友好。",
-    "tierHighDesc": "最准，能用术语表认出专有名词；体积大、转写慢。",
+    "tierLowFull": "低档 · Paraformer small",
+    "tierMediumFull": "中档 · SenseVoice",
+    "tierHighFull": "高档 · Qwen3-ASR 0.6B",
+    "tierLowPoint1": "最省空间，中低端手机也快",
+    "tierLowPoint2": "标点由独立模型补上",
+    "tierLowPoint3": "适合空间紧张的设备",
+    "tierMediumPoint1": "准确、快，自带标点",
+    "tierMediumPoint2": "中英混说友好（上游公开说法）",
+    "tierMediumPoint3": "转写与判定平衡之选",
+    "tierHighPoint1": "最准，支持术语表热词",
+    "tierHighPoint2": "转写较慢",
+    "tierHighPoint3": "需要较大内存与空间",
     "tierRecommended": "推荐",
     "tierInstalled": "已安装",
-    "tierGlossary": "支持术语表",
-    "qualityLabel": "质量",
-    "downloadSize": "下载 {size}",
-    "@downloadSize": {
-        "placeholders": {
-            "size": {
-                "type": "String"
-            }
-        }
-    },
-    "diskSize": "占用 {size}",
-    "@diskSize": {
-        "placeholders": {
-            "size": {
-                "type": "String"
-            }
-        }
-    },
-    "envTitle": "环境检查",
     "envChecking": "正在检查…",
     "envRecheck": "重新检查",
-    "envNetwork": "网络",
-    "envDisk": "剩余空间",
-    "envMemory": "内存",
-    "envSystem": "系统",
     "envUnknown": "未知",
-    "envNetworkOk": "{source} 可用",
-    "@envNetworkOk": {
+    "envNetworkDown": "两个下载源都连不上，请检查网络",
+    "envMemChipOk": "内存 {size} · 充足",
+    "@envMemChipOk": {
         "placeholders": {
-            "source": {
+            "size": {
                 "type": "String"
             }
         }
     },
-    "envNetworkReachable": "可用",
-    "envNetworkDown": "两个下载源都连不上，请检查网络",
-    "envDiskFree": "{size} 可用",
-    "@envDiskFree": {
+    "envMemChipLow": "内存 {size} · 偏低",
+    "@envMemChipLow": {
+        "placeholders": {
+            "size": {
+                "type": "String"
+            }
+        }
+    },
+    "envDiskChipOk": "剩余空间 {size} · 足够安装任意档位",
+    "@envDiskChipOk": {
+        "placeholders": {
+            "size": {
+                "type": "String"
+            }
+        }
+    },
+    "envDiskChipLow": "剩余空间 {size} · 偏低",
+    "@envDiskChipLow": {
         "placeholders": {
             "size": {
                 "type": "String"
@@ -256,17 +255,29 @@
             }
         }
     },
-    "envDiskLow": "安装后剩余不到 5 GB，录音空间会比较紧张",
-    "envMemoryLow": "内存较小，建议选「低」档",
+    "envSourceChip": "已自动选择下载源 {source}",
+    "@envSourceChip": {
+        "placeholders": {
+            "source": {
+                "type": "String"
+            }
+        }
+    },
     "sourceGithub": "GitHub",
     "sourceHfMirror": "国内镜像",
-    "ringChecking": "正在检查环境",
-    "ringReady": "准备就绪",
     "ringDownloading": "正在下载",
     "ringVerifying": "正在校验文件",
     "ringPaused": "已暂停",
-    "ringDone": "模型已就绪",
     "ringFailed": "下载没有完成",
+    "dlDownloading": "正在下载 {tier}（支持断点续传）",
+    "@dlDownloading": {
+        "placeholders": {
+            "tier": {
+                "type": "String"
+            }
+        }
+    },
+    "dlDone": "下载完成 · sha256 校验通过",
     "ringBytes": "{received} / {total}",
     "@ringBytes": {
         "placeholders": {
@@ -313,14 +324,6 @@
     "resumeDownload": "继续下载",
     "retryDownload": "重试",
     "switchNote": "新档下载完成后，旧档文件会自动删除；下载期间仍用旧档转写。",
-    "filesTitle": "文件",
-    "kindVad": "人声检测",
-    "kindAsr": "语音识别",
-    "kindPunctuation": "标点",
-    "kindSegmentation": "说话人分段",
-    "kindSpeaker": "声纹",
-    "kindDenoise": "降噪",
-    "kindLiveAsr": "实时字幕",
     "liveAsrMissingTitle": "实时字幕模型未安装",
     "liveAsrMissingBody": "录制中的实时字幕需要流式识别模型（约 {size}，三档共用）。录音与后处理不受影响。",
     "@liveAsrMissingBody": {
@@ -574,5 +577,10 @@
     "onboardingPermNotifButton": "开启通知",
     "onboardingWindowNote": "关闭主窗口只会隐藏到菜单栏，录音不会中断；录音时只阻止系统空闲休眠，屏幕照常熄灭。",
     "onboardingIKnow": "我知道了，继续",
-    "onboardingTimeHint": "接下来需要 2 分钟"
+    "onboardingTimeHint": "接下来需要 2 分钟",
+    "onboardingStepPrivacy": "隐私说明",
+    "onboardingStepAuth": "授权",
+    "onboardingStepModel": "模型下载",
+    "onboardingModelHeadline": "下载转写模型",
+    "onboardingModelLead": "转写在本机完成，需要先把模型下载到这台设备。"
 }

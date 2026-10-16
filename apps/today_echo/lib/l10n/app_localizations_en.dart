@@ -399,13 +399,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get modelsTitle => 'On-device speech models';
 
   @override
-  String get modelsSubtitle =>
-      'Recordings are transcribed on this device. Download the models once and work offline.';
-
-  @override
-  String get modelsPrivacy => 'Audio never leaves this device';
-
-  @override
   String get tierLow => 'Low';
 
   @override
@@ -415,16 +408,40 @@ class AppLocalizationsEn extends AppLocalizations {
   String get tierHigh => 'High';
 
   @override
-  String get tierLowDesc =>
-      'Smallest and fastest, good on budget phones; punctuation added by a separate model.';
+  String get tierLowFull => 'Low · Paraformer small';
 
   @override
-  String get tierMediumDesc =>
-      'Accurate and fast, built-in punctuation, handles mixed Chinese and English.';
+  String get tierMediumFull => 'Mid · SenseVoice';
 
   @override
-  String get tierHighDesc =>
-      'Most accurate, uses your glossary for names and terms; large and slower.';
+  String get tierHighFull => 'High · Qwen3-ASR 0.6B';
+
+  @override
+  String get tierLowPoint1 => 'Smallest footprint, fast even on modest phones';
+
+  @override
+  String get tierLowPoint2 => 'Punctuation added by a separate model';
+
+  @override
+  String get tierLowPoint3 => 'For devices with tight storage';
+
+  @override
+  String get tierMediumPoint1 => 'Accurate and fast, with built-in punctuation';
+
+  @override
+  String get tierMediumPoint2 => 'Handles mixed Chinese and English (per upstream)';
+
+  @override
+  String get tierMediumPoint3 => 'A balanced pick for transcription and triage';
+
+  @override
+  String get tierHighPoint1 => 'Most accurate, supports glossary hotwords';
+
+  @override
+  String get tierHighPoint2 => 'Slower to transcribe';
+
+  @override
+  String get tierHighPoint3 => 'Needs more memory and space';
 
   @override
   String get tierRecommended => 'Recommended';
@@ -433,59 +450,35 @@ class AppLocalizationsEn extends AppLocalizations {
   String get tierInstalled => 'Installed';
 
   @override
-  String get tierGlossary => 'Glossary support';
-
-  @override
-  String get qualityLabel => 'Quality';
-
-  @override
-  String downloadSize(String size) {
-    return 'Download $size';
-  }
-
-  @override
-  String diskSize(String size) {
-    return 'Uses $size';
-  }
-
-  @override
-  String get envTitle => 'Environment check';
-
-  @override
   String get envChecking => 'Checking…';
 
   @override
   String get envRecheck => 'Check again';
 
   @override
-  String get envNetwork => 'Network';
-
-  @override
-  String get envDisk => 'Free space';
-
-  @override
-  String get envMemory => 'Memory';
-
-  @override
-  String get envSystem => 'System';
-
-  @override
   String get envUnknown => 'Unknown';
-
-  @override
-  String envNetworkOk(String source) {
-    return '$source reachable';
-  }
-
-  @override
-  String get envNetworkReachable => 'reachable';
 
   @override
   String get envNetworkDown => 'Neither download source is reachable. Check your connection.';
 
   @override
-  String envDiskFree(String size) {
-    return '$size free';
+  String envMemChipOk(String size) {
+    return 'Memory $size · plenty';
+  }
+
+  @override
+  String envMemChipLow(String size) {
+    return 'Memory $size · low';
+  }
+
+  @override
+  String envDiskChipOk(String size) {
+    return 'Free space $size · enough for any tier';
+  }
+
+  @override
+  String envDiskChipLow(String size) {
+    return 'Free space $size · low';
   }
 
   @override
@@ -494,22 +487,15 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String get envDiskLow => 'Less than 5 GB will be left for recordings';
-
-  @override
-  String get envMemoryLow => 'Low memory: the Low tier is recommended';
+  String envSourceChip(String source) {
+    return 'Download source picked automatically: $source';
+  }
 
   @override
   String get sourceGithub => 'GitHub';
 
   @override
   String get sourceHfMirror => 'China mirror';
-
-  @override
-  String get ringChecking => 'Checking environment';
-
-  @override
-  String get ringReady => 'Ready';
 
   @override
   String get ringDownloading => 'Downloading';
@@ -521,10 +507,15 @@ class AppLocalizationsEn extends AppLocalizations {
   String get ringPaused => 'Paused';
 
   @override
-  String get ringDone => 'Models ready';
+  String get ringFailed => 'Download incomplete';
 
   @override
-  String get ringFailed => 'Download incomplete';
+  String dlDownloading(String tier) {
+    return 'Downloading $tier (resumable)';
+  }
+
+  @override
+  String get dlDone => 'Download complete · sha256 verified';
 
   @override
   String ringBytes(String received, String total) {
@@ -561,30 +552,6 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get switchNote =>
       'The old tier is removed after the new one finishes. Transcription keeps using it until then.';
-
-  @override
-  String get filesTitle => 'Files';
-
-  @override
-  String get kindVad => 'Voice detection';
-
-  @override
-  String get kindAsr => 'Speech recognition';
-
-  @override
-  String get kindPunctuation => 'Punctuation';
-
-  @override
-  String get kindSegmentation => 'Speaker segmentation';
-
-  @override
-  String get kindSpeaker => 'Voiceprint';
-
-  @override
-  String get kindDenoise => 'Noise reduction';
-
-  @override
-  String get kindLiveAsr => 'Live captions';
 
   @override
   String get liveAsrMissingTitle => 'Live caption model not installed';
@@ -982,4 +949,20 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get onboardingTimeHint => 'About 2 minutes ahead';
+
+  @override
+  String get onboardingStepPrivacy => 'Privacy';
+
+  @override
+  String get onboardingStepAuth => 'Permissions';
+
+  @override
+  String get onboardingStepModel => 'Model download';
+
+  @override
+  String get onboardingModelHeadline => 'Download the transcription model';
+
+  @override
+  String get onboardingModelLead =>
+      'Transcription happens on this device — the model needs to be downloaded first.';
 }

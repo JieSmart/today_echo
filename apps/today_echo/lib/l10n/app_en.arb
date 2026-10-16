@@ -189,54 +189,53 @@
     "loadFailed": "Failed to load",
     "retry": "Retry",
     "modelsTitle": "On-device speech models",
-    "modelsSubtitle": "Recordings are transcribed on this device. Download the models once and work offline.",
-    "modelsPrivacy": "Audio never leaves this device",
     "tierLow": "Low",
     "tierMedium": "Medium",
     "tierHigh": "High",
-    "tierLowDesc": "Smallest and fastest, good on budget phones; punctuation added by a separate model.",
-    "tierMediumDesc": "Accurate and fast, built-in punctuation, handles mixed Chinese and English.",
-    "tierHighDesc": "Most accurate, uses your glossary for names and terms; large and slower.",
+    "tierLowFull": "Low · Paraformer small",
+    "tierMediumFull": "Mid · SenseVoice",
+    "tierHighFull": "High · Qwen3-ASR 0.6B",
+    "tierLowPoint1": "Smallest footprint, fast even on modest phones",
+    "tierLowPoint2": "Punctuation added by a separate model",
+    "tierLowPoint3": "For devices with tight storage",
+    "tierMediumPoint1": "Accurate and fast, with built-in punctuation",
+    "tierMediumPoint2": "Handles mixed Chinese and English (per upstream)",
+    "tierMediumPoint3": "A balanced pick for transcription and triage",
+    "tierHighPoint1": "Most accurate, supports glossary hotwords",
+    "tierHighPoint2": "Slower to transcribe",
+    "tierHighPoint3": "Needs more memory and space",
     "tierRecommended": "Recommended",
     "tierInstalled": "Installed",
-    "tierGlossary": "Glossary support",
-    "qualityLabel": "Quality",
-    "downloadSize": "Download {size}",
-    "@downloadSize": {
-        "placeholders": {
-            "size": {
-                "type": "String"
-            }
-        }
-    },
-    "diskSize": "Uses {size}",
-    "@diskSize": {
-        "placeholders": {
-            "size": {
-                "type": "String"
-            }
-        }
-    },
-    "envTitle": "Environment check",
     "envChecking": "Checking…",
     "envRecheck": "Check again",
-    "envNetwork": "Network",
-    "envDisk": "Free space",
-    "envMemory": "Memory",
-    "envSystem": "System",
     "envUnknown": "Unknown",
-    "envNetworkOk": "{source} reachable",
-    "@envNetworkOk": {
+    "envNetworkDown": "Neither download source is reachable. Check your connection.",
+    "envMemChipOk": "Memory {size} · plenty",
+    "@envMemChipOk": {
         "placeholders": {
-            "source": {
+            "size": {
                 "type": "String"
             }
         }
     },
-    "envNetworkReachable": "reachable",
-    "envNetworkDown": "Neither download source is reachable. Check your connection.",
-    "envDiskFree": "{size} free",
-    "@envDiskFree": {
+    "envMemChipLow": "Memory {size} · low",
+    "@envMemChipLow": {
+        "placeholders": {
+            "size": {
+                "type": "String"
+            }
+        }
+    },
+    "envDiskChipOk": "Free space {size} · enough for any tier",
+    "@envDiskChipOk": {
+        "placeholders": {
+            "size": {
+                "type": "String"
+            }
+        }
+    },
+    "envDiskChipLow": "Free space {size} · low",
+    "@envDiskChipLow": {
         "placeholders": {
             "size": {
                 "type": "String"
@@ -254,17 +253,29 @@
             }
         }
     },
-    "envDiskLow": "Less than 5 GB will be left for recordings",
-    "envMemoryLow": "Low memory: the Low tier is recommended",
+    "envSourceChip": "Download source picked automatically: {source}",
+    "@envSourceChip": {
+        "placeholders": {
+            "source": {
+                "type": "String"
+            }
+        }
+    },
     "sourceGithub": "GitHub",
     "sourceHfMirror": "China mirror",
-    "ringChecking": "Checking environment",
-    "ringReady": "Ready",
     "ringDownloading": "Downloading",
     "ringVerifying": "Verifying files",
     "ringPaused": "Paused",
-    "ringDone": "Models ready",
     "ringFailed": "Download incomplete",
+    "dlDownloading": "Downloading {tier} (resumable)",
+    "@dlDownloading": {
+        "placeholders": {
+            "tier": {
+                "type": "String"
+            }
+        }
+    },
+    "dlDone": "Download complete · sha256 verified",
     "ringBytes": "{received} / {total}",
     "@ringBytes": {
         "placeholders": {
@@ -311,14 +322,6 @@
     "resumeDownload": "Resume",
     "retryDownload": "Retry",
     "switchNote": "The old tier is removed after the new one finishes. Transcription keeps using it until then.",
-    "filesTitle": "Files",
-    "kindVad": "Voice detection",
-    "kindAsr": "Speech recognition",
-    "kindPunctuation": "Punctuation",
-    "kindSegmentation": "Speaker segmentation",
-    "kindSpeaker": "Voiceprint",
-    "kindDenoise": "Noise reduction",
-    "kindLiveAsr": "Live captions",
     "liveAsrMissingTitle": "Live caption model not installed",
     "liveAsrMissingBody": "Live captions while recording need the streaming model (about {size}, shared by all tiers). Recording and processing are unaffected.",
     "@liveAsrMissingBody": {
@@ -471,5 +474,10 @@
     "onboardingPermNotifButton": "Enable notifications",
     "onboardingWindowNote": "Closing the main window only hides it to the menu bar; recording continues. Only system idle sleep is prevented while recording — the screen can still turn off.",
     "onboardingIKnow": "Got it, continue",
-    "onboardingTimeHint": "About 2 minutes ahead"
+    "onboardingTimeHint": "About 2 minutes ahead",
+    "onboardingStepPrivacy": "Privacy",
+    "onboardingStepAuth": "Permissions",
+    "onboardingStepModel": "Model download",
+    "onboardingModelHeadline": "Download the transcription model",
+    "onboardingModelLead": "Transcription happens on this device — the model needs to be downloaded first."
 }

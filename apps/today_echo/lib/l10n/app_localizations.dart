@@ -819,18 +819,6 @@ abstract class AppLocalizations {
   /// **'本机语音模型'**
   String get modelsTitle;
 
-  /// No description provided for @modelsSubtitle.
-  ///
-  /// In zh, this message translates to:
-  /// **'录音只在这台设备上转成文字，模型下载一次即可离线使用。'**
-  String get modelsSubtitle;
-
-  /// No description provided for @modelsPrivacy.
-  ///
-  /// In zh, this message translates to:
-  /// **'录音不出这台设备'**
-  String get modelsPrivacy;
-
   /// No description provided for @tierLow.
   ///
   /// In zh, this message translates to:
@@ -849,23 +837,77 @@ abstract class AppLocalizations {
   /// **'高'**
   String get tierHigh;
 
-  /// No description provided for @tierLowDesc.
+  /// No description provided for @tierLowFull.
   ///
   /// In zh, this message translates to:
-  /// **'最省空间，中低端手机也快；标点由独立模型补上。'**
-  String get tierLowDesc;
+  /// **'低档 · Paraformer small'**
+  String get tierLowFull;
 
-  /// No description provided for @tierMediumDesc.
+  /// No description provided for @tierMediumFull.
   ///
   /// In zh, this message translates to:
-  /// **'准确、快，自带标点，中英混说友好。'**
-  String get tierMediumDesc;
+  /// **'中档 · SenseVoice'**
+  String get tierMediumFull;
 
-  /// No description provided for @tierHighDesc.
+  /// No description provided for @tierHighFull.
   ///
   /// In zh, this message translates to:
-  /// **'最准，能用术语表认出专有名词；体积大、转写慢。'**
-  String get tierHighDesc;
+  /// **'高档 · Qwen3-ASR 0.6B'**
+  String get tierHighFull;
+
+  /// No description provided for @tierLowPoint1.
+  ///
+  /// In zh, this message translates to:
+  /// **'最省空间，中低端手机也快'**
+  String get tierLowPoint1;
+
+  /// No description provided for @tierLowPoint2.
+  ///
+  /// In zh, this message translates to:
+  /// **'标点由独立模型补上'**
+  String get tierLowPoint2;
+
+  /// No description provided for @tierLowPoint3.
+  ///
+  /// In zh, this message translates to:
+  /// **'适合空间紧张的设备'**
+  String get tierLowPoint3;
+
+  /// No description provided for @tierMediumPoint1.
+  ///
+  /// In zh, this message translates to:
+  /// **'准确、快，自带标点'**
+  String get tierMediumPoint1;
+
+  /// No description provided for @tierMediumPoint2.
+  ///
+  /// In zh, this message translates to:
+  /// **'中英混说友好（上游公开说法）'**
+  String get tierMediumPoint2;
+
+  /// No description provided for @tierMediumPoint3.
+  ///
+  /// In zh, this message translates to:
+  /// **'转写与判定平衡之选'**
+  String get tierMediumPoint3;
+
+  /// No description provided for @tierHighPoint1.
+  ///
+  /// In zh, this message translates to:
+  /// **'最准，支持术语表热词'**
+  String get tierHighPoint1;
+
+  /// No description provided for @tierHighPoint2.
+  ///
+  /// In zh, this message translates to:
+  /// **'转写较慢'**
+  String get tierHighPoint2;
+
+  /// No description provided for @tierHighPoint3.
+  ///
+  /// In zh, this message translates to:
+  /// **'需要较大内存与空间'**
+  String get tierHighPoint3;
 
   /// No description provided for @tierRecommended.
   ///
@@ -879,36 +921,6 @@ abstract class AppLocalizations {
   /// **'已安装'**
   String get tierInstalled;
 
-  /// No description provided for @tierGlossary.
-  ///
-  /// In zh, this message translates to:
-  /// **'支持术语表'**
-  String get tierGlossary;
-
-  /// No description provided for @qualityLabel.
-  ///
-  /// In zh, this message translates to:
-  /// **'质量'**
-  String get qualityLabel;
-
-  /// No description provided for @downloadSize.
-  ///
-  /// In zh, this message translates to:
-  /// **'下载 {size}'**
-  String downloadSize(String size);
-
-  /// No description provided for @diskSize.
-  ///
-  /// In zh, this message translates to:
-  /// **'占用 {size}'**
-  String diskSize(String size);
-
-  /// No description provided for @envTitle.
-  ///
-  /// In zh, this message translates to:
-  /// **'环境检查'**
-  String get envTitle;
-
   /// No description provided for @envChecking.
   ///
   /// In zh, this message translates to:
@@ -921,47 +933,11 @@ abstract class AppLocalizations {
   /// **'重新检查'**
   String get envRecheck;
 
-  /// No description provided for @envNetwork.
-  ///
-  /// In zh, this message translates to:
-  /// **'网络'**
-  String get envNetwork;
-
-  /// No description provided for @envDisk.
-  ///
-  /// In zh, this message translates to:
-  /// **'剩余空间'**
-  String get envDisk;
-
-  /// No description provided for @envMemory.
-  ///
-  /// In zh, this message translates to:
-  /// **'内存'**
-  String get envMemory;
-
-  /// No description provided for @envSystem.
-  ///
-  /// In zh, this message translates to:
-  /// **'系统'**
-  String get envSystem;
-
   /// No description provided for @envUnknown.
   ///
   /// In zh, this message translates to:
   /// **'未知'**
   String get envUnknown;
-
-  /// No description provided for @envNetworkOk.
-  ///
-  /// In zh, this message translates to:
-  /// **'{source} 可用'**
-  String envNetworkOk(String source);
-
-  /// No description provided for @envNetworkReachable.
-  ///
-  /// In zh, this message translates to:
-  /// **'可用'**
-  String get envNetworkReachable;
 
   /// No description provided for @envNetworkDown.
   ///
@@ -969,11 +945,29 @@ abstract class AppLocalizations {
   /// **'两个下载源都连不上，请检查网络'**
   String get envNetworkDown;
 
-  /// No description provided for @envDiskFree.
+  /// No description provided for @envMemChipOk.
   ///
   /// In zh, this message translates to:
-  /// **'{size} 可用'**
-  String envDiskFree(String size);
+  /// **'内存 {size} · 充足'**
+  String envMemChipOk(String size);
+
+  /// No description provided for @envMemChipLow.
+  ///
+  /// In zh, this message translates to:
+  /// **'内存 {size} · 偏低'**
+  String envMemChipLow(String size);
+
+  /// No description provided for @envDiskChipOk.
+  ///
+  /// In zh, this message translates to:
+  /// **'剩余空间 {size} · 足够安装任意档位'**
+  String envDiskChipOk(String size);
+
+  /// No description provided for @envDiskChipLow.
+  ///
+  /// In zh, this message translates to:
+  /// **'剩余空间 {size} · 偏低'**
+  String envDiskChipLow(String size);
 
   /// No description provided for @envDiskBlocked.
   ///
@@ -981,17 +975,11 @@ abstract class AppLocalizations {
   /// **'空间不够：需要 {need}，只剩 {free}'**
   String envDiskBlocked(String need, String free);
 
-  /// No description provided for @envDiskLow.
+  /// No description provided for @envSourceChip.
   ///
   /// In zh, this message translates to:
-  /// **'安装后剩余不到 5 GB，录音空间会比较紧张'**
-  String get envDiskLow;
-
-  /// No description provided for @envMemoryLow.
-  ///
-  /// In zh, this message translates to:
-  /// **'内存较小，建议选「低」档'**
-  String get envMemoryLow;
+  /// **'已自动选择下载源 {source}'**
+  String envSourceChip(String source);
 
   /// No description provided for @sourceGithub.
   ///
@@ -1004,18 +992,6 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'国内镜像'**
   String get sourceHfMirror;
-
-  /// No description provided for @ringChecking.
-  ///
-  /// In zh, this message translates to:
-  /// **'正在检查环境'**
-  String get ringChecking;
-
-  /// No description provided for @ringReady.
-  ///
-  /// In zh, this message translates to:
-  /// **'准备就绪'**
-  String get ringReady;
 
   /// No description provided for @ringDownloading.
   ///
@@ -1035,17 +1011,23 @@ abstract class AppLocalizations {
   /// **'已暂停'**
   String get ringPaused;
 
-  /// No description provided for @ringDone.
-  ///
-  /// In zh, this message translates to:
-  /// **'模型已就绪'**
-  String get ringDone;
-
   /// No description provided for @ringFailed.
   ///
   /// In zh, this message translates to:
   /// **'下载没有完成'**
   String get ringFailed;
+
+  /// No description provided for @dlDownloading.
+  ///
+  /// In zh, this message translates to:
+  /// **'正在下载 {tier}（支持断点续传）'**
+  String dlDownloading(String tier);
+
+  /// No description provided for @dlDone.
+  ///
+  /// In zh, this message translates to:
+  /// **'下载完成 · sha256 校验通过'**
+  String get dlDone;
 
   /// No description provided for @ringBytes.
   ///
@@ -1100,54 +1082,6 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'新档下载完成后，旧档文件会自动删除；下载期间仍用旧档转写。'**
   String get switchNote;
-
-  /// No description provided for @filesTitle.
-  ///
-  /// In zh, this message translates to:
-  /// **'文件'**
-  String get filesTitle;
-
-  /// No description provided for @kindVad.
-  ///
-  /// In zh, this message translates to:
-  /// **'人声检测'**
-  String get kindVad;
-
-  /// No description provided for @kindAsr.
-  ///
-  /// In zh, this message translates to:
-  /// **'语音识别'**
-  String get kindAsr;
-
-  /// No description provided for @kindPunctuation.
-  ///
-  /// In zh, this message translates to:
-  /// **'标点'**
-  String get kindPunctuation;
-
-  /// No description provided for @kindSegmentation.
-  ///
-  /// In zh, this message translates to:
-  /// **'说话人分段'**
-  String get kindSegmentation;
-
-  /// No description provided for @kindSpeaker.
-  ///
-  /// In zh, this message translates to:
-  /// **'声纹'**
-  String get kindSpeaker;
-
-  /// No description provided for @kindDenoise.
-  ///
-  /// In zh, this message translates to:
-  /// **'降噪'**
-  String get kindDenoise;
-
-  /// No description provided for @kindLiveAsr.
-  ///
-  /// In zh, this message translates to:
-  /// **'实时字幕'**
-  String get kindLiveAsr;
 
   /// No description provided for @liveAsrMissingTitle.
   ///
@@ -1826,6 +1760,36 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'接下来需要 2 分钟'**
   String get onboardingTimeHint;
+
+  /// No description provided for @onboardingStepPrivacy.
+  ///
+  /// In zh, this message translates to:
+  /// **'隐私说明'**
+  String get onboardingStepPrivacy;
+
+  /// No description provided for @onboardingStepAuth.
+  ///
+  /// In zh, this message translates to:
+  /// **'授权'**
+  String get onboardingStepAuth;
+
+  /// No description provided for @onboardingStepModel.
+  ///
+  /// In zh, this message translates to:
+  /// **'模型下载'**
+  String get onboardingStepModel;
+
+  /// No description provided for @onboardingModelHeadline.
+  ///
+  /// In zh, this message translates to:
+  /// **'下载转写模型'**
+  String get onboardingModelHeadline;
+
+  /// No description provided for @onboardingModelLead.
+  ///
+  /// In zh, this message translates to:
+  /// **'转写在本机完成，需要先把模型下载到这台设备。'**
+  String get onboardingModelLead;
 }
 
 class _AppLocalizationsDelegate extends LocalizationsDelegate<AppLocalizations> {
