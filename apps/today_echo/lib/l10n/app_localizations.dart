@@ -165,6 +165,12 @@ abstract class AppLocalizations {
   /// **'停止监听'**
   String get stopListening;
 
+  /// No description provided for @finishSegment.
+  ///
+  /// In zh, this message translates to:
+  /// **'结束本段'**
+  String get finishSegment;
+
   /// No description provided for @pendingSegments.
   ///
   /// In zh, this message translates to:

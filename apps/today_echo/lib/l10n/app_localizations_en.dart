@@ -48,6 +48,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get stopListening => 'Stop listening';
 
   @override
+  String get finishSegment => 'Finish segment';
+
+  @override
   String pendingSegments(int count) {
     return '$count segments pending';
   }

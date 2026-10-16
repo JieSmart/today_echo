@@ -7,7 +7,7 @@
 ///
 /// 与主 isolate 的协议（只能传基础类型与 Map/List）：
 /// - 服务 → 主：{'evt': 'ready'}、[encodeRecorderStatus] 的状态 map；
-/// - 主 → 服务：{'cmd': 'startListening' | 'stopListening' | 'reinit'}，
+/// - 主 → 服务：{'cmd': 'startListening' | 'stopListening' | 'reinit' | 'finishSegment'}，
 ///   startListening / reinit 的 map 内附带引擎配置字段。
 ///
 /// 磁盘空间在服务 isolate 内查不了（独立引擎，主 Activity 的 MethodChannel
@@ -69,6 +69,9 @@ final class EchoRecorderTaskHandler extends TaskHandler {
       case 'stopListening':
         _listenRequested = false;
         _teardownEngine();
+      case 'finishSegment':
+        // 手动收尾当前片段；未在录音时引擎侧是空操作，监听继续。
+        _engine?.recorder.finishSegment();
     }
   }
 
