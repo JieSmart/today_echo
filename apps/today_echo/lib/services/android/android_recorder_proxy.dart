@@ -133,6 +133,13 @@ final class AndroidForegroundRecorderProxy implements RecorderController {
     await _stopService();
   }
 
+  @override
+  Future<void> finishSegment() async {
+    // 不改 _listenRequested / 服务状态：只收尾当前片段，监听继续。
+    // 状态回 listening 由服务 isolate 的状态流回传。
+    _sendData(const {'cmd': 'finishSegment'});
+  }
+
   /// 设置变化后重建服务 isolate 内的引擎（监听中会收尾当前片段并重启）。
   void reconfigure() {
     if (!_listenRequested) {

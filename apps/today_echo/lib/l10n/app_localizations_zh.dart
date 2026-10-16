@@ -48,6 +48,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get stopListening => '停止监听';
 
   @override
+  String get finishSegment => '结束本段';
+
+  @override
   String pendingSegments(int count) {
     return '还有 $count 段待处理';
   }

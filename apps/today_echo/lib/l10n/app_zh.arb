@@ -19,6 +19,7 @@
     },
     "startListening": "开始监听",
     "stopListening": "停止监听",
+    "finishSegment": "结束本段",
     "pendingSegments": "还有 {count} 段待处理",
     "@pendingSegments": {
         "placeholders": {

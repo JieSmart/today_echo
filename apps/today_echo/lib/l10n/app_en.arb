@@ -18,6 +18,7 @@
     },
     "startListening": "Start listening",
     "stopListening": "Stop listening",
+    "finishSegment": "Finish segment",
     "pendingSegments": "{count} segments pending",
     "@pendingSegments": {
         "placeholders": {

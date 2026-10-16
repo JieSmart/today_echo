@@ -17,6 +17,7 @@ dependencies:
   echo_platform: ^0.1.0
   echo_speech: ^0.1.0
   echo_summary: ^0.1.0
+  ffi: ^2.1.0
   flutter:
     sdk: flutter
   flutter_foreground_task: ^11.0.3

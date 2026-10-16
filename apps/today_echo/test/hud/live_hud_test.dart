@@ -1,6 +1,6 @@
 /// LiveHud 组件测试：状态行（青瓷监听点 / 琥珀录制点 + 等宽计时递增）、
 /// 波形、最近两行转写（LiveUtterance 契约）渲染与空态占位、点击恢复主
-/// 窗口回调、暂停原因。
+/// 窗口回调、暂停原因、停止按钮（监听中=停监听；录制中=+结束本段）。
 library;
 
 import 'package:echo_core/echo_core.dart';
@@ -20,6 +20,11 @@ Future<void> _pump(
   DemoBackend backend, {
   List<Override> extra = const [],
   VoidCallback? onRestoreMain,
+
+  /// 传入时完全替代 backend.overrides（Riverpod 不允许同一 provider 覆盖
+  /// 两次）：HUD 全部依赖都派生自 recorderControllerProvider，spy 类测试
+  /// 只需覆盖它一个。
+  List<Override>? overridesOnly,
 }) async {
   // 呼吸动画与 pumpPage 一致地关掉（「减少动态效果」），pumpAndSettle 才能结束。
   tester.platformDispatcher.accessibilityFeaturesTestValue = const FakeAccessibilityFeatures(
@@ -28,7 +33,7 @@ Future<void> _pump(
   addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
   await tester.pumpWidget(
     ProviderScope(
-      overrides: [...backend.overrides, ...extra],
+      overrides: overridesOnly ?? [...backend.overrides, ...extra],
       child: MaterialApp(
         locale: const Locale('zh'),
         localizationsDelegates: AppLocalizations.localizationsDelegates,
@@ -134,4 +139,113 @@ void main() {
     await tester.tap(find.byKey(const Key('hud-restore')));
     expect(restored, 2);
   });
+
+  testWidgets('监听中：只有「停止监听」按钮，点击后停止监听', (tester) async {
+    final backend = DemoBackend();
+    final spy = _SpyRecorderController(backend.recorder);
+    await _pump(
+      tester,
+      backend,
+      overridesOnly: [recorderControllerProvider.overrideWithValue(spy)],
+    );
+
+    expect(find.byKey(const Key('hud-stop-listening')), findsOneWidget);
+    expect(find.byKey(const Key('hud-finish-segment')), findsNothing);
+
+    await tester.tap(find.byKey(const Key('hud-stop-listening')));
+    await tester.pumpAndSettle();
+    expect(spy.stopListeningCalls, 1);
+    expect(spy.finishSegmentCalls, 0);
+
+    // 收尾：回 stopped 取消演示电平定时器，避免悬挂。
+    backend.recorder.debugSetStatus(RecorderStatus.stopped);
+    await tester.pumpAndSettle();
+  });
+
+  testWidgets('录制中：「结束本段」+「停止监听」两个按钮，动作各自生效', (tester) async {
+    final backend = DemoBackend();
+    final spy = _SpyRecorderController(backend.recorder);
+    await _pump(
+      tester,
+      backend,
+      overridesOnly: [recorderControllerProvider.overrideWithValue(spy)],
+    );
+
+    backend.recorder.debugSetStatus(
+      RecorderStatus(phase: RecorderPhase.recording, currentRecordingId: 'r1'),
+    );
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('hud-stop-listening')), findsOneWidget);
+    expect(find.byKey(const Key('hud-finish-segment')), findsOneWidget);
+
+    // 结束本段：finishSegment 被调，状态回监听（demo 语义），按钮消失。
+    await tester.tap(find.byKey(const Key('hud-finish-segment')));
+    await tester.pumpAndSettle();
+    expect(spy.finishSegmentCalls, 1);
+    expect(spy.stopListeningCalls, 0);
+    expect(find.byKey(const Key('hud-finish-segment')), findsNothing);
+    expect(find.byKey(const Key('hud-stop-listening')), findsOneWidget);
+
+    // 停止监听。
+    await tester.tap(find.byKey(const Key('hud-stop-listening')));
+    await tester.pumpAndSettle();
+    expect(spy.stopListeningCalls, 1);
+
+    // 收尾：回 stopped 清掉演示定时器。
+    backend.recorder.debugSetStatus(RecorderStatus.stopped);
+    await tester.pumpAndSettle();
+  });
+
+  testWidgets('暂停态：只有「停止监听」；停止态：两个按钮都没有', (tester) async {
+    final backend = DemoBackend();
+    await _pump(tester, backend);
+
+    backend.recorder.debugSetStatus(
+      const RecorderStatus(phase: RecorderPhase.paused, pauseReason: '磁盘剩余空间不足'),
+    );
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('hud-stop-listening')), findsOneWidget);
+    expect(find.byKey(const Key('hud-finish-segment')), findsNothing);
+
+    backend.recorder.debugSetStatus(RecorderStatus.stopped);
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('hud-stop-listening')), findsNothing);
+    expect(find.byKey(const Key('hud-finish-segment')), findsNothing);
+  });
+}
+
+/// 包装 Demo 控制器记录方法调用（HUD 停止按钮的行为断言用）。
+final class _SpyRecorderController implements RecorderController {
+  _SpyRecorderController(this._inner);
+
+  final DemoRecorderController _inner;
+  var stopListeningCalls = 0;
+  var finishSegmentCalls = 0;
+
+  @override
+  RecorderStatus get current => _inner.current;
+
+  @override
+  Stream<RecorderStatus> get status => _inner.status;
+
+  @override
+  Stream<double> get levels => _inner.levels;
+
+  @override
+  Stream<List<LiveUtterance>> get liveTranscript => _inner.liveTranscript;
+
+  @override
+  Future<void> startListening() => _inner.startListening();
+
+  @override
+  Future<void> stopListening() {
+    stopListeningCalls += 1;
+    return _inner.stopListening();
+  }
+
+  @override
+  Future<void> finishSegment() {
+    finishSegmentCalls += 1;
+    return _inner.finishSegment();
+  }
 }

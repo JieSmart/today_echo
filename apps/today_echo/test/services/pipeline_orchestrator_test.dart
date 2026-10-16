@@ -36,6 +36,9 @@ final class FakeRecorderController implements RecorderController {
   @override
   Future<void> stopListening() async {}
 
+  @override
+  Future<void> finishSegment() async {}
+
   void emit(RecorderStatus status) {
     _status = status;
     _controller.add(status);
