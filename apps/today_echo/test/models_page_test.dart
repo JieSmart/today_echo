@@ -270,7 +270,7 @@ void main() {
     expect(find.text('模型已就绪'), findsOneWidget);
     expect(find.byKey(const Key('live-asr-row')), findsOneWidget);
     expect(find.text('实时字幕模型未安装'), findsOneWidget);
-    expect(find.textContaining('199 MB'), findsOneWidget);
+    expect(find.textContaining('198 MB'), findsOneWidget);
 
     // 点补全：走 install（demo 逐 tick 模拟），完成后 liveAsrReady 变 true，行消失。
     await tester.tap(find.byKey(const Key('live-asr-install')));

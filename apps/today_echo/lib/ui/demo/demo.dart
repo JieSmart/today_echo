@@ -644,7 +644,7 @@ base class DemoModelManager implements ModelManager {
         downloadBytes: _sizes[t]!.fold(0, (a, b) => a + b),
         diskBytes: _sizes[t]!.fold(0, (a, b) => a + b),
         supportsGlossary: t == ModelTier.high,
-        liveAsrBytes: 198670793, // 四个流式识别文件之和，与真实清单一致。
+        liveAsrBytes: 198270793, // 四个流式识别文件之和，与真实清单一致。
       ),
   ];
 
