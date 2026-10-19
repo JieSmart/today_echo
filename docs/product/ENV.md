@@ -1,7 +1,8 @@
 # 本机能力盘点
 
-- 时间：2026-10-19 14:26；系统：Darwin arm64；项目：~/CodeProjects/today_echo
-- 结论：**本机没有 Flutter / Dart 工具链，也没有 Xcode 与 CocoaPods**，无法执行 `pub get` / `analyze` / `test` / `build`。
+- 时间：2026-10-19 晚（第 3 轮走查会话）；系统：Darwin arm64；项目：~/IdeaProjects/today_echo（**主开发机**）
+- 结论：**工具链齐全**。stable `Flutter` 3.47.7（version-fox 管理）、windowing 轨道 `~/development/flutter_main`、`Xcode.app`、CocoaPods、`dependency_overrides` 指向的 `~/development/patches/nativeapi` 均在；`pub get` / `analyze` / `test` / `build macos` 可直接执行（见 CONTRIBUTING.md「本机工具链」）。
+- 本文件 14:26 版记录的是另一台无工具链机器（`~/CodeProjects/today_echo`，体检第 1 轮所用）；第 2 轮真机验证已换回本机，当时未追平，本次更正。
 
 ## 浏览器（调研、原型走查都按这个顺序选：ZCode 内置 → ego-browser → 跳过）
 
@@ -16,35 +17,36 @@
 | 能力 | 状态 | 用法 |
 |---|---|---|
 | `walk-prototype.sh` | 可用 | 引擎自动选 ego-browser → Chrome 无头 → 纯文字 |
-| computer-use | 可用 | **仅主智能体**，用于操作 macOS 桌面 App |
-| android-dev | 可用 | Android 模拟器安装、点击、截图 |
+| computer-use | **可用（本轮关键能力）** | **仅主智能体**，操作 macOS 桌面 App；上轮走查因「无图像输入 + windowing 不暴露 AX」移交的 UI 视觉与真实点击走查，本轮由它承接（截图 + 坐标点击不依赖 AX） |
+| android-dev | 可用 | 模拟器/真机安装、点击、截图；**本轮无设备连接（`adb devices` 为空）** |
 | visualize | 可用 | 在对话里内嵌 HTML |
 
 ## 开发工具链（实测）
 
 | 工具 | 状态 |
 |---|---|
-| node / npm / pnpm / python3 / java / docker / git | 可用 |
-| flutter / dart / fvm | **不可用**（`command not found`，全盘未找到 SDK） |
-| Xcode / CocoaPods | **未安装**（`xcode-select -p` 指向 CommandLineTools） |
-| `~/development/flutter_main`（CONTRIBUTING 记录的 main SDK） | **不存在** |
-| `~/development/patches/nativeapi`（pubspec override） | **不存在** |
+| flutter / dart（stable 3.47.7，version-fox） | 可用（PATH 默认） |
+| `~/development/flutter_main`（windowing 轨道） | 可用（`source tool/use-flutter-main.sh`） |
+| Xcode / CocoaPods / nativeapi 补丁 | 可用 |
+| node / npm / python3 / git | 可用 |
+| Android 设备 | **未连接**（Android 真机走查不可做） |
 
 ## 项目已有约定
 
 - `AGENTS.md`：开发不落 main，功能与修复在 git worktree 开分支；交前 `dart analyze` 零告警、`dart format .` 无 diff、按包跑测试。
 - `docs/PRODUCT.md`（产品事实）、`docs/DESIGN.md`（视觉规范）、`docs/CONTRIBUTING.md`（开发约定）。
-- `docs/product/` 为本轮 product-loop 新建，原有三份文档不迁移，只做一致性核对。
+- `docs/product/` 为 product-loop 产物目录；上一轮（体检+修复+真机验证+一致性核对）已交付，见 STATE.md。
 
 ## 相关技能读后结论
 
 | 技能 | 能做什么 | 用在哪个阶段 | 替代了什么 |
 |---|---|---|---|
 | product-loop | 闭环体检、走查、实现、交付的完整流程 | 全程 | 无 |
-| echo-qa（项目子 agent） | 跑 analyze 与按包测试，只验不改 | 阶段 5 验收 | 手写逐包命令（因工具链缺失未能执行） |
-| computer-use | 真实操作 macOS 桌面 App、截图 | 阶段 5 走查真产品 | 无法自动验证桌面界面（本轮未用） |
-| ego-browser | 带登录态的完整浏览器自动化 | 阶段 3/5 原型走查 | 自写截图脚本（本轮不需要） |
+| echo-qa（项目子 agent） | 跑 analyze 与按包测试，只验不改 | 修复后验收 | 手写逐包命令 |
+| computer-use | 真实操作 macOS 桌面 App、截图、坐标点击 | 阶段 5 走查真产品（本轮第 3 轮主力） | 上轮「无图像输入」的 UI 走查缺口 |
+| ego-browser | 带登录态的完整浏览器自动化 | 需要网页操作时 | 自写截图脚本（本轮不需要） |
 
-## 全部技能（22 个）
+## 本轮验证边界
 
-android-dev、computer-use、control-browser、diagnosing-commands、diagnosing-hooks、diagnosing-mcp、diagnosing-plugins、diagnosing-skills、docx、ego-browser、ios-dev、pdf、plugin-creator、pptx、product-loop、restore-legacy-sessions、skill-creator、visualize、web-gui-tester、xlsx、zcode-configuration-guide、dynamic-workflows。
+- **能做**：macOS app 构建/运行/真实点击走查、UI 视觉验收（截图判图）、SMAppService 开机自启注册实测、麦克风 TCC 弹窗与拒绝路径实测、重启恢复监听实测。
+- **不能做**：Android 真机（无设备）、LLM/飞书真实联调（无凭据）、实时降噪（待用户拍板，BACKLOG）。
