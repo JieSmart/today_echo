@@ -29,9 +29,14 @@ final class AppSettings {
   /// 连续无人声多久结束本段录音（1–30 分钟）。
   final int silenceTimeoutMinutes;
 
-  /// 每天生成总结的时刻（本地时区，24 小时制）。
+  /// 每日自动总结的预设时刻（本地时区，24 小时制）。
+  ///
+  /// 自动总结已于 2026-10-19 删除（红线：只在用户点击时生成），当前无
+  /// 运行时使用方；字段与 [SummaryScheduler] 一并保留（含既有测试与历史
+  /// 存档的兼容），若确认不做定时总结可连同调度器一起移除。
   final int summaryHour;
 
+  /// 同 [summaryHour] 的分钟部分。
   final int summaryMinute;
 
   /// 术语表：纠正转写中的专有名词拼写，随文字稿一起发给大模型。

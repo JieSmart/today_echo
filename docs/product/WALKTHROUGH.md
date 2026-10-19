@@ -15,3 +15,18 @@
 
 结论：**代码层不通过，已按上表修复；未运行验证。**
 未能真实验证：本机无 Flutter/Dart SDK、无 Xcode/CocoaPods，`pubspec.yaml` 的 nativeapi override 指向不存在的 `~/...`。所有界面行为、跨 isolate 对账、TCC 权限、真实模型与飞书联调均未实测。
+
+## 第 2 轮 — 2026-10-19 晚 — 对象：真机验证（主开发机，main SDK windowing 轨道）
+
+前置：换回装有完整工具链的主开发机（stable 3.47.7 + `~/development/flutter_main` + Xcode + nativeapi 补丁），备份旧沙盒数据模拟全新首启。
+
+| 路线 | 结果 | 卡点 | 严重度 | 处置 |
+|---|---|---|---|---|
+| 第 1 轮修复的编译与测试 | 不通过 | main 上 app 包编译失败（87ce0bb 误删 triage_badge 导入）；8 个测试仍是旧行为断言 | P0 | 已修复合入 main（f2341a2）：补导入/删死变量；copyWith、3 分钟静音、「已存至本机」、监听断言、purge 确认、收尾 dispose 全部同步 |
+| 真机启动 App | 首次崩溃 | bootstrap 未注入 openMainWindow 时回退 window_manager 路径，windowing 壳下原生强解包 nil SIGTRAP | P0 | 已修：门控改按 `isWindowingRuntimeAvailable`；冒烟测试与 main.dart 同口径注入窗口根 |
+| 全新首启 → 主界面 | 部分通过 | 本轮会话无图像输入且 windowing 下 Flutter 内容不暴露 AX 元素——界面点击/视觉走查两条路都不可用 | 环境限制 | 改由真机冒烟测试承接功能层验证；视觉验收移交后续会话 |
+| 真机冒烟：真实启动 → 开启监听 → WAV 驱动出录音片段 | **通过** | —— | —— | 真实 bootstrap（drift DB、软链模型、托盘）+ `say` 合成中文语音 + 真实 Silero VAD 触发录音 + 片段落库断言，全过（10 秒） |
+| 22:00 自动总结红线 | 通过（代码级） | SummaryScheduler 已删净，剩余 Timer 均为正当用途（跨午夜换日/计时显示/流水线轮询）；设置页为「只在你点击时生成」说明行 | 红线 | 无需修复 |
+| 全量静态与测试 | 通过 | analyze 仅剩 5 条既有基线 info（零新增）；format 差异全部收口 | —— | 九包全绿：echo_core 105、app 261、acceptance 13（真实模型，FTS5 中文检索/双人分离/RTF 0.083）、其余按包全过 |
+
+结论：**真机功能层通过**。UI 视觉走查与真实点击因会话能力限制未做（组件测试覆盖了按钮路径；真机链路由冒烟覆盖），Android 真机、LLM/飞书联调仍未验证（见 STATE「待用户决定」）。

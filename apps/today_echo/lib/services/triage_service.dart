@@ -18,8 +18,8 @@ import '../ui/providers/providers.dart';
 
 /// 「最近删除」的默认保留天数。
 ///
-/// 设置模型尚无该字段（后续版本加入，可调 1–90 天），当前以常量兜底；
-/// 装配层可通过 [RecordingTriageActions.trashDays] 注入「未来从设置读取」的实现。
+/// 设置里可调 1–90 天（`AppSettings.trashRetentionDays`），装配层经
+/// [RecordingTriageActions.trashDays] 注入读取实现；此常量只作未注入时的兜底。
 const defaultTrashRetentionDays = 30;
 
 /// 自动重试的上限：超过后不再自动打接口，等用户手动点「重试判定」。
