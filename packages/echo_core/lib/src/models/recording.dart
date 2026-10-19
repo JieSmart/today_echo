@@ -100,9 +100,12 @@ final class Recording {
   ///
   /// [clearTriageMeta] 为 true 时清空 triageNote / trashedAt / trashRetentionDays
   /// （恢复、改判时用）；否则 triageNote 缺省保留原值。
+  /// [clearError] 为 true 时清空处理错误；未传时保留原值（归置更新不会抹掉
+  /// 「降噪失败」等既有说明）。
   Recording copyWith({
     ProcessingStatus? status,
     String? error,
+    bool clearError = false,
     Duration? duration,
     String? rawPath,
     String? denoisedPath,
@@ -117,7 +120,7 @@ final class Recording {
     rawPath: rawPath ?? this.rawPath,
     denoisedPath: denoisedPath ?? this.denoisedPath,
     status: status ?? this.status,
-    error: error,
+    error: clearError ? null : (error ?? this.error),
     triage: triage ?? this.triage,
     triageNote: clearTriageMeta ? null : (triageNote ?? this.triageNote),
     trashedAt: clearTriageMeta ? null : trashedAt,

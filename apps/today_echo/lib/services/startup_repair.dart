@@ -88,13 +88,25 @@ int? wavDataChunkSize(Uint8List header) {
 final class StartupRepairer {
   /// [rawDir] 为数据根目录下的 raw 目录；[headerProbeBytes] 为读文件头的大小
   /// （data 块通常都在最前面；头里找不到时退化为按剩余文件大小估算）。
-  StartupRepairer({required this.recordings, required this._rawDir, this.onInfo});
+  ///
+  /// [minAge] 为「文件已停止写入」的判定年龄：Android 前台服务 isolate 边录边
+  /// 写盘，主 isolate 对账时必须跳过仍在写的片段（装配层传 2 秒）；
+  /// 启动修复默认 0（桌面端进程刚起，不存在并发写入）。
+  StartupRepairer({
+    required this.recordings,
+    required this._rawDir,
+    this.onInfo,
+    this.minAge = Duration.zero,
+  });
 
   final RecordingRepository recordings;
   final Directory _rawDir;
 
   /// 观测修复过程的日志（不参与逻辑）。
   final void Function(String message)? onInfo;
+
+  /// 只补录「最近没有写入」的文件（mtime 早于 now - minAge）。
+  final Duration minAge;
 
   /// 每个数据块读头时的探测字节数。
   static const headerProbeBytes = 64 * 1024;
@@ -115,9 +127,14 @@ final class StartupRepairer {
       }
     }
 
+    final cutoff = DateTime.now().subtract(minAge);
     var repaired = 0;
     for (final file in wavs) {
       try {
+        // 正在写入的片段（服务 isolate 仍在录）：本轮跳过，下次对账再补。
+        if ((await file.lastModified()).isAfter(cutoff)) {
+          continue;
+        }
         await repairWav(file.path);
       } catch (error) {
         onInfo?.call('修复 WAV 头失败（跳过补录）：${file.path}：$error');

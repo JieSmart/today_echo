@@ -3,7 +3,7 @@
 /// 职责：
 /// - 按 VAD 的 frameSize 切帧；连续人声达到触发防抖（默认 0.5 秒）才开始录音，过滤短促声音；
 /// - 触发时把此前一段预录音频（默认 5 秒）写入文件开头；
-/// - 连续静音超过阈值（默认 5 分钟）结束片段，并裁掉尾部多余静音，只保留最后一次人声后
+/// - 连续静音超过阈值（默认 3 分钟）结束片段，并裁掉尾部多余静音，只保留最后一次人声后
 ///   tailKeep（默认 10 秒，与静音超时取较小值）；
 /// - 单段超过 maxSegment（默认 60 分钟）时无缝切到新文件：不再需要触发防抖，也不丢样本；
 /// - finishSegment 手动结束当前片段（同静音超时的收尾口径），不打断监听；
@@ -459,9 +459,6 @@ final class AutoRecorder implements RecorderController {
     _segmentSamples += frame.length;
     try {
       await _writer.write(frame);
-      // 只转写已成功写盘的帧：实时字幕与片段文件内容保持一致。
-      liveTranscriber?.push(frame);
-      return true;
     } catch (error, stackTrace) {
       _reportError(error, stackTrace);
       await _closeSegment(
@@ -472,6 +469,14 @@ final class AutoRecorder implements RecorderController {
       _setStatus(_listeningStatus);
       return false;
     }
+    // 只转写已成功写盘的帧：实时字幕与片段文件内容保持一致。
+    // 实时识别故障不能中断录音：独立 try，失败时只停掉字幕。
+    try {
+      liveTranscriber?.push(frame);
+    } catch (error, stackTrace) {
+      _reportError(error, stackTrace);
+    }
+    return true;
   }
 
   // ---------------------------------------------------------------------------

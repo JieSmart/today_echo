@@ -27,12 +27,12 @@ void main() {
     final backend = DemoBackend(settingsRepository: _CaptureRepo(saved));
     await pumpHarness(tester, backend);
 
-    // 默认 5 分钟，+ 一步 → 6。
+    // 默认 3 分钟，+ 一步 → 4。
     await tester.tap(find.byKey(const Key('silence-timeout-plus')));
     await tester.pumpAndSettle();
 
     expect(saved, isNotEmpty);
-    expect(saved.last.silenceTimeoutMinutes, 6);
+    expect(saved.last.silenceTimeoutMinutes, 4);
   });
 
   testWidgets('飞书开关切换后调用 save', (tester) async {
@@ -263,47 +263,16 @@ void main() {
     );
   });
 
-  group('总结时刻（时间选择弹窗）', () {
-    testWidgets('点击行弹时间选择器，确认后保存时与分', (tester) async {
+  group('总结只在点击时发生', () {
+    testWidgets('总结分组不再提供「总结时间」定时入口', (tester) async {
       final backend = DemoBackend(settingsRepository: _CaptureRepo(saved));
       await pumpHarness(tester, backend);
 
-      await tester.tap(find.byKey(const Key('summary-time')));
-      await tester.pumpAndSettle();
-
-      // Material TimePickerDialog 出现。
-      expect(find.byType(TimePickerDialog), findsOneWidget);
-      // Material 3 时间轮：dial 上有 7~12/13~18 两圈；直接点 dial 的「22」不可靠，
-      // 最稳的交互是点「时」输入框旁的键盘切换（或直接确认默认 22:00）。
-      // 这里验证核心契约：确认（OK）后触发 save。
-      await tester.tap(find.text('确定'));
-      await tester.pumpAndSettle();
-
-      expect(saved, isNotEmpty);
-      expect(saved.last.summaryHour, 22); // 未改动 → 保持默认 22 时
-      expect(find.byType(TimePickerDialog), findsNothing);
-    });
-
-    testWidgets('取消不保存', (tester) async {
-      final backend = DemoBackend(settingsRepository: _CaptureRepo(saved));
-      await pumpHarness(tester, backend);
-      final before = saved.length;
-
-      await tester.tap(find.byKey(const Key('summary-time')));
-      await tester.pumpAndSettle();
-      // Material TimePicker 的取消按钮文案是 localizedText okLabel/cancelLabel；
-      // 中文环境为「取消」。
-      final cancel = find.text('取消');
-      if (cancel.evaluate().isNotEmpty) {
-        await tester.tap(cancel.last);
-      } else {
-        // 找不到文案时点对话框外区域（barrier dismiss）。
-        await tester.tapAt(const Offset(10, 10));
-      }
-      await tester.pumpAndSettle();
-
-      expect(saved.length, before);
-      expect(find.byType(TimePickerDialog), findsNothing);
+      // 自动定时总结已删除（隐私红线）：没有时间选择行，只有一句说明。
+      expect(find.byKey(const Key('summary-time')), findsNothing);
+      expect(find.byKey(const Key('summary-on-click')), findsOneWidget);
+      expect(find.text('只在你点击时生成'), findsOneWidget);
+      expect(saved, isEmpty);
     });
   });
 

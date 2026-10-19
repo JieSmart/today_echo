@@ -103,14 +103,21 @@ final class _SummaryPageState extends ConsumerState<SummaryPage> {
     final summaryAsync = ref.watch(summaryOfDayProvider(day));
     final clipsAsync = ref.watch(recordingsOfDayProvider(day));
     final l10n = AppLocalizations.of(context)!;
-    // 「总结今天」只对今天有意义：历史日期没有「正在生成」，也不提供生成
-    // 入口（那天的总结如果存在会直接显示，不存在就是历史空态）。
+    // 历史日期也允许补生成：当天忘了点，第二天就永远没有总结是产品缺陷。
     final isToday = _isToday(day);
 
     // 参与清单：当天的 confirmed 片段（其余状态不参与总结）。
     final confirmedClips = clipsAsync.maybeWhen(
       data: (list) => list.where((r) => r.triage == TriageStatus.confirmed).toList(),
       orElse: () => const <Recording>[],
+    );
+    final clipCount = clipsAsync.maybeWhen(
+      data: (list) => list.length,
+      orElse: () => 0,
+    );
+    final pendingCount = clipsAsync.maybeWhen(
+      data: (list) => list.where((r) => r.triage == TriageStatus.pending).length,
+      orElse: () => 0,
     );
 
     return Scaffold(
@@ -123,9 +130,10 @@ final class _SummaryPageState extends ConsumerState<SummaryPage> {
                 // 日期只保留 DateSwitcher 一处（原 SummaryDayHeader 与其重复）。
                 DateSwitcher(day: day),
                 const SizedBox(height: 12),
-                if (_generating && isToday)
+                if (_generating)
                   _GeneratingSteps(step: _step, clipCount: confirmedClips.length)
-                else
+                else ...[
+                  const _LlmKeyHint(),
                   summaryAsync.when(
                     loading: () => const Center(
                       child: Padding(
@@ -137,14 +145,67 @@ final class _SummaryPageState extends ConsumerState<SummaryPage> {
                     data: (summary) => _SummaryBody(
                       summary: summary,
                       clips: confirmedClips,
+                      clipCount: clipCount,
+                      pendingCount: pendingCount,
+                      isToday: isToday,
                       generateError: _generateError,
-                      // 历史日期不给生成入口：只读当天已有的总结。
-                      onGenerate: isToday ? () => _generate(day) : null,
+                      onGenerate: () => _generate(day),
                     ),
                   ),
+                ],
               ],
             ),
           ),
+        ),
+      ),
+    );
+  }
+}
+
+/// 没配大模型时的引导卡：点「去配置」直达设置的大模型分组。
+///
+/// 零配置兜底：首次使用不强制配置，但用到时必须告诉用户「缺什么、去哪填」，
+/// 而不是在点总结时抛一句技术错误。
+final class _LlmKeyHint extends ConsumerWidget {
+  const _LlmKeyHint();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final configured = ref.watch(llmKeyConfiguredProvider).value ?? true;
+    if (configured) {
+      return const SizedBox.shrink();
+    }
+    final l10n = context.l10n;
+    final scheme = Theme.of(context).colorScheme;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: Container(
+        key: const Key('llm-key-hint'),
+        padding: const EdgeInsets.all(14),
+        decoration: BoxDecoration(
+          color: EchoColors.recording.withValues(alpha: 0.07),
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(color: EchoColors.recording.withValues(alpha: 0.35)),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              l10n.llmKeyMissingTitle,
+              style: Theme.of(context).textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.w500),
+            ),
+            const SizedBox(height: 2),
+            Text(
+              l10n.llmKeyMissingBody,
+              style: Theme.of(context).textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
+            ),
+            const SizedBox(height: 8),
+            OutlinedButton(
+              key: const Key('go-llm-settings'),
+              onPressed: () => GoRouter.maybeOf(context)?.go('/settings'),
+              child: Text(l10n.llmGoConfigure),
+            ),
+          ],
         ),
       ),
     );
@@ -155,16 +216,22 @@ final class _SummaryBody extends ConsumerWidget {
   const _SummaryBody({
     required this.summary,
     required this.clips,
+    required this.clipCount,
+    required this.pendingCount,
+    required this.isToday,
     required this.generateError,
-    this.onGenerate,
+    required this.onGenerate,
   });
 
   final DailySummary? summary;
   final List<Recording> clips;
-  final String? generateError;
 
-  /// 「生成/重新生成」回调；null（历史日期）时按钮禁用为只读。
-  final VoidCallback? onGenerate;
+  /// 当天片段总数与待确认数（区分「没录到」与「还没确认」）。
+  final int clipCount;
+  final int pendingCount;
+  final bool isToday;
+  final String? generateError;
+  final VoidCallback onGenerate;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -173,9 +240,16 @@ final class _SummaryBody extends ConsumerWidget {
     if (hasSummary) {
       body = _DoneBody(summary: summary!, clips: clips, onGenerate: onGenerate);
     } else if (clips.isEmpty) {
-      body = const _EmptyBody();
+      if (clipCount == 0) {
+        body = const _EmptyBody();
+      } else if (pendingCount > 0) {
+        body = _PendingNeedsDecision(count: pendingCount);
+      } else {
+        // 有片段但都进了最近删除。
+        body = const _EmptyBody(onlyTrashed: true);
+      }
     } else {
-      body = _PendingBody(clips: clips, onGenerate: onGenerate);
+      body = _PendingBody(clips: clips, onGenerate: onGenerate, isToday: isToday);
     }
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -184,7 +258,7 @@ final class _SummaryBody extends ConsumerWidget {
           Padding(
             padding: const EdgeInsets.only(bottom: 12),
             child: Text(
-              context.l10n.generateFailed(generateError!),
+              userFacingError(generateError!),
               style: TextStyle(color: Theme.of(context).colorScheme.error),
             ),
           ),
@@ -194,9 +268,65 @@ final class _SummaryBody extends ConsumerWidget {
   }
 }
 
-/// 空态：今天没有可总结的内容，不调用模型（原型 .empty + 「回今天看看」）。
+/// 把异常文本变成用户语言：去掉 `SummaryException:` 这类技术前缀。
+String userFacingError(String raw) {
+  final text = raw.trim();
+  const prefix = 'SummaryException:';
+  if (text.startsWith(prefix)) {
+    final rest = text.substring(prefix.length).trim();
+    // 去掉「（原因：…）」的技术尾巴。
+    final paren = rest.indexOf('（原因：');
+    return paren > 0 ? rest.substring(0, paren) : rest;
+  }
+  return '生成失败，请稍后重试（$text）';
+}
+
+/// 有片段、但一段都没确认：引导去归置，而不是说「没录到对话」。
+final class _PendingNeedsDecision extends StatelessWidget {
+  const _PendingNeedsDecision({required this.count});
+
+  final int count;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    final scheme = Theme.of(context).colorScheme;
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 48),
+      child: Center(
+        child: Column(
+          children: [
+            Icon(LucideIcons.layers, size: 26, color: scheme.outline),
+            const SizedBox(height: 12),
+            Text(
+              l10n.sumPendingClipsTitle(count),
+              style: Theme.of(context).textTheme.titleMedium,
+            ),
+            const SizedBox(height: 4),
+            Text(
+              l10n.sumPendingClipsBody,
+              textAlign: TextAlign.center,
+              style: TextStyle(color: scheme.onSurfaceVariant),
+            ),
+            const SizedBox(height: 16),
+            OutlinedButton(
+              key: const Key('go-sort-from-summary'),
+              onPressed: () => GoRouter.maybeOf(context)?.go('/sort'),
+              child: Text(l10n.tabSort),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// 空态：没有可总结的内容，不调用模型（原型 .empty + 「回今天看看」）。
 final class _EmptyBody extends StatelessWidget {
-  const _EmptyBody();
+  const _EmptyBody({this.onlyTrashed = false});
+
+  /// 有片段、但都进了最近删除（不是「没录到」）。
+  final bool onlyTrashed;
 
   @override
   Widget build(BuildContext context) {
@@ -209,10 +339,13 @@ final class _EmptyBody extends StatelessWidget {
           children: [
             Icon(LucideIcons.feather, size: 26, color: scheme.outline),
             const SizedBox(height: 12),
-            Text(l10n.sumEmptyTitle, style: Theme.of(context).textTheme.titleMedium),
+            Text(
+              onlyTrashed ? l10n.sumOnlyTrashedTitle : l10n.sumEmptyTitle,
+              style: Theme.of(context).textTheme.titleMedium,
+            ),
             const SizedBox(height: 4),
             Text(
-              l10n.sumEmptyBody,
+              onlyTrashed ? l10n.sumOnlyTrashedBody : l10n.sumEmptyBody,
               textAlign: TextAlign.center,
               style: TextStyle(color: scheme.onSurfaceVariant),
             ),
@@ -231,12 +364,13 @@ final class _EmptyBody extends StatelessWidget {
 
 /// 待生成：左列参与片段清单 + 琥珀主按钮；右列隐私面板。
 final class _PendingBody extends ConsumerWidget {
-  const _PendingBody({required this.clips, this.onGenerate});
+  const _PendingBody({required this.clips, required this.onGenerate, this.isToday = true});
 
   final List<Recording> clips;
+  final VoidCallback onGenerate;
 
-  /// null（历史日期）时生成按钮禁用——那天的可总结片段已经定格。
-  final VoidCallback? onGenerate;
+  /// 历史日期补生成时按钮文案不同（「补生成这天的总结」）。
+  final bool isToday;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -292,7 +426,7 @@ final class _PendingBody extends ConsumerWidget {
                 foregroundColor: Colors.black87,
               ),
               icon: const Icon(LucideIcons.feather, size: 14),
-              label: Text(l10n.sumGenerate),
+              label: Text(isToday ? l10n.sumGenerate : l10n.sumGenerateForDay),
             ),
             Text(
               l10n.sumGlossaryNote,
@@ -411,18 +545,19 @@ final class _GeneratingSteps extends StatelessWidget {
 
 /// 完成态：衬线 Markdown 正文 + 操作行（重新生成 / 飞书）+ 已存本机小字；右列隐私面板。
 final class _DoneBody extends ConsumerWidget {
-  const _DoneBody({required this.summary, required this.clips, this.onGenerate});
+  const _DoneBody({required this.summary, required this.clips, required this.onGenerate});
 
   final DailySummary summary;
   final List<Recording> clips;
 
-  /// null（历史日期）时「重新生成」禁用，只读。
-  final VoidCallback? onGenerate;
+  /// 「重新生成」（会覆盖当前总结，生成前确认）。
+  final VoidCallback onGenerate;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = context.l10n;
-    final savedPath = summary.localPath ?? 'summaries/${_dayKey(summary.day)}.md';
+    // 本地文件写失败时不能假装「已存至本机」。
+    final savedPath = summary.localPath;
 
     final left = Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -455,7 +590,7 @@ final class _DoneBody extends ConsumerWidget {
           children: [
             OutlinedButton.icon(
               key: const Key('regenerate'),
-              onPressed: onGenerate,
+              onPressed: () => _confirmRegenerate(context),
               icon: const Icon(LucideIcons.refreshCw, size: 18),
               label: Text(l10n.sumRegenerate),
             ),
@@ -467,9 +602,11 @@ final class _DoneBody extends ConsumerWidget {
                 label: Text(l10n.openFeishu),
               ),
             Text(
-              l10n.sumSavedAt(savedPath),
+              savedPath == null ? l10n.sumSavedDbOnly : l10n.sumSavedAt(savedPath),
               style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                color: Theme.of(context).colorScheme.onSurfaceVariant,
+                color: savedPath == null
+                    ? Theme.of(context).colorScheme.error
+                    : Theme.of(context).colorScheme.onSurfaceVariant,
                 fontFamily: EchoFonts.mono,
                 fontFeatures: const [FontFeature.tabularFigures()],
               ),
@@ -485,6 +622,32 @@ final class _DoneBody extends ConsumerWidget {
     );
 
     return _SumGrid(left: left, right: right);
+  }
+
+  /// 重新生成会覆盖当前总结：先确认，避免手滑丢上一版。
+  Future<void> _confirmRegenerate(BuildContext context) async {
+    final l10n = context.l10n;
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: Text(l10n.sumRegenerateConfirmTitle),
+        content: Text(l10n.sumRegenerateConfirmBody),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: Text(l10n.cancel),
+          ),
+          TextButton(
+            key: const Key('confirm-regenerate'),
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: Text(l10n.sumRegenerate),
+          ),
+        ],
+      ),
+    );
+    if (ok == true && context.mounted) {
+      onGenerate();
+    }
   }
 
   void _showFeishuLink(BuildContext context, String url) {
@@ -688,6 +851,3 @@ TextStyle _panelFooterStyle(BuildContext context) =>
       height: 1.7,
     ) ??
     const TextStyle();
-
-String _dayKey(DateTime day) =>
-    '${day.year.toString().padLeft(4, '0')}-${day.month.toString().padLeft(2, '0')}-${day.day.toString().padLeft(2, '0')}';

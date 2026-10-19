@@ -79,7 +79,12 @@ final class NotifyingSummaryController implements SummaryController {
     try {
       return await inner.generateNow(day);
     } on Object catch (error) {
-      await notifier.show(title: '今日回响 · 总结失败', body: '$error');
+      // 通知只是提醒，失败不能掩盖原始错误。
+      try {
+        await notifier.show(title: '今日回响 · 总结失败', body: '$error');
+      } catch (_) {
+        // 忽略通知失败。
+      }
       rethrow;
     }
   }

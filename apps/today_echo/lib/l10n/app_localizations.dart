@@ -489,6 +489,18 @@ abstract class AppLocalizations {
   /// **'总结时间'**
   String get summaryTime;
 
+  /// No description provided for @summaryOnClickTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'只在你点击时生成'**
+  String get summaryOnClickTitle;
+
+  /// No description provided for @summaryOnClickDesc.
+  ///
+  /// In zh, this message translates to:
+  /// **'不会定时自动生成，也不会在你看不到的时候把文字发出去。'**
+  String get summaryOnClickDesc;
+
   /// No description provided for @glossaryHint.
   ///
   /// In zh, this message translates to:
@@ -812,6 +824,30 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'重试'**
   String get retry;
+
+  /// No description provided for @processFailed.
+  ///
+  /// In zh, this message translates to:
+  /// **'处理失败：{reason}'**
+  String processFailed(String reason);
+
+  /// No description provided for @unknownError.
+  ///
+  /// In zh, this message translates to:
+  /// **'未知原因'**
+  String get unknownError;
+
+  /// No description provided for @purgeConfirmTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'立即彻底删除？'**
+  String get purgeConfirmTitle;
+
+  /// No description provided for @purgeConfirmBody.
+  ///
+  /// In zh, this message translates to:
+  /// **'这段文字稿与音频会被永久删除，无法恢复。'**
+  String get purgeConfirmBody;
 
   /// No description provided for @modelsTitle.
   ///
@@ -1413,6 +1449,12 @@ abstract class AppLocalizations {
   /// **'总结今天'**
   String get todaySummaryButtonNoCount;
 
+  /// No description provided for @viewDaySummary.
+  ///
+  /// In zh, this message translates to:
+  /// **'看这天的总结'**
+  String get viewDaySummary;
+
   /// No description provided for @todayHeadDate.
   ///
   /// In zh, this message translates to:
@@ -1466,6 +1508,42 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'生成本日总结'**
   String get sumGenerate;
+
+  /// No description provided for @sumGenerateForDay.
+  ///
+  /// In zh, this message translates to:
+  /// **'补生成这天的总结'**
+  String get sumGenerateForDay;
+
+  /// No description provided for @sumRegenerateConfirmTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'重新生成会覆盖当前总结'**
+  String get sumRegenerateConfirmTitle;
+
+  /// No description provided for @sumRegenerateConfirmBody.
+  ///
+  /// In zh, this message translates to:
+  /// **'上一版不会保留。确定要重新生成吗？'**
+  String get sumRegenerateConfirmBody;
+
+  /// No description provided for @sumSavedDbOnly.
+  ///
+  /// In zh, this message translates to:
+  /// **'本地文件写入失败，内容只保存在数据库'**
+  String get sumSavedDbOnly;
+
+  /// No description provided for @sumOnlyTrashedTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'这天的片段都在最近删除'**
+  String get sumOnlyTrashedTitle;
+
+  /// No description provided for @sumOnlyTrashedBody.
+  ///
+  /// In zh, this message translates to:
+  /// **'没有可参与总结的片段。可在「归置」里恢复需要的片段。'**
+  String get sumOnlyTrashedBody;
 
   /// No description provided for @sumGlossaryNote.
   ///
@@ -1586,6 +1664,78 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'去调整阈值'**
   String get goAdjustThreshold;
+
+  /// No description provided for @micPausedTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'麦克风未授权，监听未开始'**
+  String get micPausedTitle;
+
+  /// No description provided for @micPausedBody.
+  ///
+  /// In zh, this message translates to:
+  /// **'到系统设置里允许使用麦克风，然后点「重试」。'**
+  String get micPausedBody;
+
+  /// No description provided for @modelPausedTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'本机语音模型未就绪'**
+  String get modelPausedTitle;
+
+  /// No description provided for @modelPausedBody.
+  ///
+  /// In zh, this message translates to:
+  /// **'模型不完整时无法录音。到「本机语音模型」补全后重试。'**
+  String get modelPausedBody;
+
+  /// No description provided for @goModels.
+  ///
+  /// In zh, this message translates to:
+  /// **'去模型页'**
+  String get goModels;
+
+  /// No description provided for @pausedBannerTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'监听已暂停'**
+  String get pausedBannerTitle;
+
+  /// No description provided for @recheckMicSettings.
+  ///
+  /// In zh, this message translates to:
+  /// **'去系统设置'**
+  String get recheckMicSettings;
+
+  /// No description provided for @llmKeyMissingTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'还没有配置大模型'**
+  String get llmKeyMissingTitle;
+
+  /// No description provided for @llmKeyMissingBody.
+  ///
+  /// In zh, this message translates to:
+  /// **'判定每段是否正事、生成总结都需要你自己配置的大模型接口。只需填一个 API Key，地址与模型名已预填好。'**
+  String get llmKeyMissingBody;
+
+  /// No description provided for @llmGoConfigure.
+  ///
+  /// In zh, this message translates to:
+  /// **'去配置'**
+  String get llmGoConfigure;
+
+  /// No description provided for @sumPendingClipsTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'有 {count} 段还没确认'**
+  String sumPendingClipsTitle(int count);
+
+  /// No description provided for @sumPendingClipsBody.
+  ///
+  /// In zh, this message translates to:
+  /// **'这些片段还没归置。确认是正事后，才会参与这天的总结。'**
+  String get sumPendingClipsBody;
 
   /// No description provided for @liveTranscribing.
   ///

@@ -23,6 +23,7 @@
 - 根目录执行：`flutter pub get`、`dart analyze`（零告警）、`dart format .`、各包 `flutter test` / `dart test`。
 - **新功能开发与问题修复一律在 git worktree 里进行**（详见根目录 `AGENTS.md` 的标准流程）：`git worktree add ../today_echo_wt_<主题> -b feat|fix|restyle/<主题>`；主仓 main 只做验收合并与 WIP 清理。子 agent 完成后在 worktree 分支 commit，不自行合并回 main，由主 agent 统一验收（merge → 全量验证）；合并后删除 worktree 与已合并分支。只改自己负责的目录；需要改 `echo_core` 契约时在汇报里说明，由主分支统一合并。例外：纯文档改动、单行级 trivial 修正可直接在 main 上做。
 - 根 `pubspec.lock` 由主分支合并时重新生成，合并冲突时以 `flutter pub get` 结果为准。
+- 本机工具链（2026-10-19 实测）：`Flutter` / `dart` 不在 PATH，`Xcode.app` 与 CocoaPods 未安装；`pubspec.yaml` 的 `dependency_overrides` 硬编码了 `~/development/patches/nativeapi`（该路径在本机不存在）。在这台机器上无法执行 `pub get` / `analyze` / `test`；改动需要到装有 Flutter 3.47.7 + Xcode 的机器上验证，或先修好这三处环境问题。
 - 不提交模型文件、录音文件和生成目录。
 - 项目文档在 `docs/`：PRODUCT.md（产品事实）、DESIGN.md（视觉设计）、CONTRIBUTING.md（本文件，开发约定）；面向 AI agent 的流程铁律与陷阱清单在根目录 `AGENTS.md`，常用子 agent 定义在 `.zcode/agents/`。
 

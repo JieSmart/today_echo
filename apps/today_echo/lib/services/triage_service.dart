@@ -22,8 +22,17 @@ import '../ui/providers/providers.dart';
 /// 装配层可通过 [RecordingTriageActions.trashDays] 注入「未来从设置读取」的实现。
 const defaultTrashRetentionDays = 30;
 
+/// 自动重试的上限：超过后不再自动打接口，等用户手动点「重试判定」。
+///
+/// 无上限重试会在 API Key 失效 / 额度耗尽时每次启动、每段录完都请求一次，
+/// 既浪费也把错误刷满日志。
+const maxAutoTriageAttempts = 3;
+
 /// 判定失败附注的前缀，用于跨重启累计失败次数。
 const _failureNotePattern = '任务意义判定';
+
+/// 判定失败达到上限后的附注（不再自动重试）。
+const triageRetryExhaustedNote = '任务意义判定连续失败，已暂停自动重试；请检查 API Key 与网络后手动重试';
 
 /// 一次判定的函数形态（便于测试替换；生产实现见 app_bootstrap 的接线）。
 typedef TriageJudgeFn =
@@ -146,6 +155,18 @@ final class RecordingTriageActions implements TriageActions {
     }
   }
 
+  @override
+  Future<void> retryTriage(String recordingId) async {
+    final recording = await _recordings.byId(recordingId);
+    if (recording == null || recording.triage != TriageStatus.pending) {
+      return;
+    }
+    // 清掉「已暂停自动重试」附注：processCompleted 会重新把它当成待判定。
+    await _recordings.upsert(
+      recording.copyWith(triage: TriageStatus.processing, clearTriageMeta: true),
+    );
+  }
+
   /// 重建一条 Recording：迁移归置状态并清掉附注与「最近删除」字段
   /// （Recording.copyWith 的 trashedAt / trashRetentionDays / title 无法置空，
   /// 涉及清除时用全量构造）。
@@ -213,10 +234,13 @@ final class SegmentTriageRunner {
       if (recording.status != ProcessingStatus.completed) {
         continue; // 还在链路里（recorded/denoised/failed），等下次。
       }
-      final retrying =
-          recording.triage == TriageStatus.pending && parseFailureCount(recording.triageNote) > 0;
+      final attempts = parseFailureCount(recording.triageNote);
+      final retrying = recording.triage == TriageStatus.pending && attempts > 0;
       if (recording.triage != TriageStatus.processing && !retrying) {
         continue;
+      }
+      if (attempts >= maxAutoTriageAttempts) {
+        continue; // 已暂停自动重试，等用户手动。
       }
       await process(recording.id);
     }
@@ -305,15 +329,14 @@ final class SegmentTriageRunner {
     );
   }
 
-  /// 未定论：落 pending（疑似）并累计失败附注。
+  /// 未定论：落 pending（疑似）并累计失败附注；达到上限后写明「已暂停自动重试」。
   Future<void> _parkUndecided(Recording recording) async {
     final attempts = parseFailureCount(recording.triageNote) + 1;
+    final note = attempts >= maxAutoTriageAttempts
+        ? triageRetryExhaustedNote
+        : '$_failureNotePattern第 $attempts 次请求失败，自动重试中 · 未定论前按「疑似」暂存';
     await _recordings.upsert(
-      recording.copyWith(
-        triage: TriageStatus.pending,
-        triageNote:
-            '$_failureNotePattern第 $attempts 次请求失败，自动重试中 · 未定论前按「疑似」暂存',
-      ),
+      recording.copyWith(triage: TriageStatus.pending, triageNote: note),
     );
   }
 

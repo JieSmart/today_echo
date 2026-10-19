@@ -8,7 +8,7 @@ final class RecorderConfig {
     this.sampleRate = 16000,
     this.triggerDebounce = const Duration(milliseconds: 500),
     this.preRoll = const Duration(seconds: 5),
-    this.silenceTimeout = const Duration(minutes: 5),
+    this.silenceTimeout = const Duration(minutes: 3),
     this.maxSegment = const Duration(minutes: 60),
     this.tailKeep = const Duration(seconds: 10),
   });

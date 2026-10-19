@@ -72,6 +72,10 @@ final class EchoRecorderTaskHandler extends TaskHandler {
       case 'finishSegment':
         // 手动收尾当前片段；未在录音时引擎侧是空操作，监听继续。
         _engine?.recorder.finishSegment();
+      case 'retryListening':
+        // 暂停（装配失败 / 麦克风被回收）后重试：重建引擎再启动。
+        _listenRequested = true;
+        _restartEngine();
     }
   }
 
@@ -102,36 +106,51 @@ final class EchoRecorderTaskHandler extends TaskHandler {
     if (_engine != null || config == null) {
       return;
     }
-    final engine = buildRecordingEngine(
-      dataRoot: config['dataRoot'] as String,
-      vadModelPath: config['vadModelPath'] as String,
-      liveAsrModelRoot: config['liveAsrModelRoot'] as String?,
-      silenceTimeoutMinutes: config['silenceTimeoutMinutes'] as int,
-      minFreeBytes: config['minFreeBytes'] as int,
-      recordings: const NoopRecordingRepository(),
-      diskSpace: const UnavailableDiskSpace(),
-      onError: (error, stackTrace) {
-        FlutterForegroundTask.sendDataToMain({'evt': 'engineError', 'message': '$error'});
-      },
-    );
-    _subscription = engine.recorder.status.listen((status) {
-      FlutterForegroundTask.sendDataToMain(encodeRecorderStatus(status));
-      _updateNotification(status);
-    });
-    // 实时电平转发给主 isolate（界面波形）；约 10 Hz，开销可忽略。
-    _levelSubscription = engine.recorder.levels.listen((level) {
-      FlutterForegroundTask.sendDataToMain(<String, Object?>{'level': level});
-    });
-    // 实时转写行转发给主 isolate（HUD 与「今天」页字幕）；文本变化时才发，
-    // 帧率与电平流同量级，跨 isolate 开销可忽略。
-    _liveSubscription = engine.recorder.liveTranscript.listen((lines) {
-      FlutterForegroundTask.sendDataToMain(<String, Object?>{
-        'evt': 'live',
-        'lines': encodeLiveUtterances(lines),
+    try {
+      final engine = buildRecordingEngine(
+        dataRoot: config['dataRoot'] as String,
+        vadModelPath: config['vadModelPath'] as String,
+        liveAsrModelRoot: config['liveAsrModelRoot'] as String?,
+        silenceTimeoutMinutes: config['silenceTimeoutMinutes'] as int,
+        minFreeBytes: config['minFreeBytes'] as int,
+        recordings: const NoopRecordingRepository(),
+        diskSpace: const UnavailableDiskSpace(),
+        onError: (error, stackTrace) {
+          FlutterForegroundTask.sendDataToMain({'evt': 'engineError', 'message': '$error'});
+        },
+      );
+      _subscription = engine.recorder.status.listen((status) {
+        FlutterForegroundTask.sendDataToMain(encodeRecorderStatus(status));
+        _updateNotification(status);
       });
-    });
-    _engine = engine;
-    await engine.recorder.startListening();
+      // 实时电平转发给主 isolate（界面波形）；约 10 Hz，开销可忽略。
+      _levelSubscription = engine.recorder.levels.listen((level) {
+        FlutterForegroundTask.sendDataToMain(<String, Object?>{'level': level});
+      });
+      // 实时转写行转发给主 isolate（HUD 与「今天」页字幕）；文本变化时才发，
+      // 帧率与电平流同量级，跨 isolate 开销可忽略。
+      _liveSubscription = engine.recorder.liveTranscript.listen((lines) {
+        FlutterForegroundTask.sendDataToMain(<String, Object?>{
+          'evt': 'live',
+          'lines': encodeLiveUtterances(lines),
+        });
+      });
+      _engine = engine;
+      await engine.recorder.startListening();
+    } catch (error) {
+      // 服务 isolate 装配失败（模型缺失 / VAD 加载失败）不能让用户看到
+      // 「正在监听」却没在录：清理半成品并回传暂停原因。
+      FlutterForegroundTask.sendDataToMain({
+        'evt': 'engineError',
+        'message': '$error',
+      });
+      await _teardownEngine();
+      FlutterForegroundTask.sendDataToMain(
+        encodeRecorderStatus(
+          RecorderStatus(phase: RecorderPhase.paused, pauseReason: '录音引擎启动失败：$error'),
+        ),
+      );
+    }
   }
 
   /// 停止当前引擎（收尾片段、释放 VAD）。

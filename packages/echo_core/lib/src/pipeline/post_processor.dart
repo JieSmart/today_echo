@@ -107,7 +107,11 @@ final class PostProcessor implements PipelineController {
         await _denoiser.denoise(inputPath: recording.rawPath, outputPath: output);
         denoisedPath = output;
         await _recordings.upsert(
-          recording.copyWith(status: ProcessingStatus.denoised, error: null, denoisedPath: output),
+          recording.copyWith(
+            status: ProcessingStatus.denoised,
+            clearError: true,
+            denoisedPath: output,
+          ),
         );
         error = null;
       } catch (denoiseError, stackTrace) {

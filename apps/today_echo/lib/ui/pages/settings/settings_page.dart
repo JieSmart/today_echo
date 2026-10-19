@@ -18,7 +18,6 @@ import '../../models/model_setup_controller.dart';
 import '../../models/model_setup_format.dart';
 import '../../providers/providers.dart';
 import '../../theme/theme.dart';
-import '../../widgets/format.dart';
 import '../../widgets/page_layout.dart';
 import '../../widgets/privacy_flow.dart';
 
@@ -364,42 +363,13 @@ final class _SettingsFormState extends ConsumerState<_SettingsForm> {
     final summaryGroup = _SettingsSection(
       title: l10n.sectionSummary,
       children: [
+        // 总结只在用户点击时发生（隐私红线）。原来这里的「总结时间 + 每日自动
+        // 生成」已删除：它会未经点击就把当天文字发给大模型，与产品承诺冲突。
         _SettingsRow(
-          key: const Key('summary-time'),
-          title: l10n.summaryTime,
-          trailing: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text(
-                formatClock(DateTime(2026, 1, 1, settings.summaryHour, settings.summaryMinute)),
-                style: Theme.of(context).textTheme.labelMedium?.copyWith(
-                  fontFamily: EchoFonts.mono,
-                  fontFamilyFallback: EchoFonts.monoFallback,
-                  fontFeatures: const [FontFeature.tabularFigures()],
-                ),
-              ),
-              const SizedBox(width: 6),
-              Icon(
-                LucideIcons.chevronRight,
-                size: 14,
-                color: Theme.of(context).colorScheme.onSurfaceVariant,
-              ),
-            ],
-          ),
-          onTap: () async {
-            final picked = await showTimePicker(
-              context: context,
-              initialTime: TimeOfDay(hour: settings.summaryHour, minute: settings.summaryMinute),
-            );
-            if (picked != null) {
-              await _save(
-                (s) => s.copyWith(summaryHour: picked.hour, summaryMinute: picked.minute),
-              );
-              if (context.mounted) {
-                _showSaved();
-              }
-            }
-          },
+          key: const Key('summary-on-click'),
+          title: l10n.summaryOnClickTitle,
+          desc: l10n.summaryOnClickDesc,
+          isLast: true,
         ),
       ],
     );

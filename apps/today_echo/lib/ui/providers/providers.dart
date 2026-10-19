@@ -116,6 +116,17 @@ final class SelectedDay extends Notifier<DateTime> {
 
   /// 前进 / 回退若干天。
   void shift(int days) => set(state.add(Duration(days: days)));
+
+  /// 跨午夜：如果用户正看着「昨天」，自动切到新的一天（手动翻看更早的
+  /// 历史日期时不动，避免把正在看的内容抢走）。
+  void rollToTodayIfFollowing({DateTime? now}) {
+    final current = now ?? DateTime.now();
+    final today = DateTime(current.year, current.month, current.day);
+    final yesterday = today.subtract(const Duration(days: 1));
+    if (state == yesterday || state.isAfter(today)) {
+      state = today;
+    }
+  }
 }
 
 final selectedDayProvider = NotifierProvider<SelectedDay, DateTime>(SelectedDay.new);
@@ -189,6 +200,45 @@ final confirmedCountProvider = StreamProvider.autoDispose<int>((ref) {
       .map((list) => list.length);
 });
 
+/// 某一天「已确认正事」的片段数（今日页按钮与副标题只算当天）。
+final confirmedCountOfDayProvider = StreamProvider.autoDispose.family<int, DateTime>((
+  ref,
+  day,
+) {
+  final date = DateTime(day.year, day.month, day.day);
+  return ref
+      .watch(recordingRepositoryProvider)
+      .watchDay(date)
+      .map((list) => list.where((r) => r.triage == TriageStatus.confirmed).length);
+});
+
+/// 某一天「待确认」的片段数（只算当天）。
+final pendingCountOfDayProvider = StreamProvider.autoDispose.family<int, DateTime>((
+  ref,
+  day,
+) {
+  final date = DateTime(day.year, day.month, day.day);
+  return ref
+      .watch(recordingRepositoryProvider)
+      .watchDay(date)
+      .map((list) => list.where((r) => r.triage == TriageStatus.pending).length);
+});
+
+/// 某一天「全部片段」数（总结空态区分「没录到」与「还没确认」）。
+final clipCountOfDayProvider = StreamProvider.autoDispose.family<int, DateTime>((
+  ref,
+  day,
+) {
+  final date = DateTime(day.year, day.month, day.day);
+  return ref.watch(recordingRepositoryProvider).watchDay(date).map((list) => list.length);
+});
+
+/// 大模型 API Key 是否已配置（无 Key 时判定与总结都无法调用模型）。
+final llmKeyConfiguredProvider = FutureProvider<bool>((ref) async {
+  final value = await ref.watch(secretStoreProvider).read(SecretKeys.llmApiKey);
+  return value != null && value.isNotEmpty;
+});
+
 /// 待确认段数（侧栏/底栏「归置」徽标）。
 final pendingCountProvider = StreamProvider.autoDispose<int>((ref) {
   return ref
@@ -216,11 +266,21 @@ abstract interface class TriageActions {
 
   /// 最近删除 → 连文字带音频立即彻底删除。
   Future<void> deleteNow(String recordingId);
+
+  /// 自动重试已暂停的片段：清掉失败附注，让下一次后处理重新判定。
+  Future<void> retryTriage(String recordingId);
 }
 
 final triageActionsProvider = Provider<TriageActions>(
   (ref) => throw UnimplementedError('装配层须 override triageActionsProvider'),
 );
+
+/// 重新判定所有「已完成但未定论」的片段（自动重试暂停后由用户手动触发）。
+///
+/// 与后处理流水线分开：`PipelineController.runNow()` 只处理未完成的片段，
+/// 不会触发三分类判定（判定是编排器的后续步骤）。装配层接入
+/// `SegmentTriageRunner.processCompleted`；演示/测试默认空操作。
+final triageReprocessProvider = Provider<Future<void> Function()>((ref) => () async {});
 
 /// 模型是否全部就绪。
 final modelReadyProvider = FutureProvider<bool>((ref) {

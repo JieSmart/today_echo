@@ -148,6 +148,29 @@ void main() {
     expect(reported, isNull);
   });
 
+  test('磁盘恢复：连续两次高于阈值后自动恢复监听', () async {
+    var free = 100;
+    var recovered = 0;
+    final watchdog = DiskWatchdog(
+      diskSpace: _MutableDiskSpace(() => free),
+      dataDir: '/data',
+      minFreeBytes: () async => 200,
+      onBelowThreshold: (_) async {},
+      onRecovered: (_) async => recovered++,
+    );
+    watchdog.start();
+    await watchdog.check(); // 100 < 200：进入不足状态
+    expect(watchdog.belowThreshold, isTrue);
+
+    free = 300;
+    await watchdog.check(); // 第一次回升：还不恢复（防抖动）
+    expect(recovered, 0);
+    await watchdog.check(); // 连续第二次：恢复
+    expect(recovered, 1);
+    expect(watchdog.belowThreshold, isFalse);
+    watchdog.stop();
+  });
+
   test('磁盘查询失败静默（不触发也不崩溃）', () async {
     final watchdog = DiskWatchdog(
       diskSpace: const _ThrowingDiskSpace(),
@@ -168,6 +191,16 @@ final class _FixedDiskSpace implements DiskSpace {
 
   @override
   Future<int> freeBytes(String path) async => bytes;
+}
+
+/// 可变磁盘空间（测试「空间恢复后自动继续监听」）。
+final class _MutableDiskSpace implements DiskSpace {
+  _MutableDiskSpace(this._read);
+
+  final int Function() _read;
+
+  @override
+  Future<int> freeBytes(String path) async => _read();
 }
 
 final class _ThrowingDiskSpace implements DiskSpace {

@@ -181,13 +181,26 @@ void main() {
       expect(same.trashedAt, DateTime(2026, 10, 1));
       expect(same.trashRetentionDays, 7);
     });
+
+    test('copyWith 未传 error 时保留原值；clearError 才清空', () {
+      final withError = Recording(
+        id: 'r',
+        startedAt: DateTime(2026, 10, 12, 9),
+        duration: const Duration(minutes: 1),
+        error: '降噪失败：模型缺失',
+      );
+      // 归置更新（确认/改判）不应抹掉「降噪失败」说明。
+      expect(withError.copyWith(triage: TriageStatus.confirmed).error, '降噪失败：模型缺失');
+      expect(withError.copyWith(clearError: true).error, isNull);
+      expect(withError.copyWith(error: '转写失败').error, '转写失败');
+    });
   });
 
   group('RecorderConfig', () {
     test('默认值符合需求', () {
       const c = RecorderConfig();
       expect(c.sampleRate, 16000);
-      expect(c.silenceTimeout, const Duration(minutes: 5));
+      expect(c.silenceTimeout, const Duration(minutes: 3));
       expect(c.preRoll, const Duration(seconds: 5));
       expect(c.maxSegment, const Duration(minutes: 60));
     });
@@ -219,7 +232,7 @@ void main() {
       });
       expect(s.summaryHour, 22);
       expect(s.glossary, ['GLM']);
-      expect(s.silenceTimeoutMinutes, 5);
+      expect(s.silenceTimeoutMinutes, 3);
     });
   });
 

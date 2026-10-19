@@ -6,6 +6,8 @@
 /// ob-foot 里；整页跟随系统亮暗的标准 EchoTheme。
 library;
 
+import 'dart:async';
+
 import 'package:echo_core/echo_core.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -38,6 +40,9 @@ final class _OnboardingPageState extends ConsumerState<OnboardingPage> {
     final repo = ref.read(settingsRepositoryProvider);
     final settings = await repo.load();
     await repo.save(settings.copyWith(onboardingDone: true));
+    // 产品承诺「全天自动听」：引导完成即开始监听，不要求用户再找按钮。
+    // 授权已在这一步之前拿到；失败（如系统拒绝）会由状态卡显示原因。
+    unawaited(ref.read(recorderControllerProvider).startListening());
     widget.onFinished?.call();
   }
 
@@ -56,6 +61,7 @@ final class _OnboardingPageState extends ConsumerState<OnboardingPage> {
         onNotificationsGranted: (granted) => setState(() => _notificationsGranted = granted),
         onNext: () => setState(() => _step = 2),
         onBack: () => setState(() => _step = 0),
+        onError: (message) => setState(() => _error = message),
         error: _error,
       ),
       _ => Column(
@@ -332,6 +338,7 @@ final class _PermissionsStep extends ConsumerWidget {
     required this.onNotificationsGranted,
     required this.onNext,
     required this.onBack,
+    required this.onError,
     this.error,
   });
 
@@ -341,21 +348,35 @@ final class _PermissionsStep extends ConsumerWidget {
   final ValueChanged<bool> onNotificationsGranted;
   final VoidCallback onNext;
   final VoidCallback onBack;
+
+  /// 授权失败 / 被拒时写回提示（也可清空）。
+  final ValueChanged<String?> onError;
   final String? error;
 
   Future<void> _request(WidgetRef ref, bool mic, {bool alsoNotifications = false}) async {
     final gateway = ref.read(permissionGatewayProvider);
     try {
       if (mic) {
-        onMicGranted(await gateway.requestMicrophone());
+        final granted = await gateway.requestMicrophone();
+        onMicGranted(granted);
+        if (!granted) {
+          // 拒绝后系统不会再弹窗：给出「去系统设置」出口，而不是把用户
+          // 永远留在禁用的「下一步」上。
+          onError(
+            '麦克风未授权。请到系统设置里允许「${AppIdentity.nameZh}」使用麦克风，'
+            '再回来点「授权麦克风」。',
+          );
+        } else {
+          onError(null);
+        }
       } else {
         onNotificationsGranted(await gateway.requestNotifications());
       }
       if (alsoNotifications && !notificationsGranted) {
         onNotificationsGranted(await gateway.requestNotifications());
       }
-    } catch (_) {
-      // 权限申请失败不阻塞引导；按钮保持可重试。
+    } catch (error) {
+      onError('无法申请麦克风权限：$error。请到系统设置里手动允许。');
     }
   }
 
