@@ -370,6 +370,8 @@ final class _PauseBanner extends ConsumerWidget {
       return _WarnBanner(
         icon: LucideIcons.micOff,
         title: l10n.micPausedTitle,
+        // 文案已写明「到系统设置里允许麦克风」：被拒后系统不会再弹框，
+        // 这里给「重试」让用户在设置里打开后立即重开监听。
         body: l10n.micPausedBody,
         actionLabel: l10n.retry,
         onAction: () => ref.read(recorderControllerProvider).startListening(),

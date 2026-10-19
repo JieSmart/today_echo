@@ -224,17 +224,7 @@ final pendingCountOfDayProvider = StreamProvider.autoDispose.family<int, DateTim
       .map((list) => list.where((r) => r.triage == TriageStatus.pending).length);
 });
 
-/// 某一天「全部片段」数（总结空态区分「没录到」与「还没确认」）。
-final clipCountOfDayProvider = StreamProvider.autoDispose.family<int, DateTime>((
-  ref,
-  day,
-) {
-  final date = DateTime(day.year, day.month, day.day);
-  return ref.watch(recordingRepositoryProvider).watchDay(date).map((list) => list.length);
-});
-
-/// 大模型 API Key 是否已配置（无 Key 时判定与总结都无法调用模型）。
-final llmKeyConfiguredProvider = FutureProvider<bool>((ref) async {
+/// 大模型 API Key 是否已配置（无 Key 时判定与总结都无法调用模型）。final llmKeyConfiguredProvider = FutureProvider<bool>((ref) async {
   final value = await ref.watch(secretStoreProvider).read(SecretKeys.llmApiKey);
   return value != null && value.isNotEmpty;
 });
