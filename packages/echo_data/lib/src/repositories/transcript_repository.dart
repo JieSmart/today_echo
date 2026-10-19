@@ -64,7 +64,12 @@ LIMIT ?''';
     if (rows.isEmpty) {
       return null;
     }
-    return Transcript(recordingId: recordingId, utterances: rows.map(_mapUtterance).toList());
+    // 读取时把说话人簇 id 重排为连续 1..K：旧数据落库时未重排（真机实测
+    // 出现 {1,10,11}，全库最大 192），在读取口统一治疗，界面、判定请求与
+    // 总结请求拿到的都是连续编号（2026-10-19 第 3 轮走查发现）。
+    final mapped = rows.map(_mapUtterance).toList();
+    final renumbered = renumberUtteranceSpeakers(mapped);
+    return Transcript(recordingId: recordingId, utterances: renumbered);
   }
 
   @override

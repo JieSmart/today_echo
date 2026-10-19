@@ -361,7 +361,7 @@ final class _TrashCardState extends ConsumerState<_TrashCard> {
                               child: Text(
                                 line.speaker == null
                                     ? line.text
-                                    : '说话人 ${line.speaker}：${line.text}',
+                                    : l10n.speakerLine(line.speaker!, line.text),
                                 style: text.bodySmall,
                               ),
                             ),

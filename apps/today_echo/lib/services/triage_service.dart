@@ -50,6 +50,15 @@ int parseFailureCount(String? note) {
   return int.tryParse(match.group(1)!) ?? 0;
 }
 
+/// 附注是否属于「判定自动重试」族（进行中或已达上限暂停）。
+/// 区别于「未获得文字稿，请人工确认」这类非重试语义的附注——
+/// 界面上只有本族附注才该挂「重试中 / 已暂停重试」徽标（2026-10-19
+/// 第 3 轮走查 F3：此前把一切带附注的 pending 都显示成「重试中」）。
+bool isTriageRetryNote(String? note) => note != null && note.contains(_failureNotePattern);
+
+/// 判定自动重试是否仍在进行（附注属于重试族且尚未到上限暂停）。
+bool isTriageAutoRetrying(String? note) => isTriageRetryNote(note) && !note!.contains('已暂停自动重试');
+
 /// 删除磁盘上的单个文件（尽力而为：文件不存在或删除失败都跳过）。
 Future<void> deleteFileQuietly(String? path) async {
   if (path == null || path.isEmpty) {

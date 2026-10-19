@@ -82,7 +82,8 @@ class AppLocalizationsEn extends AppLocalizations {
   String get openMainWindow => 'Open main window';
 
   @override
-  String get hudTranscriptPlaceholder => 'Live transcript will appear after post-processing';
+  String get hudTranscriptPlaceholder =>
+      'Recording starts on speech; live captions appear while recording';
 
   @override
   String get emptyDay => 'No recordings on this day';
@@ -655,6 +656,9 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get statusRetrying => 'Retrying';
+
+  @override
+  String get statusRetryPaused => 'Retry paused';
 
   @override
   String get sortSubtitle =>

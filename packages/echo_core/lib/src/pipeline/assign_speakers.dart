@@ -69,3 +69,47 @@ Duration _gap(Utterance utterance, SpeakerTurn turn) {
   }
   return Duration.zero;
 }
+
+/// 把分离器输出的说话人簇 id 重排为按首次发言顺序连续的 1..K。
+///
+/// sherpa-onnx 快速聚类的簇 id 不保证从 0 连续编号（真机实测两人对话出现
+/// {1, 10, 11}，历史库最大到 192）；直接落库会以「说话人 38」出现在界面、
+/// 判定请求与总结请求里。入库前对时间片过一遍本函数（时间升序、首现定号）。
+List<SpeakerTurn> renumberSpeakerTurns(List<SpeakerTurn> turns) {
+  if (turns.length <= 1) {
+    return turns;
+  }
+  final sorted = [...turns]..sort((a, b) => a.start.compareTo(b.start));
+  final mapping = <int, int>{};
+  var next = 0;
+  return [
+    for (final turn in sorted)
+      SpeakerTurn(
+        start: turn.start,
+        end: turn.end,
+        speaker: mapping.putIfAbsent(turn.speaker, () => ++next),
+      ),
+  ];
+}
+
+/// 句子级的同款重排（读取旧数据时兜底）：null 说话人保持 null、不占编号。
+/// 按传入顺序首现定号、不改顺序——仓库按 idx 序返回（真实数据即时间序），
+/// 顺序契约由调用方持有。
+List<Utterance> renumberUtteranceSpeakers(List<Utterance> utterances) {
+  if (utterances.length <= 1) {
+    return utterances;
+  }
+  final mapping = <int?, int?>{};
+  var next = 0;
+  return [
+    for (final utterance in utterances)
+      Utterance(
+        start: utterance.start,
+        end: utterance.end,
+        text: utterance.text,
+        speaker: utterance.speaker == null
+            ? null
+            : mapping.putIfAbsent(utterance.speaker!, () => ++next),
+      ),
+  ];
+}

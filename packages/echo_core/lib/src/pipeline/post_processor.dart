@@ -126,7 +126,10 @@ final class PostProcessor implements PipelineController {
         : denoisedPath;
     try {
       final utterances = await _transcriber.transcribe(asrPath);
-      final turns = await _diarizer.diarize(asrPath);
+      // 簇 id 重排为连续 1..K：sherpa 快速聚类的 id 非连续（真机实测两人对话
+      // 出现 {1,10,11}，历史库最大到 192），直接落库会以「说话人 38」出现在
+      // 界面与总结请求里（2026-10-19 第 3 轮走查发现）。
+      final turns = renumberSpeakerTurns(await _diarizer.diarize(asrPath));
       final assigned = assignSpeakers(utterances, turns);
       await _transcripts.save(
         Transcript(recordingId: recording.id, utterances: assigned, savedAt: clock.now()),

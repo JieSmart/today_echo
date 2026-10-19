@@ -315,7 +315,9 @@ final class _HudCoordinatorState extends ConsumerState<_HudCoordinator> {
     }
     final hud = WindowController(
       size: _hudWindowSize,
-      title: '今日回响 · 录制',
+      // 标题不带状态：windowing API 无运行时改题能力，写死「录制」会在收段
+      // 回到监听后一直误导（Mission Control / 窗口菜单里可见）。
+      title: '今日回响',
       delegate: _HudWindowDelegate(
         // 用户点 HUD 红色关闭：窗口已销毁，同步注销 + 清状态（停止录音
         // 路径的 _hideHud 先清了 _hudWindow，这里天然去重）。

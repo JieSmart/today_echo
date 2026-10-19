@@ -738,7 +738,7 @@ final class _LiveTranscriptLine extends StatelessWidget {
               borderRadius: BorderRadius.circular(5),
             ),
             child: Text(
-              '说话人 ${line.speaker}',
+              AppLocalizations.of(context)!.speakerLabel(line.speaker),
               style: text.labelSmall?.copyWith(color: speakerColor, fontSize: 10.5),
             ),
           ),

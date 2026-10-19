@@ -327,6 +327,62 @@ void main() {
       expect(assigned.single.text, '无人');
     });
   });
+
+  group('说话人簇 id 重编号（2026-10-19 第 3 轮走查 F5）', () {
+    test('非连续簇 id 按时间首现重排为 1..K（真机实测 {1,10,11}）', () {
+      final turns = [
+        const SpeakerTurn(start: Duration(seconds: 30), end: Duration(seconds: 40), speaker: 11),
+        const SpeakerTurn(start: Duration.zero, end: Duration(seconds: 5), speaker: 1),
+        const SpeakerTurn(start: Duration(seconds: 5), end: Duration(seconds: 20), speaker: 10),
+        const SpeakerTurn(start: Duration(seconds: 40), end: Duration(seconds: 50), speaker: 10),
+      ];
+      final renumbered = renumberSpeakerTurns(turns);
+      // 时间升序后首现顺序：1(→1)、10(→2)、11(→3)；同一簇保持同号。
+      expect(renumbered.map((t) => t.speaker), [1, 2, 3, 2]);
+      // 时间与时长不变。
+      expect(renumbered.first.start, Duration.zero);
+      expect(renumbered.last.end, const Duration(seconds: 50));
+    });
+
+    test('句子级重排：按传入顺序首现定号、不改顺序；null 保持 null 且不占编号', () {
+      final utterances = [
+        const Utterance(
+          start: Duration(seconds: 10),
+          end: Duration(seconds: 12),
+          text: '乙',
+          speaker: 7,
+        ),
+        const Utterance(start: Duration.zero, end: Duration(seconds: 5), text: '甲', speaker: 38),
+        const Utterance(start: Duration(seconds: 12), end: Duration(seconds: 14), text: '丙'),
+        const Utterance(
+          start: Duration(seconds: 14),
+          end: Duration(seconds: 16),
+          text: '丁',
+          speaker: 38,
+        ),
+      ];
+      final renumbered = renumberUtteranceSpeakers(utterances);
+      expect(renumbered.map((u) => u.speaker), [1, 2, null, 2]);
+      expect(renumbered.map((u) => u.text), ['乙', '甲', '丙', '丁']);
+    });
+
+    test('已连续的编号保持不变（幂等）', () {
+      final turns = [
+        const SpeakerTurn(start: Duration.zero, end: Duration(seconds: 1), speaker: 1),
+        const SpeakerTurn(start: Duration(seconds: 1), end: Duration(seconds: 2), speaker: 2),
+      ];
+      expect(renumberSpeakerTurns(turns), turns);
+      final utterances = [
+        const Utterance(start: Duration.zero, end: Duration(seconds: 1), text: 'a', speaker: 1),
+      ];
+      expect(renumberUtteranceSpeakers(utterances), utterances);
+    });
+
+    test('空列表与单元素原样返回', () {
+      expect(renumberSpeakerTurns(const <SpeakerTurn>[]), const <SpeakerTurn>[]);
+      expect(renumberUtteranceSpeakers(const <Utterance>[]), const <Utterance>[]);
+    });
+  });
 }
 
 /// 转写假件包装：用 Completer 挡住完成时机，用于验证防重入。
