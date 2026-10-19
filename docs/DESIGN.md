@@ -94,6 +94,16 @@
 5. 界面元素优先取 `ColorScheme` 语义角色（`surface` / `onSurfaceVariant` / `outlineVariant` / `primaryContainer`…），不要硬编码 hex；硬编码 hex 只允许出现在 `EchoColors` 一处定义里（`theme.dart`，2026-10-16 起 Aurora 删除后为唯一定义处）。
 6. **亮色用 Ink 档**：暗色族状态色直接上暖纸底对比度不足，亮色取 `recordingInk`/`jadeDeep`/`slateInk`/`dangerInk`。
 
+
+### 2.9 应用图标（2026-10-19）
+
+「录音墨块」概念：墨黑圆角方块 + 居中五根琥珀呼吸声纹，取自产品两个签名元素——录音状态卡的墨块（§4.2）与原型 `.wave` 呼吸声纹（`styles.css`，五根条高度 45/75/100/65/85%、宽 2 间距 2.5 比例）。
+
+- 配色只用 token：底 `EchoColors.paperInk` `#1C1B18`、声纹 `EchoColors.recording` `#E2A75C`（对比约 7:1，16px 菜单栏尺寸可辨）。
+- macOS（`AppIcon.appiconset`）：圆角方块（半径约 22.5% 边长）+ 透明四角，尺寸 16–1024 全套同名文件。
+- Android（`mipmap-*dpi/ic_launcher.png`）：全出血方形，声纹居中在中心安全区内，圆形裁形不伤内容；48–192 五密度。
+- 图标为生成产物（脚本渲染，4 倍超采样），修改设计需重生成全套，不手改单张 PNG。
+
 ---
 
 ## 3. 版式与布局
