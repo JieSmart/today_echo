@@ -461,6 +461,7 @@ final class DemoSummaryController implements SummaryController {
       day: DateTime(day.year, day.month, day.day),
       markdown: demoGeneratedMarkdown,
       createdAt: DateTime.now(),
+      localPath: 'summaries/demo-generated.md',
       feishuUrl: 'https://example.feishu.cn/docs/demo',
     );
     await _repository.save(summary);
@@ -1069,6 +1070,7 @@ final class DemoBackend {
         day: today,
         markdown: demoGeneratedMarkdown,
         createdAt: today.add(const Duration(hours: 22)),
+        localPath: 'summaries/demo-today.md',
         feishuUrl: 'https://example.feishu.cn/docs/demo',
       ),
     );

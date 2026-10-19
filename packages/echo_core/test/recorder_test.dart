@@ -122,26 +122,26 @@ void main() {
   });
 
   group('静音结束与尾部裁剪', () {
-    test('连续 4 分 59 秒静音不结束', () async {
+    test('连续 2 分 59 秒静音不结束', () async {
       final h = _Harness();
       await h.recorder.startListening();
       await _feed(h, speechSamples(8192));
-      await _feed(h, silenceSamples(9355 * 512 + 448)); // 4:59 内
+      await _feed(h, silenceSamples(5605 * 512 + 448)); // 2:59 内
       expect(h.recorder.current.phase, RecorderPhase.recording);
       expect(await _saved(h), isEmpty);
     });
 
-    test('连续 5 分钟静音结束本段', () async {
+    test('连续 3 分钟静音结束本段', () async {
       final h = _Harness();
       await h.recorder.startListening();
       await _feed(h, speechSamples(8192)); // 恰好 16 帧触发，无尾随人声
-      await _feed(h, silenceSamples(9374 * 512));
+      await _feed(h, silenceSamples(5624 * 512));
       expect(h.recorder.current.phase, RecorderPhase.recording);
-      await _feed(h, silenceSamples(512)); // 第 9375 帧，静音正好 5 分钟
+      await _feed(h, silenceSamples(512)); // 第 5625 帧，静音正好 3 分钟
       expect(h.recorder.current.phase, RecorderPhase.listening);
       final saved = await _saved(h);
       expect(saved, hasLength(1));
-      // 预录 8192 + 尾部保留 160000（静音 5 分钟 > tailKeep 10 秒）。
+      // 预录 8192 + 尾部保留 160000（静音 3 分钟 > tailKeep 10 秒）。
       expect(saved.single.duration, _samplesToDuration(8192 + 160000));
       expect(saved.single.status, ProcessingStatus.recorded);
     });
@@ -150,16 +150,16 @@ void main() {
       final h = _Harness();
       await h.recorder.startListening();
       await _feed(h, speechSamples(8192));
-      await _feed(h, silenceSamples(7500 * 512)); // 静音 4 分钟
+      await _feed(h, silenceSamples(3750 * 512)); // 静音 2 分钟
       await _feed(h, speechSamples(1024)); // 说话，重置计时
-      await _feed(h, silenceSamples(7500 * 512)); // 再静音 4 分钟
+      await _feed(h, silenceSamples(3750 * 512)); // 再静音 2 分钟
       expect(h.recorder.current.phase, RecorderPhase.recording);
-      await _feed(h, silenceSamples(9375 * 512)); // 满 5 分钟才结束
+      await _feed(h, silenceSamples(5625 * 512)); // 满 3 分钟才结束
       expect(h.recorder.current.phase, RecorderPhase.listening);
       final saved = await _saved(h);
       expect(saved, hasLength(1));
-      // 最后一次人声结束位置：8192（触发）+ 3840000（静音）+ 1024（人声）= 3849216。
-      expect(saved.single.duration, _samplesToDuration(3849216 + 160000));
+      // 最后一次人声结束位置：8192（触发）+ 1920000（静音）+ 1024（人声）= 1929216。
+      expect(saved.single.duration, _samplesToDuration(1929216 + 160000));
     });
 
     test('尾部裁剪长度精确到样本', () async {

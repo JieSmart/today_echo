@@ -31,14 +31,9 @@ void main() {
     await tester.pumpAndSettle();
 
     // 结构断言：不再有「左 380 固定宽搜索栏」双栏版式。
+    expect(find.byWidgetPredicate((w) => w is SizedBox && w.width == 380), findsNothing);
     expect(
-      find.byWidgetPredicate((w) => w is SizedBox && w.width == 380),
-      findsNothing,
-    );
-    expect(
-      find.byWidgetPredicate(
-        (w) => w is ConstrainedBox && w.constraints.maxWidth == 720,
-      ),
+      find.byWidgetPredicate((w) => w is ConstrainedBox && w.constraints.maxWidth == 720),
       findsOneWidget,
     );
   });
@@ -208,7 +203,7 @@ void main() {
   });
 
   /// 播种一段今天 09:00 的 confirmed 片段（含两处「合同」命中句）。
-  void _seedContractClip(DemoBackend backend) {
+  void seedContractClip(DemoBackend backend) {
     final now = DateTime.now();
     final today = DateTime(now.year, now.month, now.day);
     backend.recordings.put(
@@ -239,7 +234,7 @@ void main() {
 
   testWidgets('清空输入后回到空态建议 chips（输入→结果→清空的最后一环）', (tester) async {
     final backend = await onboardedBackend();
-    _seedContractClip(backend);
+    seedContractClip(backend);
     await _pumpWithRouter(tester, backend);
 
     await tester.enterText(find.byKey(const Key('search-field')), '合同');
@@ -258,7 +253,7 @@ void main() {
 
   testWidgets('命中词高亮：独立加粗 span（RichText 样式断言）', (tester) async {
     final backend = await onboardedBackend();
-    _seedContractClip(backend);
+    seedContractClip(backend);
     await _pumpWithRouter(tester, backend);
 
     await tester.enterText(find.byKey(const Key('search-field')), '合同');
