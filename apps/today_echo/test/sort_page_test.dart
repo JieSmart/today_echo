@@ -54,6 +54,9 @@ void main() {
 
       await tester.tap(find.byKey(const Key('purge-clip')));
       await tester.pumpAndSettle();
+      // 彻底删除不可恢复：先确认再删，点确认按钮才真正删除。
+      await tester.tap(find.byKey(const Key('confirm-purge')));
+      await tester.pumpAndSettle();
 
       // 彻底删除：记录与最近删除都清空。
       expect(await backend.recordings.byId(before.single.id), isNull);
@@ -155,7 +158,12 @@ void main() {
         Transcript(
           recordingId: id,
           utterances: const [
-            Utterance(start: Duration.zero, end: Duration(seconds: 4), text: '这是一段接线测试用文字稿', speaker: 1),
+            Utterance(
+              start: Duration.zero,
+              end: Duration(seconds: 4),
+              text: '这是一段接线测试用文字稿',
+              speaker: 1,
+            ),
           ],
         ),
       );

@@ -91,10 +91,7 @@ final class Recording {
   /// （恢复/改判后 trashedAt 残留也不算数）。
   TrashSchedule? get trashSchedule => trashedAt == null || triage != TriageStatus.rejected
       ? null
-      : TrashSchedule(
-          trashedAt: trashedAt!,
-          retentionDays: trashRetentionDays ?? 30,
-        );
+      : TrashSchedule(trashedAt: trashedAt!, retentionDays: trashRetentionDays ?? 30);
 
   /// 状态与三分类附注的联合拷贝。
   ///
@@ -146,21 +143,20 @@ final class Recording {
 
   @override
   int get hashCode => Object.hash(
-        id,
-        startedAt,
-        duration,
-        rawPath,
-        denoisedPath,
-        status,
-        error,
-        triage,
-        triageNote,
-        trashedAt,
-        trashRetentionDays,
-        title,
-      );
+    id,
+    startedAt,
+    duration,
+    rawPath,
+    denoisedPath,
+    status,
+    error,
+    triage,
+    triageNote,
+    trashedAt,
+    trashRetentionDays,
+    title,
+  );
 
   @override
-  String toString() =>
-      'Recording($id, $status, triage: $triage, ${duration.inMilliseconds}ms)';
+  String toString() => 'Recording($id, $status, triage: $triage, ${duration.inMilliseconds}ms)';
 }

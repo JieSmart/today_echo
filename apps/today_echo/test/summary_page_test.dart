@@ -24,9 +24,8 @@ final class _FailingSummaryRepo implements SummaryRepository {
   @override
   Future<DailySummary?> byDay(DateTime day) async => null;
   @override
-  Stream<DailySummary?> watchDay(DateTime day) => Stream<DailySummary?>.error(
-        StateError('db corrupted'),
-      );
+  Stream<DailySummary?> watchDay(DateTime day) =>
+      Stream<DailySummary?>.error(StateError('db corrupted'));
 }
 
 /// 给某一天播种三种三分类状态的片段（默认今天）。
@@ -50,12 +49,7 @@ void _seedTriageClips(DemoBackend backend, DateTime day) {
     Transcript(
       recordingId: 'sum-confirmed-1',
       utterances: const [
-        Utterance(
-          start: Duration.zero,
-          end: Duration(seconds: 10),
-          speaker: 1,
-          text: '本周五之前完成联调。',
-        ),
+        Utterance(start: Duration.zero, end: Duration(seconds: 10), speaker: 1, text: '本周五之前完成联调。'),
       ],
     ),
   );

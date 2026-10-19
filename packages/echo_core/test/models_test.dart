@@ -20,7 +20,7 @@ void main() {
       expect(r.endedAt, DateTime(2026, 10, 12, 9, 3));
     });
 
-    test('copyWith 只改指定字段，error 未传时被清空', () {
+    test('copyWith 只改指定字段，error 未传时保留，clearError 才清空', () {
       final r = Recording(
         id: 'x',
         startedAt: DateTime(2026),
@@ -31,8 +31,10 @@ void main() {
       );
       final r2 = r.copyWith(status: ProcessingStatus.recorded);
       expect(r2.status, ProcessingStatus.recorded);
-      expect(r2.error, isNull);
+      expect(r2.error, 'boom');
       expect(r2.rawPath, '/a.wav');
+      final r3 = r.copyWith(status: ProcessingStatus.recorded, clearError: true);
+      expect(r3.error, isNull);
     });
   });
 
@@ -156,10 +158,7 @@ void main() {
     );
 
     test('clearTriageMeta 清空 triageNote/trashedAt/trashRetentionDays（恢复时用）', () {
-      final recovered = trashed().copyWith(
-        triage: TriageStatus.pending,
-        clearTriageMeta: true,
-      );
+      final recovered = trashed().copyWith(triage: TriageStatus.pending, clearTriageMeta: true);
       expect(recovered.triage, TriageStatus.pending);
       expect(recovered.triageNote, isNull);
       expect(recovered.trashedAt, isNull);

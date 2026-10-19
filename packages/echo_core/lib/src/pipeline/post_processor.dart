@@ -121,8 +121,9 @@ final class PostProcessor implements PipelineController {
     }
 
     // 2. 降噪版可用则用它转写与分离；降噪失败时回退原始版。
-    final asrPath =
-        (denoisedPath == null || denoisedPath.isEmpty) ? recording.rawPath : denoisedPath;
+    final asrPath = (denoisedPath == null || denoisedPath.isEmpty)
+        ? recording.rawPath
+        : denoisedPath;
     try {
       final utterances = await _transcriber.transcribe(asrPath);
       final turns = await _diarizer.diarize(asrPath);

@@ -130,8 +130,8 @@ final class _RecordingStatusCardState extends ConsumerState<RecordingStatusCard>
                 // 大开关按钮。暂停态显示「开始监听」图标，与 _toggle 的行为一致。
                 IconButton.filledTonal(
                   key: const Key('toggle-listening'),
-                  tooltip: status.phase == RecorderPhase.stopped ||
-                          status.phase == RecorderPhase.paused
+                  tooltip:
+                      status.phase == RecorderPhase.stopped || status.phase == RecorderPhase.paused
                       ? l10n.startListening
                       : l10n.stopListening,
                   style: IconButton.styleFrom(
@@ -141,12 +141,12 @@ final class _RecordingStatusCardState extends ConsumerState<RecordingStatusCard>
                   ),
                   onPressed: () => _toggle(controller, status),
                   icon: Icon(
-                    status.phase == RecorderPhase.stopped ||
-                            status.phase == RecorderPhase.paused
+                    status.phase == RecorderPhase.stopped || status.phase == RecorderPhase.paused
                         ? LucideIcons.mic
                         : LucideIcons.circleStop,
                     color: recording ? Colors.white : scheme.primary,
-                    semanticLabel: status.phase == RecorderPhase.stopped ||
+                    semanticLabel:
+                        status.phase == RecorderPhase.stopped ||
                             status.phase == RecorderPhase.paused
                         ? l10n.startListening
                         : l10n.stopListening,

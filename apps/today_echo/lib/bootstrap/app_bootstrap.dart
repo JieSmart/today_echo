@@ -32,6 +32,7 @@ import '../platform/desktop/desktop_shell.dart';
 import '../platform/device_probe.dart';
 import '../platform/notifications/flutter_local_notifier.dart';
 import '../platform/permissions/real_permission_gateway.dart';
+import '../platform/windowing_gate.dart';
 import '../services/android/android_recorder_proxy.dart';
 import '../services/app_local_state.dart';
 import '../services/desktop_recorder_controller.dart';
@@ -416,7 +417,10 @@ final class AppBootstrap {
     // ------------------------------------------------------------------
     TrayController? tray;
     if (_enableDesktopShell) {
-      if (openMainWindow == null) {
+      // windowing 轨道（openMainWindow 注入，或未注入的集成测试）不能用
+      // window_manager：其插件假设模板 MainFlutterWindow 存在，windowing
+      // 壳已删掉模板主窗，原生侧强解包 nil 会直接崩溃。
+      if (openMainWindow == null && !isWindowingRuntimeAvailable) {
         await HideOnCloseWindowKeeper().init();
       }
       // windowing 模式（openMainWindow 注入）：主窗由 Dart WindowController
@@ -424,7 +428,13 @@ final class AppBootstrap {
       // 存在，windowing 壳下会强解包 nil 崩溃）。
       tray = TrayController(
         recorder: recorder,
-        onOpenMainWindow: openMainWindow ?? windowManager.show,
+        onOpenMainWindow:
+            openMainWindow ??
+            (isWindowingRuntimeAvailable
+                // windowing 轨道未注入主窗回调（异常装配）：无处可显示，
+                // 空实现防原生崩溃；正常装配（main.dart）总会注入。
+                ? () async {}
+                : windowManager.show),
         onToggleListening: () async {
           final phase = recorder.current.phase;
           // 暂停态点菜单也应是「继续听」，而不是先停一次再点一次。

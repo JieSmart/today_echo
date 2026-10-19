@@ -127,7 +127,6 @@
             }
         }
     },
-    "summaryTime": "Summary time",
     "summaryOnClickTitle": "Generated only when you tap",
     "summaryOnClickDesc": "Nothing is generated on a timer, and no text leaves your device unless you ask.",
     "glossaryHint": "Type a term and press enter",

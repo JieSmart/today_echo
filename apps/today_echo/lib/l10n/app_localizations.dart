@@ -483,12 +483,6 @@ abstract class AppLocalizations {
   /// **'{n} 分钟'**
   String minutes(int n);
 
-  /// No description provided for @summaryTime.
-  ///
-  /// In zh, this message translates to:
-  /// **'总结时间'**
-  String get summaryTime;
-
   /// No description provided for @summaryOnClickTitle.
   ///
   /// In zh, this message translates to:
@@ -1638,13 +1632,13 @@ abstract class AppLocalizations {
   /// No description provided for @denoiseBannerTitle.
   ///
   /// In zh, this message translates to:
-  /// **'降噪引擎就绪中，暂未开始录音'**
+  /// **'片段录完后会在本机降噪'**
   String get denoiseBannerTitle;
 
   /// No description provided for @denoiseBannerBody.
   ///
   /// In zh, this message translates to:
-  /// **'就绪前不会录下任何音频——不会录到未降噪的声音，通常几秒内完成。'**
+  /// **'当前版本在片段录制结束后统一降噪，再转写与区分说话人；录制过程不受影响。'**
   String get denoiseBannerBody;
 
   /// No description provided for @diskBannerTitle.
@@ -1812,7 +1806,7 @@ abstract class AppLocalizations {
   /// No description provided for @privacyFlowLocalDesc.
   ///
   /// In zh, this message translates to:
-  /// **'实时降噪 → 实时转写 → 区分说话人，全部在本机完成。音频文件永远保存在本机，到期自动清理；判定与总结只发送文字。'**
+  /// **'降噪 → 实时转写 → 区分说话人，全部在本机完成（降噪在片段录完后进行）。音频文件永远保存在本机，到期自动清理；判定与总结只发送文字。'**
   String get privacyFlowLocalDesc;
 
   /// No description provided for @privacyFlowLocalDescCompact.
@@ -1860,7 +1854,7 @@ abstract class AppLocalizations {
   /// No description provided for @onboardTrashNote.
   ///
   /// In zh, this message translates to:
-  /// **'被判定「不是正事」的片段不会凭空消失——先进「最近删除」，30 天内随时可反悔。文字稿与总结永久保留，音频按你的保留策略到期自动清理。'**
+  /// **'被判定「不是正事」的片段不会凭空消失——先进「最近删除」，默认 30 天内随时可反悔（可在设置里调 1–90 天）。文字稿与总结永久保留，音频按你的保留策略到期自动清理。'**
   String get onboardTrashNote;
 
   /// No description provided for @onboardMinutes.
@@ -1944,7 +1938,7 @@ abstract class AppLocalizations {
   /// No description provided for @onboardingTrashNote.
   ///
   /// In zh, this message translates to:
-  /// **'被判定「不是正事」的片段不会凭空消失——先进「最近删除」，30 天内随时可反悔。文字稿与总结永久保留，音频按你的保留策略到期自动清理。'**
+  /// **'被判定「不是正事」的片段不会凭空消失——先进「最近删除」，默认 30 天内随时可反悔（可在设置里调 1–90 天）。文字稿与总结永久保留，音频按你的保留策略到期自动清理。'**
   String get onboardingTrashNote;
 
   /// No description provided for @onboardingPermIntro.

@@ -28,8 +28,14 @@ void main() {
     await tapVisible(tester, find.byKey(const Key('onboarding-finish')));
     await tester.pumpAndSettle();
 
-    // 状态胶囊与录音状态卡都显示常驻的「监听中」。
-    expect(find.text('监听中'), findsWidgets);
+    // 引导完成即开始监听（A0-2）：demo 300ms 后自动进入录音，胶囊与状态卡
+    // 随之切到录制态。
+    expect(find.text('录制中 · 实时转写'), findsWidgets);
+    expect(find.text('录音中'), findsWidgets);
+    // demo 录音机的周期定时器（电平/实时字幕）需显式 dispose，否则收尾
+    // 触发「Timer 仍挂起」不变量失败。
+    await backend.recorder.dispose();
+    await tester.pump();
   });
 
   testWidgets('今日时间轴点击片段 → 展开文字稿', (tester) async {

@@ -18,6 +18,7 @@ import '../../theme/theme.dart';
 import '../../widgets/format.dart';
 import '../../widgets/live_waveform.dart';
 import '../../widgets/page_layout.dart';
+import '../../widgets/triage_badge.dart';
 import 'calendar_panel.dart';
 import 'clip_card.dart';
 import 'recording_status_card.dart';
@@ -70,7 +71,6 @@ final class _TodayPageState extends ConsumerState<TodayPage> {
     final status = ref.watch(recorderStatusProvider).value ?? RecorderStatus.stopped;
     // 计数只算「这一天」：全局累计数会在用几天后与副标题对不上。
     final confirmedCount = ref.watch(confirmedCountOfDayProvider(day)).value ?? 0;
-    final recordings = recordingsAsync.value ?? const <Recording>[];
     final pendingCount = ref.watch(pendingCountOfDayProvider(day)).value ?? 0;
     // 实时内容（状态胶囊、监听状态卡、正在录制卡）只属于「今天」：
     // 切到历史日期时录音还在后台跑，但页面上不再显示实时元素（原型语义）。
@@ -353,7 +353,8 @@ final class _PauseBanner extends ConsumerWidget {
     final l10n = AppLocalizations.of(context)!;
     final lower = reason.toLowerCase();
     final isDisk = reason.contains('磁盘') || reason.contains('空间');
-    final isPermission = reason.contains('麦克风') || reason.contains('权限') || lower.contains('permission');
+    final isPermission =
+        reason.contains('麦克风') || reason.contains('权限') || lower.contains('permission');
     final isModel = reason.contains('模型') || reason.contains('降噪') || reason.contains('vad');
 
     if (isDisk) {

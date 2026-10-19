@@ -140,10 +140,7 @@ final class EchoRecorderTaskHandler extends TaskHandler {
     } catch (error) {
       // 服务 isolate 装配失败（模型缺失 / VAD 加载失败）不能让用户看到
       // 「正在监听」却没在录：清理半成品并回传暂停原因。
-      FlutterForegroundTask.sendDataToMain({
-        'evt': 'engineError',
-        'message': '$error',
-      });
+      FlutterForegroundTask.sendDataToMain({'evt': 'engineError', 'message': '$error'});
       await _teardownEngine();
       FlutterForegroundTask.sendDataToMain(
         encodeRecorderStatus(

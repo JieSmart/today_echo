@@ -1,5 +1,6 @@
-/// 设置页：录音、总结时间、术语表、大模型（API key 走 SecretStore）、飞书、存储、
-/// 模型下载、语言与隐私说明。所有修改立即调用 SettingsRepository.save。
+/// 设置页：录音、总结说明（只在点击时生成的隐私承诺）、术语表、大模型（API key
+/// 走 SecretStore）、飞书、存储、模型下载、语言与隐私说明。所有修改立即调用
+/// SettingsRepository.save。
 /// 版式对齐原型 screens-settings.jsx：小节头（组外）+ 描边块（radius 16），
 /// 块内是行式条目——左 label（w500）+ 说明小字，右值/控件；行间发丝线。
 /// 数值统一用 Stepper（− 值 +，mono 数字），开关用琥珀 on 态主题化 Switch。
@@ -147,7 +148,10 @@ final class _SettingsRow extends StatelessWidget {
             ),
             ConstrainedBox(
               constraints: BoxConstraints(maxWidth: constraints.maxWidth),
-              child: Align(alignment: Alignment.centerRight, child: trailing ?? const SizedBox.shrink()),
+              child: Align(
+                alignment: Alignment.centerRight,
+                child: trailing ?? const SizedBox.shrink(),
+              ),
             ),
           ],
         ),
@@ -649,9 +653,8 @@ final class _SettingsFormState extends ConsumerState<_SettingsForm> {
                   ),
                   Text(
                     l10n.privacyJudgementNote,
-                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                      color: Theme.of(context).colorScheme.onSurfaceVariant,
-                    ),
+                    style: Theme.of(context).textTheme.bodySmall
+                        ?.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant),
                   ),
                 ],
               ),
