@@ -224,7 +224,8 @@ final pendingCountOfDayProvider = StreamProvider.autoDispose.family<int, DateTim
       .map((list) => list.where((r) => r.triage == TriageStatus.pending).length);
 });
 
-/// 大模型 API Key 是否已配置（无 Key 时判定与总结都无法调用模型）。final llmKeyConfiguredProvider = FutureProvider<bool>((ref) async {
+/// 大模型 API Key 是否已配置（无 Key 时判定与总结都无法调用模型）。
+final llmKeyConfiguredProvider = FutureProvider<bool>((ref) async {
   final value = await ref.watch(secretStoreProvider).read(SecretKeys.llmApiKey);
   return value != null && value.isNotEmpty;
 });
