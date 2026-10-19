@@ -429,10 +429,12 @@ final class HudWindowContent extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    // HUD 与主窗共享同一份设置 → 主色调变体保持一致；仍是永远暗色。
+    final variant = ref.watch(settingsProvider).value?.themeVariant ?? AppThemeVariant.lamp;
     return MaterialApp(
       // HUD 永远暗色（DESIGN §4.2.1）：光给 themeMode 不够——MaterialApp 在
       // 没提供 dark 主题时会回落到亮色默认，必须显式给 EchoTheme.dark。
-      theme: EchoTheme.dark(),
+      theme: EchoTheme.dark(variant: variant),
       localizationsDelegates: AppLocalizations.localizationsDelegates,
       supportedLocales: AppLocalizations.supportedLocales,
       home: Scaffold(

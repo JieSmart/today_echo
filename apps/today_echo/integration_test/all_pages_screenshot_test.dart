@@ -7,6 +7,7 @@ library;
 import 'dart:io';
 import 'dart:ui' as ui;
 
+import 'package:echo_core/echo_core.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -29,12 +30,17 @@ Future<void> _shot(WidgetTester tester, String name) async {
   await File('$dir/$name.png').writeAsBytes(bytes!.buffer.asUint8List());
 }
 
-Future<void> _pump(WidgetTester tester, Size size, {ThemeMode mode = ThemeMode.light}) async {
+Future<void> _pump(
+  WidgetTester tester,
+  Size size, {
+  ThemeMode mode = ThemeMode.light,
+  AppThemeVariant variant = AppThemeVariant.lamp,
+}) async {
   tester.view.physicalSize = size * 2;
   tester.view.devicePixelRatio = 2;
   final backend = DemoBackend();
   await backend.settings.save(
-    (await backend.settings.load()).copyWith(onboardingDone: true),
+    (await backend.settings.load()).copyWith(onboardingDone: true, themeVariant: variant),
   );
   await tester.pumpWidget(
     ProviderScope(
@@ -44,8 +50,8 @@ Future<void> _pump(WidgetTester tester, Size size, {ThemeMode mode = ThemeMode.l
         key: _key,
         child: MaterialApp(
           debugShowCheckedModeBanner: false,
-          theme: EchoTheme.light(),
-          darkTheme: EchoTheme.dark(),
+          theme: EchoTheme.light(variant: variant),
+          darkTheme: EchoTheme.dark(variant: variant),
           themeMode: mode,
           locale: const Locale('zh'),
           supportedLocales: AppLocalizations.supportedLocales,
@@ -99,5 +105,19 @@ void main() {
     const desktop = Size(1280, 800);
     await _pump(tester, desktop, mode: ThemeMode.dark);
     await _shot(tester, 'desktop-today-dark');
+  });
+
+  testWidgets('截图：月浸靛青（暗色桌面 + 今日/设置）', (tester) async {
+    const desktop = Size(1280, 800);
+    await _pump(tester, desktop, mode: ThemeMode.dark, variant: AppThemeVariant.moon);
+    await _shot(tester, 'desktop-today-moon-dark');
+    await _openTab(tester, '设置');
+    await _shot(tester, 'desktop-settings-moon-dark');
+  });
+
+  testWidgets('截图：月浸靛青（亮色今日）', (tester) async {
+    const desktop = Size(1280, 800);
+    await _pump(tester, desktop, variant: AppThemeVariant.moon);
+    await _shot(tester, 'desktop-today-moon-light');
   });
 }

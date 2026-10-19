@@ -1090,4 +1090,20 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get onboardingModelLead =>
       'Transcription happens on this device — the model needs to be downloaded first.';
+
+  @override
+  String get sectionAppearance => 'Appearance';
+
+  @override
+  String get themeVariant => 'Accent theme';
+
+  @override
+  String get themeVariantDesc =>
+      'Changes the accent, not the layout; light/dark still follows the system';
+
+  @override
+  String get themeLamp => 'Lamplight';
+
+  @override
+  String get themeMoon => 'Moonlit Indigo';
 }

@@ -34,7 +34,8 @@ final class AdaptiveScaffold extends ConsumerWidget {
     final confirmedCount = ref.watch(confirmedCountProvider).value ?? 0;
     final now = DateTime.now();
     final today = DateTime(now.year, now.month, now.day);
-    final hasTodaySummary = (ref.watch(summaryOfDayProvider(today)).value?.markdown ?? '').isNotEmpty;
+    final hasTodaySummary =
+        (ref.watch(summaryOfDayProvider(today)).value?.markdown ?? '').isNotEmpty;
     final badgeCounts = <int?>[
       null,
       pendingCount,
@@ -59,11 +60,11 @@ final class AdaptiveScaffold extends ConsumerWidget {
         return icon;
       }
       return Badge(
-        backgroundColor: EchoColors.recording,
+        backgroundColor: context.echo.accent,
         label: Text(
           '$count',
           style: TextStyle(
-            color: Colors.black87,
+            color: context.echo.onAccent,
             fontSize: 10.5,
             fontWeight: FontWeight.w600,
             fontFeatures: const [FontFeature.tabularFigures()],
@@ -81,7 +82,7 @@ final class AdaptiveScaffold extends ConsumerWidget {
 
         if (useRail) {
           final scheme = Theme.of(context).colorScheme;
-          final dark = Theme.of(context).brightness == Brightness.dark;
+          final palette = context.echo;
           final brandName = Localizations.localeOf(context).languageCode == 'en'
               ? AppIdentity.nameEn
               : AppIdentity.nameZh;
@@ -93,7 +94,7 @@ final class AdaptiveScaffold extends ConsumerWidget {
                     width: 216,
                     // 中性底色：亮色暖纸（靠描边分层），暗色比夜底略浅半档，
                     // 不用 surfaceContainerLow 的 Material you 紫灰 tint。
-                    color: dark ? EchoColors.sidebarDark : EchoColors.sidebarLight,
+                    color: palette.panel,
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
@@ -103,7 +104,11 @@ final class AdaptiveScaffold extends ConsumerWidget {
                           padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
                           child: Row(
                             children: [
-                              Icon(LucideIcons.audioWaveform, size: 20, color: EchoColors.recording),
+                              Icon(
+                                LucideIcons.audioWaveform,
+                                size: 20,
+                                color: palette.accentOnSurface,
+                              ),
                               const SizedBox(width: 10),
                               Expanded(
                                 child: Text(
@@ -149,11 +154,7 @@ final class AdaptiveScaffold extends ConsumerWidget {
                           child: Container(
                             padding: const EdgeInsets.only(top: 12),
                             decoration: BoxDecoration(
-                              border: Border(
-                                top: BorderSide(
-                                  color: dark ? EchoColors.lineSoft : EchoColors.paperHairline,
-                                ),
-                              ),
+                              border: Border(top: BorderSide(color: palette.hairline)),
                             ),
                             child: Row(
                               crossAxisAlignment: CrossAxisAlignment.start,
@@ -161,16 +162,14 @@ final class AdaptiveScaffold extends ConsumerWidget {
                                 Icon(
                                   LucideIcons.lock,
                                   size: 13,
-                                  color: dark ? EchoColors.jade : EchoColors.jadeDeep,
+                                  color: palette.isDark ? EchoColors.jade : EchoColors.jadeDeep,
                                 ),
                                 const SizedBox(width: 8),
                                 Expanded(
                                   child: Text(
                                     l10n.sidebarPrivacyNote,
-                                    style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                                      color: scheme.onSurfaceVariant,
-                                      height: 1.5,
-                                    ),
+                                    style: Theme.of(context).textTheme.labelSmall
+                                        ?.copyWith(color: scheme.onSurfaceVariant, height: 1.5),
                                   ),
                                 ),
                               ],
@@ -181,7 +180,7 @@ final class AdaptiveScaffold extends ConsumerWidget {
                     ),
                   ),
                 ),
-                VerticalDivider(width: 1, color: dark ? EchoColors.lineSoft : EchoColors.paperHairline),
+                VerticalDivider(width: 1, color: palette.hairline),
                 Expanded(child: shell),
               ],
             ),
@@ -225,14 +224,12 @@ final class _SideNavItem extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    final dark = Theme.of(context).brightness == Brightness.dark;
+    final palette = context.echo;
     final showBadge = badgeCount != null && badgeCount! > 0;
-    // 选中 = 浅底圆角胶囊（原型 .on 的 raised 底），图标换琥珀。
-    final background = selected
-        ? (dark ? EchoColors.surfaceDark : Colors.white)
-        : Colors.transparent;
+    // 选中 = 浅底圆角胶囊（原型 .on 的 raised 底），图标换 accent。
+    final background = selected ? palette.surface : Colors.transparent;
     final fg = selected ? scheme.onSurface : scheme.onSurfaceVariant;
-    final iconColor = selected ? EchoColors.recording : fg;
+    final iconColor = selected ? palette.accentOnSurface : fg;
 
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 1),
@@ -267,7 +264,7 @@ final class _SideNavItem extends StatelessWidget {
                         ),
                       ),
                     ),
-                    // 琥珀数字角标（原型 .nbadge）：小号琥珀文字 + 淡琥珀底胶囊。
+                    // accent 数字角标（原型 .nbadge）：小号 accent 文字 + 淡 accent 底胶囊。
                     if (showBadge)
                       Container(
                         key: const ValueKey('side-nav-badge'),
@@ -275,7 +272,7 @@ final class _SideNavItem extends StatelessWidget {
                         constraints: const BoxConstraints(minHeight: 17),
                         alignment: Alignment.center,
                         decoration: BoxDecoration(
-                          color: EchoColors.recording.withValues(alpha: 0.13),
+                          color: palette.accent.withValues(alpha: 0.13),
                           borderRadius: BorderRadius.circular(999),
                         ),
                         child: Text(
@@ -283,7 +280,7 @@ final class _SideNavItem extends StatelessWidget {
                           style: TextStyle(
                             fontSize: 10.5,
                             height: 1.2,
-                            color: dark ? EchoColors.recording : EchoColors.recordingInk,
+                            color: palette.accentOnSurface,
                             fontFeatures: const [FontFeature.tabularFigures()],
                           ),
                         ),

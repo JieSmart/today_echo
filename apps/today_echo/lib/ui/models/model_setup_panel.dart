@@ -466,9 +466,7 @@ final class _ManifestRow extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 9),
       decoration: BoxDecoration(
-        border: isLast
-            ? null
-            : Border(bottom: BorderSide(color: dark ? EchoColors.lineSoft : scheme.outlineVariant)),
+        border: isLast ? null : Border(bottom: BorderSide(color: context.echo.hairline)),
       ),
       child: LayoutBuilder(
         builder: (context, constraints) => Wrap(

@@ -3,6 +3,27 @@
 /// JSON 持久化由 echo_data 负责；字段缺失或类型不符时回落到默认值，保证升级与脏数据下可读。
 library;
 
+/// 主色调变体（对齐设计原型 Tweaks 面板的「主色调」两档）。
+///
+/// 只换强调色族与结构色的冷暖，不换版式；亮暗仍跟随系统。
+enum AppThemeVariant {
+  /// 灯下誊写：夜墨底 + 灯色琥珀（默认）。
+  lamp,
+
+  /// 月浸靛青：月色冷调，主色由灯色换为月色靛青。
+  moon;
+
+  /// 从持久化字符串解析；未知值回落到默认档（升级/脏数据可读）。
+  static AppThemeVariant fromName(String? name) {
+    for (final variant in AppThemeVariant.values) {
+      if (variant.name == name) {
+        return variant;
+      }
+    }
+    return lamp;
+  }
+}
+
 final class AppSettings {
   const AppSettings({
     this.silenceTimeoutMinutes = 3,
@@ -23,6 +44,7 @@ final class AppSettings {
     this.launchAtStartup = true,
     this.followSystemLocale = true,
     this.languageTag = 'zh',
+    this.themeVariant = AppThemeVariant.lamp,
     this.onboardingDone = false,
   });
 
@@ -81,6 +103,9 @@ final class AppSettings {
   /// 手动选择的语言（`zh` / `en`），followSystemLocale=false 时生效。
   final String languageTag;
 
+  /// 主色调变体（灯下誊写 / 月浸靛青）；亮暗仍跟随系统。
+  final AppThemeVariant themeVariant;
+
   /// 首次启动引导是否已完成。
   final bool onboardingDone;
 
@@ -103,6 +128,7 @@ final class AppSettings {
     bool? launchAtStartup,
     bool? followSystemLocale,
     String? languageTag,
+    AppThemeVariant? themeVariant,
     bool? onboardingDone,
   }) => AppSettings(
     silenceTimeoutMinutes: silenceTimeoutMinutes ?? this.silenceTimeoutMinutes,
@@ -123,6 +149,7 @@ final class AppSettings {
     launchAtStartup: launchAtStartup ?? this.launchAtStartup,
     followSystemLocale: followSystemLocale ?? this.followSystemLocale,
     languageTag: languageTag ?? this.languageTag,
+    themeVariant: themeVariant ?? this.themeVariant,
     onboardingDone: onboardingDone ?? this.onboardingDone,
   );
 
@@ -154,6 +181,7 @@ final class AppSettings {
       launchAtStartup: pick('launchAtStartup', d.launchAtStartup),
       followSystemLocale: pick('followSystemLocale', d.followSystemLocale),
       languageTag: pick('languageTag', d.languageTag),
+      themeVariant: AppThemeVariant.fromName(pick<String?>('themeVariant', null)),
       onboardingDone: pick('onboardingDone', d.onboardingDone),
     );
   }
@@ -177,6 +205,7 @@ final class AppSettings {
     'launchAtStartup': launchAtStartup,
     'followSystemLocale': followSystemLocale,
     'languageTag': languageTag,
+    'themeVariant': themeVariant.name,
     'onboardingDone': onboardingDone,
   };
 
@@ -200,6 +229,7 @@ final class AppSettings {
       other.launchAtStartup == launchAtStartup &&
       other.followSystemLocale == followSystemLocale &&
       other.languageTag == languageTag &&
+      other.themeVariant == themeVariant &&
       other.onboardingDone == onboardingDone &&
       _listEquals(other.glossary, glossary);
 
@@ -223,6 +253,7 @@ final class AppSettings {
     launchAtStartup,
     followSystemLocale,
     languageTag,
+    themeVariant,
     onboardingDone,
   ]);
 

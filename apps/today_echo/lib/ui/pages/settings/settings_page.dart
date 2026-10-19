@@ -115,13 +115,10 @@ final class _SettingsRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final text = Theme.of(context).textTheme;
     final scheme = Theme.of(context).colorScheme;
-    final dark = Theme.of(context).brightness == Brightness.dark;
     final row = Container(
       padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 13),
       decoration: BoxDecoration(
-        border: isLast
-            ? null
-            : Border(bottom: BorderSide(color: dark ? EchoColors.lineSoft : scheme.outlineVariant)),
+        border: isLast ? null : Border(bottom: BorderSide(color: context.echo.hairline)),
       ),
       // 行内容放不下一行时自动折行（label 与 trailing 各占一行），
       // 不再右溢出；放得下时 label 左、trailing 右对齐同行。
@@ -192,8 +189,8 @@ final class _Stepper extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    final dark = Theme.of(context).brightness == Brightness.dark;
-    final borderColor = dark ? EchoColors.line : scheme.outlineVariant;
+    final palette = context.echo;
+    final borderColor = palette.isDark ? palette.line : scheme.outlineVariant;
     return Container(
       decoration: BoxDecoration(
         border: Border.all(color: borderColor),
@@ -265,6 +262,109 @@ final class _EchoSwitch extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Switch(key: switchKey, value: value, onChanged: onChanged);
+  }
+}
+
+/// 主色调选择：分段控件（原型 .seg：描边胶囊、选中项抬起一档底色），
+/// 左侧小色点预览该变体的 accent。只换主色调，不换版式。
+final class _ThemeVariantPicker extends StatelessWidget {
+  const _ThemeVariantPicker({required this.value, required this.onChanged});
+
+  final AppThemeVariant value;
+  final ValueChanged<AppThemeVariant> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context)!;
+    final scheme = Theme.of(context).colorScheme;
+    final palette = context.echo;
+    return Container(
+      decoration: BoxDecoration(
+        border: Border.all(color: palette.isDark ? palette.line : scheme.outlineVariant),
+        borderRadius: BorderRadius.circular(10),
+      ),
+      clipBehavior: Clip.antiAlias,
+      // 窄宽度 / textScaler 2.0 下两档并排放不下：FittedBox 整体等比收缩
+      // （子级是自然宽的 Row，不会被定宽约束恒缩），保持单行分段外观不右溢出。
+      child: FittedBox(
+        fit: BoxFit.scaleDown,
+        alignment: Alignment.centerLeft,
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            for (final variant in AppThemeVariant.values)
+              _ThemeVariantButton(
+                key: Key('theme-${variant.name}'),
+                label: variant == AppThemeVariant.lamp ? l10n.themeLamp : l10n.themeMoon,
+                swatch: variant == AppThemeVariant.lamp
+                    ? EchoColors.recording
+                    : EchoColors.moonAccent,
+                selected: variant == value,
+                showDivider: variant != AppThemeVariant.values.last,
+                onTap: () => onChanged(variant),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+final class _ThemeVariantButton extends StatelessWidget {
+  const _ThemeVariantButton({
+    super.key,
+    required this.label,
+    required this.swatch,
+    required this.selected,
+    required this.showDivider,
+    required this.onTap,
+  });
+
+  final String label;
+  final Color swatch;
+  final bool selected;
+  final bool showDivider;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final palette = context.echo;
+    return Material(
+      color: selected ? palette.surface : Colors.transparent,
+      child: InkWell(
+        onTap: onTap,
+        child: Semantics(
+          button: true,
+          selected: selected,
+          child: Container(
+            constraints: const BoxConstraints(minHeight: 44),
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+            decoration: BoxDecoration(
+              border: showDivider ? Border(right: BorderSide(color: palette.hairline)) : null,
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Container(
+                  width: 8,
+                  height: 8,
+                  decoration: BoxDecoration(color: swatch, shape: BoxShape.circle),
+                ),
+                const SizedBox(width: 6),
+                Text(
+                  label,
+                  style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                    color: selected ? scheme.onSurface : scheme.onSurfaceVariant,
+                    fontWeight: selected ? FontWeight.w600 : FontWeight.w400,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
   }
 }
 
@@ -609,6 +709,23 @@ final class _SettingsFormState extends ConsumerState<_SettingsForm> {
       title: l10n.sectionModel,
       children: [const _ModelSection()],
     );
+    // 外观：主色调变体（原型 Tweaks 面板「主色调」两档）。
+    // 亮暗仍跟随系统——这里只换强调色与结构色的冷暖。
+    final appearanceGroup = _SettingsSection(
+      title: l10n.sectionAppearance,
+      children: [
+        _SettingsRow(
+          isLast: true,
+          key: const Key('theme-variant'),
+          title: l10n.themeVariant,
+          desc: l10n.themeVariantDesc,
+          trailing: _ThemeVariantPicker(
+            value: settings.themeVariant,
+            onChanged: (v) => _saveAndNotify((s) => s.copyWith(themeVariant: v)),
+          ),
+        ),
+      ],
+    );
     final languageGroup = _SettingsSection(
       title: l10n.sectionLanguage,
       children: [
@@ -669,7 +786,14 @@ final class _SettingsFormState extends ConsumerState<_SettingsForm> {
       children: [
         _SettingsColumns(
           left: [recordingGroup, summaryGroup, glossaryGroup, llmGroup],
-          right: [feishuGroup, storageGroup, modelGroup, languageGroup, privacyGroup],
+          right: [
+            feishuGroup,
+            storageGroup,
+            modelGroup,
+            appearanceGroup,
+            languageGroup,
+            privacyGroup,
+          ],
         ),
         const SizedBox(height: 32),
       ],
@@ -847,8 +971,8 @@ final class _InlineTextFieldState extends State<_InlineTextField> {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    final dark = Theme.of(context).brightness == Brightness.dark;
-    final border = BorderSide(color: dark ? EchoColors.line : scheme.outlineVariant);
+    final palette = context.echo;
+    final border = BorderSide(color: palette.isDark ? palette.line : scheme.outlineVariant);
     OutlineInputBorder roundBorder(BorderSide side) =>
         OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: side);
     return SizedBox(
@@ -866,11 +990,11 @@ final class _InlineTextFieldState extends State<_InlineTextField> {
           hintStyle: Theme.of(context).textTheme.labelMedium
               ?.copyWith(color: scheme.onSurfaceVariant),
           filled: true,
-          fillColor: dark ? EchoColors.night : Colors.white,
+          fillColor: palette.isDark ? palette.bg : palette.surface,
           contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
           border: roundBorder(border),
           enabledBorder: roundBorder(border),
-          focusedBorder: roundBorder(BorderSide(color: EchoColors.recording, width: 1.2)),
+          focusedBorder: roundBorder(BorderSide(color: palette.accent, width: 1.2)),
         ),
         onSubmitted: (v) => widget.onSubmit(v),
       ),

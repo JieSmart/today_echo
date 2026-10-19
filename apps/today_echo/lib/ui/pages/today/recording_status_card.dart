@@ -68,16 +68,17 @@ final class _RecordingStatusCardState extends ConsumerState<RecordingStatusCard>
     _ensureTicker(status);
 
     final recording = status.phase == RecorderPhase.recording;
+    final palette = context.echo;
     final (String title, Color accent) = switch (status.phase) {
       RecorderPhase.stopped => (l10n.recorderStopped, scheme.onSurfaceVariant),
       RecorderPhase.listening => (l10n.recorderListening, scheme.onSurfaceVariant),
-      RecorderPhase.recording => (l10n.recorderRecording, EchoColors.recording),
+      RecorderPhase.recording => (l10n.recorderRecording, palette.accent),
       RecorderPhase.paused => (l10n.recorderPaused, scheme.onSurfaceVariant),
     };
 
     return Container(
       decoration: BoxDecoration(
-        color: recording ? EchoColors.paperInk : scheme.surface,
+        color: recording ? palette.inkBlock : scheme.surface,
         borderRadius: BorderRadius.circular(20),
         border: recording ? null : Border.all(color: scheme.outlineVariant),
       ),
@@ -94,7 +95,7 @@ final class _RecordingStatusCardState extends ConsumerState<RecordingStatusCard>
                   height: 10,
                   decoration: BoxDecoration(
                     color: recording
-                        ? EchoColors.recording
+                        ? palette.accent
                         : status.phase == RecorderPhase.listening
                         ? scheme.onSurfaceVariant
                         : scheme.outlineVariant,

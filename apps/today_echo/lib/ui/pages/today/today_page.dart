@@ -199,6 +199,7 @@ final class _TodayHead extends StatelessWidget {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
     final scheme = Theme.of(context).colorScheme;
+    final palette = context.echo;
     // 页头（原型 .today-head：日期/胶囊左、按钮推到行尾，flex-wrap 兜底）。
     // 关键结构：ConstrainedBox(minWidth: 可用宽) 让 min Row 至少撑满一行，
     // spaceBetween 把按钮推到行尾；FittedBox 在 1× 时子级恰好等于可用宽、
@@ -267,8 +268,8 @@ final class _TodayHead extends StatelessWidget {
               FilledButton(
                 key: const Key('summary-today'),
                 style: FilledButton.styleFrom(
-                  backgroundColor: EchoColors.recording,
-                  foregroundColor: EchoColors.paperInk,
+                  backgroundColor: palette.accent,
+                  foregroundColor: palette.onAccent,
                 ),
                 onPressed: () => context.push('/summary'),
                 child: Text(
@@ -299,9 +300,10 @@ final class _StatusPill extends StatelessWidget {
     final l10n = AppLocalizations.of(context)!;
     final scheme = Theme.of(context).colorScheme;
     final dark = Theme.of(context).brightness == Brightness.dark;
+    final palette = context.echo;
     final (String label, Color fg) = switch (status.phase) {
       // 复用 LiveBadge 的完整文案（录制中 · 实时转写），与原型 pill.rec 一致。
-      RecorderPhase.recording => (l10n.statusLive, EchoColors.recording),
+      RecorderPhase.recording => (l10n.statusLive, palette.accentOnSurface),
       RecorderPhase.listening => (
         l10n.recorderListening,
         dark ? EchoColors.jade : EchoColors.jadeDeep,
@@ -417,17 +419,18 @@ final class _WarnBanner extends StatelessWidget {
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     final text = Theme.of(context).textTheme;
+    final palette = context.echo;
     return Container(
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
-        color: EchoColors.recording.withValues(alpha: 0.07),
+        color: palette.accent.withValues(alpha: 0.07),
         borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: EchoColors.recording.withValues(alpha: 0.35)),
+        border: Border.all(color: palette.accent.withValues(alpha: 0.35)),
       ),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Icon(icon, size: 15, color: EchoColors.recording),
+          Icon(icon, size: 15, color: palette.accentOnSurface),
           const SizedBox(width: 10),
           Expanded(
             child: Column(
@@ -623,11 +626,12 @@ final class _LiveClipState extends ConsumerState<_LiveClip> {
     // 已有行（demo 脚本 / 真实识别）则保持「正在实时转写」。
     final liveAsrReady = ref.watch(liveAsrReadyProvider).value ?? true;
     final showUnavailable = !liveAsrReady && visible.isEmpty;
+    final palette = context.echo;
     return Container(
       decoration: BoxDecoration(
-        color: EchoColors.recording.withValues(alpha: 0.06),
+        color: palette.accent.withValues(alpha: 0.06),
         borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: EchoColors.recording.withValues(alpha: 0.45)),
+        border: Border.all(color: palette.accent.withValues(alpha: 0.45)),
       ),
       child: Padding(
         padding: const EdgeInsets.fromLTRB(17, 13, 17, 15),
@@ -645,7 +649,7 @@ final class _LiveClipState extends ConsumerState<_LiveClip> {
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: text.labelMedium?.copyWith(
-                      color: EchoColors.recording,
+                      color: palette.accentOnSurface,
                       fontFamily: EchoFonts.mono,
                       fontFamilyFallback: EchoFonts.monoFallback,
                       fontFeatures: const [FontFeature.tabularFigures()],
@@ -658,12 +662,12 @@ final class _LiveClipState extends ConsumerState<_LiveClip> {
             const SizedBox(height: 6),
             Row(
               children: [
-                Icon(LucideIcons.clock, size: 12, color: EchoColors.recording),
+                Icon(LucideIcons.clock, size: 12, color: palette.accentOnSurface),
                 const SizedBox(width: 5),
                 Text(
                   formatDuration(elapsed),
                   style: text.titleMedium?.copyWith(
-                    color: EchoColors.recording,
+                    color: palette.accentOnSurface,
                     fontWeight: FontWeight.w600,
                     fontFamily: EchoFonts.mono,
                     fontFamilyFallback: EchoFonts.monoFallback,
@@ -810,7 +814,7 @@ class _BlinkingCaretState extends State<_BlinkingCaret> with SingleTickerProvide
       width: 1.5,
       height: 14,
       margin: const EdgeInsets.only(left: 2),
-      color: EchoColors.recording,
+      color: context.echo.accentOnSurface,
     );
     if (reduce) {
       return caret;

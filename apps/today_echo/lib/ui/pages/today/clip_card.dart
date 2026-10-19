@@ -224,7 +224,7 @@ final class _ClipCardState extends ConsumerState<ClipCard> {
                 child: Row(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Icon(LucideIcons.triangleAlert, size: 13, color: EchoColors.recording),
+                    Icon(LucideIcons.triangleAlert, size: 13, color: context.echo.accentOnSurface),
                     const SizedBox(width: 8),
                     Expanded(child: Text(recording.triageNote!, style: text.bodySmall)),
                   ],
@@ -326,7 +326,7 @@ final class _RetryingChip extends StatelessWidget {
   Widget build(BuildContext context) {
     final text = Theme.of(context).textTheme;
     final l10n = AppLocalizations.of(context)!;
-    final color = retrying ? EchoColors.slate : EchoColors.recording;
+    final color = retrying ? EchoColors.slate : context.echo.accentOnSurface;
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 1),
       decoration: BoxDecoration(

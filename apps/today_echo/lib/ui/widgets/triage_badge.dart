@@ -27,10 +27,12 @@ final class TriageBadge extends StatelessWidget {
       TriageStatus.rejected => l10n.statusTrashed,
     };
     // 状态色语义（DESIGN.md §2 / 原型 .st-*）：
-    // 琥珀=录制与主动（pending 也属「需要你动手」），青瓷=确认，青灰=处理中，红=最近删除。
+    // accent=录制与主动（pending 也属「需要你动手」；随主题变体换成琥珀/靛青），
+    // 青瓷=确认，青灰=处理中，红=最近删除。
+    final palette = context.echo;
     final (fg, bg) = switch (status) {
       TriageStatus.processing => (EchoColors.slate, EchoColors.slate.withValues(alpha: 0.13)),
-      TriageStatus.pending => (EchoColors.recording, EchoColors.recording.withValues(alpha: 0.13)),
+      TriageStatus.pending => (palette.accentOnSurface, palette.accent.withValues(alpha: 0.13)),
       TriageStatus.confirmed => (
         Theme.of(context).brightness == Brightness.dark ? EchoColors.jade : EchoColors.jadeDeep,
         EchoColors.jade.withValues(alpha: 0.12),
@@ -51,10 +53,7 @@ final class TriageBadge extends StatelessWidget {
               decoration: BoxDecoration(color: fg, shape: BoxShape.circle),
             ),
             const SizedBox(width: 5),
-            Text(
-              label,
-              style: (small ? text.labelSmall : text.labelSmall)?.copyWith(color: fg),
-            ),
+            Text(label, style: (small ? text.labelSmall : text.labelSmall)?.copyWith(color: fg)),
           ],
         ),
       ),
@@ -62,7 +61,7 @@ final class TriageBadge extends StatelessWidget {
   }
 }
 
-/// 录制中徽标（LiveClip 用，琥珀 + 呼吸点由父级动画实现）。
+/// 录制中徽标（LiveClip 用，accent + 呼吸点由父级动画实现）。
 final class LiveBadge extends StatelessWidget {
   const LiveBadge({super.key});
 
@@ -70,10 +69,11 @@ final class LiveBadge extends StatelessWidget {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
     final text = Theme.of(context).textTheme;
+    final palette = context.echo;
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 1.5),
       decoration: BoxDecoration(
-        color: EchoColors.recording.withValues(alpha: 0.13),
+        color: palette.accent.withValues(alpha: 0.13),
         borderRadius: BorderRadius.circular(6),
       ),
       child: Row(
@@ -82,10 +82,10 @@ final class LiveBadge extends StatelessWidget {
           Container(
             width: 5,
             height: 5,
-            decoration: const BoxDecoration(color: EchoColors.recording, shape: BoxShape.circle),
+            decoration: BoxDecoration(color: palette.accent, shape: BoxShape.circle),
           ),
           const SizedBox(width: 5),
-          Text(l10n.statusLive, style: text.labelSmall?.copyWith(color: EchoColors.recording)),
+          Text(l10n.statusLive, style: text.labelSmall?.copyWith(color: palette.accentOnSurface)),
         ],
       ),
     );

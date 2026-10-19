@@ -17,7 +17,36 @@
 
 ## 2. 色彩系统
 
-唯一定义处：`apps/today_echo/lib/ui/theme/theme.dart` 的 `EchoColors`。
+唯一定义处：`apps/today_echo/lib/ui/theme/theme.dart` 的 `EchoColors`（色值）与 `EchoPalette`（语义 token，按「主色调变体 × 亮暗」解析）。
+
+### 2.0 两套主色调变体（2026-10-19 落码，对齐原型 Tweaks「主色调」）
+
+用户在「设置 → 外观 → 主色调」二选一，选择持久化在 `AppSettings.themeVariant`（`AppThemeVariant.lamp` / `AppThemeVariant.moon`，默认 lamp）：
+
+| 变体 | 强调色族 | 结构色 | 出处 |
+|---|---|---|---|
+| **灯下誊写** `lamp`（默认） | 琥珀 `#E2A75C`（亮色 Ink 档 `#8A5F26`） | 夜墨 `#0D1015` / 暖纸 `#F1EEE8` | 原型 `:root` |
+| **月浸靛青** `moon` | 月色靛青 `#8FAEDC`（亮色 Ink 档 `#3F5C8C`） | 月夜 `#0C1017` / 冷纸 `#EDEFF5` | 原型 `html[data-theme="moon"]` |
+
+- **只换色族，不换版式**：`EchoTheme.light/dark({variant})` 用同一套 `_build`，变体只决定 `EchoPalette` 的 token；亮暗仍跟系统。
+- **页面取色统一走 `EchoPalette`**：`context.echo.accent`（实心/装饰）、`accentOnSurface`（底上的文字/图标：暗色=本色、亮色=Ink 档）、`accentDeep`、`onAccent`（实心底上的文字）、`bg`/`panel`/`surface`/`ink`/`inkMuted`/`hairline`/`line`/`inkBlock`。页面不再直接取 `EchoColors.paper/night/recording` 等结构色。
+- **青瓷/青灰/红不随变体**：它们是状态语义色（监听·确认 / 处理中 / 危险），跨两套变体共享。
+- **HUD 独立窗同样跟随**：`HudWindowContent` 从设置读变体，用 `EchoTheme.dark(variant:)` 建窗（HUD 永远暗色）。
+- 变体差异覆盖：交互主色（`ColorScheme.primary`）、录制与主动操作色、亮暗底与分层、发丝线、录音状态卡的墨黑块。
+
+### 2.0.1 月浸靛青 token（`EchoColors.moon*`）
+
+| Token | 值 | 用途 |
+|---|---|---|
+| `moonAccent` | `#8FAEDC` | 月浸靛青的 accent（录制·主动+交互选中态），对 `moonNight` 8.4:1（原型 `html[data-theme="moon"]` 完全一致） |
+| `moonAccentDeep` | `#7697C9` | 深一档（原型 `--accent-deep`） |
+| `moonAccentInk` | `#3F5C8C` | 亮色文本档（对 `moonPaper` 5.9:1） |
+| `moonOnAccent` | `#101A2C` | 实心 accent 底上的文字（对 accent 约 8:1） |
+| `moonNight` / `moonPanel` / `moonSurface` | `#0C1017` / `#131824` / `#19202B` | 月夜底 / 侧栏分层 / 卡片分层（原型 bg/panel/surface） |
+| `moonInk` / `moonMuted` | `#E8EBF2` / `#A8AEBB` | 暗色正文 / 次要文字（原型 ink/ink2） |
+| `moonLineSoft` / `moonLine` | `#222936` / `#293240` | 暗色发丝线 / 主描边（原型 line-soft/line） |
+| `moonPaper` / `moonPaperInk` / `moonPaperMuted` | `#EDEFF5` / `#171B24` / `#5E6675` | 亮色冷纸底 / 正文 / 次要文字（原型 moon `--paper` 族的暖纸对位；正文与次级均 ≥5:1） |
+| `moonInkBlockDark` / `moonInkBlockLight` | `#101722` / `#1A2433` | 录音状态卡「录音中」墨块底（暗/亮） |
 
 ### 2.1 品牌 / 状态色（亮暗通用，2026-10-14 裁决后）
 
@@ -43,7 +72,7 @@
 | Token | 值 | 用途 |
 |---|---|---|
 | `EchoColors.paper` | `#F1EEE8` | 亮色底：`surface` / `scaffoldBackgroundColor` |
-| `EchoColors.paperInk` | `#1C1B18` | 亮色正文墨色（`onSurface`）；**同时是录音状态卡「录音中」时的墨黑块底色** |
+| `EchoColors.paperInk` | `#1C1B18` | 亮色正文墨色（`onSurface`）；**同时是录音状态卡「录音中」时的墨黑块底色**（现经 `EchoPalette.inkBlock` 提供，月浸靛青变体用 `moonInkBlockLight`） |
 | `EchoColors.paperMuted` | `#6F6B63` | 亮色次要文字（`onSurfaceVariant`） |
 | `EchoColors.paperHairline` | `#1A1C1B18`（10% 墨色） | 亮色发丝线（`outlineVariant` / divider） |
 
@@ -62,15 +91,15 @@
 
 ### 2.4 分层底色（`EchoTheme._build`，已中和 Material You tonal 残留）
 
-`ColorScheme` 的 surfaceContainer 系列已被整体中和为中性灰阶——亮色不发灰、暗色不发紫，分层不再带 Material You 的紫灰 tint（`theme.dart` 注释）。新增 `EchoColors.sidebarLight`（= `paper` 暖纸本体，分层靠描边）与 `EchoColors.sidebarDark`（`#1B1E24`，比夜底略浅半档）：
+`ColorScheme` 的 surfaceContainer 系列已被整体中和为中性灰阶——亮色不发灰、暗色不发紫，分层不再带 Material You 的紫灰 tint（`theme.dart` 注释）。分层与侧栏底色现由 `EchoPalette` 提供（灯下誊写：`panel`=暖纸本体、`surface`=白；月浸靛青：`moonPanel`/`moonSurface`），页面不再直接取单一变体常量：
 
 | 场景 | 亮色 | 暗色 |
 |---|---|---|
-| 卡片（cardTheme） | `Colors.white` | `EchoColors.sidebarDark`（`#1B1E24`） |
-| 宽屏侧栏（`adaptive_scaffold.dart` 直接取 `EchoColors.sidebarLight/Dark`） | 暖纸本体 | `#1B1E24` |
-| `surfaceContainerLowest` | `paper` | `night` |
-| `surfaceContainerLow` | `sidebarLight` | `sidebarDark` |
-| `surfaceContainer` / `High` / `Highest` | `Colors.white` | `sidebarDark` |
+| 卡片（cardTheme） | `palette.surface`（灯下誊写 = `Colors.white`） | `palette.surface`（`#1B212B` / 月浸靛青 `#19202B`） |
+| 宽屏侧栏（`adaptive_scaffold.dart` 取 `context.echo.panel`） | 暖纸本体 / 冷纸本体 | `#141920` / 月浸靛青 `#131824` |
+| `surfaceContainerLowest` | `palette.bg` | `palette.bg` |
+| `surfaceContainerLow` | `palette.panel` | `palette.panel` |
+| `surfaceContainer` / `High` / `Highest` | `palette.surface` | `palette.surface` |
 
 ### 2.7 品牌字体（`EchoFonts`，2026-10-14 引入）
 
@@ -91,7 +120,7 @@
 2. **琥珀 = 交互选中态**（§7.5 裁决，取代旧「靛紫做交互态」）：选中、开关 on 态、滑块/进度、命中高亮都落在琥珀一族；`theme.dart` 已把 `ColorScheme.primary` 显式指向琥珀（亮 `recordingInk` / 暗 `recording`），Material 消费端不再出现紫灰。不做纯装饰。
 3. **绿色仅限青瓷一族**：`jade`/`jadeDeep` 只用于监听·确认·成功语义；其他任何场景不引入绿色（用户 2026-10-14 裁决豁免青瓷）。
 4. **无多色渐变**：进度条、按钮、文字不用渐变；进度强调从头到尾单一琥珀（`model_setup_panel.dart` 的 `_ProgressBar` 填充色）。
-5. 界面元素优先取 `ColorScheme` 语义角色（`surface` / `onSurfaceVariant` / `outlineVariant` / `primaryContainer`…），不要硬编码 hex；硬编码 hex 只允许出现在 `EchoColors` 一处定义里（`theme.dart`，2026-10-16 起 Aurora 删除后为唯一定义处）。
+5. 界面元素优先取 `ColorScheme` 语义角色（`surface` / `onSurfaceVariant` / `outlineVariant` / `primaryContainer`…）与 `context.echo`（`EchoPalette`）的变体感知 token，不要硬编码 hex；硬编码 hex 只允许出现在 `EchoColors` 一处定义里（`theme.dart`，2026-10-16 起 Aurora 删除后为唯一定义处）。需要随主题变体切换的强调色/结构色一律经 `EchoPalette`，不要直接取 `EchoColors.recording` 等单一变体的常量。
 6. **亮色用 Ink 档**：暗色族状态色直接上暖纸底对比度不足，亮色取 `recordingInk`/`jadeDeep`/`slateInk`/`dangerInk`。
 
 
@@ -121,7 +150,7 @@
 
 ### 3.2 宽屏骨架（≥ 840）
 
-- **常驻侧栏**：`AdaptiveScaffold` 左侧 216px 品牌侧栏（中性底色：亮 = 暖纸本体 `EchoColors.sidebarLight`，暗 = `#141920` `EchoColors.sidebarDark`，不用 `surfaceContainerLow` 的紫灰 tint），顶部是品牌区（`audioWaveform` 琥珀图标 + 产品名衬线 w600），下方是**自绘行式导航**（`_SideNavItem`：16px 图标 + 文字同行、行高 ≥ 44、选中 = 浅底圆角胶囊 + 琥珀图标、右侧小号琥珀数字角标，Semantics selected 可达），底部常驻隐私注记（lock 图标 + 两行小字）。不用 `NavigationRail`——其「图标在上 label 在下」的胶囊形态与原型 `.side-nav` 不同。侧栏是常驻主导航，不是手机的旋转。
+- **常驻侧栏**：`AdaptiveScaffold` 左侧 216px 品牌侧栏（中性底色取 `context.echo.panel`：亮 = 暖纸本体，暗 = `#141920` / 月浸靛青 `#131824`，不用 `surfaceContainerLow` 的紫灰 tint），顶部是品牌区（`audioWaveform` accent 图标 + 产品名衬线 w600），下方是**自绘行式导航**（`_SideNavItem`：16px 图标 + 文字同行、行高 ≥ 44、选中 = 浅底圆角胶囊 + accent 图标、右侧小号 accent 数字角标，Semantics selected 可达），底部常驻隐私注记（lock 图标 + 两行小字）。不用 `NavigationRail`——其「图标在上 label 在下」的胶囊形态与原型 `.side-nav` 不同。侧栏是常驻主导航，不是手机的旋转。
 - **内容区单列**：与原型一致，宽屏内容区也是一列、限宽居中——
   - 今日页：内容 `maxWidth: 720`（`PageFrame`），页头一行（衬线日期 22px w600 + 日期切换小箭头 + 状态胶囊 + 总结按钮推到行尾；实现是 `FittedBox.scaleDown > ConstrainedBox(minWidth: 可用宽) > min Row(spaceBetween)`——1× 字号下缩放比为 1 日期不缩小，textScaler 2.0 时整行收缩不溢出；不要用定宽 `SizedBox`（恒定缩小）或 `Spacer`（FittedBox 子级无界约束断言））→ 副标题 → 横幅 → 过滤胶囊 → 内联状态卡 → 时间线（`today_page.dart`）；
   - 搜索页：内容 `maxWidth: 720`，搜索框 → 建议行 / 结果列表（`search_page.dart`）；
@@ -164,12 +193,12 @@
 
 | 状态 | 容器 | 录制点（10px 圆） | 其他 |
 |---|---|---|---|
-| 录音中 | **墨黑块** `EchoColors.paperInk`，无边框，radius 20 | **琥珀** `EchoColors.recording`（`#E2A75C`） | 标题白色 w600；右侧大号计时白色 `headlineSmall` + tabular figures；波形琥珀；按钮底白 12% + 白图标；波形下方右对齐「结束本段」（见下） |
-| 监听中 | 暖纸底 + 描边 | 暖灰常亮（`onSurfaceVariant`） | 波形用主色（琥珀族，亮色 ink 档） |
+| 录音中 | **墨黑块** `palette.inkBlock`（灯下誊写 `#1C1B18` / 月浸靛青 `#101722`），无边框，radius 20 | **accent** `palette.accent`（灯下誊写 `#E2A75C`） | 标题白色 w600；右侧大号计时白色 `headlineSmall` + tabular figures；波形 accent；按钮底白 12% + 白图标；波形下方右对齐「结束本段」（见下） |
+| 监听中 | 暖纸底 + 描边 | 暖灰常亮（`onSurfaceVariant`） | 波形用主色（accent 族，亮色 ink 档） |
 | 已暂停 | 暖纸底 + 描边 | `outlineVariant` | 显示暂停原因（`onSurfaceVariant`） |
 | 已停止 | 暖纸底 + 描边 | `outlineVariant` | — |
 
-波形（`live_waveform.dart`）：48 根 3px 宽、2px 间距的电平条，高 40；录音中 `EchoColors.recording`（琥珀）、监听中 `scheme.primary`（同为琥珀族，亮色取 ink 档）；无人声也保持 4% 低矮基线，让用户确认麦克风在工作。录音中还有「还有 N 段待处理 + 立即处理」的后处理行（白 70% / `onSurfaceVariant` + TextButton）。录制中在波形下方另有独立一行**右对齐**的「结束本段」`TextButton.icon`（14px `square` 图标、`white70`、紧凑密度，Key `card-finish-segment`；收尾当前片段、不打断监听，与 HUD 的同名按钮对齐——HUD 侧两态按钮见 §4.2.1，主窗大开关继续承担「停止监听」）。不放标题行——计时 + 开关是定宽集群，textScaler 2.0 + 360px 窄宽实测右溢出 118px（收紧间距 / 字号补不回），故独立成行右对齐保住不溢出（`recording_status_card_test.dart`、`text_scale_test.dart` 固化）；监听 / 暂停 / 停止态不显示。
+波形（`live_waveform.dart`）：48 根 3px 宽、2px 间距的电平条，高 40；录音中 `palette.accent`（灯下誊写 = 琥珀）、监听中 `scheme.primary`（同为 accent 族，亮色取 ink 档）；无人声也保持 4% 低矮基线，让用户确认麦克风在工作。录音中还有「还有 N 段待处理 + 立即处理」的后处理行（白 70% / `onSurfaceVariant` + TextButton）。录制中在波形下方另有独立一行**右对齐**的「结束本段」`TextButton.icon`（14px `square` 图标、`white70`、紧凑密度，Key `card-finish-segment`；收尾当前片段、不打断监听，与 HUD 的同名按钮对齐——HUD 侧两态按钮见 §4.2.1，主窗大开关继续承担「停止监听」）。不放标题行——计时 + 开关是定宽集群，textScaler 2.0 + 360px 窄宽实测右溢出 118px（收紧间距 / 字号补不回），故独立成行右对齐保住不溢出（`recording_status_card_test.dart`、`text_scale_test.dart` 固化）；监听 / 暂停 / 停止态不显示。
 
 ### 4.2.1 录制 HUD 小窗（`ui/hud/live_hud.dart`，独立窗口形态）
 
@@ -185,7 +214,7 @@
 
 时间线顶部的正在录制片段卡，实时字幕的主呈现处（HUD 只取末尾两行，这里负责完整近况）：
 
-- 容器与结构：琥珀 6% alpha 底 + 45% alpha 琥珀描边、radius 14（`EchoColors.recording`，录制语义见 §2.8）——等宽时钟（tabular figures，文字放大 200% 时先省略、保行不溢出）+ `LiveBadge`（琥珀 13% 底小胶囊 + 5px 琥珀点，`triage_badge.dart`）→ 等宽计时（w600 + tabular）→ 28px `LiveWaveform` → 实时转写行 → 说明行（13px mic 图标 + `onSurfaceVariant` 小字）。
+- 容器与结构：accent 6% alpha 底 + 45% alpha accent 描边、radius 14（`context.echo.accent`，录制语义见 §2.8）——等宽时钟（tabular figures，文字放大 200% 时先省略、保行不溢出）+ `LiveBadge`（accent 13% 底小胶囊 + 5px accent 点，`triage_badge.dart`）→ 等宽计时（w600 + tabular）→ 28px `LiveWaveform` → 实时转写行 → 说明行（13px mic 图标 + `onSurfaceVariant` 小字）。
 - **转写行数上限**：行数随片段时长无上限增长，卡内只显示最近 **6 行**（`maxVisibleLines`，`today_page.dart`；完整文字稿在片段详情页）。HUD 同理只取末尾两行。
 - 转写行（`_LiveTranscriptLine`，原型 TLine）：等宽时间戳（tabular）+ 说话人标签（`surfaceContainerHigh` 底 radius 5、字色取 `speakerPalette` 循环；实时阶段一律「说话人 1」，分离在录完后做）+ 文本；**partial 行用正文色（更亮）+ 末尾闪烁光标**（`_BlinkingCaret`），已定稿行用 `onSurfaceVariant`。
 - 实时字幕模型未安装（老安装未补全）且没有字幕行时，说明行从「实时转写中…」改为补全指引「实时字幕未启用：模型未安装，可在「设置 → 本机语音模型」补全。」（`liveTranscriptUnavailable`）；已有行（真实识别 / Demo 脚本模拟）则保持原说明。
@@ -242,7 +271,7 @@
 
 ## 5. 两套主题：何时亮、何时暗
 
-- **跟系统**：`MaterialApp` 同时注册 `theme: EchoTheme.light()` 与 `darkTheme: EchoTheme.dark()`；`themeMode` 由 `TodayEchoApp` 构造参数传入、默认 `ThemeMode.system`（`apps/today_echo/lib/ui/app.dart`）。`AppSettings` 没有主题字段，App 内不提供手动主题开关，亮暗完全跟随系统设置。
+- **跟系统**：`MaterialApp` 同时注册 `theme: EchoTheme.light(variant:)` 与 `darkTheme: EchoTheme.dark(variant:)`；`themeMode` 由 `TodayEchoApp` 构造参数传入、默认 `ThemeMode.system`（`apps/today_echo/lib/ui/app.dart`）。**主色调变体**（灯下誊写 / 月浸靛青）由用户设置 `AppSettings.themeVariant` 决定（设置 → 外观 → 主色调，见 §2.0）；亮暗本身仍完全跟随系统，App 内不提供亮暗手动开关。
 - **亮色（暖纸灰 `#F1EEE8`）**：白天线下开会、MacBook 常亮桌面的主场景。
 - **暗色（深夜蓝黑 `#14161A`）**：晚上回看「今天干了什么」的场景——产品定位就是「夜里回响成文字」，系统切暗色时 App 自然进入夜色。
 - **例外**：
@@ -293,7 +322,7 @@
 - **实时转写**：「今天」页顶部「正在录制」卡片逐字出现（光标闪烁），静默 3 分钟自动结束转「处理中」；处理中卡片说明「实时 + 整段兜底，本机区分说话人中」。
 - **三分类**：待确认卡片展开文字稿 + 「是正事，参与总结 / 不是正事」双按钮；最近删除带到期倒计时进度条、恢复 / 立即彻底删除。
 - **总结**：待生成（参与片段清单 + 「这次请求发送了什么」面板：✓ 文字稿 ✓ 术语表 ✕ 音频 ✕ 文件路径）→ 三步生成动画 → Markdown 视图 + 可选飞书发布。空态明确「未调用模型」。
-- **设置**：模型档位（低 Paraformer small / 中 SenseVoice 推荐 / 高 Qwen3-ASR 0.6B）、大模型接口（Anthropic Messages 协议端点）、飞书、术语表、保留策略、磁盘阈值、仅充电时后处理、隐私说明常驻。
+- **设置**：模型档位（低 Paraformer small / 中 SenseVoice 推荐 / 高 Qwen3-ASR 0.6B）、大模型接口（Anthropic Messages 协议端点）、飞书、术语表、保留策略、磁盘阈值、仅充电时后处理、外观（主色调：灯下誊写 / 月浸靛青）、隐私说明常驻。
 
 ### 7.4 与 §1–6 现行系统的差异清单（已全部裁决，见 §7.5）
 
@@ -304,7 +333,7 @@
 3. **暗色为默认**：原型默认夜墨底是演示叙事；实现仍按 §5 跟系统，但暗色 token 全面对齐原型（night `#0D1015`、nightInk `#E9E6DD`、nightMuted `#A8ACB4`、分层 surfaceDark `#1B212B`）。
 4. **信息架构五页**：**已落地**——今天/归置/总结/搜索/设置五 tab（`router.dart` BranchIndex），「归置」页承载三分类。
 5. **字体系统**：**已落地**——Noto Serif SC（Regular/SemiBold，衬线）与 JetBrains Mono（3 字重，等宽）资产已注册（`EchoFonts`），标题/总结正文用衬线、时间戳/计时用等宽。
-6. **默认主题漂移（原型工件内部矛盾）**：`index.html` 的 TWEAK_DEFAULTS 写死「月浸靛青」与文档矛盾——原型工件问题，与代码无关，已关闭。
+6. **默认主题漂移（原型工件内部矛盾）**：`index.html` 的 TWEAK_DEFAULTS 写死「月浸靛青」与文档矛盾——原型工件问题，与代码无关，已关闭。**2026-10-19：备选主题「月浸靛青」已正式落码**为用户可选的主色调变体（§2.0），默认仍为灯下誊写。
 
 原型遗留工件问题（不影响代码）：三级灰 `--ink3 #787E88` 对 surface 仅 3.96:1 低于 AA，**代码侧已用提亮档 `nightFaint #8B929E` 落实**；jade/red/slate 的 dim/line token 与月浸靛青换肤不完整仍是原型工件自身的待修项。
 

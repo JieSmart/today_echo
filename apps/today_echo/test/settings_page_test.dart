@@ -282,6 +282,37 @@ void main() {
     });
   });
 
+  group('外观 · 主色调', () {
+    testWidgets('默认选中「灯下誊写」，切换「月浸靛青」后写入设置', (tester) async {
+      final backend = DemoBackend(settingsRepository: _CaptureRepo(saved));
+      await pumpHarness(tester, backend);
+
+      // 两档都在，默认灯下誊写。
+      expect(find.text('灯下誊写'), findsOneWidget);
+      expect(find.text('月浸靛青'), findsOneWidget);
+      expect((await backend.settings.load()).themeVariant, AppThemeVariant.lamp);
+
+      await tester.tap(find.byKey(const Key('theme-moon')));
+      await tester.pumpAndSettle();
+
+      expect(saved.last.themeVariant, AppThemeVariant.moon);
+      expect((await backend.settings.load()).themeVariant, AppThemeVariant.moon);
+    });
+
+    testWidgets('切回「灯下誊写」同样写入设置', (tester) async {
+      final backend = DemoBackend(
+        settingsRepository: _CaptureRepo(saved)
+          ..put(const AppSettings(themeVariant: AppThemeVariant.moon)),
+      );
+      await pumpHarness(tester, backend);
+
+      await tester.tap(find.byKey(const Key('theme-lamp')));
+      await tester.pumpAndSettle();
+
+      expect(saved.last.themeVariant, AppThemeVariant.lamp);
+    });
+  });
+
   testWidgets('开关保存后弹出「已保存」SnackBar 反馈', (tester) async {
     final backend = DemoBackend(settingsRepository: _CaptureRepo(saved));
     await pumpHarness(tester, backend);

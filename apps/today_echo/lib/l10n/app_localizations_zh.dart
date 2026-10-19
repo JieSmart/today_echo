@@ -1058,4 +1058,19 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get onboardingModelLead => '转写在本机完成，需要先把模型下载到这台设备。';
+
+  @override
+  String get sectionAppearance => '外观';
+
+  @override
+  String get themeVariant => '主色调';
+
+  @override
+  String get themeVariantDesc => '换主色调不换版式；亮暗仍跟随系统';
+
+  @override
+  String get themeLamp => '灯下誊写';
+
+  @override
+  String get themeMoon => '月浸靛青';
 }

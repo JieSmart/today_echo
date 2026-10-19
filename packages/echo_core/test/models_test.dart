@@ -233,6 +233,23 @@ void main() {
       expect(s.glossary, ['GLM']);
       expect(s.silenceTimeoutMinutes, 3);
     });
+
+    test('主色调变体：默认灯下誊写，JSON 往返保持所选变体', () {
+      expect(const AppSettings().themeVariant, AppThemeVariant.lamp);
+
+      const moon = AppSettings(themeVariant: AppThemeVariant.moon);
+      final back = AppSettings.fromJson(moon.toJson());
+      expect(back.themeVariant, AppThemeVariant.moon);
+      expect(back.toJson()['themeVariant'], 'moon');
+      expect(back, moon);
+    });
+
+    test('主色调变体：未知字符串回落到灯下誊写（升级/脏数据可读）', () {
+      expect(AppThemeVariant.fromName('aurora'), AppThemeVariant.lamp);
+      expect(AppThemeVariant.fromName(null), AppThemeVariant.lamp);
+      expect(AppThemeVariant.fromName('moon'), AppThemeVariant.moon);
+      expect(AppSettings.fromJson({'themeVariant': 'sepia'}).themeVariant, AppThemeVariant.lamp);
+    });
   });
 
   test('Transcript.plainText 按行拼接', () {
