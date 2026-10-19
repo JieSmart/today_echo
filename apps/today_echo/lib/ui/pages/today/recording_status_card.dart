@@ -49,7 +49,8 @@ final class _RecordingStatusCardState extends ConsumerState<RecordingStatusCard>
   }
 
   Future<void> _toggle(RecorderController controller, RecorderStatus status) async {
-    if (status.phase == RecorderPhase.stopped) {
+    // 暂停态（磁盘 / 权限 / 模型）点按钮是「继续听」，不是先停再开。
+    if (status.phase == RecorderPhase.stopped || status.phase == RecorderPhase.paused) {
       await controller.startListening();
     } else {
       await controller.stopListening();
@@ -126,10 +127,11 @@ final class _RecordingStatusCardState extends ConsumerState<RecordingStatusCard>
                     ),
                   ),
                 const SizedBox(width: 16),
-                // 大开关按钮。
+                // 大开关按钮。暂停态显示「开始监听」图标，与 _toggle 的行为一致。
                 IconButton.filledTonal(
                   key: const Key('toggle-listening'),
-                  tooltip: status.phase == RecorderPhase.stopped
+                  tooltip: status.phase == RecorderPhase.stopped ||
+                          status.phase == RecorderPhase.paused
                       ? l10n.startListening
                       : l10n.stopListening,
                   style: IconButton.styleFrom(
@@ -139,11 +141,13 @@ final class _RecordingStatusCardState extends ConsumerState<RecordingStatusCard>
                   ),
                   onPressed: () => _toggle(controller, status),
                   icon: Icon(
-                    status.phase == RecorderPhase.stopped
+                    status.phase == RecorderPhase.stopped ||
+                            status.phase == RecorderPhase.paused
                         ? LucideIcons.mic
                         : LucideIcons.circleStop,
                     color: recording ? Colors.white : scheme.primary,
-                    semanticLabel: status.phase == RecorderPhase.stopped
+                    semanticLabel: status.phase == RecorderPhase.stopped ||
+                            status.phase == RecorderPhase.paused
                         ? l10n.startListening
                         : l10n.stopListening,
                   ),

@@ -227,6 +227,13 @@ class AppLocalizationsEn extends AppLocalizations {
   String get summaryTime => 'Summary time';
 
   @override
+  String get summaryOnClickTitle => 'Generated only when you tap';
+
+  @override
+  String get summaryOnClickDesc =>
+      'Nothing is generated on a timer, and no text leaves your device unless you ask.';
+
+  @override
   String get glossaryHint => 'Type a term and press enter';
 
   @override
@@ -394,6 +401,20 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get retry => 'Retry';
+
+  @override
+  String processFailed(String reason) {
+    return 'Processing failed: $reason';
+  }
+
+  @override
+  String get unknownError => 'unknown reason';
+
+  @override
+  String get purgeConfirmTitle => 'Delete permanently?';
+
+  @override
+  String get purgeConfirmBody => "This clip's transcript and audio will be gone for good.";
 
   @override
   String get modelsTitle => 'On-device speech models';
@@ -736,6 +757,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get todaySummaryButtonNoCount => 'Summarize today';
 
   @override
+  String get viewDaySummary => 'View this day\'s summary';
+
+  @override
   String todayHeadDate(int month, int day) {
     return '$month/$day';
   }
@@ -767,6 +791,24 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get sumGenerate => 'Generate today\'s summary';
+
+  @override
+  String get sumGenerateForDay => 'Generate this day\'s summary';
+
+  @override
+  String get sumRegenerateConfirmTitle => 'Regenerating replaces the current summary';
+
+  @override
+  String get sumRegenerateConfirmBody => 'The previous version won\'t be kept. Regenerate anyway?';
+
+  @override
+  String get sumSavedDbOnly => 'Local file write failed; content is kept in the database only';
+
+  @override
+  String get sumOnlyTrashedTitle => 'All clips from this day are in Recently Deleted';
+
+  @override
+  String get sumOnlyTrashedBody => 'Nothing to summarize. Restore the clips you need from Sort.';
 
   @override
   String get sumGlossaryNote => 'Your glossary travels with the transcripts to fix proper nouns';
@@ -825,11 +867,11 @@ class AppLocalizationsEn extends AppLocalizations {
   String get denoisePreparing => 'Denoise engine warming up';
 
   @override
-  String get denoiseBannerTitle => 'Denoise engine warming up, recording not started';
+  String get denoiseBannerTitle => 'Denoising runs on-device after each clip';
 
   @override
   String get denoiseBannerBody =>
-      'Nothing is recorded before it\'s ready — no un-denoised audio, usually done in seconds.';
+      'This version denoises each clip after it ends, then transcribes and separates speakers; recording itself is unaffected.';
 
   @override
   String get diskBannerTitle => 'Low disk space, listening paused';
@@ -840,6 +882,47 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get goAdjustThreshold => 'Adjust threshold';
+
+  @override
+  String get micPausedTitle => 'Microphone not allowed, listening not started';
+
+  @override
+  String get micPausedBody => 'Allow microphone access in System Settings, then tap Retry.';
+
+  @override
+  String get modelPausedTitle => 'On-device speech model not ready';
+
+  @override
+  String get modelPausedBody =>
+      'Recording needs a complete model. Finish the download in Speech models, then retry.';
+
+  @override
+  String get goModels => 'Go to models';
+
+  @override
+  String get pausedBannerTitle => 'Listening paused';
+
+  @override
+  String get recheckMicSettings => 'Open System Settings';
+
+  @override
+  String get llmKeyMissingTitle => 'No model configured yet';
+
+  @override
+  String get llmKeyMissingBody =>
+      'Classifying clips and writing summaries both need your own model endpoint. Just enter an API key — address and model are pre-filled.';
+
+  @override
+  String get llmGoConfigure => 'Configure';
+
+  @override
+  String sumPendingClipsTitle(int count) {
+    return '$count clips still need a decision';
+  }
+
+  @override
+  String get sumPendingClipsBody =>
+      "These clips haven't been sorted yet. Only clips you confirm will be included in this day's summary.";
 
   @override
   String get liveTranscribing =>
@@ -885,7 +968,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get privacyFlowLocalDesc =>
-      'Denoise → transcribe → separate speakers, all on this device. Audio never leaves it and expires automatically; classification and summary send text only.';
+      'Denoise → live transcription → speaker separation, all on this device (denoising runs after each clip ends). Audio never leaves it and expires automatically; classification and summary send text only.';
 
   @override
   String get privacyFlowLocalDescCompact =>
@@ -913,7 +996,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get onboardTrashNote =>
-      'Clips judged not-work don\'t vanish — they land in Recently Deleted, recoverable for 30 days. Transcripts and summaries are kept forever; audio expires per your policy.';
+      'Clips judged not-work don\'t vanish — they land in Recently Deleted, recoverable for 30 days by default (1–90 in Settings). Transcripts and summaries are kept forever; audio expires per your policy.';
 
   @override
   String get onboardMinutes => 'Takes about 2 minutes';
@@ -964,7 +1047,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get onboardingTrashNote =>
-      'Clips judged \"not work\" don\'t vanish — they go to Recently Deleted first, reversible within 30 days. Transcripts and summaries are kept; audio is cleaned up per your retention policy.';
+      'Clips judged \"not work\" don\'t vanish — they go to Recently Deleted first, reversible within 30 days by default (1–90 in Settings). Transcripts and summaries are kept; audio is cleaned up per your retention policy.';
 
   @override
   String get onboardingPermIntro =>

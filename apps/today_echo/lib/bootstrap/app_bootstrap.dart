@@ -16,9 +16,11 @@ import 'dart:io';
 
 import 'package:echo_core/echo_core.dart';
 import 'package:echo_data/echo_data.dart';
+import 'package:echo_platform/echo_platform.dart';
 import 'package:echo_speech/echo_speech.dart';
 import 'package:echo_summary/echo_summary.dart';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/widgets.dart' show AppLifecycleListener;
 import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:path/path.dart' as p;
@@ -38,6 +40,7 @@ import '../services/launch_at_login.dart';
 import '../services/pipeline_orchestrator.dart';
 import '../services/recording_engine.dart';
 import '../services/retention_runner.dart';
+import '../services/sleep_guard_watcher.dart';
 import '../services/startup_repair.dart';
 import '../services/summary_assembly.dart';
 import '../services/tiered_speech.dart';
@@ -61,6 +64,7 @@ final class AppAssembly {
     required this.settingsRepository,
     required this.localState,
     this.tray,
+    this.lifecycleListener,
   });
 
   /// 传给 ProviderScope 的全部 override。
@@ -79,6 +83,9 @@ final class AppAssembly {
 
   /// 桌面托盘控制器（仅 macOS 且未关闭桌面外壳时非 null）。
   final TrayController? tray;
+
+  /// Android 的主 isolate 生命周期监听（回前台对账用）；其他平台为 null。
+  final AppLifecycleListener? lifecycleListener;
 }
 
 /// 装配器。
@@ -178,13 +185,8 @@ final class AppBootstrap {
       onError: _logError,
     );
     final summaryController = NotifyingSummaryController(inner: summaryService, notifier: notifier);
-    final scheduler = SummaryScheduler(
-      loadSettings: settingsLoader,
-      onTrigger: (day) => summaryService.generateNow(day),
-      summaries: summaries,
-      onError: _logError,
-    );
-    await scheduler.start();
+    // 总结只在用户点击时发生（产品红线）：这里不再启动每日定时总结。
+    // SummaryScheduler 保留给将来「提醒我总结」的本地通知，但绝不自动调用模型。
 
     // ------------------------------------------------------------------
     // 模型与后处理（sherpa 各实现内部用 Isolate.run，不阻塞主 isolate）
@@ -268,12 +270,13 @@ final class AppBootstrap {
       transcripts: transcripts,
       judge: judgeSegments,
       loadSettings: settingsLoader,
+      trashDays: () => settings.trashRetentionDays,
       onError: _logError,
     );
     final triageActions = RecordingTriageActions(
       recordings: recordings,
-      // 设置模型尚无 trashRetentionDays 字段，先用默认 30 天；字段加入后
-      // 在这里改为从 settingsLoader 读取。
+      // 「最近删除」保留天数从当前设置读取（1–90 天，默认 30）。
+      trashDays: () => settings.trashRetentionDays,
       onError: _logError,
     );
     final trashPurge = TrashPurgeRunner(recordings: recordings, onError: _logError);
@@ -281,6 +284,9 @@ final class AppBootstrap {
     // ------------------------------------------------------------------
     // 触发编排、保留策略、启动修复
     // ------------------------------------------------------------------
+    // 磁盘不足触发过暂停：空间恢复后自动继续监听（桌面端引擎自己会暂停，
+    // Android 由主 isolate 停止，两者都用这个标记判断「值得恢复」）。
+    var pausedForDisk = false;
     final orchestrator = PipelineOrchestrator(
       recorder: recorder,
       pipeline: processor.processPending,
@@ -288,20 +294,30 @@ final class AppBootstrap {
       // 「仅充电时处理」由后处理门控，判定作为其后续步骤自然跟随。
       followUps: [triageRunner.processCompleted],
       powerState: powerState,
-      diskWatchdog: isAndroid
-          ? DiskWatchdog(
-              diskSpace: diskSpace,
-              dataDir: paths.root.path,
-              minFreeBytes: () async => (await settingsLoader()).minFreeSpaceMb * 1024 * 1024,
-              onBelowThreshold: (freeBytes) async {
-                await recorder.stopListening();
-                await notifier.show(
-                  title: '今日回响',
-                  body: '磁盘剩余空间不足（${(freeBytes / 1024 / 1024).round()} MB），已暂停监听',
-                );
-              },
-            )
-          : null,
+      diskWatchdog: DiskWatchdog(
+        diskSpace: diskSpace,
+        dataDir: paths.root.path,
+        minFreeBytes: () async => (await settingsLoader()).minFreeSpaceMb * 1024 * 1024,
+        onBelowThreshold: (freeBytes) async {
+          pausedForDisk = true;
+          if (isAndroid) {
+            await recorder.stopListening();
+          }
+          // 桌面端由引擎在开新片段前自行暂停，这里只负责通知。
+          await notifier.show(
+            title: '今日回响',
+            body: '磁盘剩余空间不足（${(freeBytes / 1024 / 1024).round()} MB），已暂停监听',
+          );
+        },
+        // 空间恢复后自动继续监听：兑现「清理空间后会自动恢复」的承诺。
+        onRecovered: (freeBytes) async {
+          if (!pausedForDisk) {
+            return;
+          }
+          pausedForDisk = false;
+          await recorder.startListening();
+        },
+      ),
       onError: _logError,
     );
     await orchestrator.start();
@@ -316,21 +332,66 @@ final class AppBootstrap {
     unawaited(retention.start());
 
     // 启动修复：修 raw/ 遗留 WAV 并补录缺记录的片段，随后触发一轮后处理。
-    final repairer = StartupRepairer(recordings: recordings, rawDir: paths.raw, onInfo: debugPrint);
+    // Android 前台服务可能正在写盘：跳过最近 2 秒内仍有写入的文件。
+    final repairer = StartupRepairer(
+      recordings: recordings,
+      rawDir: paths.raw,
+      onInfo: debugPrint,
+      minAge: isAndroid ? const Duration(seconds: 2) : Duration.zero,
+    );
     unawaited(repairer.repair().then<void>((_) => processor.processPending()));
 
-    // 监听标记：Android 下次打开 App 时据此自动恢复监听。
+    // 监听标记：跨重启记住「用户上次是否在监听」。
+    // 用户主动停止才写 false；暂停（磁盘/权限/模型）不算主动停止，重启后仍恢复。
     recorder.status.listen((status) {
-      final listening =
-          status.phase == RecorderPhase.listening || status.phase == RecorderPhase.recording;
-      unawaited(localState.writeListeningFlag(listening));
+      switch (status.phase) {
+        case RecorderPhase.listening:
+        case RecorderPhase.recording:
+          unawaited(localState.writeListeningFlag(true));
+        case RecorderPhase.stopped:
+          unawaited(localState.writeListeningFlag(false));
+        case RecorderPhase.paused:
+          break;
+      }
     });
 
-    // Android：上次退出时在监听 → 本次打开 App 自动恢复（Android 14+ 不允许
-    // 开机自启麦克风前台服务，这是官方建议的降级方案）。
-    if (isAndroid && settings.onboardingDone && await localState.readListeningFlag()) {
+    // macOS：产品承诺「常驻自动听」，同样按上次意图恢复；首次安装完成引导后
+    // 由引导页显式开始监听。用户主动停止过（标记 false）就不自作主张。
+    final restoreListening = settings.onboardingDone && await localState.readListeningFlag();
+    if (restoreListening) {
       unawaited(recorder.startListening());
     }
+
+    // Android 运行期对账：服务 isolate 只写 WAV、不落库；主 isolate 在每次
+    // 片段收尾（状态回到 listening）与 App 回前台时补录并触发后处理。
+    AppLifecycleListener? lifecycleListener;
+    void reconcileAndroidRecordings() {
+      if (!isAndroid) {
+        return;
+      }
+      unawaited(
+        repairer.repair().then<void>((repaired) async {
+          if (repaired > 0) {
+            await processor.processPending();
+          }
+        }),
+      );
+    }
+
+    if (isAndroid) {
+      recorder.status.listen((status) {
+        if (status.phase == RecorderPhase.listening) {
+          reconcileAndroidRecordings();
+        }
+      });
+      lifecycleListener = AppLifecycleListener(onResume: reconcileAndroidRecordings);
+    }
+
+    // 录音时阻止系统空闲休眠（产品承诺：只阻止空闲休眠，屏幕照常熄灭）。
+    // macOS 走 IOPMAssertion；其他平台是 Noop。
+    final sleepGuard = SleepGuardWatcher(createSleepGuard(), onError: _logError);
+    unawaited(sleepGuard.observe(recorder.current));
+    recorder.status.listen((status) => unawaited(sleepGuard.observe(status)));
 
     // 设置变化：录音引擎参数变化时重建（或通知服务 isolate 重建）；登录自启同步。
     settingsRepo.watch().listen((next) {
@@ -347,6 +408,8 @@ final class AppBootstrap {
       }
       unawaited(applyLaunchAtLogin(next));
     });
+    // 登录自启不依赖 watch 的初值语义：装配完成后显式应用一次（幂等）。
+    unawaited(applyLaunchAtLogin(settings));
 
     // ------------------------------------------------------------------
     // 桌面外壳（托盘 + 关窗隐藏）
@@ -363,7 +426,9 @@ final class AppBootstrap {
         recorder: recorder,
         onOpenMainWindow: openMainWindow ?? windowManager.show,
         onToggleListening: () async {
-          if (recorder.current.phase == RecorderPhase.stopped) {
+          final phase = recorder.current.phase;
+          // 暂停态点菜单也应是「继续听」，而不是先停一次再点一次。
+          if (phase == RecorderPhase.stopped || phase == RecorderPhase.paused) {
             await recorder.startListening();
           } else {
             await recorder.stopListening();
@@ -402,6 +467,7 @@ final class AppBootstrap {
       permissionGatewayProvider.overrideWithValue(const RealPermissionGateway()),
       audioPlaybackFactoryProvider.overrideWithValue(JustAudioPlayback.new),
       triageActionsProvider.overrideWithValue(triageActions),
+      triageReprocessProvider.overrideWithValue(triageRunner.processCompleted),
     ];
 
     return AppAssembly(
@@ -411,6 +477,7 @@ final class AppBootstrap {
       settingsRepository: settingsRepo,
       localState: localState,
       tray: tray,
+      lifecycleListener: lifecycleListener,
     );
   }
 

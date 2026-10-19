@@ -5,7 +5,7 @@ library;
 
 final class AppSettings {
   const AppSettings({
-    this.silenceTimeoutMinutes = 5,
+    this.silenceTimeoutMinutes = 3,
     this.summaryHour = 22,
     this.summaryMinute = 0,
     this.glossary = const [],

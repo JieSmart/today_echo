@@ -63,7 +63,19 @@ final class MicFrameSource implements AudioFrameSource {
     _decoder.reset();
     final StreamController<Float32List> controller = StreamController<Float32List>();
     _controller = controller;
-    final Stream<Uint8List> raw = await _recorder.startStream(buildConfig(sampleRate: sampleRate));
+    final Stream<Uint8List> raw;
+    try {
+      raw = await _recorder.startStream(buildConfig(sampleRate: sampleRate));
+    } catch (error) {
+      // 启动失败要回滚状态：否则同一引擎再点「开始监听」会抛
+      // 「已在采集中」，用户以为按钮坏了。
+      _running = false;
+      _controller = null;
+      if (!controller.isClosed) {
+        unawaited(controller.close());
+      }
+      rethrow;
+    }
     _subscription = raw.listen(
       (Uint8List bytes) {
         final Float32List samples = _decoder.decode(bytes);

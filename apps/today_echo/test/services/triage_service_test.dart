@@ -307,6 +307,28 @@ void main() {
       expect((await repo.byId('b'))!.triage, TriageStatus.confirmed);
       thrown = null;
     });
+
+    test('判定失败达到上限后停止自动重试', () async {
+      seedCompleted('a');
+      var calls = 0;
+      final runner = SegmentTriageRunner(
+        recordings: repo,
+        transcripts: transcripts,
+        judge: ({required lines, glossary = const []}) async {
+          calls++;
+          throw const SummaryException('API Key 无效');
+        },
+      );
+      // 连续调用 processCompleted（模拟每次启动 / 每段录完 / 插电）：
+      // 最多自动请求 maxAutoTriageAttempts 次，之后不再打接口。
+      for (var i = 0; i < 6; i++) {
+        await runner.processCompleted();
+      }
+      expect(calls, maxAutoTriageAttempts);
+      final parked = await repo.byId('a');
+      expect(parked!.triage, TriageStatus.pending);
+      expect(parked.triageNote, contains('已暂停自动重试'));
+    });
   });
 
   group('TrashPurgeRunner', () {

@@ -226,6 +226,12 @@ class AppLocalizationsZh extends AppLocalizations {
   String get summaryTime => '总结时间';
 
   @override
+  String get summaryOnClickTitle => '只在你点击时生成';
+
+  @override
+  String get summaryOnClickDesc => '不会定时自动生成，也不会在你看不到的时候把文字发出去。';
+
+  @override
   String get glossaryHint => '输入术语并回车添加';
 
   @override
@@ -388,6 +394,20 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get retry => '重试';
+
+  @override
+  String processFailed(String reason) {
+    return '处理失败：$reason';
+  }
+
+  @override
+  String get unknownError => '未知原因';
+
+  @override
+  String get purgeConfirmTitle => '立即彻底删除？';
+
+  @override
+  String get purgeConfirmBody => '这段文字稿与音频会被永久删除，无法恢复。';
 
   @override
   String get modelsTitle => '本机语音模型';
@@ -726,6 +746,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get todaySummaryButtonNoCount => '总结今天';
 
   @override
+  String get viewDaySummary => '看这天的总结';
+
+  @override
   String todayHeadDate(int month, int day) {
     return '$month月$day日';
   }
@@ -757,6 +780,24 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get sumGenerate => '生成本日总结';
+
+  @override
+  String get sumGenerateForDay => '补生成这天的总结';
+
+  @override
+  String get sumRegenerateConfirmTitle => '重新生成会覆盖当前总结';
+
+  @override
+  String get sumRegenerateConfirmBody => '上一版不会保留。确定要重新生成吗？';
+
+  @override
+  String get sumSavedDbOnly => '本地文件写入失败，内容只保存在数据库';
+
+  @override
+  String get sumOnlyTrashedTitle => '这天的片段都在最近删除';
+
+  @override
+  String get sumOnlyTrashedBody => '没有可参与总结的片段。可在「归置」里恢复需要的片段。';
 
   @override
   String get sumGlossaryNote => '术语表会随文字稿一起发送，用来纠正专有名词';
@@ -814,10 +855,10 @@ class AppLocalizationsZh extends AppLocalizations {
   String get denoisePreparing => '降噪引擎就绪中';
 
   @override
-  String get denoiseBannerTitle => '降噪引擎就绪中，暂未开始录音';
+  String get denoiseBannerTitle => '片段录完后会在本机降噪';
 
   @override
-  String get denoiseBannerBody => '就绪前不会录下任何音频——不会录到未降噪的声音，通常几秒内完成。';
+  String get denoiseBannerBody => '当前版本在片段录制结束后统一降噪，再转写与区分说话人；录制过程不受影响。';
 
   @override
   String get diskBannerTitle => '剩余空间不足，监听已暂停';
@@ -827,6 +868,44 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get goAdjustThreshold => '去调整阈值';
+
+  @override
+  String get micPausedTitle => '麦克风未授权，监听未开始';
+
+  @override
+  String get micPausedBody => '到系统设置里允许使用麦克风，然后点「重试」。';
+
+  @override
+  String get modelPausedTitle => '本机语音模型未就绪';
+
+  @override
+  String get modelPausedBody => '模型不完整时无法录音。到「本机语音模型」补全后重试。';
+
+  @override
+  String get goModels => '去模型页';
+
+  @override
+  String get pausedBannerTitle => '监听已暂停';
+
+  @override
+  String get recheckMicSettings => '去系统设置';
+
+  @override
+  String get llmKeyMissingTitle => '还没有配置大模型';
+
+  @override
+  String get llmKeyMissingBody => '判定每段是否正事、生成总结都需要你自己配置的大模型接口。只需填一个 API Key，地址与模型名已预填好。';
+
+  @override
+  String get llmGoConfigure => '去配置';
+
+  @override
+  String sumPendingClipsTitle(int count) {
+    return '有 $count 段还没确认';
+  }
+
+  @override
+  String get sumPendingClipsBody => '这些片段还没归置。确认是正事后，才会参与这天的总结。';
 
   @override
   String get liveTranscribing => '实时转写中 · 连续 3 分钟无人说话将自动结束本段，并裁掉尾部静音';
@@ -867,7 +946,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get privacyFlowAudioOnlyHere => '音频只到这里';
 
   @override
-  String get privacyFlowLocalDesc => '实时降噪 → 实时转写 → 区分说话人，全部在本机完成。音频文件永远保存在本机，到期自动清理；判定与总结只发送文字。';
+  String get privacyFlowLocalDesc => '降噪 → 实时转写 → 区分说话人，全部在本机完成（降噪在片段录完后进行）。音频文件永远保存在本机，到期自动清理；判定与总结只发送文字。';
 
   @override
   String get privacyFlowLocalDescCompact => '降噪 · 转写 · 区分说话人，全部在这台设备上完成；判定与总结只发送文字';
@@ -892,7 +971,7 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get onboardTrashNote =>
-      '被判定「不是正事」的片段不会凭空消失——先进「最近删除」，30 天内随时可反悔。文字稿与总结永久保留，音频按你的保留策略到期自动清理。';
+      '被判定「不是正事」的片段不会凭空消失——先进「最近删除」，默认 30 天内随时可反悔（可在设置里调 1–90 天）。文字稿与总结永久保留，音频按你的保留策略到期自动清理。';
 
   @override
   String get onboardMinutes => '接下来需要 2 分钟';
@@ -941,7 +1020,7 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get onboardingTrashNote =>
-      '被判定「不是正事」的片段不会凭空消失——先进「最近删除」，30 天内随时可反悔。文字稿与总结永久保留，音频按你的保留策略到期自动清理。';
+      '被判定「不是正事」的片段不会凭空消失——先进「最近删除」，默认 30 天内随时可反悔（可在设置里调 1–90 天）。文字稿与总结永久保留，音频按你的保留策略到期自动清理。';
 
   @override
   String get onboardingPermIntro => '只申请必要的权限，随时可以在系统设置里收回。';

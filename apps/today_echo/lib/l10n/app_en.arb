@@ -128,6 +128,8 @@
         }
     },
     "summaryTime": "Summary time",
+    "summaryOnClickTitle": "Generated only when you tap",
+    "summaryOnClickDesc": "Nothing is generated on a timer, and no text leaves your device unless you ask.",
     "glossaryHint": "Type a term and press enter",
     "addTerm": "Add term",
     "delete": "Delete",
@@ -188,6 +190,17 @@
     "loading": "Loading…",
     "loadFailed": "Failed to load",
     "retry": "Retry",
+    "processFailed": "Processing failed: {reason}",
+    "@processFailed": {
+        "placeholders": {
+            "reason": {
+                "type": "String"
+            }
+        }
+    },
+    "unknownError": "unknown reason",
+    "purgeConfirmTitle": "Delete permanently?",
+    "purgeConfirmBody": "This clip's transcript and audio will be gone for good.",
     "modelsTitle": "On-device speech models",
     "tierLow": "Low",
     "tierMedium": "Medium",
@@ -402,6 +415,7 @@
     "todayFilterTrash": "Recently deleted",
     "todaySummaryButton": "Summarize today ({count})",
     "todaySummaryButtonNoCount": "Summarize today",
+    "viewDaySummary": "View this day's summary",
     "todayHeadDate": "{month}/{day}",
     "todaySubConfirmed": "{confirmed} work clips confirmed · {pending} awaiting you · tap a card to expand",
     "todayFilterEmpty": "No clips in this filter yet",
@@ -411,6 +425,12 @@
     "sumWillSend": "The transcripts of the following {count} confirmed work clips will be sent to",
     "sumYourLlmSuffix": " the LLM you configured:",
     "sumGenerate": "Generate today's summary",
+    "sumGenerateForDay": "Generate this day's summary",
+    "sumRegenerateConfirmTitle": "Regenerating replaces the current summary",
+    "sumRegenerateConfirmBody": "The previous version won't be kept. Regenerate anyway?",
+    "sumSavedDbOnly": "Local file write failed; content is kept in the database only",
+    "sumOnlyTrashedTitle": "All clips from this day are in Recently Deleted",
+    "sumOnlyTrashedBody": "Nothing to summarize. Restore the clips you need from Sort.",
     "sumGlossaryNote": "Your glossary travels with the transcripts to fix proper nouns",
     "sumStepAssemble": "Assembling today's transcripts ({count} clips, in order)",
     "sumStepSend": "Sending text to your configured LLM",
@@ -426,11 +446,30 @@
     "sumSavedAt": "Saved locally · {path}",
     "sumRegenerate": "Regenerate",
     "denoisePreparing": "Denoise engine warming up",
-    "denoiseBannerTitle": "Denoise engine warming up, recording not started",
-    "denoiseBannerBody": "Nothing is recorded before it's ready — no un-denoised audio, usually done in seconds.",
+    "denoiseBannerTitle": "Denoising runs on-device after each clip",
+    "denoiseBannerBody": "This version denoises each clip after it ends, then transcribes and separates speakers; recording itself is unaffected.",
     "diskBannerTitle": "Low disk space, listening paused",
     "diskBannerBody": "Recorded content is untouched; transcripts and audio are intact. Listening resumes automatically after you free space or lower the threshold.",
     "goAdjustThreshold": "Adjust threshold",
+    "micPausedTitle": "Microphone not allowed, listening not started",
+    "micPausedBody": "Allow microphone access in System Settings, then tap Retry.",
+    "modelPausedTitle": "On-device speech model not ready",
+    "modelPausedBody": "Recording needs a complete model. Finish the download in Speech models, then retry.",
+    "goModels": "Go to models",
+    "pausedBannerTitle": "Listening paused",
+    "recheckMicSettings": "Open System Settings",
+    "llmKeyMissingTitle": "No model configured yet",
+    "llmKeyMissingBody": "Classifying clips and writing summaries both need your own model endpoint. Just enter an API key — address and model are pre-filled.",
+    "llmGoConfigure": "Configure",
+    "sumPendingClipsTitle": "{count} clips still need a decision",
+    "@sumPendingClipsTitle": {
+        "placeholders": {
+            "count": {
+                "type": "int"
+            }
+        }
+    },
+    "sumPendingClipsBody": "These clips haven't been sorted yet. Only clips you confirm will be included in this day's summary.",
     "liveTranscribing": "Live transcript · auto-ends after 3 quiet minutes, trailing silence trimmed",
     "processingNote": "Transcription done (live + full-pass), separating speakers on-device…",
     "processingNote2": "Then it classifies the clip automatically; failed checks retry, undecided clips stay as maybe.",
@@ -443,7 +482,7 @@
     "privacyFlowMicDesc": "Listens for voice; recording starts on speech, with the previous 5 seconds pre-recorded",
     "privacyFlowLocalTitle": "On this device",
     "privacyFlowAudioOnlyHere": "Audio never leaves here",
-    "privacyFlowLocalDesc": "Denoise → transcribe → separate speakers, all on this device. Audio never leaves it and expires automatically; classification and summary send text only.",
+    "privacyFlowLocalDesc": "Denoise → live transcription → speaker separation, all on this device (denoising runs after each clip ends). Audio never leaves it and expires automatically; classification and summary send text only.",
     "privacyFlowLocalDescCompact": "Denoise, transcribe and separate speakers on this device; classification and summary send text only",
     "privacyFlowOnlyText": "Text only",
     "privacyFlowWhenSummary": "Classification per clip · summary on your tap",
@@ -451,7 +490,7 @@
     "privacyFlowRemoteDesc": "Receives only transcripts and the glossary — no audio, no file paths",
     "privacyDenoisedAudio": "Denoised audio",
     "onboardLead": "A day of sound, echoed into words at night. It listens quietly and keeps only the work.",
-    "onboardTrashNote": "Clips judged not-work don't vanish — they land in Recently Deleted, recoverable for 30 days. Transcripts and summaries are kept forever; audio expires per your policy.",
+    "onboardTrashNote": "Clips judged not-work don't vanish — they land in Recently Deleted, recoverable for 30 days by default (1–90 in Settings). Transcripts and summaries are kept forever; audio expires per your policy.",
     "onboardMinutes": "Takes about 2 minutes",
     "settingsSaved": "Saved",
     "recoverClipAction": "Recover",
@@ -490,7 +529,7 @@
     "privacyReplayOnboarding": "Replay the intro privacy walkthrough",
     "privacyJudgementNote": "Work-judgement also sends text only.",
     "onboardingAppTagline": "A day of sound, echoed into words at night. It listens quietly and keeps only what matters for you.",
-    "onboardingTrashNote": "Clips judged \"not work\" don't vanish — they go to Recently Deleted first, reversible within 30 days. Transcripts and summaries are kept; audio is cleaned up per your retention policy.",
+    "onboardingTrashNote": "Clips judged \"not work\" don't vanish — they go to Recently Deleted first, reversible within 30 days by default (1–90 in Settings). Transcripts and summaries are kept; audio is cleaned up per your retention policy.",
     "onboardingPermIntro": "Only the permissions we need; revoke any of them in system settings at any time.",
     "onboardingPermMicDesc": "For listening for voices. Recording starts only when speech is detected; the 5 seconds before are included",
     "onboardingPermNotifDesc": "Notifies only when a summary is ready, permission is needed, or disk space is low",

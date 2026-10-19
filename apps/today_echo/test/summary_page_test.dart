@@ -88,6 +88,10 @@ void main() {
 
     await tester.tap(find.byKey(const Key('regenerate')));
     await tester.pumpAndSettle();
+    // 重新生成会覆盖上一版：先确认。
+    expect(find.text('重新生成会覆盖当前总结'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('confirm-regenerate')));
+    await tester.pumpAndSettle();
     verify(() => controller.generateNow(any())).called(1);
   });
 
@@ -101,9 +105,13 @@ void main() {
 
     await pumpPage(tester, const SummaryPage(), backend.overrides);
 
-    // demo 种子数据已含今天的总结 → 完成态；点击「重新生成」。
+    // demo 种子数据已含今天的总结 → 完成态；点击「重新生成」并确认覆盖。
     await tester.tap(find.byKey(const Key('regenerate')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('confirm-regenerate')));
+    // 对话框退场后再进入生成态；不能用 pumpAndSettle（生成态有无限转圈）。
     await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
     expect(find.byKey(const Key('sum-steps')), findsOneWidget);
     expect(find.textContaining('组装今天的文字稿'), findsOneWidget);
 
@@ -134,7 +142,7 @@ void main() {
     expect(find.byKey(const Key('back-to-today')), findsOneWidget);
   });
 
-  testWidgets('历史日期只读：切到前一天不显示生成入口（总结只属于今天）', (tester) async {
+  testWidgets('历史日期可以补生成（当晚忘了点也有救）', (tester) async {
     final backend = await onboardedBackend();
     // 昨天播种 confirmed 片段但无总结 → 历史待生成形态。
     final yesterday = DateTime.now().subtract(const Duration(days: 1));
@@ -146,16 +154,12 @@ void main() {
 
     // 日期已切换：不再是今天。
     expect(find.byKey(const Key('summary-markdown')), findsNothing);
-    // 历史日期不给生成按钮（onGenerate 传 null → 无按钮或禁用）。
+    // 历史日期仍可补生成，按钮文案与「今天」区分。
     final generate = find.byKey(const Key('generate-now'));
-    if (generate.evaluate().isNotEmpty) {
-      expect(
-        tester.widget<FilledButton>(generate).onPressed,
-        isNull,
-        reason: '历史日期的生成按钮必须禁用',
-      );
-    }
-    // 也没有「正在生成」三步动画。
+    expect(generate, findsOneWidget);
+    expect(tester.widget<FilledButton>(generate).onPressed, isNotNull);
+    expect(find.text('补生成这天的总结'), findsOneWidget);
+    // 没有「正在生成」三步动画（还没点）。
     expect(find.byKey(const Key('sum-steps')), findsNothing);
   });
 

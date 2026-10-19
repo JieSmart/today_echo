@@ -65,7 +65,13 @@ class ClaudeSummaryGenerator implements SummaryGenerator {
   final String anthropicVersion;
 
   /// 默认 max_tokens（Anthropic 协议必填）。
-  static const int defaultMaxTokens = 8192;
+  ///
+  /// 思考型模型会先消耗 thinking 预算，预算给少了正文可能为空；给足 128000，
+  /// 端点拒绝该上限时自动降级到 [fallbackMaxTokens] 重试一次。
+  static const int defaultMaxTokens = 128000;
+
+  /// 端点不接受 128000 时的降级上限。
+  static const int fallbackMaxTokens = 8192;
 
   /// 默认最大重试次数。
   static const int defaultMaxRetries = 3;
@@ -98,7 +104,7 @@ class ClaudeSummaryGenerator implements SummaryGenerator {
     var attempt = 0;
     while (true) {
       try {
-        return await _completeOnce(system: system, user: user);
+        return await _completeOnceWithBudget(system: system, user: user, budget: maxTokens);
       } on SummaryException catch (error) {
         final retriable = error is _RetriableSummaryException;
         if (!retriable || attempt >= maxRetries) rethrow;
@@ -108,7 +114,30 @@ class ClaudeSummaryGenerator implements SummaryGenerator {
     }
   }
 
-  Future<String> _completeOnce({required String system, required String user}) async {
+  /// 发起一次补全请求：端点拒绝当前 max_tokens 上限时降级重试一次。
+  Future<String> _completeOnceWithBudget({
+    required String system,
+    required String user,
+    required int budget,
+  }) async {
+    try {
+      return await _completeOnce(system: system, user: user, budget: budget);
+    } on SummaryException catch (error) {
+      final rejectedBudget =
+          budget > fallbackMaxTokens &&
+          (error.message.contains('max_tokens') || error.message.contains('max tokens'));
+      if (!rejectedBudget) {
+        rethrow;
+      }
+      return _completeOnce(system: system, user: user, budget: fallbackMaxTokens);
+    }
+  }
+
+  Future<String> _completeOnce({
+    required String system,
+    required String user,
+    required int budget,
+  }) async {
     final uri = _messagesUri();
     Response<String> response;
     try {
@@ -116,7 +145,7 @@ class ClaudeSummaryGenerator implements SummaryGenerator {
         uri.toString(),
         data: {
           'model': config.model,
-          'max_tokens': maxTokens,
+          'max_tokens': budget,
           'temperature': temperature,
           'system': system,
           'messages': [

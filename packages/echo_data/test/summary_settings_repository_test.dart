@@ -87,7 +87,7 @@ void main() {
 
     test('未保存时返回默认设置', () async {
       final s = await repo.load();
-      expect(s.silenceTimeoutMinutes, 5);
+      expect(s.silenceTimeoutMinutes, 3);
       expect(s.summaryHour, 22);
       expect(s.glossary, isEmpty);
     });
@@ -111,7 +111,7 @@ void main() {
       final emitted = <AppSettings>[];
       final sub = repo.watch().listen(emitted.add);
       await pumpEventQueue();
-      expect(emitted.single.silenceTimeoutMinutes, 5);
+      expect(emitted.single.silenceTimeoutMinutes, 3);
 
       await repo.save(const AppSettings(silenceTimeoutMinutes: 2));
       await pumpEventQueue();

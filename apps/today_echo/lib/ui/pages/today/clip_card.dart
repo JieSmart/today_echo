@@ -79,7 +79,10 @@ final class _ClipCardState extends ConsumerState<ClipCard> {
                             recording.triageNote != null)
                           Padding(
                             padding: const EdgeInsets.only(right: 8),
-                            child: _RetryingChip(note: recording.triageNote!),
+                            child: _RetryingChip(
+                              note: recording.triageNote!,
+                              retrying: !recording.triageNote!.contains('已暂停自动重试'),
+                            ),
                           ),
                         TriageBadge(status: recording.triage),
                         const SizedBox(width: 6),
@@ -140,6 +143,37 @@ final class _ClipCardState extends ConsumerState<ClipCard> {
     TextTheme text,
   ) {
     final recording = widget.recording;
+    if (recording.status == ProcessingStatus.failed) {
+      // 失败：给原因和「重试」，不要一直显示「正在区分说话人」。
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Icon(LucideIcons.triangleAlert, size: 14, color: EchoColors.danger),
+              const SizedBox(width: 9),
+              Expanded(
+                child: Text(
+                  l10n.processFailed(recording.error ?? l10n.unknownError),
+                  style: text.bodySmall?.copyWith(color: EchoColors.danger),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          Padding(
+            padding: const EdgeInsets.only(left: 23),
+            child: OutlinedButton.icon(
+              key: const Key('retry-processing'),
+              onPressed: () => ref.read(pipelineControllerProvider).runNow(),
+              icon: const Icon(LucideIcons.refreshCw, size: 12),
+              label: Text(l10n.retry),
+            ),
+          ),
+        ],
+      );
+    }
     if (recording.status != ProcessingStatus.completed) {
       // 处理中：两行说明（原型 .clip-note）。
       return Column(
@@ -228,6 +262,17 @@ final class _ClipCardState extends ConsumerState<ClipCard> {
                     icon: const Icon(LucideIcons.trash2, size: 12),
                     label: Text(l10n.rejectClip),
                   ),
+                  // 自动重试暂停后，用户检查完 Key / 网络可手动重试判定。
+                  if (recording.triageNote?.contains('已暂停自动重试') ?? false)
+                    OutlinedButton.icon(
+                      key: const Key('retry-triage'),
+                      onPressed: () async {
+                        await ref.read(triageActionsProvider).retryTriage(recording.id);
+                        await ref.read(triageReprocessProvider)();
+                      },
+                      icon: const Icon(LucideIcons.refreshCw, size: 12),
+                      label: Text(l10n.retry),
+                    ),
                 ],
               ),
             ],
@@ -266,31 +311,41 @@ final class _ClipCardState extends ConsumerState<ClipCard> {
   }
 }
 
-/// 「重试中」小徽标（判定请求失败自动重试时）。
+/// 「重试中」/「已暂停重试」小徽标（判定请求失败时）。
 final class _RetryingChip extends StatelessWidget {
-  const _RetryingChip({required this.note});
+  const _RetryingChip({required this.note, this.retrying = true});
 
   final String note;
+
+  /// false 表示自动重试已达上限，等用户检查配置。
+  final bool retrying;
 
   @override
   Widget build(BuildContext context) {
     final text = Theme.of(context).textTheme;
+    final color = retrying ? EchoColors.slate : EchoColors.recording;
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 1),
       decoration: BoxDecoration(
-        color: EchoColors.slate.withValues(alpha: 0.13),
+        color: color.withValues(alpha: 0.13),
         borderRadius: BorderRadius.circular(6),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          const SizedBox(
-            width: 10,
-            height: 10,
-            child: CircularProgressIndicator(strokeWidth: 1.6, color: EchoColors.slate),
-          ),
+          if (retrying)
+            const SizedBox(
+              width: 10,
+              height: 10,
+              child: CircularProgressIndicator(strokeWidth: 1.6, color: EchoColors.slate),
+            )
+          else
+            Icon(LucideIcons.circlePause, size: 10, color: color),
           const SizedBox(width: 5),
-          Text('重试中', style: text.labelSmall?.copyWith(color: EchoColors.slate, fontSize: 10.5)),
+          Text(
+            retrying ? '重试中' : '已暂停重试',
+            style: text.labelSmall?.copyWith(color: color, fontSize: 10.5),
+          ),
         ],
       ),
     );

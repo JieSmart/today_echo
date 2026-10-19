@@ -98,6 +98,11 @@ final class AndroidForegroundRecorderProxy implements RecorderController {
   @override
   Future<void> startListening() async {
     if (_listenRequested) {
+      // 暂停态（服务被杀 / 引擎装配失败）再点「开始」：让服务重建引擎，
+      // 而不是直接返回导致用户要点两次。
+      if (_current.phase == RecorderPhase.paused) {
+        _sendData(const {'cmd': 'retryListening'});
+      }
       return;
     }
     _listenRequested = true;
@@ -218,6 +223,13 @@ final class AndroidForegroundRecorderProxy implements RecorderController {
       if (status.phase == RecorderPhase.stopped && _listenRequested) {
         _listenRequested = false;
         _stopService();
+      }
+      // 服务被系统杀死：只收到 paused，主侧仍以为在监听。清掉请求标记，
+      // 用户点一次「开始监听」就能真正重启（而不是先停再开两次）。
+      if (status.phase == RecorderPhase.paused &&
+          (status.pauseReason?.contains('系统终止') ?? false)) {
+        _listenRequested = false;
+        _serviceReady = false;
       }
     }
   }

@@ -18,7 +18,6 @@ import '../../theme/theme.dart';
 import '../../widgets/format.dart';
 import '../../widgets/live_waveform.dart';
 import '../../widgets/page_layout.dart';
-import '../../widgets/triage_badge.dart';
 import 'calendar_panel.dart';
 import 'clip_card.dart';
 import 'recording_status_card.dart';
@@ -36,6 +35,24 @@ final class TodayPage extends ConsumerStatefulWidget {
 
 final class _TodayPageState extends ConsumerState<TodayPage> {
   _TodayFilter _filter = _TodayFilter.all;
+  Timer? _midnightTicker;
+
+  @override
+  void initState() {
+    super.initState();
+    // 跨午夜：App 常驻时「今天」页不能一直停在昨天。
+    _midnightTicker = Timer.periodic(const Duration(minutes: 1), (_) {
+      if (mounted) {
+        ref.read(selectedDayProvider.notifier).rollToTodayIfFollowing();
+      }
+    });
+  }
+
+  @override
+  void dispose() {
+    _midnightTicker?.cancel();
+    super.dispose();
+  }
 
   bool _matches(Recording recording) => switch (_filter) {
     // 「全部」不含最近删除：判为「不是正事」的片段当天时间线不再出现，
@@ -51,9 +68,10 @@ final class _TodayPageState extends ConsumerState<TodayPage> {
     final day = ref.watch(selectedDayProvider);
     final recordingsAsync = ref.watch(recordingsOfDayProvider(day));
     final status = ref.watch(recorderStatusProvider).value ?? RecorderStatus.stopped;
-    final confirmedCount = ref.watch(confirmedCountProvider).value ?? 0;
+    // 计数只算「这一天」：全局累计数会在用几天后与副标题对不上。
+    final confirmedCount = ref.watch(confirmedCountOfDayProvider(day)).value ?? 0;
     final recordings = recordingsAsync.value ?? const <Recording>[];
-    final pendingCount = recordings.where((r) => r.triage == TriageStatus.pending).length;
+    final pendingCount = ref.watch(pendingCountOfDayProvider(day)).value ?? 0;
     // 实时内容（状态胶囊、监听状态卡、正在录制卡）只属于「今天」：
     // 切到历史日期时录音还在后台跑，但页面上不再显示实时元素（原型语义）。
     final isToday = _isToday(day);
@@ -101,17 +119,10 @@ final class _TodayPageState extends ConsumerState<TodayPage> {
         ),
         if (isToday && status.phase == RecorderPhase.paused && status.pauseReason != null) ...[
           const SizedBox(height: 12),
-          _WarnBanner(
-            icon: LucideIcons.hardDrive,
-            title: AppLocalizations.of(context)!.diskBannerTitle,
-            body: AppLocalizations.of(context)!.diskBannerBody,
-            actionLabel: AppLocalizations.of(context)!.goAdjustThreshold,
-            onAction: () => context.push('/settings'),
-          ),
+          _PauseBanner(reason: status.pauseReason!),
         ] else
-          // TODO: 降噪横幅。modelReadyProvider 的 false 语义是「模型未安装」而非
-          // 「降噪引擎正在预热」，直接展示会误导用户去改设置；待契约层提供明确的
-          // preparing 状态后再展示 denoiseBannerTitle / denoiseBannerBody。
+          // 降噪在片段录完后进行（见 PRODUCT.md 录音链路）：没有「降噪预热
+          // 未就绪 / 暂不录音」的等待态，因此这里不展示 denoiseBannerTitle。
           const SizedBox.shrink(),
         const SizedBox(height: 16),
         _FilterChips(selected: _filter, onSelected: (f) => setState(() => _filter = f)),
@@ -261,7 +272,10 @@ final class _TodayHead extends StatelessWidget {
                 ),
                 onPressed: () => context.push('/summary'),
                 child: Text(
-                  confirmedCount > 0
+                  // 历史日期不再写「总结今天」：那天的按钮是看/补生成那天的总结。
+                  !isToday
+                      ? l10n.viewDaySummary
+                      : confirmedCount > 0
                       ? l10n.todaySummaryButton(confirmedCount)
                       : l10n.todaySummaryButtonNoCount,
                 ),
@@ -322,6 +336,62 @@ final class _StatusPill extends StatelessWidget {
           ),
         ],
       ),
+    );
+  }
+}
+
+/// 暂停横幅：按真实原因给不同标题、说明与出口（磁盘 / 权限 / 模型 / 其他）。
+///
+/// 以前所有 paused 都显示「剩余空间不足」，麦克风被拒、模型缺失也会被误报。
+final class _PauseBanner extends ConsumerWidget {
+  const _PauseBanner({required this.reason});
+
+  final String reason;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final l10n = AppLocalizations.of(context)!;
+    final lower = reason.toLowerCase();
+    final isDisk = reason.contains('磁盘') || reason.contains('空间');
+    final isPermission = reason.contains('麦克风') || reason.contains('权限') || lower.contains('permission');
+    final isModel = reason.contains('模型') || reason.contains('降噪') || reason.contains('vad');
+
+    if (isDisk) {
+      return _WarnBanner(
+        icon: LucideIcons.hardDrive,
+        title: l10n.diskBannerTitle,
+        // 产品行为已兑现「自动恢复」，文案与实现一致。
+        body: l10n.diskBannerBody,
+        actionLabel: l10n.goAdjustThreshold,
+        onAction: () => context.push('/settings'),
+      );
+    }
+    if (isPermission) {
+      return _WarnBanner(
+        icon: LucideIcons.micOff,
+        title: l10n.micPausedTitle,
+        // 文案已写明「到系统设置里允许麦克风」：被拒后系统不会再弹框，
+        // 这里给「重试」让用户在设置里打开后立即重开监听。
+        body: l10n.micPausedBody,
+        actionLabel: l10n.retry,
+        onAction: () => ref.read(recorderControllerProvider).startListening(),
+      );
+    }
+    if (isModel) {
+      return _WarnBanner(
+        icon: LucideIcons.cpu,
+        title: l10n.modelPausedTitle,
+        body: l10n.modelPausedBody,
+        actionLabel: l10n.goModels,
+        onAction: () => context.push('/models'),
+      );
+    }
+    return _WarnBanner(
+      icon: LucideIcons.circlePause,
+      title: l10n.pausedBannerTitle,
+      body: reason,
+      actionLabel: l10n.retry,
+      onAction: () => ref.read(recorderControllerProvider).startListening(),
     );
   }
 }

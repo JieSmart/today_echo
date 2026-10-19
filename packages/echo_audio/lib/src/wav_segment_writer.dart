@@ -103,17 +103,55 @@ int findDataChunkOffset(Uint8List bytes) {
 
 /// 修复异常退出遗留的 WAV 文件：按文件实际长度回填 RIFF 与 data 大小。
 ///
+/// 只读写文件头（前 64 KB）：60 分钟片段的 WAV 可达上百 MB，整文件读入
+/// 再写回会让启动修复随录音量线性变慢、内存峰值过高。
 /// 前提是 RIFF/WAVE 魔数与 data 块头完整（WavWriter 打开文件时即写入完整
 /// 头，崩溃遗留的文件满足该前提）；否则抛出 [FormatException]。
 Future<void> repairWav(String path) async {
+  const probeBytes = 64 * 1024;
   final File file = File(path);
-  final Uint8List bytes = await file.readAsBytes();
-  final int dataOffset = findDataChunkOffset(bytes);
-  final int dataSize = (bytes.length - dataOffset) & ~0x1; // 按 2 字节对齐
-  final ByteData view = ByteData.sublistView(bytes);
-  view.setUint32(dataOffset - 4, dataSize, Endian.little);
-  view.setUint32(4, bytes.length - 8, Endian.little);
-  await file.writeAsBytes(bytes, flush: true);
+  // append 是 Dart 里唯一「可读可写且不截断」的打开模式。
+  final RandomAccessFile raf = await file.open(mode: FileMode.append);
+  var closed = false;
+  try {
+    final int length = await raf.length();
+    if (length < 12) {
+      throw const FormatException('不是 RIFF/WAVE 文件');
+    }
+    final int dataOffset;
+    try {
+      await raf.setPosition(0);
+      final Uint8List probe = await raf.read(probeBytes < length ? probeBytes : length);
+      dataOffset = findDataChunkOffset(probe);
+    } on FormatException {
+      // 罕见：头部块特别大，data 块不在前 64 KB 内。退回整文件扫描。
+      await raf.close();
+      closed = true;
+      final Uint8List all = await file.readAsBytes();
+      final int offset = findDataChunkOffset(all);
+      final int size = (all.length - offset) & ~0x1;
+      final ByteData view = ByteData.sublistView(all);
+      view.setUint32(offset - 4, size, Endian.little);
+      view.setUint32(4, all.length - 8, Endian.little);
+      await file.writeAsBytes(all, flush: true);
+      return;
+    }
+    final int dataSize = (length - dataOffset) & ~0x1; // 按 2 字节对齐
+    await raf.setPosition(4);
+    await raf.writeFrom(_uint32(length - 8)); // RIFF 块大小
+    await raf.setPosition(dataOffset - 4);
+    await raf.writeFrom(_uint32(dataSize)); // data 块大小
+    await raf.flush();
+  } finally {
+    if (!closed) {
+      await raf.close();
+    }
+  }
+}
+
+Uint8List _uint32(int value) {
+  final ByteData data = ByteData(4)..setUint32(0, value, Endian.little);
+  return data.buffer.asUint8List();
 }
 
 /// [SegmentWriter] 的 WAV 文件实现。

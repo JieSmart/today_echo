@@ -131,6 +131,7 @@ final class DiskWatchdog {
     required this.dataDir,
     required this.minFreeBytes,
     required this.onBelowThreshold,
+    this.onRecovered,
     this.interval = const Duration(minutes: 1),
   });
 
@@ -146,13 +147,27 @@ final class DiskWatchdog {
   /// 低于阈值时的动作（通常：停止监听 + 通知用户）。
   final Future<void> Function(int freeBytes) onBelowThreshold;
 
+  /// 低于阈值后恢复到阈值以上时的动作（通常：自动继续监听）。
+  ///
+  /// 只在「之前确实触发过 onBelowThreshold」时调用一次，避免正常监听期间
+  /// 每轮都去重启引擎。
+  final Future<void> Function(int freeBytes)? onRecovered;
+
   /// 检查间隔。
   final Duration interval;
 
+  /// 连续多少次高于阈值才恢复（避免复制大文件时短暂回升又下降）。
+  final int recoverStreak = 2;
+
   Timer? _timer;
   var _acting = false;
+  var _below = false;
+  var _aboveStreak = 0;
 
   bool get isRunning => _timer != null;
+
+  /// 当前是否处于「磁盘不足已触发」状态。
+  bool get belowThreshold => _below;
 
   void start() {
     _timer ??= Timer.periodic(interval, (_) => check());
@@ -173,7 +188,18 @@ final class DiskWatchdog {
       final free = await diskSpace.freeBytes(dataDir);
       final threshold = await minFreeBytes();
       if (free < threshold) {
-        await onBelowThreshold(free);
+        _aboveStreak = 0;
+        if (!_below) {
+          _below = true;
+          await onBelowThreshold(free);
+        }
+      } else if (_below) {
+        _aboveStreak++;
+        if (_aboveStreak >= recoverStreak) {
+          _below = false;
+          _aboveStreak = 0;
+          await onRecovered?.call(free);
+        }
       }
     } catch (_) {
       // 查询失败不阻塞录音，等下一轮。

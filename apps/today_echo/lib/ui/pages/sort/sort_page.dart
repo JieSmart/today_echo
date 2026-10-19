@@ -202,6 +202,33 @@ final class _TrashCard extends ConsumerStatefulWidget {
 final class _TrashCardState extends ConsumerState<_TrashCard> {
   bool _showTranscript = false;
 
+  /// 彻底删除不可恢复：先确认再删。
+  Future<void> _confirmPurge(BuildContext context, String recordingId) async {
+    final l10n = AppLocalizations.of(context)!;
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: Text(l10n.purgeConfirmTitle),
+        content: Text(l10n.purgeConfirmBody),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: Text(l10n.cancel),
+          ),
+          TextButton(
+            key: const Key('confirm-purge'),
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            style: TextButton.styleFrom(foregroundColor: EchoColors.danger),
+            child: Text(l10n.deleteClipNow),
+          ),
+        ],
+      ),
+    );
+    if (ok == true) {
+      await ref.read(triageActionsProvider).deleteNow(recordingId);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
@@ -293,7 +320,7 @@ final class _TrashCardState extends ConsumerState<_TrashCard> {
                 ),
                 OutlinedButton.icon(
                   key: const Key('purge-clip'),
-                  onPressed: () => ref.read(triageActionsProvider).deleteNow(recording.id),
+                  onPressed: () => _confirmPurge(context, recording.id),
                   style: OutlinedButton.styleFrom(
                       foregroundColor: scheme.brightness == Brightness.dark
                           ? EchoColors.danger

@@ -112,7 +112,12 @@ final class DailySummaryService implements SummaryController {
     final bodyText = segments.isEmpty
         ? '今天没有录到对话。$feishuNote$fileError'
         : '$dateLabel 的总结已生成$feishuNote$fileError';
-    await _notifier.show(title: title, body: bodyText, payload: filePath);
+    // 通知失败不能把「已生成、已落库」变成「生成失败」。
+    try {
+      await _notifier.show(title: title, body: bodyText, payload: filePath);
+    } catch (error, stackTrace) {
+      _reportError(error, stackTrace);
+    }
     return summary;
   }
 
