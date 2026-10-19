@@ -82,7 +82,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get openMainWindow => '打开主窗口';
 
   @override
-  String get hudTranscriptPlaceholder => '实时转写将在后处理完成后生成';
+  String get hudTranscriptPlaceholder => '检测到人声会自动开始录音，实时字幕随录音显示';
 
   @override
   String get emptyDay => '这一天还没有录音';
@@ -646,6 +646,9 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get statusRetrying => '重试中';
+
+  @override
+  String get statusRetryPaused => '已暂停重试';
 
   @override
   String get sortSubtitle => '录完的每段对话都会自动判定「是不是正事」（只发送文字）：不是的进最近删除，疑似正事的等你确认，肯定的直接参与总结。';

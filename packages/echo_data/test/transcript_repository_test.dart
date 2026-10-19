@@ -1,6 +1,7 @@
 /// 文字稿仓储测试：覆盖保存、检索（LIKE 回退 / FTS trigram / 特殊字符）。
 library;
 
+import 'package:drift/drift.dart' show OrderingTerm;
 import 'package:echo_core/echo_core.dart';
 import 'package:echo_data/echo_data.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -112,6 +113,45 @@ void main() {
       ),
     );
     expect((await repo.byRecording('r1'))!.utterances.single.speaker, 0);
+  });
+
+  test('读取时把非连续簇 id 重排为 1..K（2026-10-19 走查 F5：旧数据治疗）', () async {
+    await recordings.upsert(makeRecording('r2', DateTime(2026)));
+    await repo.save(
+      const Transcript(
+        recordingId: 'r2',
+        utterances: [
+          Utterance(
+            start: Duration(seconds: 10),
+            end: Duration(seconds: 12),
+            text: '乙',
+            speaker: 11,
+          ),
+          Utterance(start: Duration.zero, end: Duration(seconds: 5), text: '甲', speaker: 38),
+          Utterance(start: Duration(seconds: 5), end: Duration(seconds: 9), text: '丙'),
+          Utterance(
+            start: Duration(seconds: 12),
+            end: Duration(seconds: 14),
+            text: '丁',
+            speaker: 38,
+          ),
+        ],
+      ),
+    );
+    final loaded = (await repo.byRecording('r2'))!.utterances;
+    // idx 序首现定号：11→1、38→2；null 不占编号；库里的原始值不改。
+    expect(loaded.map((u) => [u.text, u.speaker]).toList(), const [
+      ['乙', 1],
+      ['甲', 2],
+      ['丙', null],
+      ['丁', 2],
+    ]);
+    final raw =
+        await (db.select(db.utterances)
+              ..where((t) => t.recordingId.equals('r2'))
+              ..orderBy([(t) => OrderingTerm.asc(t.idx)]))
+            .get();
+    expect(raw.map((r) => r.speaker).toList(), [11, 38, null, 38]);
   });
 
   group('search', () {

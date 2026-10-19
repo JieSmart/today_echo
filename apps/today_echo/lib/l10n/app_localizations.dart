@@ -228,7 +228,7 @@ abstract class AppLocalizations {
   /// No description provided for @hudTranscriptPlaceholder.
   ///
   /// In zh, this message translates to:
-  /// **'实时转写将在后处理完成后生成'**
+  /// **'检测到人声会自动开始录音，实时字幕随录音显示'**
   String get hudTranscriptPlaceholder;
 
   /// No description provided for @emptyDay.
@@ -1268,6 +1268,12 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'重试中'**
   String get statusRetrying;
+
+  /// No description provided for @statusRetryPaused.
+  ///
+  /// In zh, this message translates to:
+  /// **'已暂停重试'**
+  String get statusRetryPaused;
 
   /// No description provided for @sortSubtitle.
   ///

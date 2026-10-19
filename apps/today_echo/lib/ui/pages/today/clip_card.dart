@@ -10,6 +10,7 @@ import 'package:go_router/go_router.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../../l10n/app_localizations.dart';
+import '../../../services/triage_service.dart' show isTriageAutoRetrying, isTriageRetryNote;
 import '../../providers/providers.dart';
 import '../../theme/theme.dart';
 import '../../widgets/format.dart';
@@ -76,12 +77,11 @@ final class _ClipCardState extends ConsumerState<ClipCard> {
                           ),
                         ),
                         if (recording.triage == TriageStatus.pending &&
-                            recording.triageNote != null)
+                            isTriageRetryNote(recording.triageNote))
                           Padding(
                             padding: const EdgeInsets.only(right: 8),
                             child: _RetryingChip(
-                              note: recording.triageNote!,
-                              retrying: !recording.triageNote!.contains('已暂停自动重试'),
+                              retrying: isTriageAutoRetrying(recording.triageNote),
                             ),
                           ),
                         TriageBadge(status: recording.triage),
@@ -94,12 +94,16 @@ final class _ClipCardState extends ConsumerState<ClipCard> {
                       ],
                     ),
                     const SizedBox(height: 3),
-                    // 标题回退链：片段标题 → 文字稿首句 → 「处理中」。
-                    // 处理中的片段还没有判定标题，用首句避免只剩一个占位词。
+                    // 标题回退链：片段标题 → 文字稿首句 →（已完成 → 附注或
+                    // 「无文字稿」/ 未完成 → 「处理中」）。处理完成的片段绝不
+                    // 显示「处理中」——纯噪音片段无标题也无文字稿时曾长期
+                    // 误示「处理中」（2026-10-19 第 3 轮走查 F1）。
                     Text(
                       recording.title ??
                           transcriptAsync.value?.utterances.firstOrNull?.text ??
-                          l10n.statusProcessing,
+                          (recording.status == ProcessingStatus.completed
+                              ? (recording.triageNote ?? l10n.noTranscript)
+                              : l10n.statusProcessing),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: text.bodyMedium?.copyWith(fontWeight: FontWeight.w500),
@@ -313,9 +317,7 @@ final class _ClipCardState extends ConsumerState<ClipCard> {
 
 /// 「重试中」/「已暂停重试」小徽标（判定请求失败时）。
 final class _RetryingChip extends StatelessWidget {
-  const _RetryingChip({required this.note, this.retrying = true});
-
-  final String note;
+  const _RetryingChip({required this.retrying});
 
   /// false 表示自动重试已达上限，等用户检查配置。
   final bool retrying;
@@ -323,6 +325,7 @@ final class _RetryingChip extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final text = Theme.of(context).textTheme;
+    final l10n = AppLocalizations.of(context)!;
     final color = retrying ? EchoColors.slate : EchoColors.recording;
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 1),
@@ -343,7 +346,7 @@ final class _RetryingChip extends StatelessWidget {
             Icon(LucideIcons.circlePause, size: 10, color: color),
           const SizedBox(width: 5),
           Text(
-            retrying ? '重试中' : '已暂停重试',
+            retrying ? l10n.statusRetrying : l10n.statusRetryPaused,
             style: text.labelSmall?.copyWith(color: color, fontSize: 10.5),
           ),
         ],
@@ -371,11 +374,14 @@ final class _TranscriptLine extends StatelessWidget {
   Widget build(BuildContext context) {
     final text = Theme.of(context).textTheme;
     final scheme = Theme.of(context).colorScheme;
+    final l10n = AppLocalizations.of(context)!;
     final at = startedAt.add(line.start);
     final speaker = line.speaker;
+    // 编号已重排为连续 1..K，取模循环五色即可；旧代码的 clamp 会让 6 号以上
+    // 全部撞同一个颜色（2026-10-19 第 3 轮走查 F5）。
     final speakerColor = speaker == null
         ? scheme.onSurfaceVariant
-        : _speakerColors[(speaker - 1).clamp(0, 4) % 5];
+        : _speakerColors[(speaker - 1) % _speakerColors.length];
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 3),
       child: Row(
@@ -399,7 +405,7 @@ final class _TranscriptLine extends StatelessWidget {
                 borderRadius: BorderRadius.circular(5),
               ),
               child: Text(
-                '说话人 $speaker',
+                l10n.speakerLabel(speaker),
                 style: text.labelSmall?.copyWith(color: speakerColor, fontSize: 10.5),
               ),
             ),

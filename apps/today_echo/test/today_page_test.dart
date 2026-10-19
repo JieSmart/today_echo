@@ -6,6 +6,7 @@ import 'package:echo_core/echo_core.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'package:today_echo/services/triage_service.dart' show triageRetryExhaustedNote;
 import 'package:today_echo/ui/demo/demo.dart';
 import 'package:today_echo/ui/pages/today/today_page.dart';
 import 'package:today_echo/ui/providers/providers.dart';
@@ -266,6 +267,56 @@ void main() {
     await tester.tap(find.text('判定重试中的片段'));
     await tester.pump(const Duration(milliseconds: 300));
     expect(find.textContaining('自动重试中'), findsOneWidget);
+  });
+
+  testWidgets('重试达上限的附注显示「已暂停重试」而非「重试中」', (tester) async {
+    _tallWindow(tester);
+    final backend = DemoBackend();
+    backend.recordings.put(
+      Recording(
+        id: 'retry-exhausted',
+        startedAt: DateTime.now().subtract(const Duration(hours: 2)),
+        duration: const Duration(minutes: 1),
+        status: ProcessingStatus.completed,
+        rawPath: '/demo/retry-exhausted.wav',
+        triage: TriageStatus.pending,
+        triageNote: triageRetryExhaustedNote,
+        title: '判定重试到上限的片段',
+      ),
+    );
+    await pumpPageNoSettle(tester, const TodayPage(), backend.overrides);
+    await tester.pump(const Duration(milliseconds: 100));
+
+    expect(find.text('已暂停重试'), findsOneWidget);
+    expect(find.text('重试中'), findsNothing);
+  });
+
+  testWidgets('非重试语义的附注不显示重试徽标；无文字稿已完成片段标题显示附注而非「处理中」', (tester) async {
+    _tallWindow(tester);
+    final backend = DemoBackend();
+    // 2026-10-19 第 3 轮走查 F1/F3：纯噪音片段（无标题、无文字稿、附注为
+    // 「未获得文字稿…」）曾同时误示「处理中」标题与「重试中」转圈徽标。
+    backend.recordings.put(
+      Recording(
+        id: 'no-transcript-1',
+        startedAt: DateTime.now().subtract(const Duration(hours: 1)),
+        duration: const Duration(seconds: 13),
+        status: ProcessingStatus.completed,
+        rawPath: '/demo/no-transcript-1.wav',
+        triage: TriageStatus.pending,
+        triageNote: '未获得文字稿，无法自动判定，请人工确认',
+      ),
+    );
+    await pumpPageNoSettle(tester, const TodayPage(), backend.overrides);
+    await tester.pump(const Duration(milliseconds: 100));
+
+    // 折叠卡标题位显示附注（本卡唯一会出现这段文字的地方）——
+    // 若回退到「处理中」，这行就找不到。种子数据里其他处理中片段的
+    // 「处理中」徽标属正常显示，不做全局排除断言。
+    expect(find.textContaining('未获得文字稿'), findsOneWidget);
+    // 非重试族附注不挂重试徽标。
+    expect(find.text('重试中'), findsNothing);
+    expect(find.text('已暂停重试'), findsNothing);
   });
 
   testWidgets('展开后再点卡片头部收起：转写行消失', (tester) async {
