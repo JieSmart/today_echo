@@ -1,10 +1,12 @@
 /// App 级集成测试：onboarding 门控、今日 → 片段详情跳转。
 library;
 
+import 'package:echo_core/echo_core.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:today_echo/ui/demo/demo.dart';
+import 'package:today_echo/ui/theme/theme.dart';
 
 import 'helpers.dart';
 
@@ -47,5 +49,32 @@ void main() {
     await tester.tap(find.textContaining('09:00 – 09:03'));
     await tester.pumpAndSettle();
     expect(find.text('今天的站会先过一遍进展。'), findsOneWidget);
+  });
+
+  testWidgets('设置里的主色调选择贯穿到整个 App 主题', (tester) async {
+    setWindowSize(tester, const Size(1280, 900));
+    final backend = await onboardedBackend();
+    await pumpApp(tester, backend);
+
+    // 默认灯下誊写：MaterialApp 主题扩展解析出 lamp，强调色是琥珀。
+    final lampContext = tester.element(find.byType(Scaffold).first);
+    var palette = EchoPalette.of(lampContext);
+    expect(palette.variant, AppThemeVariant.lamp);
+    expect(palette.accent, EchoColors.recording);
+
+    // 切换设置后 MaterialApp 重建：整棵树（含侧栏、卡片）改用月浸靛青 token。
+    await backend.settings.save(
+      (await backend.settings.load()).copyWith(themeVariant: AppThemeVariant.moon),
+    );
+    await tester.pumpAndSettle();
+
+    final moonContext = tester.element(find.byType(Scaffold).first);
+    palette = EchoPalette.of(moonContext);
+    expect(palette.variant, AppThemeVariant.moon);
+    expect(palette.accent, EchoColors.moonAccent);
+    expect(Theme.of(moonContext).colorScheme.primary, EchoColors.moonAccentInk);
+
+    await backend.recorder.dispose();
+    await tester.pump();
   });
 }

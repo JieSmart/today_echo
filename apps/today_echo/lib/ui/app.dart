@@ -56,13 +56,14 @@ final class TodayEchoApp extends ConsumerWidget {
         ];
         final supportedLocales = const [Locale('zh'), Locale('en')];
         final locale =
-            this.locale ??
-            (settings.followSystemLocale ? null : Locale(settings.languageTag));
+            this.locale ?? (settings.followSystemLocale ? null : Locale(settings.languageTag));
+        // 主色调变体来自设置（灯下誊写 / 月浸靛青），亮暗仍跟 [themeMode]。
+        final variant = settings.themeVariant;
 
         if (!settings.onboardingDone) {
           return MaterialApp(
-            theme: EchoTheme.light(),
-            darkTheme: EchoTheme.dark(),
+            theme: EchoTheme.light(variant: variant),
+            darkTheme: EchoTheme.dark(variant: variant),
             themeMode: themeMode,
             locale: locale,
             supportedLocales: supportedLocales,
@@ -73,8 +74,8 @@ final class TodayEchoApp extends ConsumerWidget {
         }
 
         return MaterialApp.router(
-          theme: EchoTheme.light(),
-          darkTheme: EchoTheme.dark(),
+          theme: EchoTheme.light(variant: variant),
+          darkTheme: EchoTheme.dark(variant: variant),
           themeMode: themeMode,
           locale: locale,
           supportedLocales: supportedLocales,

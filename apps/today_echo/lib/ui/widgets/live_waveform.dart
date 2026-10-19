@@ -1,7 +1,7 @@
 /// 录音状态卡里的实时电平波形：订阅引擎的电平流，滚动显示最近几秒的声音起伏。
 ///
 /// - 监听中 / 录音中显示；停止 / 暂停时隐藏；
-/// - 监听中用主色（琥珀 seed 派生），录音中用录制档琥珀（EchoColors.recording）；
+/// - 监听中用主色（accent seed 派生），录音中用录制档 accent（EchoPalette.accent）；
 /// - 无人声时也保持一条低矮的基线，让用户确认麦克风在工作。
 library;
 
@@ -13,7 +13,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../providers/providers.dart';
 import '../theme/theme.dart';
-
 
 /// 实时电平波形。
 final class LiveWaveform extends ConsumerStatefulWidget {
@@ -49,7 +48,8 @@ final class _LiveWaveformState extends ConsumerState<LiveWaveform> {
   }
 
   /// 电平流就绪后订阅；未就绪 / 已失效时清空波形。
-  void _syncSubscription(Stream<double>? stream) {    _subscription?.cancel();
+  void _syncSubscription(Stream<double>? stream) {
+    _subscription?.cancel();
     _subscription = null;
     if (stream == null) {
       if (_levels.any((l) => l != 0)) {
@@ -73,10 +73,9 @@ final class _LiveWaveformState extends ConsumerState<LiveWaveform> {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    final phase =
-        ref.watch(recorderStatusProvider).value?.phase ?? RecorderPhase.stopped;    final visible =
-        phase == RecorderPhase.listening || phase == RecorderPhase.recording;
-    final color = phase == RecorderPhase.recording ? EchoColors.recording : scheme.primary;
+    final phase = ref.watch(recorderStatusProvider).value?.phase ?? RecorderPhase.stopped;
+    final visible = phase == RecorderPhase.listening || phase == RecorderPhase.recording;
+    final color = phase == RecorderPhase.recording ? context.echo.accent : scheme.primary;
 
     if (!visible) {
       return const SizedBox.shrink();

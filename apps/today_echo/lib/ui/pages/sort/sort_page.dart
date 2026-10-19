@@ -97,6 +97,7 @@ final class _TabButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
+    final accent = context.echo.accentOnSurface;
     return GestureDetector(
       onTap: onTap,
       behavior: HitTestBehavior.opaque,
@@ -116,10 +117,8 @@ final class _TabButton extends StatelessWidget {
                 const SizedBox(width: 5),
                 Text(
                   '$count',
-                  style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                    color: EchoColors.recording,
-                    fontFeatures: const [FontFeature.tabularFigures()],
-                  ),
+                  style: Theme.of(context).textTheme.labelSmall
+                      ?.copyWith(color: accent, fontFeatures: const [FontFeature.tabularFigures()]),
                 ),
               ],
             ],
@@ -130,7 +129,7 @@ final class _TabButton extends StatelessWidget {
             height: 2,
             width: 40,
             decoration: BoxDecoration(
-              color: selected ? EchoColors.recording : Colors.transparent,
+              color: selected ? accent : Colors.transparent,
               borderRadius: BorderRadius.circular(2),
             ),
           ),

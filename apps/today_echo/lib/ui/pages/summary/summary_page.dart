@@ -174,15 +174,16 @@ final class _LlmKeyHint extends ConsumerWidget {
     }
     final l10n = context.l10n;
     final scheme = Theme.of(context).colorScheme;
+    final palette = context.echo;
     return Padding(
       padding: const EdgeInsets.only(bottom: 12),
       child: Container(
         key: const Key('llm-key-hint'),
         padding: const EdgeInsets.all(14),
         decoration: BoxDecoration(
-          color: EchoColors.recording.withValues(alpha: 0.07),
+          color: palette.accent.withValues(alpha: 0.07),
           borderRadius: BorderRadius.circular(12),
-          border: Border.all(color: EchoColors.recording.withValues(alpha: 0.35)),
+          border: Border.all(color: palette.accent.withValues(alpha: 0.35)),
         ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -416,8 +417,8 @@ final class _PendingBody extends ConsumerWidget {
               key: const Key('generate-now'),
               onPressed: onGenerate,
               style: FilledButton.styleFrom(
-                backgroundColor: EchoColors.recording,
-                foregroundColor: Colors.black87,
+                backgroundColor: context.echo.accent,
+                foregroundColor: context.echo.onAccent,
               ),
               icon: const Icon(LucideIcons.feather, size: 14),
               label: Text(isToday ? l10n.sumGenerate : l10n.sumGenerateForDay),
@@ -456,9 +457,8 @@ final class _GeneratingSteps extends StatelessWidget {
     final l10n = context.l10n;
     final text = Theme.of(context).textTheme;
     final scheme = Theme.of(context).colorScheme;
-    final jade = Theme.of(context).brightness == Brightness.dark
-        ? EchoColors.jade
-        : EchoColors.jadeDeep;
+    final palette = context.echo;
+    final jade = palette.isDark ? EchoColors.jade : EchoColors.jadeDeep;
 
     Widget stepRow({required int index}) {
       final done = step > index;
@@ -479,7 +479,7 @@ final class _GeneratingSteps extends StatelessWidget {
               decoration: BoxDecoration(
                 shape: BoxShape.circle,
                 border: Border.all(
-                  color: done ? jade : (running ? EchoColors.recording : scheme.outlineVariant),
+                  color: done ? jade : (running ? palette.accentOnSurface : scheme.outlineVariant),
                   width: 1.5,
                 ),
               ),
@@ -772,9 +772,7 @@ final class _PrivacyPanel extends ConsumerWidget {
     final text = Theme.of(context).textTheme;
     final scheme = Theme.of(context).colorScheme;
     final settings = ref.watch(settingsProvider).value ?? const AppSettings();
-    final jade = Theme.of(context).brightness == Brightness.dark
-        ? EchoColors.jade
-        : EchoColors.jadeDeep;
+    final jade = context.echo.isDark ? EchoColors.jade : EchoColors.jadeDeep;
 
     // 字数统计：逐段取文字稿，累计 utterance 文本长度。
     var words = 0;

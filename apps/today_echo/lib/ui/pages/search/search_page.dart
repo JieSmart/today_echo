@@ -61,9 +61,9 @@ final class _SearchPageState extends ConsumerState<SearchPage> {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
     final scheme = Theme.of(context).colorScheme;
-    final dark = Theme.of(context).brightness == Brightness.dark;
+    final palette = context.echo;
 
-    // 一体化胶囊搜索框（原型 .searchbox）：大圆角、描边、聚焦琥珀描边、
+    // 一体化胶囊搜索框（原型 .searchbox）：大圆角、描边、聚焦 accent 描边、
     // 前置搜索图标，无浮动 label。
     final field = TextField(
       key: const Key('search-field'),
@@ -75,19 +75,19 @@ final class _SearchPageState extends ConsumerState<SearchPage> {
         prefixIconColor: scheme.onSurfaceVariant,
         isDense: true,
         filled: true,
-        fillColor: dark ? EchoColors.night : Colors.white,
+        fillColor: palette.isDark ? palette.bg : palette.surface,
         contentPadding: const EdgeInsets.symmetric(horizontal: 15, vertical: 13),
         border: OutlineInputBorder(
           borderRadius: BorderRadius.circular(12),
-          borderSide: BorderSide(color: dark ? EchoColors.line : scheme.outlineVariant),
+          borderSide: BorderSide(color: palette.isDark ? palette.line : scheme.outlineVariant),
         ),
         enabledBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(12),
-          borderSide: BorderSide(color: dark ? EchoColors.line : scheme.outlineVariant),
+          borderSide: BorderSide(color: palette.isDark ? palette.line : scheme.outlineVariant),
         ),
         focusedBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(12),
-          borderSide: const BorderSide(color: EchoColors.recording),
+          borderSide: BorderSide(color: palette.accent),
         ),
       ),
       onChanged: _onChanged,
@@ -106,9 +106,8 @@ final class _SearchPageState extends ConsumerState<SearchPage> {
           children: [
             Text(
               l10n.searchTryLabel,
-              style: Theme.of(
-                context,
-              ).textTheme.labelSmall?.copyWith(color: scheme.onSurfaceVariant),
+              style: Theme.of(context).textTheme.labelSmall
+                  ?.copyWith(color: scheme.onSurfaceVariant),
             ),
             for (final term in l10n.searchSuggestions.split(RegExp('[、,]')))
               _SuggestionChip(label: term, onTap: () => _applySuggestion(term)),
@@ -163,9 +162,7 @@ final class _SuggestionChip extends StatelessWidget {
           ),
           child: Text(
             label,
-            style: Theme.of(
-              context,
-            ).textTheme.labelSmall?.copyWith(color: scheme.onSurfaceVariant),
+            style: Theme.of(context).textTheme.labelSmall?.copyWith(color: scheme.onSurfaceVariant),
           ),
         ),
       ),
@@ -312,16 +309,12 @@ final class _ClipHitCardState extends ConsumerState<_ClipHitCard> {
     final recording = widget.clip.recording;
     final hits = widget.clip.entries;
     final transcript = ref.watch(transcriptProvider(recording.id)).value;
-    final speakers = transcript?.utterances
-        .map((u) => u.speaker)
-        .whereType<int>()
-        .toSet()
-        .length;
+    final speakers = transcript?.utterances.map((u) => u.speaker).whereType<int>().toSet().length;
     final title =
-        recording.title ?? transcript?.utterances.firstOrNull?.text ?? hits.first.hit.utterance.text;
-    final amber = Theme.of(context).brightness == Brightness.dark
-        ? EchoColors.recording
-        : EchoColors.recordingInk;
+        recording.title ??
+        transcript?.utterances.firstOrNull?.text ??
+        hits.first.hit.utterance.text;
+    final amber = context.echo.accentOnSurface;
     final shown = _expanded ? hits : hits.take(_previewCount);
 
     return Container(
@@ -392,8 +385,7 @@ final class _ClipHitCardState extends ConsumerState<_ClipHitCard> {
             Material(
               color: Colors.transparent,
               child: InkWell(
-                onTap: () =>
-                    _openSegment(context, entry.hit.utterance.start.inMilliseconds),
+                onTap: () => _openSegment(context, entry.hit.utterance.start.inMilliseconds),
                 child: Container(
                   padding: const EdgeInsets.fromLTRB(14, 8, 14, 8),
                   decoration: BoxDecoration(
@@ -420,7 +412,10 @@ final class _ClipHitCardState extends ConsumerState<_ClipHitCard> {
                       ),
                       const SizedBox(width: 10),
                       Expanded(
-                        child: _HighlightedText(text: entry.hit.utterance.text, query: widget.query),
+                        child: _HighlightedText(
+                          text: entry.hit.utterance.text,
+                          query: widget.query,
+                        ),
                       ),
                     ],
                   ),
@@ -456,12 +451,12 @@ final class _HighlightedText extends StatelessWidget {
   Widget build(BuildContext context) {
     final lowerText = text.toLowerCase();
     final lowerQuery = query.toLowerCase();
-    // 命中高亮（原型 mark）：琥珀淡底 + 琥珀字加粗，不再用主色纯字。
-    final dark = Theme.of(context).brightness == Brightness.dark;
+    // 命中高亮（原型 mark）：accent 淡底 + accent 字加粗，不再用主色纯字。
+    final palette = context.echo;
     final highlightStyle = TextStyle(
-      color: dark ? EchoColors.recording : EchoColors.recordingInk,
+      color: palette.accentOnSurface,
       fontWeight: FontWeight.bold,
-      backgroundColor: EchoColors.recording.withValues(alpha: dark ? 0.28 : 0.18),
+      backgroundColor: palette.accent.withValues(alpha: palette.isDark ? 0.28 : 0.18),
     );
     final spans = <TextSpan>[];
     var start = 0;
@@ -474,12 +469,7 @@ final class _HighlightedText extends StatelessWidget {
       if (index > start) {
         spans.add(TextSpan(text: text.substring(start, index)));
       }
-      spans.add(
-        TextSpan(
-          text: text.substring(index, index + query.length),
-          style: highlightStyle,
-        ),
-      );
+      spans.add(TextSpan(text: text.substring(index, index + query.length), style: highlightStyle));
       start = index + query.length;
     }
     return RichText(

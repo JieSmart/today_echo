@@ -541,5 +541,10 @@
     "onboardingStepAuth": "Permissions",
     "onboardingStepModel": "Model download",
     "onboardingModelHeadline": "Download the transcription model",
-    "onboardingModelLead": "Transcription happens on this device — the model needs to be downloaded first."
+    "onboardingModelLead": "Transcription happens on this device — the model needs to be downloaded first.",
+    "sectionAppearance": "Appearance",
+    "themeVariant": "Accent theme",
+    "themeVariantDesc": "Changes the accent, not the layout; light/dark still follows the system",
+    "themeLamp": "Lamplight",
+    "themeMoon": "Moonlit Indigo"
 }

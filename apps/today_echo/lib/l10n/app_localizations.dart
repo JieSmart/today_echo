@@ -2018,6 +2018,36 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'转写在本机完成，需要先把模型下载到这台设备。'**
   String get onboardingModelLead;
+
+  /// No description provided for @sectionAppearance.
+  ///
+  /// In zh, this message translates to:
+  /// **'外观'**
+  String get sectionAppearance;
+
+  /// No description provided for @themeVariant.
+  ///
+  /// In zh, this message translates to:
+  /// **'主色调'**
+  String get themeVariant;
+
+  /// No description provided for @themeVariantDesc.
+  ///
+  /// In zh, this message translates to:
+  /// **'换主色调不换版式；亮暗仍跟随系统'**
+  String get themeVariantDesc;
+
+  /// No description provided for @themeLamp.
+  ///
+  /// In zh, this message translates to:
+  /// **'灯下誊写'**
+  String get themeLamp;
+
+  /// No description provided for @themeMoon.
+  ///
+  /// In zh, this message translates to:
+  /// **'月浸靛青'**
+  String get themeMoon;
 }
 
 class _AppLocalizationsDelegate extends LocalizationsDelegate<AppLocalizations> {

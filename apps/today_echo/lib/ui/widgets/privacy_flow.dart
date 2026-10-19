@@ -27,31 +27,27 @@ final class PrivacyFlowWidget extends StatelessWidget {
     final tinyStyle = text.labelSmall?.copyWith(color: muted) ?? const TextStyle(fontSize: 10);
 
     // 节点本体（不自带 Expanded；是否拉伸由版式决定）。
-    Widget node({
-      required Widget title,
-      required String desc,
-      Color? borderColor,
-      Color? tint,
-    }) => Container(
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-      decoration: BoxDecoration(
-        color: tint ?? scheme.surfaceContainerLow,
-        borderRadius: BorderRadius.circular(13),
-        border: Border.all(color: borderColor ?? scheme.outlineVariant),
-      ),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          DefaultTextStyle.merge(
-            style: text.labelLarge?.copyWith(fontWeight: FontWeight.w500),
-            child: title,
+    Widget node({required Widget title, required String desc, Color? borderColor, Color? tint}) =>
+        Container(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+          decoration: BoxDecoration(
+            color: tint ?? scheme.surfaceContainerLow,
+            borderRadius: BorderRadius.circular(13),
+            border: Border.all(color: borderColor ?? scheme.outlineVariant),
           ),
-          const SizedBox(height: 4),
-          Text(desc, style: text.bodySmall?.copyWith(color: muted, height: 1.65)),
-        ],
-      ),
-    );
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              DefaultTextStyle.merge(
+                style: text.labelLarge?.copyWith(fontWeight: FontWeight.w500),
+                child: title,
+              ),
+              const SizedBox(height: 4),
+              Text(desc, style: text.bodySmall?.copyWith(color: muted, height: 1.65)),
+            ],
+          ),
+        );
 
     Widget titleRow(IconData icon, String label, {Widget? trailing}) => Row(
       children: [
@@ -69,8 +65,7 @@ final class PrivacyFlowWidget extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         children: [
           Icon(compact ? LucideIcons.arrowDown : LucideIcons.arrowRight, size: 13, color: muted),
-          for (final label in labels)
-            Padding(padding: const EdgeInsets.only(top: 3), child: label),
+          for (final label in labels) Padding(padding: const EdgeInsets.only(top: 3), child: label),
         ],
       ),
     );
@@ -83,7 +78,10 @@ final class PrivacyFlowWidget extends StatelessWidget {
       title: titleRow(
         LucideIcons.lock,
         l10n.privacyFlowLocalTitle,
-        trailing: Text(l10n.privacyFlowAudioOnlyHere, style: text.labelSmall?.copyWith(color: jade)),
+        trailing: Text(
+          l10n.privacyFlowAudioOnlyHere,
+          style: text.labelSmall?.copyWith(color: jade),
+        ),
       ),
       desc: compact ? l10n.privacyFlowLocalDescCompact : l10n.privacyFlowLocalDesc,
       borderColor: EchoColors.jade.withValues(alpha: 0.35),
@@ -92,7 +90,7 @@ final class PrivacyFlowWidget extends StatelessWidget {
     final remote = node(
       title: titleRow(LucideIcons.cloud, l10n.privacyFlowRemoteTitle),
       desc: l10n.privacyFlowRemoteDesc,
-      borderColor: EchoColors.recording.withValues(alpha: 0.3),
+      borderColor: context.echo.accent.withValues(alpha: 0.3),
     );
     final audioArrow = arrow(labels: [Text(l10n.privacyDenoisedAudio, style: tinyStyle)]);
     final textArrow = arrow(
