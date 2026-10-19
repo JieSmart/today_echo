@@ -224,9 +224,6 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String get summaryTime => 'Summary time';
-
-  @override
   String get summaryOnClickTitle => 'Generated only when you tap';
 
   @override
@@ -414,7 +411,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get purgeConfirmTitle => 'Delete permanently?';
 
   @override
-  String get purgeConfirmBody => "This clip's transcript and audio will be gone for good.";
+  String get purgeConfirmBody => 'This clip\'s transcript and audio will be gone for good.';
 
   @override
   String get modelsTitle => 'On-device speech models';
@@ -922,7 +919,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get sumPendingClipsBody =>
-      "These clips haven't been sorted yet. Only clips you confirm will be included in this day's summary.";
+      'These clips haven\'t been sorted yet. Only clips you confirm will be included in this day\'s summary.';
 
   @override
   String get liveTranscribing =>

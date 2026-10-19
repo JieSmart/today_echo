@@ -128,7 +128,6 @@
             }
         }
     },
-    "summaryTime": "总结时间",
     "summaryOnClickTitle": "只在你点击时生成",
     "summaryOnClickDesc": "不会定时自动生成，也不会在你看不到的时候把文字发出去。",
     "glossaryHint": "输入术语并回车添加",

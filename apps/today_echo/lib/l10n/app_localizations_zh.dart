@@ -223,9 +223,6 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
-  String get summaryTime => '总结时间';
-
-  @override
   String get summaryOnClickTitle => '只在你点击时生成';
 
   @override
@@ -946,7 +943,8 @@ class AppLocalizationsZh extends AppLocalizations {
   String get privacyFlowAudioOnlyHere => '音频只到这里';
 
   @override
-  String get privacyFlowLocalDesc => '降噪 → 实时转写 → 区分说话人，全部在本机完成（降噪在片段录完后进行）。音频文件永远保存在本机，到期自动清理；判定与总结只发送文字。';
+  String get privacyFlowLocalDesc =>
+      '降噪 → 实时转写 → 区分说话人，全部在本机完成（降噪在片段录完后进行）。音频文件永远保存在本机，到期自动清理；判定与总结只发送文字。';
 
   @override
   String get privacyFlowLocalDescCompact => '降噪 · 转写 · 区分说话人，全部在这台设备上完成；判定与总结只发送文字';
