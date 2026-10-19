@@ -221,7 +221,10 @@ class ClaudeSummaryGenerator implements SummaryGenerator {
           trimmed.length > 200 ? trimmed.substring(0, 200) : trimmed,
         );
       }
-      throw SummaryResponseFormatException('大模型返回的内容无法解析', body.length > 200 ? body.substring(0, 200) : body);
+      throw SummaryResponseFormatException(
+        '大模型返回的内容无法解析',
+        body.length > 200 ? body.substring(0, 200) : body,
+      );
     }
   }
 
@@ -252,7 +255,9 @@ class ClaudeSummaryGenerator implements SummaryGenerator {
 
   /// 从 `error` 字段（对象或字符串）提取 message，并按状态码定级。
   SummaryException _errorMessageFrom(dynamic error, int status) {
-    final message = error is Map<String, dynamic> ? (error['message']?.toString() ?? '') : error.toString();
+    final message = error is Map<String, dynamic>
+        ? (error['message']?.toString() ?? '')
+        : error.toString();
     final detail = message.isEmpty ? 'HTTP $status' : message;
     if (status == 401 || status == 403) {
       return SummaryAuthException('大模型鉴权失败（HTTP $status），请检查 API key：$detail');

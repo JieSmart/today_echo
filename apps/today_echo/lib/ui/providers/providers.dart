@@ -201,10 +201,7 @@ final confirmedCountProvider = StreamProvider.autoDispose<int>((ref) {
 });
 
 /// 某一天「已确认正事」的片段数（今日页按钮与副标题只算当天）。
-final confirmedCountOfDayProvider = StreamProvider.autoDispose.family<int, DateTime>((
-  ref,
-  day,
-) {
+final confirmedCountOfDayProvider = StreamProvider.autoDispose.family<int, DateTime>((ref, day) {
   final date = DateTime(day.year, day.month, day.day);
   return ref
       .watch(recordingRepositoryProvider)
@@ -213,10 +210,7 @@ final confirmedCountOfDayProvider = StreamProvider.autoDispose.family<int, DateT
 });
 
 /// 某一天「待确认」的片段数（只算当天）。
-final pendingCountOfDayProvider = StreamProvider.autoDispose.family<int, DateTime>((
-  ref,
-  day,
-) {
+final pendingCountOfDayProvider = StreamProvider.autoDispose.family<int, DateTime>((ref, day) {
   final date = DateTime(day.year, day.month, day.day);
   return ref
       .watch(recordingRepositoryProvider)

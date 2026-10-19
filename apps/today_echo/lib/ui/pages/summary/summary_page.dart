@@ -111,10 +111,7 @@ final class _SummaryPageState extends ConsumerState<SummaryPage> {
       data: (list) => list.where((r) => r.triage == TriageStatus.confirmed).toList(),
       orElse: () => const <Recording>[],
     );
-    final clipCount = clipsAsync.maybeWhen(
-      data: (list) => list.length,
-      orElse: () => 0,
-    );
+    final clipCount = clipsAsync.maybeWhen(data: (list) => list.length, orElse: () => 0);
     final pendingCount = clipsAsync.maybeWhen(
       data: (list) => list.where((r) => r.triage == TriageStatus.pending).length,
       orElse: () => 0,
@@ -197,7 +194,8 @@ final class _LlmKeyHint extends ConsumerWidget {
             const SizedBox(height: 2),
             Text(
               l10n.llmKeyMissingBody,
-              style: Theme.of(context).textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
+              style: Theme.of(context).textTheme.bodySmall
+                  ?.copyWith(color: scheme.onSurfaceVariant),
             ),
             const SizedBox(height: 8),
             OutlinedButton(
@@ -298,10 +296,7 @@ final class _PendingNeedsDecision extends StatelessWidget {
           children: [
             Icon(LucideIcons.layers, size: 26, color: scheme.outline),
             const SizedBox(height: 12),
-            Text(
-              l10n.sumPendingClipsTitle(count),
-              style: Theme.of(context).textTheme.titleMedium,
-            ),
+            Text(l10n.sumPendingClipsTitle(count), style: Theme.of(context).textTheme.titleMedium),
             const SizedBox(height: 4),
             Text(
               l10n.sumPendingClipsBody,
@@ -386,9 +381,8 @@ final class _PendingBody extends ConsumerWidget {
           child: Text.rich(
             TextSpan(
               text: l10n.sumWillSend(clips.length),
-              style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                color: Theme.of(context).colorScheme.onSurfaceVariant,
-              ),
+              style: Theme.of(context).textTheme.bodyMedium
+                  ?.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant),
               children: [
                 TextSpan(
                   text: l10n.sumYourLlmSuffix,
@@ -430,9 +424,8 @@ final class _PendingBody extends ConsumerWidget {
             ),
             Text(
               l10n.sumGlossaryNote,
-              style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                color: Theme.of(context).colorScheme.onSurfaceVariant,
-              ),
+              style: Theme.of(context).textTheme.labelSmall
+                  ?.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant),
             ),
           ],
         ),
@@ -463,7 +456,9 @@ final class _GeneratingSteps extends StatelessWidget {
     final l10n = context.l10n;
     final text = Theme.of(context).textTheme;
     final scheme = Theme.of(context).colorScheme;
-    final jade = Theme.of(context).brightness == Brightness.dark ? EchoColors.jade : EchoColors.jadeDeep;
+    final jade = Theme.of(context).brightness == Brightness.dark
+        ? EchoColors.jade
+        : EchoColors.jadeDeep;
 
     Widget stepRow({required int index}) {
       final done = step > index;
@@ -498,7 +493,9 @@ final class _GeneratingSteps extends StatelessWidget {
               child: Padding(
                 padding: const EdgeInsets.only(top: 1),
                 child: Text(
-                  index == 0 ? l10n.sumStepAssemble(clipCount) : (index == 1 ? l10n.sumStepSend : l10n.sumStepSave),
+                  index == 0
+                      ? l10n.sumStepAssemble(clipCount)
+                      : (index == 1 ? l10n.sumStepSend : l10n.sumStepSave),
                   style: text.bodyMedium?.copyWith(color: color),
                 ),
               ),
@@ -775,17 +772,16 @@ final class _PrivacyPanel extends ConsumerWidget {
     final text = Theme.of(context).textTheme;
     final scheme = Theme.of(context).colorScheme;
     final settings = ref.watch(settingsProvider).value ?? const AppSettings();
-    final jade = Theme.of(context).brightness == Brightness.dark ? EchoColors.jade : EchoColors.jadeDeep;
+    final jade = Theme.of(context).brightness == Brightness.dark
+        ? EchoColors.jade
+        : EchoColors.jadeDeep;
 
     // 字数统计：逐段取文字稿，累计 utterance 文本长度。
     var words = 0;
     for (final clip in clips) {
       final transcript = ref.watch(transcriptProvider(clip.id)).value;
       if (transcript != null) {
-        words += transcript.utterances.fold<int>(
-          0,
-          (sum, Utterance u) => sum + u.text.length,
-        );
+        words += transcript.utterances.fold<int>(0, (sum, Utterance u) => sum + u.text.length);
       }
     }
 
@@ -846,8 +842,6 @@ final class _PrivacyPanel extends ConsumerWidget {
 }
 
 TextStyle _panelFooterStyle(BuildContext context) =>
-    Theme.of(context).textTheme.bodySmall?.copyWith(
-      color: Theme.of(context).colorScheme.onSurfaceVariant,
-      height: 1.7,
-    ) ??
+    Theme.of(context).textTheme.bodySmall
+        ?.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant, height: 1.7) ??
     const TextStyle();

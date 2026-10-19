@@ -43,9 +43,8 @@ final class _SortPageState extends ConsumerState<SortPage> {
               children: [
                 Text(
                   l10n.sortSubtitle,
-                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                    color: Theme.of(context).colorScheme.onSurfaceVariant,
-                  ),
+                  style: Theme.of(context).textTheme.bodySmall
+                      ?.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant),
                 ),
                 const SizedBox(height: 16),
                 // Tab 行：下划线指示，计数徽标用琥珀色数字（原型 .tabs/.tnum）。
@@ -68,7 +67,11 @@ final class _SortPageState extends ConsumerState<SortPage> {
                 ),
                 const Divider(height: 1),
                 const SizedBox(height: 16),
-                Expanded(child: _tab == 0 ? _PendingTab(clips: pending) : _TrashTab(clips: trashed, confirmedCount: confirmedCount)),
+                Expanded(
+                  child: _tab == 0
+                      ? _PendingTab(clips: pending)
+                      : _TrashTab(clips: trashed, confirmedCount: confirmedCount),
+                ),
               ],
             ),
           ),
@@ -79,7 +82,12 @@ final class _SortPageState extends ConsumerState<SortPage> {
 }
 
 final class _TabButton extends StatelessWidget {
-  const _TabButton({required this.label, required this.count, required this.selected, required this.onTap});
+  const _TabButton({
+    required this.label,
+    required this.count,
+    required this.selected,
+    required this.onTap,
+  });
 
   final String label;
   final int count;
@@ -142,7 +150,9 @@ final class _PendingTab extends StatelessWidget {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
     return clips.maybeWhen(
-      loading: () => const Center(child: Padding(padding: EdgeInsets.all(24), child: CircularProgressIndicator())),
+      loading: () => const Center(
+        child: Padding(padding: EdgeInsets.all(24), child: CircularProgressIndicator()),
+      ),
       orElse: () => const SizedBox.shrink(),
       data: (list) {
         if (list.isEmpty) {
@@ -171,9 +181,8 @@ final class _PendingTab extends StatelessWidget {
                 child: Center(
                   child: Text(
                     l10n.sortPendingNote,
-                    style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                      color: Theme.of(context).colorScheme.onSurfaceVariant,
-                    ),
+                    style: Theme.of(context).textTheme.labelSmall
+                        ?.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant),
                   ),
                 ),
               );
@@ -322,11 +331,11 @@ final class _TrashCardState extends ConsumerState<_TrashCard> {
                   key: const Key('purge-clip'),
                   onPressed: () => _confirmPurge(context, recording.id),
                   style: OutlinedButton.styleFrom(
-                      foregroundColor: scheme.brightness == Brightness.dark
-                          ? EchoColors.danger
-                          : EchoColors.dangerInk,
-                      side: BorderSide(color: EchoColors.danger.withValues(alpha: 0.45)),
-                    ),
+                    foregroundColor: scheme.brightness == Brightness.dark
+                        ? EchoColors.danger
+                        : EchoColors.dangerInk,
+                    side: BorderSide(color: EchoColors.danger.withValues(alpha: 0.45)),
+                  ),
                   icon: const Icon(LucideIcons.x, size: 12),
                   label: Text(l10n.deleteClipNow),
                 ),
@@ -350,7 +359,9 @@ final class _TrashCardState extends ConsumerState<_TrashCard> {
                             Padding(
                               padding: const EdgeInsets.symmetric(vertical: 2),
                               child: Text(
-                                line.speaker == null ? line.text : '说话人 ${line.speaker}：${line.text}',
+                                line.speaker == null
+                                    ? line.text
+                                    : '说话人 ${line.speaker}：${line.text}',
                                 style: text.bodySmall,
                               ),
                             ),
@@ -376,7 +387,9 @@ final class _TrashTab extends StatelessWidget {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
     return clips.maybeWhen(
-      loading: () => const Center(child: Padding(padding: EdgeInsets.all(24), child: CircularProgressIndicator())),
+      loading: () => const Center(
+        child: Padding(padding: EdgeInsets.all(24), child: CircularProgressIndicator()),
+      ),
       orElse: () => const SizedBox.shrink(),
       data: (list) {
         if (list.isEmpty) {
@@ -405,9 +418,8 @@ final class _TrashTab extends StatelessWidget {
                 child: Center(
                   child: Text(
                     l10n.sortTrashNote,
-                    style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                      color: Theme.of(context).colorScheme.onSurfaceVariant,
-                    ),
+                    style: Theme.of(context).textTheme.labelSmall
+                        ?.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant),
                   ),
                 ),
               );

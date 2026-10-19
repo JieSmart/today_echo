@@ -108,7 +108,10 @@ void main() {
     expect(saved.last.trashRetentionDays, 90);
 
     // 到顶后加号禁用。
-    expect(tester.widget<IconButton>(find.byKey(const Key('trash-retention-plus'))).onPressed, isNull);
+    expect(
+      tester.widget<IconButton>(find.byKey(const Key('trash-retention-plus'))).onPressed,
+      isNull,
+    );
   });
 
   testWidgets('最近删除保留 stepper：下限 1（到底后减号禁用）', (tester) async {
@@ -122,7 +125,10 @@ void main() {
     expect(saved.last.trashRetentionDays, 1);
 
     // 到底后减号禁用。
-    expect(tester.widget<IconButton>(find.byKey(const Key('trash-retention-minus'))).onPressed, isNull);
+    expect(
+      tester.widget<IconButton>(find.byKey(const Key('trash-retention-minus'))).onPressed,
+      isNull,
+    );
   });
 
   testWidgets('隐私分组渲染隐私流向图，LLM 分组标题与端点说明更新', (tester) async {
@@ -357,5 +363,4 @@ final class _CaptureRepo implements SettingsRepository {
 
   @override
   Stream<AppSettings> watch() => _inner.watch();
-
 }

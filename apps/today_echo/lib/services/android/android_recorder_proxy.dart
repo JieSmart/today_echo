@@ -226,8 +226,7 @@ final class AndroidForegroundRecorderProxy implements RecorderController {
       }
       // 服务被系统杀死：只收到 paused，主侧仍以为在监听。清掉请求标记，
       // 用户点一次「开始监听」就能真正重启（而不是先停再开两次）。
-      if (status.phase == RecorderPhase.paused &&
-          (status.pauseReason?.contains('系统终止') ?? false)) {
+      if (status.phase == RecorderPhase.paused && (status.pauseReason?.contains('系统终止') ?? false)) {
         _listenRequested = false;
         _serviceReady = false;
       }

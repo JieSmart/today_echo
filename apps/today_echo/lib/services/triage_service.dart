@@ -35,11 +35,10 @@ const _failureNotePattern = '任务意义判定';
 const triageRetryExhaustedNote = '任务意义判定连续失败，已暂停自动重试；请检查 API Key 与网络后手动重试';
 
 /// 一次判定的函数形态（便于测试替换；生产实现见 app_bootstrap 的接线）。
-typedef TriageJudgeFn =
-    Future<TriageDecision> Function({
-      required List<String> lines,
-      List<String> glossary,
-    });
+typedef TriageJudgeFn = Future<TriageDecision> Function({
+  required List<String> lines,
+  List<String> glossary,
+});
 
 /// 从判定失败附注里解析已失败的次数（无附注或格式不符时为 0）。
 int parseFailureCount(String? note) {
@@ -81,11 +80,8 @@ Future<void> deleteAudioFiles(Recording recording) async {
 /// - unconfirm / recover：→ pending；recover 额外清掉「最近删除」字段；
 /// - deleteNow：删数据库记录 + 尽力删 raw / denoised 音频文件。
 final class RecordingTriageActions implements TriageActions {
-  RecordingTriageActions({
-    required this._recordings,
-    int Function()? trashDays,
-    this._onError,
-  }) : trashDays = trashDays ?? _defaultTrashDays;
+  RecordingTriageActions({required this._recordings, int Function()? trashDays, this._onError})
+    : trashDays = trashDays ?? _defaultTrashDays;
 
   /// 「最近删除」保留天数的取值回调（当前设置模型无该字段，默认 30 天；
   /// 未来从 SettingsRepository 读取时在装配层注入即可，本类不变）。
@@ -102,9 +98,7 @@ final class RecordingTriageActions implements TriageActions {
     if (recording == null) {
       return;
     }
-    await _recordings.upsert(
-      _rebuild(recording, triage: TriageStatus.confirmed),
-    );
+    await _recordings.upsert(_rebuild(recording, triage: TriageStatus.confirmed));
   }
 
   @override
@@ -274,8 +268,7 @@ final class SegmentTriageRunner {
       }
 
       final lines = [
-        for (final utterance in utterances)
-          _formatLine(recording.startedAt, utterance),
+        for (final utterance in utterances) _formatLine(recording.startedAt, utterance),
       ];
       final glossary = await _currentGlossary();
 
@@ -321,11 +314,7 @@ final class SegmentTriageRunner {
       return;
     }
     await _recordings.upsert(
-      recording.copyWith(
-        triage: status,
-        title: decision.title,
-        clearTriageMeta: true,
-      ),
+      recording.copyWith(triage: status, title: decision.title, clearTriageMeta: true),
     );
   }
 
@@ -335,9 +324,7 @@ final class SegmentTriageRunner {
     final note = attempts >= maxAutoTriageAttempts
         ? triageRetryExhaustedNote
         : '$_failureNotePattern第 $attempts 次请求失败，自动重试中 · 未定论前按「疑似」暂存';
-    await _recordings.upsert(
-      recording.copyWith(triage: TriageStatus.pending, triageNote: note),
-    );
+    await _recordings.upsert(recording.copyWith(triage: TriageStatus.pending, triageNote: note));
   }
 
   /// 文字稿行格式：`[HH:mm:ss] 说话人 N：文本`（与每日总结的组行方式一致）。
