@@ -23,7 +23,6 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart' show AppLifecycleListener;
 import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
-import 'package:path/path.dart' as p;
 import 'package:window_manager/window_manager.dart' show windowManager;
 
 import '../platform/android/android_disk_space.dart';
@@ -35,6 +34,7 @@ import '../platform/permissions/real_permission_gateway.dart';
 import '../platform/windowing_gate.dart';
 import '../services/android/android_recorder_proxy.dart';
 import '../services/app_local_state.dart';
+import '../services/config_migration.dart';
 import '../services/desktop_recorder_controller.dart';
 import '../services/io_text_file_writer.dart';
 import '../services/launch_at_login.dart';
@@ -124,10 +124,27 @@ final class AppBootstrap {
         : await EchoPaths.resolve();
     await paths.ensure();
     final db = EchoDatabase.open(directory: paths.db);
+    final configStore = DriftConfigStore(db);
     final recordings = DriftRecordingRepository(db);
     final transcripts = DriftTranscriptRepository(db);
     final summaries = DriftSummaryRepository(db);
     final settingsRepo = DriftSettingsRepository(db);
+    final localState = AppLocalState(configStore);
+
+    // ------------------------------------------------------------------
+    // 旧版配置一次性迁移：系统钥匙串与数据目录小文件 → SQLite
+    // ------------------------------------------------------------------
+    await LegacyConfigImporter(
+      config: configStore,
+      legacySecrets: _LegacyKeychainSecrets(
+        // 与旧版 SecureSecretStore 相同的 macOS 选项（不用 Data Protection
+        // Keychain），保证迁移能读到历史条目；迁移后不再使用钥匙串。
+        const FlutterSecureStorage(mOptions: MacOsOptions(usesDataProtectionKeychain: false)),
+      ),
+      dataRoot: paths.root,
+      modelsRoot: paths.models,
+      onError: _logError,
+    ).run();
 
     // ------------------------------------------------------------------
     // 设置：首次启动默认值（含测试注入的初始设置）
@@ -137,28 +154,20 @@ final class AppBootstrap {
     if (injected != null && settings == const AppSettings()) {
       settings = injected;
       await settingsRepo.save(settings);
-    } else {
-      final marker = File(p.join(paths.root.path, '.first_launch_done'));
-      if (!await marker.exists()) {
-        final withDefaults = firstLaunchSettings(isAndroid: isAndroid, base: settings);
-        if (withDefaults != settings) {
-          await settingsRepo.save(withDefaults);
-        }
-        settings = withDefaults;
-        await marker.create(recursive: true);
+    } else if (!await localState.readFirstLaunchDone()) {
+      final withDefaults = firstLaunchSettings(isAndroid: isAndroid, base: settings);
+      if (withDefaults != settings) {
+        await settingsRepo.save(withDefaults);
       }
+      settings = withDefaults;
+      await localState.writeFirstLaunchDone(true);
     }
 
     // ------------------------------------------------------------------
     // 密钥、通知、磁盘、电源
     // ------------------------------------------------------------------
-    final secrets = SecureSecretStore(
-      // macOS 不用 Data Protection Keychain：沙箱 App 的常规钥匙串可读写，
-      // 且无需配置 keychain-access-groups。
-      storage: const FlutterSecureStorage(
-        mOptions: MacOsOptions(usesDataProtectionKeychain: false),
-      ),
-    );
+    // 密钥已统一存 SQLite（secret.* 键），不再走系统钥匙串。
+    final secrets = SqliteSecretStore(configStore);
     final notifier = await FlutterLocalNotifier.create() ?? const _NoopNotifier();
     final DiskSpace diskSpace;
     if (isAndroid) {
@@ -195,6 +204,7 @@ final class AppBootstrap {
     final modelManager = SherpaModelManager(
       modelsRoot: paths.models.path,
       device: PlatformDeviceProbe(diskSpace: diskSpace),
+      config: configStore,
     );
     final speech = TieredSpeechEngines(
       modelsRoot: paths.models.path,
@@ -216,7 +226,6 @@ final class AppBootstrap {
     // ------------------------------------------------------------------
     // 录音控制器（分平台）
     // ------------------------------------------------------------------
-    final localState = AppLocalState(p.join(paths.root.path, 'state.json'));
     final vadModelPath = speech.vadModelPath;
     // 实时字幕模型根目录：引擎装配时检查四个文件是否齐全，齐全才启用实时字幕。
     final liveAsrModelRoot = paths.models.path;
@@ -502,6 +511,29 @@ final class _NoopNotifier implements Notifier {
 
   @override
   Future<void> show({required String title, required String body, String? payload}) async {}
+}
+
+/// 旧版系统钥匙串的读取封装，只在一次性配置迁移里使用。
+///
+/// 迁移完成后新密钥一律走 SQLite（`SqliteSecretStore`）；本类保留是为了
+/// 能读到历史版本写进钥匙串的条目并清理它们。`flutter_secure_storage`
+/// 依赖因此暂时留在 app 的 pubspec，下个版本（确认无旧安装需迁移后）可移除。
+final class _LegacyKeychainSecrets implements SecretStore {
+  const _LegacyKeychainSecrets(this._storage);
+
+  final FlutterSecureStorage _storage;
+
+  @override
+  Future<String?> read(String key) => _storage.read(key: key);
+
+  @override
+  Future<void> write(String key, String? value) async {
+    if (value == null) {
+      await _storage.delete(key: key);
+    } else {
+      await _storage.write(key: key, value: value);
+    }
+  }
 }
 
 /// [FileDeleter] 的文件系统实现。
