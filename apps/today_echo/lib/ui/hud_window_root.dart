@@ -41,10 +41,12 @@ import 'dart:async';
 import 'dart:ffi' as ffi;
 
 import 'package:echo_core/echo_core.dart';
+import 'package:echo_platform/echo_platform.dart';
 import 'package:ffi/ffi.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/src/widgets/_window.dart';
-import 'package:flutter/src/widgets/_window_macos.dart' show BaseWindowControllerMacOS;
+import 'package:flutter/src/widgets/_window_macos.dart'
+    show BaseWindowControllerMacOS;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../l10n/app_localizations.dart';
@@ -86,7 +88,8 @@ ffi.Pointer<ffi.Void> _stripHudSystemChrome(WindowController hud) {
   return handle;
 }
 
-/// macOS objc 运行时的最小 FFI 绑定（HUD 去边框 + 整窗拖动用，懒初始化）。
+/// macOS objc 运行时的最小 FFI 绑定（HUD 去边框 + 整窗拖动 + 主窗
+/// 隐藏/恢复用，懒初始化）。
 ///
 /// 选择子（selector）与类名字符串常驻不释放：选择子在进程内本身是缓存
 /// 的，类名几十字节的有意驻留，同 [toNativeUtf8] 的既有取舍。
@@ -95,19 +98,33 @@ final class _HudChrome {
 
   static final ffi.DynamicLibrary _libobjc = ffi.DynamicLibrary.process();
 
-  static final void Function(ffi.Pointer<ffi.Void>, ffi.Pointer<ffi.Void>, int) _setStyleMask =
-      _libobjc.lookupFunction<
-        ffi.Void Function(ffi.Pointer<ffi.Void>, ffi.Pointer<ffi.Void>, ffi.Uint64),
+  static final void Function(ffi.Pointer<ffi.Void>, ffi.Pointer<ffi.Void>, int)
+  _setStyleMask = _libobjc
+      .lookupFunction<
+        ffi.Void Function(
+          ffi.Pointer<ffi.Void>,
+          ffi.Pointer<ffi.Void>,
+          ffi.Uint64,
+        ),
         void Function(ffi.Pointer<ffi.Void>, ffi.Pointer<ffi.Void>, int)
       >('objc_msgSend');
 
   /// 返回指针的 objc_msgSend：取 NSApp（[NSApplication sharedApplication]）
   /// 与其 currentEvent 用。
-  static final ffi.Pointer<ffi.Void> Function(ffi.Pointer<ffi.Void>, ffi.Pointer<ffi.Void>)
+  static final ffi.Pointer<ffi.Void> Function(
+    ffi.Pointer<ffi.Void>,
+    ffi.Pointer<ffi.Void>,
+  )
   _msgSendReturningPointer = _libobjc
       .lookupFunction<
-        ffi.Pointer<ffi.Void> Function(ffi.Pointer<ffi.Void>, ffi.Pointer<ffi.Void>),
-        ffi.Pointer<ffi.Void> Function(ffi.Pointer<ffi.Void>, ffi.Pointer<ffi.Void>)
+        ffi.Pointer<ffi.Void> Function(
+          ffi.Pointer<ffi.Void>,
+          ffi.Pointer<ffi.Void>,
+        ),
+        ffi.Pointer<ffi.Void> Function(
+          ffi.Pointer<ffi.Void>,
+          ffi.Pointer<ffi.Void>,
+        )
       >('objc_msgSend');
 
   /// performSelectorOnMainThread:withObject:waitUntilDone:——把选择子连同
@@ -141,16 +158,31 @@ final class _HudChrome {
   /// setContentSize:(NSSize{width,height})——arm64 的结构体按值传参走两个
   /// 浮点寄存器，可安全映射为两个 Double；x86_64 按值传参走栈，该映射不
   /// 成立，跳过（Intel 机上 HUD 比设计值高一个标题栏，可接受）。
-  static final void Function(ffi.Pointer<ffi.Void>, ffi.Pointer<ffi.Void>, double, double)?
+  static final void Function(
+    ffi.Pointer<ffi.Void>,
+    ffi.Pointer<ffi.Void>,
+    double,
+    double,
+  )?
   _setContentSize = ffi.Abi.current() == ffi.Abi.macosArm64
       ? _libobjc.lookupFunction<
-          ffi.Void Function(ffi.Pointer<ffi.Void>, ffi.Pointer<ffi.Void>, ffi.Double, ffi.Double),
-          void Function(ffi.Pointer<ffi.Void>, ffi.Pointer<ffi.Void>, double, double)
+          ffi.Void Function(
+            ffi.Pointer<ffi.Void>,
+            ffi.Pointer<ffi.Void>,
+            ffi.Double,
+            ffi.Double,
+          ),
+          void Function(
+            ffi.Pointer<ffi.Void>,
+            ffi.Pointer<ffi.Void>,
+            double,
+            double,
+          )
         >('objc_msgSend')
       : null;
 
-  static final ffi.Pointer<ffi.Void> Function(ffi.Pointer<Utf8>) _objcGetClass = _libobjc
-      .lookupFunction<
+  static final ffi.Pointer<ffi.Void> Function(ffi.Pointer<Utf8>) _objcGetClass =
+      _libobjc.lookupFunction<
         ffi.Pointer<ffi.Void> Function(ffi.Pointer<Utf8>),
         ffi.Pointer<ffi.Void> Function(ffi.Pointer<Utf8>)
       >('objc_getClass');
@@ -161,10 +193,20 @@ final class _HudChrome {
   );
 
   static final ffi.Pointer<ffi.Void> _setStyleMaskSel = _sel('setStyleMask:');
-  static final ffi.Pointer<ffi.Void> _setContentSizeSel = _sel('setContentSize:');
-  static final ffi.Pointer<ffi.Void> _sharedApplicationSel = _sel('sharedApplication');
+  static final ffi.Pointer<ffi.Void> _setContentSizeSel = _sel(
+    'setContentSize:',
+  );
+  static final ffi.Pointer<ffi.Void> _sharedApplicationSel = _sel(
+    'sharedApplication',
+  );
   static final ffi.Pointer<ffi.Void> _currentEventSel = _sel('currentEvent');
-  static final ffi.Pointer<ffi.Void> _performWindowDragSel = _sel('performWindowDragWithEvent:');
+  static final ffi.Pointer<ffi.Void> _performWindowDragSel = _sel(
+    'performWindowDragWithEvent:',
+  );
+  static final ffi.Pointer<ffi.Void> _orderOutSel = _sel('orderOut:');
+  static final ffi.Pointer<ffi.Void> _makeKeyAndOrderFrontSel = _sel(
+    'makeKeyAndOrderFront:',
+  );
   static final ffi.Pointer<ffi.Void> _performSelectorOnMainThreadSel = _sel(
     'performSelectorOnMainThread:withObject:waitUntilDone:',
   );
@@ -182,7 +224,12 @@ final class _HudChrome {
   /// 内容尺寸拨回设计值：去标题栏后 frame 不变、内容区变高一个标题栏，
   /// 用 setContentSize: 把可视区域恢复成 [size]。
   static void setContentSize(ffi.Pointer<ffi.Void> window, Size size) =>
-      _setContentSize?.call(window, _setContentSizeSel, size.width, size.height);
+      _setContentSize?.call(
+        window,
+        _setContentSizeSel,
+        size.width,
+        size.height,
+      );
 
   /// 整窗开始拖动（window_manager 插件 startDragging 的同款手法）：
   /// event = [NSApp currentEvent]——必须在拖动手势回调期间取，此刻即
@@ -200,12 +247,52 @@ final class _HudChrome {
     if (window == ffi.nullptr) {
       return; // windowing 目前仅 macOS；防御性兜底。
     }
-    final app = _msgSendReturningPointer(_nsApplicationClass, _sharedApplicationSel);
+    final app = _msgSendReturningPointer(
+      _nsApplicationClass,
+      _sharedApplicationSel,
+    );
     final event = _msgSendReturningPointer(app, _currentEventSel);
     if (event == ffi.nullptr) {
       return; // 无进行中的鼠标事件：理论上拖动手势回调里不会发生，兜底。
     }
-    _performOnMainThread(window, _performSelectorOnMainThreadSel, _performWindowDragSel, event, 0);
+    _performOnMainThread(
+      window,
+      _performSelectorOnMainThreadSel,
+      _performWindowDragSel,
+      event,
+      0,
+    );
+  }
+
+  /// 隐藏窗口（orderOut:）：不销毁、不最小化——windowing API 无 hide，
+  /// 这是「关窗驻留托盘」的隐藏半边。sender 形参传 nil，经主线程派发
+  /// （同 [startWindowDrag] 的线程约束）。[window] 为空指针时静默兜底。
+  static void orderOut(ffi.Pointer<ffi.Void> window) {
+    if (window == ffi.nullptr) {
+      return; // windowing 目前仅 macOS；防御性兜底。
+    }
+    _performOnMainThread(
+      window,
+      _performSelectorOnMainThreadSel,
+      _orderOutSel,
+      ffi.nullptr,
+      0,
+    );
+  }
+
+  /// 显示并聚焦窗口（makeKeyAndOrderFront:）：[orderOut] 后的恢复半边。
+  /// 线程与空指针语义同 [orderOut]。
+  static void makeKeyAndOrderFront(ffi.Pointer<ffi.Void> window) {
+    if (window == ffi.nullptr) {
+      return; // windowing 目前仅 macOS；防御性兜底。
+    }
+    _performOnMainThread(
+      window,
+      _performSelectorOnMainThreadSel,
+      _makeKeyAndOrderFrontSel,
+      ffi.nullptr,
+      0,
+    );
   }
 }
 
@@ -235,10 +322,26 @@ final class _EchoWindowingRootState extends State<EchoWindowingRoot> {
       size: _mainWindowSize,
       constraints: _mainWindowConstraints,
       title: '今日回响',
-      delegate: EchoMainWindowDelegate(),
+      delegate: EchoMainWindowDelegate(onCloseRequested: _closeToMenuBar),
     );
     activeMainWindow = _mainWindow;
   }
+
+  /// 用户点主窗红色关闭：隐藏窗口 + 从 Dock 撤出（accessory），进程、
+  /// 录音引擎与菜单栏托盘照常运行——「关窗驻留托盘」形态。恢复走
+  /// [activateMainWindow]（托盘「打开主窗口」/ HUD 恢复按钮）。
+  Future<void> _closeToMenuBar() async {
+    _HudChrome.orderOut(_mainWindowHandle);
+    await EchoPlatform.setDockVisible(false);
+    echoLog('窗口', '主窗已关闭，驻留菜单栏（录音与托盘继续）');
+  }
+
+  /// 主窗的 NSWindow 指针；非 macOS 平台（windowing 目前不存在）返回
+  /// 空指针，FFI 调用会静默兜底。
+  ffi.Pointer<ffi.Void> get _mainWindowHandle => switch (_mainWindow) {
+    BaseWindowControllerMacOS mac => mac.windowHandle,
+    _ => ffi.nullptr,
+  };
 
   @override
   void dispose() {
@@ -286,7 +389,9 @@ final class _HudCoordinatorState extends ConsumerState<_HudCoordinator> {
     // hudWindowTransitionFor 的「首个事件=启动恢复，不动窗口」语义吞掉，
     // HUD 永不出现。真机踩过（2026-10-15）。
     _lastPhase = ref.read(recorderControllerProvider).current.phase;
-    _statusSubscription = ref.read(recorderControllerProvider).status.listen((status) {
+    _statusSubscription = ref.read(recorderControllerProvider).status.listen((
+      status,
+    ) {
       final transition = hudWindowTransitionFor(_lastPhase, status.phase);
       _lastPhase = status.phase;
       switch (transition) {
@@ -341,7 +446,9 @@ final class _HudCoordinatorState extends ConsumerState<_HudCoordinator> {
     hud.activate();
     final entry = WindowEntry(
       controller: hud,
-      builder: (_) => HudWindowContent(onStartDrag: () => _HudChrome.startWindowDrag(hudHandle)),
+      builder: (_) => HudWindowContent(
+        onStartDrag: () => _HudChrome.startWindowDrag(hudHandle),
+      ),
     );
     _hudEntry = entry;
     _registry?.register(entry);
@@ -384,29 +491,38 @@ final class _HudCoordinatorState extends ConsumerState<_HudCoordinator> {
   Widget build(BuildContext context) => widget.child;
 }
 
-/// 激活（并恢复最小化的）主窗：托盘与 HUD 的「打开主窗口」共用。
+/// 激活（并恢复隐藏/最小化的）主窗：托盘与 HUD 的「打开主窗口」共用。
 /// 公开给 main.dart 注入 bootstrap（windowing 模式下替代 windowManager.show）。
+///
+/// 恢复半边：先把 Dock 图标切回常规形态（accessory → regular，附带激活
+/// 应用），再 makeKeyAndOrderFront 把 [EchoMainWindowDelegate] 隐藏掉的
+/// 窗口显示出来。
 Future<void> activateMainWindow() async {
   final window = _EchoWindowingRootState.activeMainWindow;
-  if (window != null) {
-    window
-      ..setMinimized(false)
-      ..activate();
+  if (window == null) {
+    return;
   }
+  await EchoPlatform.setDockVisible(true);
+  if (window case BaseWindowControllerMacOS mac) {
+    _HudChrome.makeKeyAndOrderFront(mac.windowHandle);
+  }
+  window
+    ..setMinimized(false)
+    ..activate();
 }
 
 /// 主窗生命周期代理：拦截「点关闭」——不销毁窗口（录音、托盘还在），
-/// 改为最小化（windowing API 无 hide-to-tray，最小化到 Dock 是 v1 等价，
-/// 已知取舍，见 docs/CONTRIBUTING.md「多窗口备注」）。
+/// 交给 [onCloseRequested] 隐藏驻留菜单栏（orderOut + 撤出 Dock，
+/// 2026-10-20 推翻早先「最小化到 Dock」的 v1 取舍，见
+/// docs/CONTRIBUTING.md「多窗口备注」）。
 final class EchoMainWindowDelegate extends WindowControllerDelegate {
-  EchoMainWindowDelegate({this.onCloseRequested});
+  EchoMainWindowDelegate({required this.onCloseRequested});
 
-  final void Function()? onCloseRequested;
+  final Future<void> Function() onCloseRequested;
 
   @override
   void onWindowCloseRequested(WindowController controller) {
-    onCloseRequested?.call();
-    controller.setMinimized(true);
+    onCloseRequested();
   }
 }
 
@@ -432,7 +548,8 @@ final class HudWindowContent extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     // HUD 与主窗共享同一份设置 → 主色调变体保持一致；仍是永远暗色。
-    final variant = ref.watch(settingsProvider).value?.themeVariant ?? AppThemeVariant.lamp;
+    final variant =
+        ref.watch(settingsProvider).value?.themeVariant ?? AppThemeVariant.lamp;
     return MaterialApp(
       // HUD 永远暗色（DESIGN §4.2.1）：光给 themeMode 不够——MaterialApp 在
       // 没提供 dark 主题时会回落到亮色默认，必须显式给 EchoTheme.dark。
@@ -441,7 +558,10 @@ final class HudWindowContent extends ConsumerWidget {
       supportedLocales: AppLocalizations.supportedLocales,
       home: Scaffold(
         backgroundColor: Colors.transparent,
-        body: LiveHud(onRestoreMain: activateMainWindow, onStartDrag: onStartDrag),
+        body: LiveHud(
+          onRestoreMain: activateMainWindow,
+          onStartDrag: onStartDrag,
+        ),
       ),
     );
   }

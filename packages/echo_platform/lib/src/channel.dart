@@ -6,7 +6,9 @@ library;
 import 'package:flutter/services.dart';
 
 /// echo_platform 原生插件的 MethodChannel。
-const MethodChannel echoPlatformMethodChannel = MethodChannel('cn.jiedev.echo_platform');
+const MethodChannel echoPlatformMethodChannel = MethodChannel(
+  'cn.jiedev.echo_platform',
+);
 
 /// 平台方法名常量。
 abstract final class EchoPlatformMethods {
@@ -24,4 +26,10 @@ abstract final class EchoPlatformMethods {
 
   /// 查询开机自启动是否已启用，返回 bool。
   static const String isLaunchAtLogin = 'isLaunchAtLogin';
+
+  /// 设置 Dock 图标可见性，参数 `{visible: bool}`。
+  ///
+  /// false = `.accessory`（无 Dock 图标与应用菜单栏，仅状态栏托盘），
+  /// true = `.regular`（常规应用形态）。
+  static const String setDockVisible = 'setDockVisible';
 }
