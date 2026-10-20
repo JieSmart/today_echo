@@ -62,7 +62,10 @@ abstract interface class SummaryPublisher {
   Future<String> publish({required String title, required String markdown});
 }
 
-/// 安全存储（钥匙串 / Android Keystore），只用来放 API key 与飞书密钥。
+/// 密钥存储，只用来放 API key 与飞书密钥。
+///
+/// 生产实现是 SQLite 配置库（`ConfigStore` 加 `secret.` 前缀）；系统钥匙串
+/// 只在旧版配置的一次性迁移里作为来源读取。
 abstract interface class SecretStore {
   Future<String?> read(String key);
   Future<void> write(String key, String? value);
