@@ -81,7 +81,9 @@ void main() {
     expect((await transcripts.search('回声测试')), isNotEmpty); // 前置：FTS 正常命中
 
     // 模拟索引损坏/失同步：清空 FTS 索引（外部内容表不受影响）。
-    await db.customStatement("INSERT INTO $utterancesFtsName($utterancesFtsName) VALUES ('delete-all')");
+    await db.customStatement(
+      "INSERT INTO $utterancesFtsName($utterancesFtsName) VALUES ('delete-all')",
+    );
     expect(await transcripts.search('回声测试'), isEmpty); // 索引空了
 
     await db.rebuildFts();
@@ -158,5 +160,89 @@ CREATE TABLE settings (
     // 迁移后 FTS 可用（迁移路径不建 FTS 表时 rebuildFts 会炸；这里验证检索通路）。
     final transcripts = DriftTranscriptRepository(db);
     expect(await transcripts.search('任意'), isEmpty); // 无文字稿但不报错
+
+    // v1 → v3 一次升级里也要建出 app_config（顺序走完 v2 与 v3）。
+    final configRows = await db
+        .customSelect("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'app_config'")
+        .get();
+    expect(configRows, hasLength(1));
+    expect(await DriftConfigStore(db).read(ConfigKeys.modelTier), isNull); // 可读写
+  });
+
+  test('schema v2 → v3 迁移：新建 app_config 表，旧数据保持可读', () async {
+    // 用 v2 版本的手写 DDL 建旧库，再以 schemaVersion 3 打开触发 onUpgrade。
+    final dir = await Directory.systemTemp.createTemp('echo_migration_v3_test');
+    addTearDown(() => dir.delete(recursive: true));
+    final file = File('${dir.path}/echo.sqlite');
+
+    final oldDb = sqlite3.open(file.path);
+    oldDb.execute('''
+CREATE TABLE recordings (
+  id TEXT NOT NULL PRIMARY KEY,
+  started_at_ms INTEGER NOT NULL,
+  duration_ms INTEGER NOT NULL,
+  raw_path TEXT NOT NULL,
+  denoised_path TEXT NULL,
+  status INTEGER NOT NULL,
+  error TEXT NULL,
+  triage INTEGER NOT NULL DEFAULT 0,
+  triage_note TEXT NULL,
+  trashed_at_ms INTEGER NULL,
+  trash_retention_days INTEGER NULL,
+  title TEXT NULL
+);
+CREATE TABLE utterances (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  recording_id TEXT NOT NULL REFERENCES recordings(id) ON DELETE CASCADE,
+  idx INTEGER NOT NULL,
+  start_ms INTEGER NOT NULL,
+  end_ms INTEGER NOT NULL,
+  body TEXT NOT NULL,
+  speaker INTEGER NULL,
+  UNIQUE(recording_id, idx)
+);
+CREATE TABLE summaries (
+  day TEXT NOT NULL PRIMARY KEY,
+  markdown TEXT NOT NULL,
+  generated_at_ms INTEGER NOT NULL,
+  model TEXT NOT NULL,
+  local_path TEXT NULL,
+  feishu_doc_url TEXT NULL
+);
+CREATE TABLE settings (
+  id INTEGER NOT NULL PRIMARY KEY,
+  payload TEXT NOT NULL
+);
+''');
+    oldDb.execute(
+      'INSERT INTO recordings (id, started_at_ms, duration_ms, raw_path, status, triage) '
+      "VALUES ('old', 1000, 2000, '/raw/old.wav', ${ProcessingStatus.completed.index}, "
+      '${TriageStatus.pending.index})',
+    );
+    oldDb.execute('INSERT INTO settings (id, payload) VALUES (1, \'{"summaryHour":21}\')');
+    oldDb.execute('PRAGMA user_version = 2');
+    oldDb.close();
+
+    final db = EchoDatabase(NativeDatabase(file));
+    addTearDown(db.close);
+
+    // 新表已建、旧表数据还在。
+    final table = await db
+        .customSelect("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'app_config'")
+        .getSingle();
+    expect(table.read<String>('name'), 'app_config');
+
+    final recordings = DriftRecordingRepository(db);
+    final old = await recordings.byId('old');
+    expect(old, isNotNull);
+    expect(old!.triage, TriageStatus.pending);
+
+    final settings = await DriftSettingsRepository(db).load();
+    expect(settings.summaryHour, 21);
+
+    // 新表可正常读写。
+    final config = DriftConfigStore(db);
+    await config.write(ConfigKeys.modelTier, 'high');
+    expect(await config.read(ConfigKeys.modelTier), 'high');
   });
 }

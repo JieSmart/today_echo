@@ -184,6 +184,26 @@ void main() {
       expect(text, contains('Flutter'));
     }, timeout: const Timeout(Duration(minutes: 5)));
 
+    test('高档：低电平输入（整体 ×0.15）经归一化后仍识别出 Flutter', () async {
+      final quietWav = '${fixtures.path}/meeting_terms_quiet.wav';
+      final source = readSamples(meetingWav);
+      final quiet = Float32List(source.length);
+      for (var i = 0; i < source.length; i++) {
+        quiet[i] = source[i] * 0.15;
+      }
+      writeSamples(quietWav, quiet);
+
+      final transcriber = TieredTranscriber(
+        paths: const SpeechModelPaths(modelsRoot, ModelTier.high),
+        glossary: const ['Flutter'],
+      );
+      final text = (await transcriber.transcribe(quietWav)).map((u) => u.text).join();
+      // ignore: avoid_print
+      print('[high + 低电平 ×0.15] $text');
+      expect(text, isNotEmpty);
+      expect(text, contains('Flutter'));
+    }, timeout: const Timeout(Duration(minutes: 5)));
+
     test('中档：en.wav 转写非空', () async {
       final transcriber = TieredTranscriber(paths: paths);
       final utterances = await transcriber.transcribe(enWav);

@@ -1821,6 +1821,214 @@ class SettingsCompanion extends UpdateCompanion<SettingsRow> {
   }
 }
 
+class $AppConfigEntriesTable extends AppConfigEntries
+    with TableInfo<$AppConfigEntriesTable, AppConfigRow> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $AppConfigEntriesTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _keyMeta = const VerificationMeta('key');
+  @override
+  late final GeneratedColumn<String> key = GeneratedColumn<String>(
+    'key',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _valueMeta = const VerificationMeta('value');
+  @override
+  late final GeneratedColumn<String> value = GeneratedColumn<String>(
+    'value',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [key, value];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'app_config';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<AppConfigRow> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('key')) {
+      context.handle(
+        _keyMeta,
+        key.isAcceptableOrUnknown(data['key']!, _keyMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_keyMeta);
+    }
+    if (data.containsKey('value')) {
+      context.handle(
+        _valueMeta,
+        value.isAcceptableOrUnknown(data['value']!, _valueMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_valueMeta);
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {key};
+  @override
+  AppConfigRow map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return AppConfigRow(
+      key: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}key'],
+      )!,
+      value: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}value'],
+      )!,
+    );
+  }
+
+  @override
+  $AppConfigEntriesTable createAlias(String alias) {
+    return $AppConfigEntriesTable(attachedDatabase, alias);
+  }
+}
+
+class AppConfigRow extends DataClass implements Insertable<AppConfigRow> {
+  final String key;
+  final String value;
+  const AppConfigRow({required this.key, required this.value});
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['key'] = Variable<String>(key);
+    map['value'] = Variable<String>(value);
+    return map;
+  }
+
+  AppConfigEntriesCompanion toCompanion(bool nullToAbsent) {
+    return AppConfigEntriesCompanion(key: Value(key), value: Value(value));
+  }
+
+  factory AppConfigRow.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return AppConfigRow(
+      key: serializer.fromJson<String>(json['key']),
+      value: serializer.fromJson<String>(json['value']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'key': serializer.toJson<String>(key),
+      'value': serializer.toJson<String>(value),
+    };
+  }
+
+  AppConfigRow copyWith({String? key, String? value}) =>
+      AppConfigRow(key: key ?? this.key, value: value ?? this.value);
+  AppConfigRow copyWithCompanion(AppConfigEntriesCompanion data) {
+    return AppConfigRow(
+      key: data.key.present ? data.key.value : this.key,
+      value: data.value.present ? data.value.value : this.value,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('AppConfigRow(')
+          ..write('key: $key, ')
+          ..write('value: $value')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(key, value);
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is AppConfigRow &&
+          other.key == this.key &&
+          other.value == this.value);
+}
+
+class AppConfigEntriesCompanion extends UpdateCompanion<AppConfigRow> {
+  final Value<String> key;
+  final Value<String> value;
+  final Value<int> rowid;
+  const AppConfigEntriesCompanion({
+    this.key = const Value.absent(),
+    this.value = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  AppConfigEntriesCompanion.insert({
+    required String key,
+    required String value,
+    this.rowid = const Value.absent(),
+  }) : key = Value(key),
+       value = Value(value);
+  static Insertable<AppConfigRow> custom({
+    Expression<String>? key,
+    Expression<String>? value,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (key != null) 'key': key,
+      if (value != null) 'value': value,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  AppConfigEntriesCompanion copyWith({
+    Value<String>? key,
+    Value<String>? value,
+    Value<int>? rowid,
+  }) {
+    return AppConfigEntriesCompanion(
+      key: key ?? this.key,
+      value: value ?? this.value,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (key.present) {
+      map['key'] = Variable<String>(key.value);
+    }
+    if (value.present) {
+      map['value'] = Variable<String>(value.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('AppConfigEntriesCompanion(')
+          ..write('key: $key, ')
+          ..write('value: $value, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
 abstract class _$EchoDatabase extends GeneratedDatabase {
   _$EchoDatabase(QueryExecutor e) : super(e);
   $EchoDatabaseManager get managers => $EchoDatabaseManager(this);
@@ -1828,6 +2036,9 @@ abstract class _$EchoDatabase extends GeneratedDatabase {
   late final $UtterancesTable utterances = $UtterancesTable(this);
   late final $SummariesTable summaries = $SummariesTable(this);
   late final $SettingsTable settings = $SettingsTable(this);
+  late final $AppConfigEntriesTable appConfigEntries = $AppConfigEntriesTable(
+    this,
+  );
   late final Index idxRecordingsStartedAt = Index(
     'idx_recordings_started_at',
     'CREATE INDEX idx_recordings_started_at ON recordings (started_at_ms)',
@@ -1853,6 +2064,7 @@ abstract class _$EchoDatabase extends GeneratedDatabase {
     utterances,
     summaries,
     settings,
+    appConfigEntries,
     idxRecordingsStartedAt,
     idxRecordingsStatus,
     idxRecordingsTriage,
@@ -3013,6 +3225,159 @@ typedef $$SettingsTableProcessedTableManager =
       SettingsRow,
       PrefetchHooks Function()
     >;
+typedef $$AppConfigEntriesTableCreateCompanionBuilder =
+    AppConfigEntriesCompanion Function({
+      required String key,
+      required String value,
+      Value<int> rowid,
+    });
+typedef $$AppConfigEntriesTableUpdateCompanionBuilder =
+    AppConfigEntriesCompanion Function({
+      Value<String> key,
+      Value<String> value,
+      Value<int> rowid,
+    });
+
+class $$AppConfigEntriesTableFilterComposer
+    extends Composer<_$EchoDatabase, $AppConfigEntriesTable> {
+  $$AppConfigEntriesTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get key => $composableBuilder(
+    column: $table.key,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get value => $composableBuilder(
+    column: $table.value,
+    builder: (column) => ColumnFilters(column),
+  );
+}
+
+class $$AppConfigEntriesTableOrderingComposer
+    extends Composer<_$EchoDatabase, $AppConfigEntriesTable> {
+  $$AppConfigEntriesTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get key => $composableBuilder(
+    column: $table.key,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get value => $composableBuilder(
+    column: $table.value,
+    builder: (column) => ColumnOrderings(column),
+  );
+}
+
+class $$AppConfigEntriesTableAnnotationComposer
+    extends Composer<_$EchoDatabase, $AppConfigEntriesTable> {
+  $$AppConfigEntriesTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get key =>
+      $composableBuilder(column: $table.key, builder: (column) => column);
+
+  GeneratedColumn<String> get value =>
+      $composableBuilder(column: $table.value, builder: (column) => column);
+}
+
+class $$AppConfigEntriesTableTableManager
+    extends
+        RootTableManager<
+          _$EchoDatabase,
+          $AppConfigEntriesTable,
+          AppConfigRow,
+          $$AppConfigEntriesTableFilterComposer,
+          $$AppConfigEntriesTableOrderingComposer,
+          $$AppConfigEntriesTableAnnotationComposer,
+          $$AppConfigEntriesTableCreateCompanionBuilder,
+          $$AppConfigEntriesTableUpdateCompanionBuilder,
+          (
+            AppConfigRow,
+            BaseReferences<
+              _$EchoDatabase,
+              $AppConfigEntriesTable,
+              AppConfigRow
+            >,
+          ),
+          AppConfigRow,
+          PrefetchHooks Function()
+        > {
+  $$AppConfigEntriesTableTableManager(
+    _$EchoDatabase db,
+    $AppConfigEntriesTable table,
+  ) : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$AppConfigEntriesTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$AppConfigEntriesTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$AppConfigEntriesTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback: ({
+            Value<String> key = const Value.absent(),
+            Value<String> value = const Value.absent(),
+            Value<int> rowid = const Value.absent(),
+          }) => AppConfigEntriesCompanion(key: key, value: value, rowid: rowid),
+          createCompanionCallback:
+              ({
+                required String key,
+                required String value,
+                Value<int> rowid = const Value.absent(),
+              }) => AppConfigEntriesCompanion.insert(
+                key: key,
+                value: value,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<$AppConfigEntriesTable, AppConfigRow>(table),
+                  BaseReferences<
+                    _$EchoDatabase,
+                    $AppConfigEntriesTable,
+                    AppConfigRow
+                  >(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: null,
+        ),
+      );
+}
+
+typedef $$AppConfigEntriesTableProcessedTableManager =
+    ProcessedTableManager<
+      _$EchoDatabase,
+      $AppConfigEntriesTable,
+      AppConfigRow,
+      $$AppConfigEntriesTableFilterComposer,
+      $$AppConfigEntriesTableOrderingComposer,
+      $$AppConfigEntriesTableAnnotationComposer,
+      $$AppConfigEntriesTableCreateCompanionBuilder,
+      $$AppConfigEntriesTableUpdateCompanionBuilder,
+      (
+        AppConfigRow,
+        BaseReferences<_$EchoDatabase, $AppConfigEntriesTable, AppConfigRow>,
+      ),
+      AppConfigRow,
+      PrefetchHooks Function()
+    >;
 
 class $EchoDatabaseManager {
   final _$EchoDatabase _db;
@@ -3025,4 +3390,6 @@ class $EchoDatabaseManager {
       $$SummariesTableTableManager(_db, _db.summaries);
   $$SettingsTableTableManager get settings =>
       $$SettingsTableTableManager(_db, _db.settings);
+  $$AppConfigEntriesTableTableManager get appConfigEntries =>
+      $$AppConfigEntriesTableTableManager(_db, _db.appConfigEntries);
 }

@@ -23,7 +23,7 @@ const String utterancesFtsName = 'utterances_fts';
 /// 录音片段表名（v2 迁移里手写 SQL 用）。
 const String recordingsTableName = 'recordings';
 
-@DriftDatabase(tables: [Recordings, Utterances, Summaries, Settings])
+@DriftDatabase(tables: [Recordings, Utterances, Summaries, Settings, AppConfigEntries])
 class EchoDatabase extends _$EchoDatabase {
   /// 测试或高级用法：直接注入执行器（如 `NativeDatabase.memory()`）。
   EchoDatabase(super.executor);
@@ -49,7 +49,7 @@ class EchoDatabase extends _$EchoDatabase {
   }
 
   @override
-  int get schemaVersion => 2;
+  int get schemaVersion => 3;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -73,7 +73,13 @@ class EchoDatabase extends _$EchoDatabase {
           'WHERE status = ${ProcessingStatus.completed.index}',
         );
       }
-      assert(to == 2, '未知的目标 schema 版本 $to，请补充迁移逻辑');
+      // drift 的 onUpgrade 只调用一次，from 是打开前的版本；用 `from < 3`
+      // 保证 v1 → v3 在一次升级里顺序走完 v2 与 v3 两步。
+      if (from < 3 && to >= 3) {
+        // v3：应用配置键值表（密钥、模型档位、监听/首启标记统一进 SQLite）。
+        await m.createTable(appConfigEntries);
+      }
+      assert(to == 3, '未知的目标 schema 版本 $to，请补充迁移逻辑');
     },
     beforeOpen: (details) async {
       // SQLite 默认不启用外键，级联删除依赖此开关。

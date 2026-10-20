@@ -51,7 +51,7 @@ await GtcrnDenoiser(paths: paths).denoise(inputPath: raw, outputPath: denoised);
 
 下载源自动选择：GitHub Release（官方）与 hf-mirror（国内镜像）先探测连通性取最快，
 单文件失败自动换源重试。文件下载到 `<modelsRoot>/<path>.part` 续传，校验通过后
-rename 落盘；当前档位记录在 `<modelsRoot>/tier.txt`，安装完成自动清理其他档独有文件。
+rename 落盘；当前档位记录在应用注入的 `ConfigStore`（SQLite 的 `model.tier` 键），未注入时回退 `<modelsRoot>/tier.txt`；安装完成自动清理其他档独有文件。
 
 ## 测试
 
