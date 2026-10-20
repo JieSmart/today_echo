@@ -346,6 +346,7 @@ final class _HudCoordinatorState extends ConsumerState<_HudCoordinator> {
     _hudEntry = entry;
     _registry?.register(entry);
     setState(() => _hudWindow = hud);
+    echoLog('窗口', 'HUD 小窗已打开');
   }
 
   void _hideHud() {
@@ -364,6 +365,7 @@ final class _HudCoordinatorState extends ConsumerState<_HudCoordinator> {
       setState(() {});
     }
     hud.destroy();
+    echoLog('窗口', 'HUD 小窗已关闭');
   }
 
   @override

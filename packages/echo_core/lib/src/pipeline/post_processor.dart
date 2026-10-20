@@ -21,6 +21,7 @@ import '../contracts/control.dart';
 import '../contracts/platform.dart';
 import '../contracts/speech.dart';
 import '../contracts/storage.dart';
+import '../log/echo_log.dart';
 import '../models/app_settings.dart';
 import '../models/recording.dart';
 import '../models/transcript.dart';
@@ -77,22 +78,37 @@ final class PostProcessor implements PipelineController {
       return;
     }
     _busy = true;
+    final watch = Stopwatch()..start();
+    var total = 0;
     try {
       if (!manual && !await _allowedToRun()) {
+        echoLog('语音', '仅充电时处理：当前未充电，跳过本轮');
         return;
       }
       final items = await _recordings.pending();
+      total = items.length;
+      if (total > 0) {
+        echoLog('语音', '后处理开始（${manual ? '手动触发' : '自动触发'}，待处理 $total 段）');
+      }
       for (var i = 0; i < items.length; i++) {
         final recording = items[i];
         _emit(pending: items.length - i, currentId: recording.id);
         if (recording.rawPath.isEmpty) {
+          echoLog('语音', '跳过第 ${i + 1}/$total 段：原始音频已被保留策略清理');
           continue; // 原始音频已被保留策略清理，无法再处理。
         }
+        echoLog('语音', '开始处理第 ${i + 1}/$total 段 ${echoShortId(recording.id)}');
         await _processOne(recording);
       }
     } finally {
       _busy = false;
       _emit(pending: 0, currentId: null);
+      if (total > 0) {
+        echoLog(
+          '语音',
+          '后处理完成（$total 段，总耗时 ${(watch.elapsedMilliseconds / 1000).toStringAsFixed(1)}s）',
+        );
+      }
     }
   }
 
@@ -103,8 +119,10 @@ final class PostProcessor implements PipelineController {
     // 1. 降噪：转写与回放都优先用降噪版，减轻环境噪声对识别的影响。
     if (recording.denoisedPath == null || recording.denoisedPath!.isEmpty) {
       final output = '$_dataDir/denoised/${recording.id}.wav';
+      final denoiseWatch = Stopwatch()..start();
       try {
         await _denoiser.denoise(inputPath: recording.rawPath, outputPath: output);
+        echoLog('语音', '降噪完成（耗时 ${(denoiseWatch.elapsedMilliseconds / 1000).toStringAsFixed(1)}s）');
         denoisedPath = output;
         await _recordings.upsert(
           recording.copyWith(
@@ -125,6 +143,7 @@ final class PostProcessor implements PipelineController {
         ? recording.rawPath
         : denoisedPath;
     try {
+      final pipelineWatch = Stopwatch()..start();
       final utterances = await _transcriber.transcribe(asrPath);
       // 簇 id 重排为连续 1..K：sherpa 快速聚类的 id 非连续（真机实测两人对话
       // 出现 {1,10,11}，历史库最大到 192），直接落库会以「说话人 38」出现在
@@ -141,6 +160,13 @@ final class PostProcessor implements PipelineController {
           denoisedPath: denoisedPath,
         ),
       );
+      final speakers = assigned.map((u) => u.speaker).whereType<int>().toSet().length;
+      echoLog(
+        '语音',
+        '片段 ${echoShortId(recording.id)} 处理完成'
+            '（${utterances.length} 句、$speakers 个说话人，'
+            '转写分离耗时 ${(pipelineWatch.elapsedMilliseconds / 1000).toStringAsFixed(1)}s）',
+      );
     } catch (pipelineError, stackTrace) {
       _reportError(pipelineError, stackTrace);
       error = error == null ? '转写失败：$pipelineError' : '$error；转写失败：$pipelineError';
@@ -151,6 +177,7 @@ final class PostProcessor implements PipelineController {
           denoisedPath: denoisedPath,
         ),
       );
+      echoLog('语音', '片段 ${echoShortId(recording.id)} 处理失败：$error');
     }
   }
 

@@ -9,7 +9,7 @@ library;
 import 'dart:isolate';
 import 'dart:typed_data';
 
-import 'package:echo_core/echo_core.dart' show ModelTier, Transcriber, Utterance;
+import 'package:echo_core/echo_core.dart' show ModelTier, Transcriber, Utterance, echoLog;
 import 'package:path/path.dart' as p;
 import 'package:sherpa_onnx/sherpa_onnx.dart' as sherpa;
 
@@ -59,6 +59,7 @@ List<Utterance> _transcribeSync(
   double maxSpeechDuration,
 ) {
   ensureSherpaBindings();
+  final watch = Stopwatch()..start();
   final wave = sherpa.readWave(wavPath);
   if (wave.sampleRate != SileroVoiceDetector.kSampleRate) {
     throw ArgumentError('只支持 16 kHz WAV，实际 ${wave.sampleRate} Hz：$wavPath');
@@ -75,6 +76,11 @@ List<Utterance> _transcribeSync(
 
   final recognizer = sherpa.OfflineRecognizer(
     sherpa.OfflineRecognizerConfig(model: recognizerModelConfig(paths, glossary, numThreads)),
+  );
+  echoLog(
+    '语音',
+    '转写引擎就绪（档位 ${paths.tier.name}，'
+        '模型加载 ${(watch.elapsedMilliseconds / 1000).toStringAsFixed(1)}s）',
   );
   sherpa.OfflinePunctuation? punctuation;
   if (paths.tier == ModelTier.low) {
@@ -119,6 +125,7 @@ String _resultText(sherpa.OfflineRecognizer recognizer, sherpa.OfflineStream str
   } on FormatException catch (error) {
     final recovered = textFromMalformedResult(error);
     if (recovered == null) rethrow;
+    echoLog('语音', '识别结果解析失败，已从原始输出抢救文本（${recovered.length} 字）');
     return recovered;
   }
 }

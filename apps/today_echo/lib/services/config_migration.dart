@@ -15,7 +15,6 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:echo_core/echo_core.dart';
-import 'package:flutter/foundation.dart';
 
 /// 旧版配置的导入器（幂等：已迁移过直接返回）。
 final class LegacyConfigImporter {
@@ -45,6 +44,7 @@ final class LegacyConfigImporter {
   /// 次没读到的 Key 需要用户重新填一次。
   Future<void> run() async {
     if (await _alreadyMigrated()) {
+      _log('已完成过迁移，跳过');
       return;
     }
     var ok = true;
@@ -54,6 +54,7 @@ final class LegacyConfigImporter {
     ok = await _step('密钥', _importSecrets) && ok;
     if (ok) {
       await _step('迁移完成标记', () => _config.write(ConfigKeys.configMigrated, 'true'));
+      _log('迁移完成');
     }
   }
 
@@ -92,6 +93,7 @@ final class LegacyConfigImporter {
     for (final t in ModelTier.values) {
       if (t.name == tier) {
         await _config.write(ConfigKeys.modelTier, t.name);
+        _log('已导入模型档位：${t.name}');
         break;
       }
     }
@@ -108,6 +110,7 @@ final class LegacyConfigImporter {
         final decoded = jsonDecode(stateFile.readAsStringSync());
         if (decoded is Map && decoded['listening'] is bool) {
           await _config.write(ConfigKeys.listening, (decoded['listening'] as bool).toString());
+          _log('已导入监听状态：${decoded['listening']}');
         }
       }
     } catch (error, stack) {
@@ -124,6 +127,7 @@ final class LegacyConfigImporter {
     if (!marker.existsSync()) return;
     await _config.write(ConfigKeys.firstLaunchDone, 'true');
     marker.deleteSync();
+    _log('已导入首启标记');
   }
 
   /// 旧钥匙串条目 → `secret.*` 配置键，随后删除钥匙串条目（失败只记日志）。
@@ -151,6 +155,7 @@ final class LegacyConfigImporter {
       }
       if (value == null || value.isEmpty) continue;
       await _config.write(configKey, value);
+      _log('已导入旧密钥条目：$configKey');
       await _deleteLegacySecret(legacyKey);
     }
   }
@@ -166,6 +171,6 @@ final class LegacyConfigImporter {
   }
 
   void _log(String message) {
-    debugPrint('今日回响配置迁移：$message');
+    echoLog('配置', '配置迁移：$message');
   }
 }

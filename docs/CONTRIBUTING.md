@@ -37,6 +37,14 @@
 - 不提交模型文件、录音文件和生成目录。
 - 项目文档在 `docs/`：PRODUCT.md（产品事实）、DESIGN.md（视觉设计）、CONTRIBUTING.md（本文件，开发约定）；面向 AI agent 的流程铁律与陷阱清单在根目录 `AGENTS.md`，常用子 agent 定义在 `.zcode/agents/`。
 
+### 控制台日志约定
+
+- **全仓唯一的控制台出口**是 echo_core 的 `echoLog` / `echoLogError`（`packages/echo_core/lib/src/log/echo_log.dart`，输出形如 `[HH:mm:ss.SSS][标签] 事件`）；生产代码不直接 `print` / `debugPrint`（`print` 只出现在该文件内部）。
+- **标签是中文链路名，定死十一个**：`启动`、`录音`、`语音`、`判定`、`总结`、`留存`、`数据`、`配置`、`平台`、`窗口`，另有 `后台错误` 专门承接各处 onError 汇入的异常，不另造新标签。
+- **隐私红线**：不打 API Key / token / webhook 凭据（配置写入时密钥键打码为 `***（长度 N）`，见 `ConfigStore` 的配置值日志形）；不打转写与总结的文本全文，只打长度 / 句数 / 标题；baseUrl 只打 scheme + host（走 `echoLogOrigin`，不落路径与 query）。
+- **高频流绝不打**：电平、VAD 帧、实时字幕逐句结果、流水线逐条进度都不打日志。
+- **风格**：一行一事，简明中文、带关键数据（片段 id 用 `echoShortId` 取时间段形 `HHMMSS-mmm`，时长记 `X.Xs` / `Nms`，句数 / 字数）。输出是同步的，可安全插在事件点，不改变异步时序。
+
 ### 语音链路备注（电平归一化与高档识别）
 
 - **降噪会压低电平**：GTCRN 对 16 kHz 输入整体衰减明显（实测同一段录音 RMS 0.0098 → 0.0039、0.0275 → 0.0063，约 −8 ~ −13 dB），而降噪版正是转写、说话人分离与回放的输入。

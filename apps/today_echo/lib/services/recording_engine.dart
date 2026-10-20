@@ -92,6 +92,7 @@ LiveTranscriber? _liveTranscriberIfReady(
   }
   final paths = SpeechModelPaths(modelRoot, ModelTier.medium);
   if (!paths.liveAsrPresent) {
+    echoLog('语音', '实时字幕模型未齐全，本次装配为纯录制');
     return null;
   }
   try {
@@ -104,6 +105,7 @@ LiveTranscriber? _liveTranscriberIfReady(
   } catch (error, stackTrace) {
     // 模型文件存在但加载失败（损坏 / 版本不符）：降级为纯录制，不让录音不可用。
     onError?.call(error, stackTrace);
+    echoLog('语音', '实时字幕引擎初始化失败，降级纯录制：$error');
     return null;
   }
 }

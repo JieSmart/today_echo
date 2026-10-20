@@ -16,7 +16,7 @@ library;
 import 'dart:async';
 import 'dart:typed_data';
 
-import 'package:echo_core/echo_core.dart' show LiveTranscriber, LiveUtterance;
+import 'package:echo_core/echo_core.dart' show LiveTranscriber, LiveUtterance, echoLog;
 import 'package:sherpa_onnx/sherpa_onnx.dart' as sherpa;
 
 import '../native_init.dart';
@@ -57,6 +57,7 @@ final class SherpaLiveTranscriber implements LiveTranscriber {
       ),
     );
     _stream = _recognizer.createStream();
+    echoLog('语音', '实时字幕引擎初始化成功');
   }
 
   /// 模型要求的采样率（与录音链路一致）。

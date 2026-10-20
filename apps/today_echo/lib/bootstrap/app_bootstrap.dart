@@ -19,7 +19,6 @@ import 'package:echo_data/echo_data.dart';
 import 'package:echo_platform/echo_platform.dart';
 import 'package:echo_speech/echo_speech.dart';
 import 'package:echo_summary/echo_summary.dart';
-import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart' show AppLifecycleListener;
 import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
@@ -114,6 +113,7 @@ final class AppBootstrap {
   ///
   /// 装配阶段的错误直接抛给调用方（启动失败应当显式暴露）。
   Future<AppAssembly> assemble() async {
+    final watch = Stopwatch()..start();
     final isAndroid = Platform.isAndroid;
 
     // ------------------------------------------------------------------
@@ -123,6 +123,7 @@ final class AppBootstrap {
         ? EchoPaths(_dataRootOverride)
         : await EchoPaths.resolve();
     await paths.ensure();
+    echoLog('启动', '数据目录就绪：${paths.root.path}');
     final db = EchoDatabase.open(directory: paths.db);
     final configStore = DriftConfigStore(db);
     final recordings = DriftRecordingRepository(db);
@@ -154,6 +155,7 @@ final class AppBootstrap {
     if (injected != null && settings == const AppSettings()) {
       settings = injected;
       await settingsRepo.save(settings);
+      echoLog('启动', '设置加载完成（注入初始设置）');
     } else if (!await localState.readFirstLaunchDone()) {
       final withDefaults = firstLaunchSettings(isAndroid: isAndroid, base: settings);
       if (withDefaults != settings) {
@@ -161,6 +163,9 @@ final class AppBootstrap {
       }
       settings = withDefaults;
       await localState.writeFirstLaunchDone(true);
+      echoLog('启动', '设置加载完成（首次启动，写入平台默认值）');
+    } else {
+      echoLog('启动', '设置加载完成');
     }
 
     // ------------------------------------------------------------------
@@ -310,6 +315,7 @@ final class AppBootstrap {
         minFreeBytes: () async => (await settingsLoader()).minFreeSpaceMb * 1024 * 1024,
         onBelowThreshold: (freeBytes) async {
           pausedForDisk = true;
+          echoLog('录音', '磁盘剩余空间不足（${(freeBytes / 1024 / 1024).round()} MB），暂停监听');
           if (isAndroid) {
             await recorder.stopListening();
           }
@@ -325,6 +331,7 @@ final class AppBootstrap {
             return;
           }
           pausedForDisk = false;
+          echoLog('录音', '磁盘空间已恢复，自动继续监听');
           await recorder.startListening();
         },
       ),
@@ -346,10 +353,17 @@ final class AppBootstrap {
     final repairer = StartupRepairer(
       recordings: recordings,
       rawDir: paths.raw,
-      onInfo: debugPrint,
+      onInfo: (message) => echoLog('启动', message),
       minAge: isAndroid ? const Duration(seconds: 2) : Duration.zero,
     );
-    unawaited(repairer.repair().then<void>((_) => processor.processPending()));
+    unawaited(
+      repairer.repair().then<void>((repaired) async {
+        if (repaired > 0) {
+          echoLog('启动', '启动修复完成：补录 $repaired 条遗留片段');
+        }
+        await processor.processPending();
+      }),
+    );
 
     // 监听标记：跨重启记住「用户上次是否在监听」。
     // 用户主动停止才写 false；暂停（磁盘/权限/模型）不算主动停止，重启后仍恢复。
@@ -369,7 +383,10 @@ final class AppBootstrap {
     // 由引导页显式开始监听。用户主动停止过（标记 false）就不自作主张。
     final restoreListening = settings.onboardingDone && await localState.readListeningFlag();
     if (restoreListening) {
+      echoLog('启动', '恢复监听（上次退出时在监听）');
       unawaited(recorder.startListening());
+    } else {
+      echoLog('启动', '不恢复监听（${settings.onboardingDone ? '上次主动停止' : '引导未完成'}）');
     }
 
     // Android 运行期对账：服务 isolate 只写 WAV、不落库；主 isolate 在每次
@@ -382,6 +399,7 @@ final class AppBootstrap {
       unawaited(
         repairer.repair().then<void>((repaired) async {
           if (repaired > 0) {
+            echoLog('启动', 'Android 对账补录 $repaired 条片段');
             await processor.processPending();
           }
         }),
@@ -410,6 +428,7 @@ final class AppBootstrap {
           next.minFreeSpaceMb != settings.minFreeSpaceMb;
       settings = next;
       if (engineParamsChanged) {
+        echoLog('配置', '录音引擎参数变化，重建录音引擎');
         if (isAndroid) {
           (recorder as AndroidForegroundRecorderProxy).reconfigure();
         } else {
@@ -454,6 +473,7 @@ final class AppBootstrap {
           }
         },
         onSummarizeToday: () async {
+          echoLog('总结', '用户点击托盘「总结今天」');
           final now = DateTime.now();
           try {
             await summaryController.generateNow(DateTime(now.year, now.month, now.day));
@@ -489,6 +509,7 @@ final class AppBootstrap {
       triageReprocessProvider.overrideWithValue(triageRunner.processCompleted),
     ];
 
+    echoLog('启动', '装配完成（总耗时 ${(watch.elapsedMilliseconds / 1000).toStringAsFixed(1)}s）');
     return AppAssembly(
       overrides: overrides,
       paths: paths,
@@ -501,7 +522,7 @@ final class AppBootstrap {
   }
 
   void _logError(Object error, StackTrace stackTrace) {
-    debugPrint('今日回响后台错误：$error\n$stackTrace');
+    echoLogError('后台错误', '后台任务异常', error, stackTrace);
   }
 }
 

@@ -17,6 +17,8 @@ library;
 import 'dart:math' as math;
 import 'dart:typed_data';
 
+import 'package:echo_core/echo_core.dart' show echoLog;
+
 /// 20 ms 帧（16 kHz）的采样数：足够稳定地反映响度，又能分辨句间停顿。
 const int _defaultFrameSize = 320;
 
@@ -43,6 +45,10 @@ Float32List normalizeLevel(
   final maxGain = math.pow(10, maxGainDb / 20).toDouble();
   // 只放大不衰减：典型响度已达目标时按 1.0 增益。
   final gain = math.min(math.max(targetRms / typical, 1.0), maxGain);
+  if (gain > 1.0) {
+    // 电平修复的验证点：真机走查时看这个值是否落在合理区间（通常 1~10）。
+    echoLog('语音', '电平归一化：增益 ×${gain.toStringAsFixed(1)}');
+  }
   if (gain == 1.0 && _peakOf(samples) <= _ceiling) return Float32List.fromList(samples);
 
   // 逐样本削顶而不是整体回收：孤立爆音削掉不影响识别，整体回收会把语音

@@ -41,6 +41,19 @@ final class RetentionRunner {
     } catch (error, stackTrace) {
       _onError?.call(error, stackTrace);
     }
+    // 只在有删除（或失败）时打点：每 24 小时一轮、无删除时保持安静。
+    final cleaned = report;
+    if (cleaned != null &&
+        (cleaned.deletedRawFiles > 0 ||
+            cleaned.deletedDenoisedFiles > 0 ||
+            cleaned.failedPaths.isNotEmpty)) {
+      final failed = cleaned.failedPaths.isEmpty ? '' : '，失败 ${cleaned.failedPaths.length} 个';
+      echoLog(
+        '留存',
+        '保留清理：删除原始 ${cleaned.deletedRawFiles} 个、'
+            '降噪 ${cleaned.deletedDenoisedFiles} 个$failed',
+      );
+    }
     final purgeTrash = _purgeTrash;
     if (purgeTrash != null) {
       try {

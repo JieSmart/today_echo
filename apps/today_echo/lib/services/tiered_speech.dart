@@ -54,6 +54,7 @@ final class _DynamicTranscriber implements Transcriber {
   @override
   Future<List<Utterance>> transcribe(String wavPath) async {
     final paths = await _e._paths();
+    echoLog('语音', '转写使用 ${paths.tier.name} 档模型');
     final glossary = paths.tier == ModelTier.high
         ? (await _e.loadSettings()).glossary
         : const <String>[];

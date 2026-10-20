@@ -15,6 +15,7 @@ import '../contracts/control.dart';
 import '../contracts/platform.dart';
 import '../contracts/storage.dart';
 import '../contracts/summary.dart';
+import '../log/echo_log.dart';
 import '../models/app_settings.dart';
 import '../models/daily_summary.dart';
 import 'text_file_writer.dart';
@@ -52,6 +53,7 @@ final class DailySummaryService implements SummaryController {
   /// 立即为 [day]（本地时区的某天）生成（或重新生成）总结并按设置推送。
   @override
   Future<DailySummary> generateNow(DateTime day) async {
+    final watch = Stopwatch()..start();
     final date = DateTime(day.year, day.month, day.day);
     final dateLabel = formatDayLabel(date);
     final settings = await _currentSettings();
@@ -61,8 +63,11 @@ final class DailySummaryService implements SummaryController {
 
     final String markdown;
     if (segments.isEmpty) {
+      echoLog('总结', '今天没有录到对话，直接生成占位总结');
       markdown = '# $title\n\n今天没有录到对话。\n';
     } else {
+      final lineCount = segments.fold<int>(0, (sum, segment) => sum + segment.lines.length);
+      echoLog('总结', '开始生成 $dateLabel 总结（已确认 ${segments.length} 段、共 $lineCount 行）');
       final body = await _generator.generate(
         day: date,
         segments: segments,
@@ -76,8 +81,10 @@ final class DailySummaryService implements SummaryController {
     String? localPath;
     try {
       await _files.write(filePath, markdown);
+      echoLog('总结', '总结已写入 $filePath（${markdown.length} 字）');
       localPath = filePath;
     } catch (error, stackTrace) {
+      echoLog('总结', '总结写入本地文件失败：$error');
       _reportError(error, stackTrace);
       fileError = '（本地文件写入失败）';
     }
@@ -98,11 +105,14 @@ final class DailySummaryService implements SummaryController {
         feishuNote = '，但未配置飞书推送';
       } else {
         try {
+          echoLog('总结', '推送飞书开始');
           final url = await publisher.publish(title: title, markdown: markdown);
+          echoLog('总结', '飞书推送成功：$url');
           summary = summary.copyWith(feishuUrl: url);
           await _summaries.save(summary);
           feishuNote = '，已推送到飞书';
         } catch (error, stackTrace) {
+          echoLog('总结', '飞书推送失败：$error');
           _reportError(error, stackTrace);
           feishuNote = '，飞书推送失败（总结已保存在本地）';
         }
@@ -118,6 +128,7 @@ final class DailySummaryService implements SummaryController {
     } catch (error, stackTrace) {
       _reportError(error, stackTrace);
     }
+    echoLog('总结', '总结完成（总耗时 ${(watch.elapsedMilliseconds / 1000).toStringAsFixed(1)}s）');
     return summary;
   }
 

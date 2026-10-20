@@ -11,7 +11,7 @@ import 'dart:io';
 import 'dart:isolate';
 import 'dart:typed_data';
 
-import 'package:echo_core/echo_core.dart' show Denoiser;
+import 'package:echo_core/echo_core.dart' show Denoiser, echoLog;
 import 'package:sherpa_onnx/sherpa_onnx.dart' as sherpa;
 
 import '../model_manifest.dart';
@@ -53,6 +53,8 @@ final class GtcrnDenoiser implements Denoiser {
     );
     try {
       final Float32List samples = wave.samples;
+      final watch = Stopwatch()..start();
+      echoLog('语音', '降噪开始（输入 ${(samples.length / targetRate).toStringAsFixed(1)}s）');
       final chunks = splitChunks(samples.length, (chunkSeconds * 16000).round());
       final outputs = <Float32List>[];
       var outputLength = 0;
@@ -75,6 +77,7 @@ final class GtcrnDenoiser implements Denoiser {
       if (!ok) {
         throw StateError('写降噪 WAV 失败：$outputPath');
       }
+      echoLog('语音', '降噪完成（耗时 ${(watch.elapsedMilliseconds / 1000).toStringAsFixed(1)}s）');
     } finally {
       denoiser.free();
     }

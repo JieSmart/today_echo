@@ -12,6 +12,7 @@ library;
 import 'dart:io';
 
 import 'package:echo_core/echo_core.dart';
+import 'package:flutter/foundation.dart' show kDebugMode;
 import 'package:flutter/material.dart';
 import 'package:flutter_foreground_task/flutter_foreground_task.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart' as riverpod;
@@ -48,6 +49,11 @@ Future<AppAssembly?> runTodayEchoApp({
   EchoActivateMainWindow? activateMainWindow,
 }) async {
   WidgetsFlutterBinding.ensureInitialized();
+  echoLog(
+    '启动',
+    '应用启动（${Platform.operatingSystem}、${kDebugMode ? 'debug' : 'release'}、'
+        '${isWindowingRuntimeAvailable ? 'windowing' : '模板'}）',
+  );
   if (Platform.isAndroid) {
     // 前台服务与主 isolate 的通信端口必须在 runApp 前初始化。
     FlutterForegroundTask.initCommunicationPort();

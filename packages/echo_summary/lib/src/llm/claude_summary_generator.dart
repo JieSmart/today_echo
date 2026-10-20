@@ -16,6 +16,9 @@ import 'package:echo_core/echo_core.dart';
 import '../prompt/prompt_builder.dart';
 import '../summary_exceptions.dart';
 
+/// 总结链路的日志标签。
+const _logTag = '总结';
+
 /// [SummaryGenerator] 的 Claude 协议实现。
 class ClaudeSummaryGenerator implements SummaryGenerator {
   ClaudeSummaryGenerator({
@@ -104,10 +107,18 @@ class ClaudeSummaryGenerator implements SummaryGenerator {
     var attempt = 0;
     while (true) {
       try {
-        return await _completeOnceWithBudget(system: system, user: user, budget: maxTokens);
+        final watch = Stopwatch()..start();
+        final text = await _completeOnceWithBudget(system: system, user: user, budget: maxTokens);
+        echoLog(
+          _logTag,
+          '大模型响应（耗时 ${(watch.elapsedMilliseconds / 1000).toStringAsFixed(1)}s，'
+          '正文 ${text.length} 字）',
+        );
+        return text;
       } on SummaryException catch (error) {
         final retriable = error is _RetriableSummaryException;
         if (!retriable || attempt >= maxRetries) rethrow;
+        echoLog(_logTag, '总结请求失败，自动重试（第 ${attempt + 1} 次）：${error.message}');
         await _delayFn(baseRetryDelay * (1 << attempt));
         attempt++;
       }
@@ -129,6 +140,7 @@ class ClaudeSummaryGenerator implements SummaryGenerator {
       if (!rejectedBudget) {
         rethrow;
       }
+      echoLog(_logTag, '端点拒绝 max_tokens=$budget，降级到 $fallbackMaxTokens 重试');
       return _completeOnce(system: system, user: user, budget: fallbackMaxTokens);
     }
   }
@@ -139,6 +151,7 @@ class ClaudeSummaryGenerator implements SummaryGenerator {
     required int budget,
   }) async {
     final uri = _messagesUri();
+    echoLog(_logTag, '总结请求发出：模型 ${config.model} @ ${echoLogOrigin(config.baseUrl)}');
     Response<String> response;
     try {
       response = await _dio.post<String>(
