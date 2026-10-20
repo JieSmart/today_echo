@@ -1,0 +1,47 @@
+/// 控制台日志：全仓唯一的控制台输出出口。
+///
+/// 其余代码一律经 [echoLog] / [echoLogError] 打日志，不直接 `print` /
+/// `debugPrint`（直接 `print` 只出现在本文件）。约定：
+///
+/// - **标签是中文链路名**，定死十个：`启动`、`录音`、`语音`、`判定`、`总结`、
+///   `留存`、`数据`、`配置`、`平台`、`窗口`；
+/// - **一行一事**：一行说清一个事件，简明中文、带关键数据（片段 id 取时间段
+///   `HHMMSS-mmm`、时长 `X.Xs` / `Nms`、句数 / 字数）；
+/// - **隐私红线**：不打 API Key / token / webhook 凭据；不打转写与总结的文本
+///   全文（只打长度 / 句数 / 标题）；baseUrl 只打 scheme + host；
+/// - **高频流绝不打**：电平、VAD 帧、实时字幕逐句结果、流水线逐条进度都不打日志；
+/// - 输出是同步的，可以安全插在事件点，不改变异步时序。
+library;
+
+/// 输出一条事件日志：`[HH:mm:ss.SSS][标签] 事件`。
+void echoLog(String tag, String message) {
+  // ignore: avoid_print
+  print('[${_timestamp()}][$tag] $message');
+}
+
+/// 输出一条错误日志：同格式，附错误与（可选的）堆栈。
+void echoLogError(String tag, String message, Object error, StackTrace? stackTrace) {
+  final stack = stackTrace == null ? '' : '\n$stackTrace';
+  // ignore: avoid_print
+  print('[${_timestamp()}][$tag] $message：$error$stack');
+}
+
+/// 片段 id 的日志短形。
+///
+/// 生产 id 形如 `20261020-143025-123`，前 8 位是日期、单日走查里区分不了
+/// 片段，因此取时间段 `143025-123`；其他格式（测试自造 id）原样返回。
+String echoShortId(String id) {
+  if (id.length == 19 && id[8] == '-' && id[15] == '-') {
+    return id.substring(9);
+  }
+  return id;
+}
+
+/// 当前时刻的 `HH:mm:ss.SSS`。
+String _timestamp() {
+  final now = DateTime.now();
+  return '${_two(now.hour)}:${_two(now.minute)}:${_two(now.second)}'
+      '.${now.millisecond.toString().padLeft(3, '0')}';
+}
+
+String _two(int value) => value.toString().padLeft(2, '0');

@@ -12,6 +12,7 @@ export 'src/contracts/platform.dart';
 export 'src/contracts/speech.dart';
 export 'src/contracts/storage.dart';
 export 'src/contracts/summary.dart';
+export 'src/log/echo_log.dart';
 export 'src/models/app_settings.dart';
 export 'src/models/daily_summary.dart';
 export 'src/models/model_setup.dart';
