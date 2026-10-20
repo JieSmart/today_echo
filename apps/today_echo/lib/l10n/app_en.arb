@@ -112,7 +112,7 @@
     "sectionGlossary": "Glossary",
     "sectionLlm": "LLM Endpoint",
     "llmSectionDesc": "Used for triage and summaries; only text is sent",
-    "llmApiKeyDesc": "Stored in the system secure storage, never in the database",
+    "llmApiKeyDesc": "Kept in the local database on this device",
     "sectionFeishu": "Feishu",
     "sectionStorage": "Storage",
     "sectionModel": "Models",

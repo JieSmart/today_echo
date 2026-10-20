@@ -197,7 +197,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get llmSectionDesc => '判定与总结共用，只发送文字';
 
   @override
-  String get llmApiKeyDesc => '存放在系统安全存储，不进数据库';
+  String get llmApiKeyDesc => '保存在本机数据库，只在本机读取';
 
   @override
   String get sectionFeishu => '飞书';

@@ -113,7 +113,7 @@
     "sectionGlossary": "术语表",
     "sectionLlm": "大模型接口",
     "llmSectionDesc": "判定与总结共用，只发送文字",
-    "llmApiKeyDesc": "存放在系统安全存储，不进数据库",
+    "llmApiKeyDesc": "保存在本机数据库，只在本机读取",
     "sectionFeishu": "飞书",
     "sectionStorage": "存储",
     "sectionModel": "模型",

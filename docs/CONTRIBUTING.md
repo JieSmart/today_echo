@@ -7,13 +7,23 @@
 | `packages/echo_core` | 领域模型、模块契约（`lib/src/contracts`，含实时字幕端口 `LiveTranscriber`）、平台无关业务逻辑：录音状态机、后处理流水线、总结调度 | 纯 Dart |
 | `packages/echo_audio` | 麦克风采集（record）、WAV 文件输入源、WAV 写盘（wav_io） | echo_core |
 | `packages/echo_speech` | sherpa-onnx：Silero VAD、三档转写（SenseVoice / Paraformer small / Qwen3-ASR 0.6B）、流式实时转写（`SherpaLiveTranscriber`，录制中实时字幕）、说话人分离（pyannote 分段 + CAMPPlus/eres2netv2 声纹）、GTCRN 降噪、模型清单与下载（GitHub / hf-mirror，可续传；档位下载清单 `manifestFor` 按磁盘现状标注，与 `install` 首快照共用构造，Demo 仿实现同口径） | echo_core |
-| `packages/echo_data` | drift + SQLite：录音、文字稿（FTS5 trigram 检索）、总结、设置；密钥走 flutter_secure_storage；磁盘清理 | echo_core |
+| `packages/echo_data` | drift + SQLite：录音、文字稿（FTS5 trigram 检索）、总结、设置；全部配置（含密钥）存 `app_config` 键值表；磁盘清理 | echo_core |
 | `packages/echo_summary` | 大模型总结（Claude 协议 / Anthropic Messages API 兼容）、飞书云文档 + 消息（只发文字） | echo_core |
 | `packages/echo_platform` | 原生插件：macOS 阻止系统空闲休眠（IOPMAssertion）、开机自启（SMAppService） | echo_core |
 | `packages/echo_acceptance` | 端到端验收测试：真实组件（VAD/降噪/转写/分离/drift/总结生成器）拼成流水线，以 WAV 文件喂入自动验证产品需求 | echo_audio、echo_core、echo_data、echo_speech、echo_summary |
 | `apps/today_echo` | Android + macOS App：界面、后台录音服务、依赖装配（实时字幕行在 Android 侧经 isolate 协议转发，见下方备注） | 以上全部 |
 
 模块之间只通过 `echo_core` 的契约通信，不互相依赖实现。
+
+### 配置存储
+
+配置统一走 `ConfigStore`（drift 的 `app_config` 表，键名见 `ConfigKeys`）：设置表单
+仍是 `settings` 表的单行 JSON，密钥经 `SqliteSecretStore` 加 `secret.` 前缀存同一张
+键值表，模型档位、监听与首启标记也都是这张表里的普通键。旧的 `<modelsRoot>/tier.txt`、
+`<dataRoot>/state.json`、`.first_launch_done` 与系统钥匙串条目由 app 层的
+`LegacyConfigImporter` 在启动装配时一次性迁移并清理（迁移完成后写
+`flags.configMigrated=true`，不再触碰旧载体）。新增配置一律用 `ConfigKeys` 常量，
+不再引入新的小文件或系统安全存储依赖。
 
 ## 规则
 
