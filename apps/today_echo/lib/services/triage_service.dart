@@ -108,6 +108,7 @@ final class RecordingTriageActions implements TriageActions {
       return;
     }
     await _recordings.upsert(_rebuild(recording, triage: TriageStatus.confirmed));
+    echoLog('判定', '用户确认片段 ${echoShortId(recordingId)}');
   }
 
   @override
@@ -124,6 +125,7 @@ final class RecordingTriageActions implements TriageActions {
         trashRetentionDays: trashDays(),
       ),
     );
+    echoLog('判定', '用户拒绝片段 ${echoShortId(recordingId)}（进入最近删除）');
   }
 
   @override
@@ -133,6 +135,7 @@ final class RecordingTriageActions implements TriageActions {
       return;
     }
     await _recordings.upsert(_rebuild(recording, triage: TriageStatus.pending));
+    echoLog('判定', '用户取消确认片段 ${echoShortId(recordingId)}');
   }
 
   @override
@@ -142,6 +145,7 @@ final class RecordingTriageActions implements TriageActions {
       return;
     }
     await _recordings.upsert(_rebuild(recording, triage: TriageStatus.pending));
+    echoLog('判定', '用户从最近删除恢复片段 ${echoShortId(recordingId)}');
   }
 
   @override
@@ -151,6 +155,7 @@ final class RecordingTriageActions implements TriageActions {
       return;
     }
     await _recordings.delete(recordingId);
+    echoLog('判定', '用户彻底删除片段 ${echoShortId(recordingId)}');
     try {
       await deleteAudioFiles(recording);
     } catch (error, stackTrace) {
@@ -164,6 +169,7 @@ final class RecordingTriageActions implements TriageActions {
     if (recording == null || recording.triage != TriageStatus.pending) {
       return;
     }
+    echoLog('判定', '用户手动重试判定 ${echoShortId(recordingId)}');
     // 清掉「已暂停自动重试」附注：processCompleted 会重新把它当成待判定。
     await _recordings.upsert(
       recording.copyWith(triage: TriageStatus.processing, clearTriageMeta: true),
@@ -233,6 +239,7 @@ final class SegmentTriageRunner {
   /// 的片段不在扫描范围（保护用户手改）。
   Future<void> processCompleted() async {
     final items = await _recordings.byTriage({TriageStatus.processing, TriageStatus.pending});
+    var judged = 0;
     for (final recording in items) {
       if (recording.status != ProcessingStatus.completed) {
         continue; // 还在链路里（recorded/denoised/failed），等下次。
@@ -245,7 +252,11 @@ final class SegmentTriageRunner {
       if (attempts >= maxAutoTriageAttempts) {
         continue; // 已暂停自动重试，等用户手动。
       }
+      judged++;
       await process(recording.id);
+    }
+    if (judged > 0) {
+      echoLog('判定', '判定扫描完成，本轮判定 $judged 段待判定片段');
     }
   }
 
@@ -267,6 +278,7 @@ final class SegmentTriageRunner {
       final utterances = transcript?.utterances ?? const [];
       if (utterances.isEmpty) {
         // 没有文字稿就没法判定：按「疑似」暂存，等人工确认。
+        echoLog('判定', '${echoShortId(recordingId)} 无文字稿，按疑似暂存，等人工确认');
         await _recordings.upsert(
           recording.copyWith(
             triage: TriageVerdict.unknown.status,
@@ -280,6 +292,7 @@ final class SegmentTriageRunner {
         for (final utterance in utterances) _formatLine(recording.startedAt, utterance),
       ];
       final glossary = await _currentGlossary();
+      echoLog('判定', '开始判定 ${echoShortId(recordingId)}（${lines.length} 行）');
 
       final TriageDecision decision;
       try {
@@ -304,6 +317,11 @@ final class SegmentTriageRunner {
       await _parkUndecided(recording);
       return;
     }
+    echoLog(
+      '判定',
+      '${echoShortId(recording.id)} 判定结论：${decision.verdict.name}'
+          '（标题：${decision.title ?? '无'}）',
+    );
     if (status == TriageStatus.rejected) {
       await _recordings.upsert(
         Recording(
@@ -333,6 +351,11 @@ final class SegmentTriageRunner {
     final note = attempts >= maxAutoTriageAttempts
         ? triageRetryExhaustedNote
         : '$_failureNotePattern第 $attempts 次请求失败，自动重试中 · 未定论前按「疑似」暂存';
+    echoLog(
+      '判定',
+      '${echoShortId(recording.id)} 判定未定论（第 $attempts 次'
+          '${attempts >= maxAutoTriageAttempts ? '，已暂停自动重试' : '，自动重试中'}）',
+    );
     await _recordings.upsert(recording.copyWith(triage: TriageStatus.pending, triageNote: note));
   }
 
@@ -381,14 +404,21 @@ final class TrashPurgeRunner {
       _reportError(error, stackTrace);
       return;
     }
+    if (expired.isEmpty) {
+      return;
+    }
+    echoLog('留存', '最近删除到期 ${expired.length} 段，开始清理');
+    var deleted = 0;
     for (final recording in expired) {
       try {
         await _recordings.delete(recording.id);
         await deleteAudioFiles(recording);
+        deleted++;
       } catch (error, stackTrace) {
         _reportError(error, stackTrace);
       }
     }
+    echoLog('留存', '最近删除清理完成：删除 $deleted/${expired.length} 段');
   }
 
   void _reportError(Object error, StackTrace stackTrace) {

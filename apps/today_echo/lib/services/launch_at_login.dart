@@ -15,7 +15,9 @@ Future<void> applyLaunchAtLogin(AppSettings settings) async {
   }
   try {
     await EchoPlatform.setLaunchAtLogin(settings.launchAtStartup);
-  } on Exception {
+    echoLog('平台', '登录自启已${settings.launchAtStartup ? '开启' : '关闭'}');
+  } on Exception catch (error) {
     // macOS 13 以下不支持（或插件未注册）：忽略，重启后不生效。
+    echoLog('平台', '登录自启设置未生效：$error');
   }
 }

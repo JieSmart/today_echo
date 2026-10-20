@@ -31,9 +31,11 @@ final class SleepGuardWatcher {
       if (wanted) {
         await _guard.acquire('今日回响正在录音');
         _holding = true;
+        echoLog('平台', '已阻止系统空闲休眠（录音中）');
       } else {
         await _guard.release();
         _holding = false;
+        echoLog('平台', '已释放休眠阻断');
       }
     } catch (error, stackTrace) {
       onError?.call(error, stackTrace);

@@ -65,6 +65,7 @@ final class _SummaryPageState extends ConsumerState<SummaryPage> {
   }
 
   Future<void> _generate(DateTime day) async {
+    echoLog('总结', '用户点击「立即生成」（${formatDayLabel(day)}）');
     setState(() {
       _generating = true;
       _generateError = null;

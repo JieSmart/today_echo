@@ -3,6 +3,7 @@
 /// flutter_local_notifications 的请求 API。
 library;
 
+import 'package:echo_core/echo_core.dart';
 import 'package:record/record.dart';
 
 import '../../ui/providers/providers.dart';
@@ -14,8 +15,18 @@ final class RealPermissionGateway implements PermissionGateway {
 
   /// record 的 hasPermission(request: true)：未授权时弹出系统对话框。
   @override
-  Future<bool> requestMicrophone() => AudioRecorder().hasPermission(request: true);
+  Future<bool> requestMicrophone() async {
+    echoLog('平台', '请求麦克风权限');
+    final granted = await AudioRecorder().hasPermission(request: true);
+    echoLog('平台', '麦克风权限${granted ? '已授权' : '被拒绝'}');
+    return granted;
+  }
 
   @override
-  Future<bool> requestNotifications() => requestNotificationPermission();
+  Future<bool> requestNotifications() async {
+    echoLog('平台', '请求通知权限');
+    final granted = await requestNotificationPermission();
+    echoLog('平台', '通知权限${granted ? '已授权' : '被拒绝'}');
+    return granted;
+  }
 }
