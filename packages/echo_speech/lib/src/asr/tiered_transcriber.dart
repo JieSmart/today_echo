@@ -17,6 +17,7 @@ import '../model_manifest.dart';
 import '../native_init.dart';
 import '../vad/silero_voice_detector.dart';
 import '../vad/speech_segmenter.dart';
+import 'level_normalizer.dart';
 import 'traditional_to_simplified.dart';
 import 'utterance_builder.dart';
 
@@ -61,8 +62,11 @@ List<Utterance> _transcribeSync(
   if (wave.sampleRate != SileroVoiceDetector.kSampleRate) {
     throw ArgumentError('只支持 16 kHz WAV，实际 ${wave.sampleRate} Hz：$wavPath');
   }
+  // 降噪后的文件电平被压低 8–13 dB，VAD 与 Qwen3-ASR 都会因此退化；
+  // 统一把峰值拉回工作电平后再切段、识别。
+  final samples = normalizeLevel(wave.samples);
   final spans = splitSpeechSegments(
-    wave.samples,
+    samples,
     vadModelPath: paths.vadModel,
     maxSpeechDuration: maxSpeechDuration,
   );

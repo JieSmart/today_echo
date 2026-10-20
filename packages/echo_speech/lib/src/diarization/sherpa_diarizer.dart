@@ -8,6 +8,7 @@ import 'dart:typed_data';
 import 'package:echo_core/echo_core.dart' show Diarizer, SpeakerTurn;
 import 'package:sherpa_onnx/sherpa_onnx.dart' as sherpa;
 
+import '../asr/level_normalizer.dart';
 import '../model_manifest.dart';
 import '../native_init.dart';
 
@@ -70,7 +71,8 @@ final class SherpaDiarizer implements Diarizer {
           '$wavPath',
         );
       }
-      final Float32List samples = wave.samples;
+      // 声纹提取同样受电平影响；降噪后电平被压低，先拉回工作区间再分离。
+      final Float32List samples = normalizeLevel(wave.samples);
       final segments = diarizer.process(samples: samples);
       final turns = <SpeakerTurn>[];
       for (final segment in segments) {
