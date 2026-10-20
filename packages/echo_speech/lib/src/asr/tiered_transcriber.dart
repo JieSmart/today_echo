@@ -18,6 +18,7 @@ import '../native_init.dart';
 import '../vad/silero_voice_detector.dart';
 import '../vad/speech_segmenter.dart';
 import 'level_normalizer.dart';
+import 'result_text.dart';
 import 'traditional_to_simplified.dart';
 import 'utterance_builder.dart';
 
@@ -63,7 +64,7 @@ List<Utterance> _transcribeSync(
     throw ArgumentError('只支持 16 kHz WAV，实际 ${wave.sampleRate} Hz：$wavPath');
   }
   // 降噪后的文件电平被压低 8–13 dB，VAD 与 Qwen3-ASR 都会因此退化；
-  // 统一把峰值拉回工作电平后再切段、识别。
+  // 按典型语音响度拉回工作电平后再切段、识别。
   final samples = normalizeLevel(wave.samples);
   final spans = splitSpeechSegments(
     samples,
@@ -93,7 +94,7 @@ List<Utterance> _transcribeSync(
       final stream = recognizer.createStream();
       stream.acceptWaveform(samples: span.samples, sampleRate: SileroVoiceDetector.kSampleRate);
       recognizer.decode(stream);
-      final raw = recognizer.getResult(stream).text;
+      final raw = _resultText(recognizer, stream);
       stream.free();
       recognized.add(
         RecognizedSpan(
@@ -108,6 +109,18 @@ List<Utterance> _transcribeSync(
     punctuation?.free();
   }
   return buildUtterances(recognized);
+}
+
+/// 读取一段的识别文本：`getResult` 在模型输出含控制字符时解析 JSON 失败，
+/// 此时从异常里取出原始 JSON 抢救文本，避免整段转写因此抛错。
+String _resultText(sherpa.OfflineRecognizer recognizer, sherpa.OfflineStream stream) {
+  try {
+    return recognizer.getResult(stream).text;
+  } on FormatException catch (error) {
+    final recovered = textFromMalformedResult(error);
+    if (recovered == null) rethrow;
+    return recovered;
+  }
 }
 
 /// 各档的识别模型配置。
