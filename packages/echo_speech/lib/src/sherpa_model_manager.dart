@@ -3,7 +3,8 @@
 ///
 /// 目录布局：`<modelsRoot>/<ModelFile.path>`；下载中的文件写在 `<path>.part`，
 /// 校验通过后 rename 为正式文件，因此中途断电或暂停不会留下「看似可用」的坏文件，
-/// 而 `.part` 会在下次下载时续传。当前档位记录在 `<modelsRoot>/tier.txt`。
+/// 而 `.part` 会在下次下载时续传。当前档位记录在应用注入的 `ConfigStore`
+/// （SQLite 的 `model.tier` 键）；未注入时回退到 `<modelsRoot>/tier.txt`。
 library;
 
 import 'dart:async';
@@ -46,6 +47,7 @@ final class SherpaModelManager implements ModelManager {
     Map<ModelTier, List<ModelFile>>? tierFiles,
     ModelDownloader? downloader,
     ModelFile? probeFile,
+    this.config,
     this.verifyHashes = true,
     this._speedWindow = const Duration(seconds: 3),
   }) : _tierFiles = tierFiles ?? kTierFiles,
@@ -58,6 +60,11 @@ final class SherpaModelManager implements ModelManager {
   final ModelDownloader _downloader;
   final ModelFile _probeFile;
   final Duration _speedWindow;
+
+  /// 应用注入的配置存储（生产为 SQLite）；null 时档位标记回退到 `tier.txt`。
+  ///
+  /// 保留文件回退是为了让 echo_speech 的既有测试与验收包无需装配数据库。
+  final ConfigStore? config;
 
   /// 下载完成后是否做 sha256 校验（测试可关闭以加快速度）。
   final bool verifyHashes;
@@ -95,9 +102,12 @@ final class SherpaModelManager implements ModelManager {
 
   @override
   Future<ModelTier?> installedTier() async {
-    final marker = _tierMarker;
-    if (marker.existsSync()) {
-      final name = marker.readAsStringSync().trim();
+    final config = this.config;
+    final recorded = config != null
+        ? await config.read(ConfigKeys.modelTier)
+        : (_tierMarker.existsSync() ? _tierMarker.readAsStringSync().trim() : null);
+    if (recorded != null) {
+      final name = recorded.trim();
       for (final t in ModelTier.values) {
         if (t.name == name && _filesPresent(t)) return t;
       }
@@ -279,7 +289,7 @@ final class SherpaModelManager implements ModelManager {
       }
       if (lastError != null) throw lastError;
     }
-    _tierMarker.writeAsStringSync(tier.name);
+    await _writeTier(tier);
     await _removeOthers(tier);
     speed.reset();
     yield snap(chosen);
@@ -336,6 +346,33 @@ final class SherpaModelManager implements ModelManager {
     _pruneEmptyDirs(Directory(modelsRoot));
   }
 
+  /// 写入档位标记：注入 [ConfigStore] 时进 SQLite，否则回退 `tier.txt`。
+  Future<void> _writeTier(ModelTier tier) async {
+    final config = this.config;
+    if (config != null) {
+      await config.write(ConfigKeys.modelTier, tier.name);
+      // 迁移期可能还留着旧标记文件，写库后顺手清掉，避免下次读到过期的档位。
+      if (_tierMarker.existsSync()) _tierMarker.deleteSync();
+      return;
+    }
+    _tierMarker.writeAsStringSync(tier.name);
+  }
+
+  /// 清除 [tier] 对应的档位标记（只在标记确实指向该档时清）。
+  Future<void> _clearTier(ModelTier tier) async {
+    final config = this.config;
+    if (config != null) {
+      final recorded = await config.read(ConfigKeys.modelTier);
+      if (recorded != null && recorded.trim() == tier.name) {
+        await config.write(ConfigKeys.modelTier, null);
+      }
+      return;
+    }
+    if (_tierMarker.existsSync() && _tierMarker.readAsStringSync().trim() == tier.name) {
+      _tierMarker.deleteSync();
+    }
+  }
+
   @override
   Future<void> remove(ModelTier tier) async {
     final installed = await installedTier();
@@ -349,9 +386,7 @@ final class SherpaModelManager implements ModelManager {
         if (file.existsSync()) file.deleteSync();
       }
     }
-    if (_tierMarker.existsSync() && _tierMarker.readAsStringSync().trim() == tier.name) {
-      _tierMarker.deleteSync();
-    }
+    await _clearTier(tier);
     _pruneEmptyDirs(Directory(modelsRoot));
   }
 
