@@ -40,7 +40,8 @@
 ### 语音链路备注（电平归一化与高档识别）
 
 - **降噪会压低电平**：GTCRN 对 16 kHz 输入整体衰减明显（实测同一段录音 RMS 0.0098 → 0.0039、0.0275 → 0.0063，约 −8 ~ −13 dB），而降噪版正是转写、说话人分离与回放的输入。
-- **转写/声纹前必须归一化**：`TieredTranscriber._transcribeSync` 与 `SherpaDiarizer._diarizeSync` 在切段 / 提取声纹前调用 `normalizeLevel`（`lib/src/asr/level_normalizer.dart`：峰值拉到 0.9、增益上限 30 dB、正常电平不衰减、过载压回 0.9）。实测同一段录音，未归一化时最高档输出大量错字短句（`检组。/幸福的。/我是谁？`），归一化后恢复为语义通顺的长句，VAD 语音覆盖率 60.5% → 72.5%。新增任何「读 WAV → 识别/声纹」的入口都要走这一步，否则会重演最高档识别劣化。
+- **转写/声纹前必须归一化**：`TieredTranscriber._transcribeSync` 与 `SherpaDiarizer._diarizeSync` 在切段 / 提取声纹前调用 `normalizeLevel`（`lib/src/asr/level_normalizer.dart`：按 20 ms 帧能量估底噪、取明显高于底噪的帧的中位数当典型语音响度，把它拉到 0.08（约 −22 dBFS）；增益上限 30 dB、只放大不衰减、孤立爆音靠逐样本削顶处理）。**不要改回按绝对峰值取增益**——实测降噪后文件的峰值比典型语音高 12–23 dB，一个爆音就能把增益锁死、整段仍轻十几 dB。实测同一段录音，未归一化时最高档输出大量错字短句（`检组。/幸福的。/我是谁？`），归一化后恢复为语义通顺的长句，VAD 语音覆盖率 60.5% → 72.5%。新增任何「读 WAV → 识别/声纹」的入口都要走这一步，否则会重演最高档识别劣化。
+- **识别结果要容错解析**：`getResult` 在模型输出含裸换行时会抛 `FormatException`（sherpa 拼 JSON 未转义），一段失败会让整个片段的转写清零（2026-10-20 实录两段）。`tiered_transcriber.dart` 的 `_resultText` 在解析失败时用 `result_text.dart` 从异常携带的原始 JSON 里抢救 `text`，取不到才 rethrow。
 - **Qwen3-ASR 的解码预算不要调大 `maxTotalLen`**：decoder 的 KV 缓存按该值静态分配（28 层 × K/V，int8 decoder 本身 756 MB），512 是内存红线；`maxNewTokens` 已设为 512（与 `maxTotalLen` 匹配），实测 128/512/1024 在真实录音上输出逐字相同，传递上限不是准确率瓶颈。
 
 ### 实时字幕（录制中流式转写）备注
