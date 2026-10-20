@@ -18,7 +18,12 @@ import 'package:window_manager/window_manager.dart';
 /// 托盘菜单项动作的 key。
 abstract final class TrayActionKeys {
   static const openMainWindow = 'open_main_window';
+
+  /// 监听开关项：按相位显示 开始监听 / 继续监听 / 停止监听。
   static const toggleListening = 'toggle_listening';
+
+  /// 停止录音：结束当前片段但继续监听（只结束录制，不停监听）。
+  static const stopRecording = 'stop_recording';
   static const summarizeToday = 'summarize_today';
   static const quit = 'quit';
 }
@@ -46,34 +51,59 @@ final class TrayMenuSpec {
   bool get isSeparator => key == null;
 }
 
+/// 托盘菜单文案集（[trayMenuSpecs] 的入参，测试可注入自定义文案）。
+typedef TrayMenuLabels = ({
+  String open,
+  String start,
+  String resume,
+  String stopListening,
+  String stopRecording,
+  String summarize,
+  String quit,
+});
+
 /// 纯函数：按当前监听状态构建托盘菜单结构。
 ///
-/// [phase] 为停止时（未开始监听）显示「开始监听」，监听/录音/暂停时显示「暂停监听」。
+/// - 监听项：stopped 显示「开始监听」；paused 显示「继续监听」（暂停态
+///   点菜单应恢复，而不是先停一次再点一次）；listening / recording 显示
+///   「停止监听」；
+/// - 「停止录音」（结束当前片段但继续监听）只在 recording / paused
+///   出现——其余相位是空操作，不占菜单位。
 List<TrayMenuSpec> trayMenuSpecs({
   required RecorderPhase phase,
-  required String openLabel,
-  required String startLabel,
-  required String pauseLabel,
-  required String summarizeLabel,
-  required String quitLabel,
+  required TrayMenuLabels labels,
 }) {
-  final listening = phase != RecorderPhase.stopped;
+  final listeningItem = switch (phase) {
+    RecorderPhase.stopped => TrayMenuSpec(
+      TrayActionKeys.toggleListening,
+      labels.start,
+    ),
+    RecorderPhase.paused => TrayMenuSpec(
+      TrayActionKeys.toggleListening,
+      labels.resume,
+    ),
+    _ => TrayMenuSpec(TrayActionKeys.toggleListening, labels.stopListening),
+  };
   return [
-    TrayMenuSpec(TrayActionKeys.openMainWindow, openLabel),
+    TrayMenuSpec(TrayActionKeys.openMainWindow, labels.open),
     const TrayMenuSpec.separator(),
-    TrayMenuSpec(TrayActionKeys.toggleListening, listening ? pauseLabel : startLabel),
-    TrayMenuSpec(TrayActionKeys.summarizeToday, summarizeLabel),
+    listeningItem,
+    if (phase == RecorderPhase.recording || phase == RecorderPhase.paused)
+      TrayMenuSpec(TrayActionKeys.stopRecording, labels.stopRecording),
+    TrayMenuSpec(TrayActionKeys.summarizeToday, labels.summarize),
     const TrayMenuSpec.separator(),
-    TrayMenuSpec(TrayActionKeys.quit, quitLabel),
+    TrayMenuSpec(TrayActionKeys.quit, labels.quit),
   ];
 }
 
 /// 中文菜单文案（产品以中文为主；托盘无 BuildContext，不走 ARB）。
-const trayMenuLabelsZh = (
+const TrayMenuLabels trayMenuLabelsZh = (
   open: '打开主窗口',
   start: '开始监听',
-  pause: '暂停监听',
-  summarize: '立即生成今日总结',
+  resume: '继续监听',
+  stopListening: '停止监听',
+  stopRecording: '停止录音',
+  summarize: '总结今天',
   quit: '退出',
 );
 
@@ -83,6 +113,7 @@ final class TrayController with TrayListener {
     required RecorderController recorder,
     required this.onOpenMainWindow,
     required this.onToggleListening,
+    required this.onStopRecording,
     required this.onSummarizeToday,
     required this.onQuit,
     this.labels = trayMenuLabelsZh,
@@ -92,9 +123,10 @@ final class TrayController with TrayListener {
 
   final Future<void> Function() onOpenMainWindow;
   final Future<void> Function() onToggleListening;
+  final Future<void> Function() onStopRecording;
   final Future<void> Function() onSummarizeToday;
   final Future<void> Function() onQuit;
-  final ({String open, String start, String pause, String summarize, String quit}) labels;
+  final TrayMenuLabels labels;
 
   StreamSubscription<RecorderStatus>? _subscription;
   RecorderPhase _phase = RecorderPhase.stopped;
@@ -122,15 +154,10 @@ final class TrayController with TrayListener {
 
   Menu _buildMenu() => Menu(
     items: [
-      for (final spec in trayMenuSpecs(
-        phase: _phase,
-        openLabel: labels.open,
-        startLabel: labels.start,
-        pauseLabel: labels.pause,
-        summarizeLabel: labels.summarize,
-        quitLabel: labels.quit,
-      ))
-        spec.isSeparator ? MenuItem.separator() : MenuItem(key: spec.key, label: spec.label),
+      for (final spec in trayMenuSpecs(phase: _phase, labels: labels))
+        spec.isSeparator
+            ? MenuItem.separator()
+            : MenuItem(key: spec.key, label: spec.label),
     ],
   );
 
@@ -141,6 +168,8 @@ final class TrayController with TrayListener {
         onOpenMainWindow();
       case TrayActionKeys.toggleListening:
         onToggleListening();
+      case TrayActionKeys.stopRecording:
+        onStopRecording();
       case TrayActionKeys.summarizeToday:
         onSummarizeToday();
       case TrayActionKeys.quit:
