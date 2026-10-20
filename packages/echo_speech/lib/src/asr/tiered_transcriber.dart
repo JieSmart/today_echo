@@ -142,6 +142,9 @@ sherpa.OfflineModelConfig recognizerModelConfig(
         decoder: p.join(dir, 'decoder.int8.onnx'),
         tokenizer: p.join(dir, 'tokenizer'),
         hotwords: hotwordsFrom(glossary),
+        // 输出上限受 maxTotalLen 制约（decoder KV 缓存按它静态分配，不能调大）；
+        // 默认 128 在密集长句上可能提前截断，512 与默认 maxTotalLen 512 匹配。
+        maxNewTokens: 512,
       ),
       // LLM 解码较重，多给线程。
       numThreads: numThreads < 4 ? 4 : numThreads,

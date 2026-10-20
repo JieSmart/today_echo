@@ -73,6 +73,9 @@ void main() {
       expect(high.qwen3Asr.decoder, '/m/asr/qwen3-asr/decoder.int8.onnx');
       expect(high.qwen3Asr.tokenizer, '/m/asr/qwen3-asr/tokenizer');
       expect(high.qwen3Asr.hotwords, 'GLM');
+      // 输出上限受 maxTotalLen 制约，不能调大；maxNewTokens 拉满到与它匹配。
+      expect(high.qwen3Asr.maxNewTokens, 512);
+      expect(high.qwen3Asr.maxTotalLen, 512);
       expect(high.numThreads, 4);
     });
   });
