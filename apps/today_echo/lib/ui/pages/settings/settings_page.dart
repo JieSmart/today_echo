@@ -734,7 +734,7 @@ final class _SettingsFormState extends ConsumerState<_SettingsForm> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              PrivacyFlowWidget(compact: !isWideContent(context)),
+              PrivacyFlowWidget(),
               const SizedBox(height: 12),
               // 原型：隐私卡底部一行——重看引导按钮 + 判定同样只发文字。
               Wrap(
@@ -771,15 +771,11 @@ final class _SettingsFormState extends ConsumerState<_SettingsForm> {
       children: [
         _SettingsColumns(
           left: [recordingGroup, summaryGroup, glossaryGroup, llmGroup],
-          right: [
-            feishuGroup,
-            storageGroup,
-            modelGroup,
-            appearanceGroup,
-            languageGroup,
-            privacyGroup,
-          ],
+          right: [feishuGroup, storageGroup, modelGroup, appearanceGroup, languageGroup],
         ),
+        // 隐私说明通栏：隐私流向图三节点横排需要整行宽度，放进半列只能纵向
+        // 堆叠或横向裁切，隐私承诺不该被折起来看。
+        privacyGroup,
         const SizedBox(height: 32),
       ],
     );

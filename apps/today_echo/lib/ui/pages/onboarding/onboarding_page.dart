@@ -286,7 +286,6 @@ final class _PrivacyStep extends StatelessWidget {
     final l10n = AppLocalizations.of(context)!;
     final text = Theme.of(context).textTheme;
     final scheme = Theme.of(context).colorScheme;
-    final narrow = MediaQuery.sizeOf(context).width < 640;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -302,7 +301,7 @@ final class _PrivacyStep extends StatelessWidget {
           style: text.bodyMedium?.copyWith(color: scheme.onSurfaceVariant),
         ),
         const SizedBox(height: 20),
-        PrivacyFlowWidget(compact: narrow),
+        const PrivacyFlowWidget(),
         const SizedBox(height: 20),
         Text(
           l10n.onboardingTrashNote,
