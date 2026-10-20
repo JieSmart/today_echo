@@ -21,6 +21,7 @@ import '../../providers/providers.dart';
 import '../../theme/theme.dart';
 import '../../widgets/page_layout.dart';
 import '../../widgets/privacy_flow.dart';
+import '../../widgets/split_row.dart';
 
 /// 设置页。
 final class SettingsPage extends ConsumerWidget {
@@ -120,38 +121,22 @@ final class _SettingsRow extends StatelessWidget {
       decoration: BoxDecoration(
         border: isLast ? null : Border(bottom: BorderSide(color: context.echo.hairline)),
       ),
-      // 行内容放不下一行时自动折行（label 与 trailing 各占一行），
-      // 不再右溢出；放得下时 label 左、trailing 右对齐同行。
-      // 折行时 trailing 靠右下（不居中、不拉伸）。
-      child: LayoutBuilder(
-        builder: (context, constraints) => Wrap(
-          alignment: WrapAlignment.spaceBetween,
-          crossAxisAlignment: WrapCrossAlignment.center,
-          spacing: 14,
-          runSpacing: 10,
+      // 放得下时 label 左、trailing 贴右同一行；放不下（窄宽度 / 大字号）
+      // 时 trailing 换到下一行并保持右对齐，不右溢出（SplitRow）。
+      child: SplitRow(
+        spacing: 14,
+        runSpacing: 10,
+        leading: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            ConstrainedBox(
-              constraints: BoxConstraints(maxWidth: constraints.maxWidth),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(title, style: text.bodyMedium?.copyWith(fontWeight: FontWeight.w500)),
-                  if (desc != null) ...[
-                    const SizedBox(height: 1),
-                    Text(desc!, style: text.labelSmall?.copyWith(color: scheme.onSurfaceVariant)),
-                  ],
-                ],
-              ),
-            ),
-            ConstrainedBox(
-              constraints: BoxConstraints(maxWidth: constraints.maxWidth),
-              child: Align(
-                alignment: Alignment.centerRight,
-                child: trailing ?? const SizedBox.shrink(),
-              ),
-            ),
+            Text(title, style: text.bodyMedium?.copyWith(fontWeight: FontWeight.w500)),
+            if (desc != null) ...[
+              const SizedBox(height: 1),
+              Text(desc!, style: text.labelSmall?.copyWith(color: scheme.onSurfaceVariant)),
+            ],
           ],
         ),
+        trailing: trailing ?? const SizedBox.shrink(),
       ),
     );
     if (onTap == null) {

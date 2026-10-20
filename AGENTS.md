@@ -28,7 +28,7 @@ pub workspace，单 `pubspec.lock`：`apps/today_echo`（Android + macOS App：�
 
 ## 踩过的坑
 
-- FittedBox 子级必须自然宽（定宽子级被恒定缩小）；行式条目折行用 Wrap 不用 Row。
+- FittedBox 子级必须自然宽（定宽子级被恒定缩小）；行式条目左右分置用 `SplitRow`（`ui/widgets/split_row.dart`）不用 Wrap——Wrap 的 spaceBetween 要求子级自然宽，子级一撑满宽就每次必折行（设置行、下载清单都踩过）。
 - InkWell 需要 Material 祖先，没有就点击静默失效。
 - 桌面 840px 断点起双栏；textScaler 2.0、窄宽度不溢出是验收口径。
 - window_manager 开不了第二个窗口（HUD 已改走官方 windowing API 独立窗，见 CONTRIBUTING「多窗口备注」）；setAsFrameless 不可逆。

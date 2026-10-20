@@ -238,7 +238,7 @@ void main() {
     expect(saved.last.glossary, isEmpty);
   });
 
-  testWidgets('设置行窄宽度与大字号下折行，不右溢出（_SettingsRow Wrap 回归）', (tester) async {
+  testWidgets('设置行窄宽度与大字号下折行，不右溢出（_SettingsRow SplitRow 回归）', (tester) async {
     final backend = await onboardedBackend();
     // 窄宽度 + 1.4 倍字号：LLM 行的 240px 输入框与长 label 同行放不下，
     // 应折为上下两行而不是 RenderFlex 溢出。
@@ -248,6 +248,21 @@ void main() {
     await pumpPage(tester, const SettingsPage(), backend.overrides);
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('设置行左右分置：label 贴左、控件贴右（不随内容居中）', (tester) async {
+    final backend = await onboardedBackend();
+    setWindowSize(tester, const Size(700, 4000));
+    await pumpPage(tester, const SettingsPage(), backend.overrides);
+
+    final row = tester.getRect(find.byKey(const Key('silence-timeout')));
+    final label = tester.getRect(find.text('静音停止时长'));
+    final plus = tester.getRect(find.byKey(const Key('silence-timeout-plus')));
+    // 行内边距 18：label 起点贴左内边，控件终点贴右内边（Stepper 自带 1px 描边）。
+    expect(label.left, closeTo(row.left + 18, 0.5));
+    expect(plus.right, closeTo(row.right - 18, 1.5));
+    // 同行：label 与控件纵向区间有重叠。
+    expect(label.top < plus.bottom && plus.top < label.bottom, isTrue);
   });
 
   testWidgets('隐私流向图 compact 纵向版式：窄屏箭头向下 + 紧凑文案', (tester) async {
