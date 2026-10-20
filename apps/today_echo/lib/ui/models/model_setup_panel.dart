@@ -18,6 +18,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../l10n/app_localizations.dart';
 import '../theme/theme.dart';
+import '../widgets/split_row.dart';
 import 'model_setup_controller.dart';
 import 'model_setup_format.dart';
 
@@ -468,60 +469,45 @@ final class _ManifestRow extends StatelessWidget {
       decoration: BoxDecoration(
         border: isLast ? null : Border(bottom: BorderSide(color: context.echo.hairline)),
       ),
-      child: LayoutBuilder(
-        builder: (context, constraints) => Wrap(
-          alignment: WrapAlignment.spaceBetween,
-          crossAxisAlignment: WrapCrossAlignment.center,
-          spacing: 12,
-          runSpacing: 4,
+      child: SplitRow(
+        spacing: 12,
+        runSpacing: 4,
+        leading: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            ConstrainedBox(
-              constraints: BoxConstraints(maxWidth: constraints.maxWidth),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    kindLabel(file.kind, l10n),
-                    style: lineStyle?.copyWith(fontWeight: FontWeight.w500),
-                  ),
-                  const SizedBox(height: 1),
-                  Text(
-                    file.name,
-                    style: textTheme.bodySmall?.copyWith(
-                      fontSize: 11,
-                      color: scheme.onSurfaceVariant,
-                    ),
-                  ),
-                ],
-              ),
+            Text(
+              kindLabel(file.kind, l10n),
+              style: lineStyle?.copyWith(fontWeight: FontWeight.w500),
             ),
-            ConstrainedBox(
-              constraints: BoxConstraints(maxWidth: constraints.maxWidth),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.end,
-                children: [
-                  Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      if (done) ...[
-                        Icon(LucideIcons.check, size: 12, color: jade),
-                        const SizedBox(width: 4),
-                      ],
-                      Text(
-                        status,
-                        style: textTheme.bodySmall?.copyWith(
-                          fontSize: 11.5,
-                          color: statusColor,
-                          fontWeight: FontWeight.w500,
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 1),
-                  Text(count, style: monoStyle),
-                ],
-              ),
+            const SizedBox(height: 1),
+            Text(
+              file.name,
+              style: textTheme.bodySmall?.copyWith(fontSize: 11, color: scheme.onSurfaceVariant),
             ),
+          ],
+        ),
+        trailing: Column(
+          crossAxisAlignment: CrossAxisAlignment.end,
+          children: [
+            Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (done) ...[
+                  Icon(LucideIcons.check, size: 12, color: jade),
+                  const SizedBox(width: 4),
+                ],
+                Text(
+                  status,
+                  style: textTheme.bodySmall?.copyWith(
+                    fontSize: 11.5,
+                    color: statusColor,
+                    fontWeight: FontWeight.w500,
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 1),
+            Text(count, style: monoStyle),
           ],
         ),
       ),

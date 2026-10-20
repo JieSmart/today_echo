@@ -262,6 +262,23 @@ void main() {
       expect(find.text('待下载'), findsNWidgets(10));
     });
 
+    testWidgets('下载内容清单：每行左右分置，状态与体积贴行右缘（不随内容居中）', (tester) async {
+      await pumpModels(tester, ScriptedModelManager(), size: const Size(700, 1200));
+
+      final row = tester.getRect(find.byKey(const Key('model-file-0')));
+      Finder inRow(String text) =>
+          find.descendant(of: find.byKey(const Key('model-file-0')), matching: find.text(text));
+
+      // 行内边距 h16：左簇贴左内边，右簇（状态 + 等宽计数）贴右内边。
+      expect(tester.getRect(inRow('人声检测')).left, closeTo(row.left + 16, 0.5));
+      expect(tester.getRect(inRow('2.31 MB')).right, closeTo(row.right - 16, 0.5));
+      expect(tester.getRect(inRow('待下载')).right, closeTo(row.right - 16, 0.5));
+      // 左簇与右簇在同一行（两簇首行纵向区间重叠），不是上下两行。
+      final kind = tester.getRect(inRow('人声检测'));
+      final status = tester.getRect(inRow('待下载'));
+      expect(kind.top < status.bottom && status.top < kind.bottom, isTrue);
+    });
+
     testWidgets('已安装档位：清单全部已完成，整节隐藏；切到未装档位再出现', (tester) async {
       await pumpModels(tester, ScriptedModelManager(ready: true));
       // 已装中档无需下载：不制造噪音。
