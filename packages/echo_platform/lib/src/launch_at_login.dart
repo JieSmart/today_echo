@@ -24,4 +24,16 @@ abstract final class EchoPlatform {
         ) ??
         false;
   }
+
+  /// 设置 Dock 图标可见性（关窗驻留托盘用）。
+  ///
+  /// [visible] 为 false 时切 `.accessory`：Dock 图标消失、无应用菜单栏，
+  /// 状态栏托盘仍在；恢复为 true 时切回 `.regular` 并激活应用（把主窗
+  /// 带到前台）。只在 macOS 生效，其他平台为空操作语义由调用方保证。
+  static Future<void> setDockVisible(bool visible) {
+    return echoPlatformMethodChannel.invokeMethod<void>(
+      EchoPlatformMethods.setDockVisible,
+      <String, Object?>{'visible': visible},
+    );
+  }
 }

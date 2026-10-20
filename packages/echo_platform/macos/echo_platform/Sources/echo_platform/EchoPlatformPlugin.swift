@@ -4,7 +4,9 @@
 /// - 阻止系统空闲休眠：`IOPMAssertionCreateWithName(
 ///   kIOPMAssertionTypePreventUserIdleSystemSleep)`，允许屏幕熄灭；
 ///   引擎 detach（应用退出）时自动释放；
-/// - 开机自启动：`SMAppService.mainApp`（macOS 13+，低于 13 返回 unsupported）。
+/// - 开机自启动：`SMAppService.mainApp`（macOS 13+，低于 13 返回 unsupported）；
+/// - Dock 图标可见性：`NSApp.setActivationPolicy`（accessory ↔ regular，
+///   关窗驻留托盘用；恢复可见时附带 activate）。
 ///
 /// channel 名：`cn.jiedev.echo_platform`。
 import Cocoa
@@ -39,6 +41,8 @@ public class EchoPlatformPlugin: NSObject, FlutterPlugin {
       setLaunchAtLogin(call, result)
     case "isLaunchAtLogin":
       isLaunchAtLogin(result)
+    case "setDockVisible":
+      setDockVisible(call, result)
     default:
       result(FlutterMethodNotImplemented)
     }
@@ -150,5 +154,31 @@ public class EchoPlatformPlugin: NSObject, FlutterPlugin {
       return
     }
     result(SMAppService.mainApp.status == .enabled)
+  }
+
+  // MARK: - Dock 图标可见性（关窗驻留托盘用）
+
+  private func setDockVisible(
+    _ call: FlutterMethodCall, _ result: @escaping FlutterResult
+  ) {
+    guard let args = call.arguments as? [String: Any],
+      let visible = args["visible"] as? Bool
+    else {
+      result(
+        FlutterError(
+          code: "invalid_arguments",
+          message: "setDockVisible 需要 Bool 参数 visible",
+          details: call.arguments as? String
+        ))
+      return
+    }
+    // channel 回调在主线程执行，可安全操作 NSApp。
+    NSApp.setActivationPolicy(visible ? .regular : .accessory)
+    if visible {
+      // 从 accessory 切回 regular 后系统不会自动聚焦本应用，
+      // 需显式激活（托盘「打开主窗口」路径依赖此行为）。
+      NSApp.activate(ignoringOtherApps: true)
+    }
+    result(nil)
   }
 }
