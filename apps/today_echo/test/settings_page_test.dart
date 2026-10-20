@@ -144,29 +144,67 @@ void main() {
     expect(find.text('Anthropic Messages 协议兼容端点'), findsOneWidget);
   });
 
-  testWidgets('宽屏右列较窄时隐私流向图保持固定节点宽 + 横向滚动，不竖排', (tester) async {
+  testWidgets('宽屏隐私流向图横排整行展示：三节点完整落在页面内，不横向滚动', (tester) async {
     final backend = await onboardedBackend();
-    // 宽屏（≥ 840）走双列：右列约 (1120-48-32)/2 ≈ 520px，装不下固定宽的
-    // 横向流向图（约 800px）——应出现横向滚动而不是把中文压成一字一行。
+    // 隐私分组在设置页是通栏（不在双列之一）：1200 宽下可用约 1072，
+    // 三节点横排要完整可见，不能再出现横向滚动或右侧被裁。
     setWindowSize(tester, const Size(1200, 4000));
     await pumpPage(tester, const SettingsPage(), backend.overrides);
 
-    // 横向 SingleChildScrollView 存在，且整个页面渲染无溢出异常。
+    // 全页任何横向滚动容器都不应有（流向图不再靠滚动藏内容）。
     expect(
       find.byWidgetPredicate(
         (w) => w is SingleChildScrollView && w.scrollDirection == Axis.horizontal,
       ),
-      findsOneWidget,
+      findsNothing,
     );
     expect(tester.takeException(), isNull);
 
-    // 完整词仍在单个 Text 里（未被拆行拆字）。
+    // 三张节点都渲染，且最右侧节点（大模型）的右边界不超过页面内容宽。
+    final remote = find.text('你配置的大模型');
+    expect(remote, findsOneWidget);
     expect(find.text('麦克风'), findsOneWidget);
-    // 节点描述按固定节点宽排版：段落宽度接近节点内容宽，而不是被压到单字宽。
-    final desc = find.text('监听环境音，检测到人声才开始录，触发前 5 秒已预录');
-    expect(desc, findsOneWidget);
-    final paragraph = tester.renderObject<RenderParagraph>(desc);
+    expect(find.text('本机'), findsOneWidget);
+    final page = tester.getRect(find.byKey(const Key('privacy-flow')));
+    expect(tester.getRect(remote).right, lessThanOrEqualTo(page.right));
+    // 横排版每条说明按整行宽排版，段落宽度明显大于 150。
+    final paragraph = tester.renderObject<RenderParagraph>(find.text('监听环境音，检测到人声才开始录，触发前 5 秒已预录'));
     expect(paragraph.size.width, greaterThan(150));
+  });
+
+  testWidgets('窄屏隐私流向图纵向版式：向下箭头 + 紧凑文案，无横向裁切', (tester) async {
+    final backend = await onboardedBackend();
+    // 600 宽下通栏可用约 536 < 716：改纵向堆叠。
+    setWindowSize(tester, const Size(600, 4000));
+    await pumpPage(tester, const SettingsPage(), backend.overrides);
+
+    expect(find.byKey(const Key('privacy-flow')), findsOneWidget);
+    expect(find.byIcon(LucideIcons.arrowDown), findsWidgets);
+    expect(find.textContaining('全部在这台设备上完成'), findsOneWidget);
+    expect(
+      find.byWidgetPredicate(
+        (w) => w is SingleChildScrollView && w.scrollDirection == Axis.horizontal,
+      ),
+      findsNothing,
+    );
+    // 纵向版三节点等宽且横向不超出流图容器。
+    final flow = tester.getRect(find.byKey(const Key('privacy-flow')));
+    expect(tester.getRect(find.text('你配置的大模型')).right, lessThanOrEqualTo(flow.right));
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('textScaler 2.0 下隐私流向图改纵向，文字不被截断', (tester) async {
+    final backend = await onboardedBackend();
+    setWindowSize(tester, const Size(1200, 4000));
+    tester.platformDispatcher.textScaleFactorTestValue = 2.0;
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    await pumpPage(tester, const SettingsPage(), backend.overrides);
+    await tester.pumpAndSettle();
+
+    // 字号翻倍后横排阈值抬高，改走纵向；纵向箭头出现说明版式已切换。
+    expect(find.byIcon(LucideIcons.arrowDown), findsWidgets);
+    // 页面不溢出（裁切会先以 RenderFlex / 断言形式暴露）。
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('API Key 输入提交后写入 SecretStore 且输入框遮挡', (tester) async {
@@ -263,25 +301,6 @@ void main() {
     expect(plus.right, closeTo(row.right - 18, 1.5));
     // 同行：label 与控件纵向区间有重叠。
     expect(label.top < plus.bottom && plus.top < label.bottom, isTrue);
-  });
-
-  testWidgets('隐私流向图 compact 纵向版式：窄屏箭头向下 + 紧凑文案', (tester) async {
-    final backend = await onboardedBackend();
-    // 600 宽 < 840 → isWideContent false → compact。
-    setWindowSize(tester, const Size(600, 4000));
-    await pumpPage(tester, const SettingsPage(), backend.overrides);
-
-    expect(find.byKey(const Key('privacy-flow')), findsOneWidget);
-    // 纵向箭头（arrowDown 图标）与紧凑版描述。
-    expect(find.byIcon(LucideIcons.arrowDown), findsWidgets);
-    expect(find.textContaining('全部在这台设备上完成'), findsOneWidget);
-    // 横向滚动版（宽屏分支）不应出现。
-    expect(
-      find.byWidgetPredicate(
-        (w) => w is SingleChildScrollView && w.scrollDirection == Axis.horizontal,
-      ),
-      findsNothing,
-    );
   });
 
   group('总结只在点击时发生', () {

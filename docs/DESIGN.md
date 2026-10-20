@@ -154,7 +154,7 @@
 - **内容区单列**：与原型一致，宽屏内容区也是一列、限宽居中——
   - 今日页：内容 `maxWidth: 720`（`PageFrame`），页头一行（衬线日期 22px w600 + 日期切换小箭头 + 状态胶囊 + 总结按钮推到行尾；实现是 `FittedBox.scaleDown > ConstrainedBox(minWidth: 可用宽) > min Row(spaceBetween)`——1× 字号下缩放比为 1 日期不缩小，textScaler 2.0 时整行收缩不溢出；不要用定宽 `SizedBox`（恒定缩小）或 `Spacer`（FittedBox 子级无界约束断言））→ 副标题 → 横幅 → 过滤胶囊 → 内联状态卡 → 时间线（`today_page.dart`）；
   - 搜索页：内容 `maxWidth: 720`，搜索框 → 建议行 / 结果列表（`search_page.dart`）；
-  - 设置页：两组分栏，左右各一个 `Expanded`，中缝 32px（`settings_page.dart` 的 `_SettingsColumns`）；
+  - 设置页：两组分栏，左右各一个 `Expanded`，中缝 32px（`settings_page.dart` 的 `_SettingsColumns`），分栏之后是**通栏**的隐私分组——隐私流向图横排要整行宽度，塞进半列只能纵排或被裁切；
   - 首启引导 / 「设置 → 本机语音模型」页：内容 `maxWidth: 720` 限宽居中（`onboarding_page.dart`、`models_page.dart`；模型页为标准 Scaffold + AppBar，跟随系统亮暗、无整页换肤，2026-10-16 裁决）。
 - **阅读行宽**：Markdown 正文限制 680px 居中（`summary_page.dart`）；片段详情整页限宽 760px（`segment_detail_page.dart`）。
 
@@ -250,6 +250,15 @@
 - **下载进度块**（`_DownloadBlock` / `_ProgressBar`，原型 .dl-wrap/.dl-bar）：`surfaceContainerHigh` 底 + `outlineVariant` 描边 radius 12 的描边块，两行 + 5px 细条——行 1 状态标题（正在下载 / 正在校验 / 已暂停 / 失败）+ 右侧等宽「已收 / 总量」，中间 5px 进度条（`outlineVariant` 轨道 + 琥珀 `scheme.primary` 填充，300ms AnimatedContainer），行 2 速度 · 剩余时间 + 右侧百分比——其中速度行文字 0.5s 节流上屏（`_SpeedLine`：一次性 Timer + 待显缓存，值回退取消、挂载时直显当前值），进度条、字节计数与百分比仍每个快照实时；完成态收敛为一行：青瓷对勾 + 「下载完成 · sha256 校验通过」+ 总量。总量级进度由聚合进度条承载、逐文件状态由「下载内容」清单承载；Semantics label + value（已收 / 总量）。
 - **操作行**（`_Actions`）：标准 `FilledButton.icon`（暂停 / 继续 / 重试 / 开始或切换档位下载，Key `model-pause` / `model-resume` / `model-retry` / `model-start`）+ 可选 footer；切换档位时下方给出「新档下载完成后旧档自动删除、期间仍用旧档转写」说明（`onSurfaceVariant` 小字），失败错误用 `scheme.error` 小字（Key `model-error`）。
 - **实时字幕补全行**（`_LiveAsrRow`，保留、已换主题色）：已装档位但缺实时字幕模型（老安装）时显示在操作区下方——`surfaceContainerHigh` 底 + `outlineVariant` 描边 radius 16 的行块，左 20px `captions` 图标（青瓷），标题 `onSurface` w600、说明（补全体积 + 录音与后处理不受影响）`onSurfaceVariant`，下方 `OutlinedButton.icon`「下载实时字幕模型」（Key `live-asr-install`，下载中隐藏该行）。
+
+### 4.5.1 隐私流向图（`ui/widgets/privacy_flow.dart`）
+
+隐私流向图（麦克风 → 降噪后音频 → 本机「音频只到这里」→ 仅文字 → 你配置的大模型）在首启引导第 0 步与设置页「隐私 · 一直在你眼前」两处出现，是全应用唯一的隐私承诺图示。**任何窗口尺寸与字号下都必须完整可见**——它说明的是「音频不出设备」这条红线，被裁掉一半等于没承诺。
+
+- **版式由自身可用宽度决定，不读窗口宽度**：`LayoutBuilder` 实测后二选一。宽度够（≥ 688pt × 文字缩放）**且**三段说明实测行数都不超过 6 行时横排；否则改纵向堆叠（原型 `.phone .pflow`：向下箭头与标签同行、说明用 `privacyFlowLocalDescCompact`）。
+- **横排**：三条固定宽 `SizedBox` 按 3:4:3 分宽（本机节点说明最长），之间是 104pt 的箭头列（`arrowRight` + 居中标签），外层 `IntrinsicHeight` 让三张描边块等高。用固定 `SizedBox` 而不是 `Expanded`：`IntrinsicHeight` 按父级可用宽估高，`Expanded` 子级实际更窄，估出的高度偏小会把文字截掉。
+- **纵向**：三张节点按整行宽铺满，箭头为 `arrowDown` + 标签的 `Wrap`（窄处自动折行）。
+- **禁止**用固定节点宽 + 横向滚动（2026-10-20 之前的做法）：流图嵌在 720px 引导正文或设置页半列时右半截会被裁掉，而 macOS 滚动条默认不可见，用户根本发现不了还有内容。设置页因此把隐私分组从双列之一改成**分栏之后的通栏**（§3.2）。
 
 ### 4.6 按钮
 
