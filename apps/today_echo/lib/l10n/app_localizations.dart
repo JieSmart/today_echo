@@ -438,7 +438,7 @@ abstract class AppLocalizations {
   /// No description provided for @llmApiKeyDesc.
   ///
   /// In zh, this message translates to:
-  /// **'存放在系统安全存储，不进数据库'**
+  /// **'保存在本机数据库，只在本机读取'**
   String get llmApiKeyDesc;
 
   /// No description provided for @sectionFeishu.

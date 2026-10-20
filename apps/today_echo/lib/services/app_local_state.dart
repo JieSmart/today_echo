@@ -1,29 +1,25 @@
-/// 应用本地状态：数据目录下的 JSON 小文件，跨重启记录「上次是否在监听」。
+/// 应用本地状态：跨重启记录「上次是否在监听」与「首启默认值是否已落库」。
+///
+/// 状态统一存本机 SQLite 的 `app_config` 表（经 `ConfigStore` 契约），
+/// 不再写数据目录下的 JSON / 标记小文件。
 ///
 /// Android 14+ 不允许开机自启麦克风前台服务，改为：下次打开 App 时据此
-/// 自动恢复监听（macOS 由登录自启 + 常驻进程覆盖，此文件同样无害）。
+/// 自动恢复监听（macOS 由登录自启 + 常驻进程覆盖，此标记同样无害）。
 library;
 
-import 'dart:convert';
-import 'dart:io';
+import 'package:echo_core/echo_core.dart';
 
-/// 本地状态存储（文件读写可注入以便测试）。
+/// 本地状态存储（底层是配置库）。
 final class AppLocalState {
-  AppLocalState(this.filePath, {IOFactory ioFactory = const _DefaultIoFactory()}) : _io = ioFactory;
+  /// 绑定统一的配置存储（生产为 `DriftConfigStore`）。
+  AppLocalState(this._store);
 
-  /// 状态文件的绝对路径。
-  final String filePath;
+  final ConfigStore _store;
 
-  final IOFactory _io;
-
-  static const listeningKey = 'listening';
-
-  /// 读取「是否在监听」标记；文件不存在或损坏时返回 false。
+  /// 读取「是否在监听」标记；缺失或损坏时返回 false。
   Future<bool> readListeningFlag() async {
     try {
-      final text = await _io.readAsString(filePath);
-      final json = jsonDecode(text);
-      return json is Map && json[listeningKey] == true;
+      return await _store.read(ConfigKeys.listening) == 'true';
     } catch (_) {
       return false;
     }
@@ -32,49 +28,27 @@ final class AppLocalState {
   /// 写入「是否在监听」标记；写入失败静默忽略（只影响恢复体验）。
   Future<void> writeListeningFlag(bool value) async {
     try {
-      await _io.writeAsString(filePath, jsonEncode({listeningKey: value}));
+      await _store.write(ConfigKeys.listening, value.toString());
     } catch (_) {
-      // 状态文件写失败不影响主流程。
+      // 状态写失败不影响主流程。
     }
   }
-}
 
-/// 文件读写抽象（测试注入内存实现）。
-abstract interface class IOFactory {
-  Future<String> readAsString(String path);
-
-  Future<void> writeAsString(String path, String content);
-}
-
-final class _DefaultIoFactory implements IOFactory {
-  const _DefaultIoFactory();
-
-  @override
-  Future<String> readAsString(String path) => File(path).readAsString();
-
-  @override
-  Future<void> writeAsString(String path, String content) async {
-    final file = File(path);
-    await file.parent.create(recursive: true);
-    await file.writeAsString(content);
-  }
-}
-
-/// 内存版 [IOFactory]（测试用）。
-final class InMemoryIoFactory implements IOFactory {
-  final Map<String, String> files = {};
-
-  @override
-  Future<String> readAsString(String path) async {
-    final content = files[path];
-    if (content == null) {
-      throw FileSystemException('不存在', path);
+  /// 首次启动的默认设置是否已落库。
+  Future<bool> readFirstLaunchDone() async {
+    try {
+      return await _store.read(ConfigKeys.firstLaunchDone) == 'true';
+    } catch (_) {
+      return false;
     }
-    return content;
   }
 
-  @override
-  Future<void> writeAsString(String path, String content) async {
-    files[path] = content;
+  /// 标记首次启动的默认设置已落库。
+  Future<void> writeFirstLaunchDone(bool value) async {
+    try {
+      await _store.write(ConfigKeys.firstLaunchDone, value.toString());
+    } catch (_) {
+      // 标记写失败只影响下次是否重复应用默认值，不阻断启动。
+    }
   }
 }

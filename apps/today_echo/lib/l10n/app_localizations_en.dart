@@ -199,7 +199,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get llmSectionDesc => 'Used for triage and summaries; only text is sent';
 
   @override
-  String get llmApiKeyDesc => 'Stored in the system secure storage, never in the database';
+  String get llmApiKeyDesc => 'Kept in the local database on this device';
 
   @override
   String get sectionFeishu => 'Feishu';

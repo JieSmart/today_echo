@@ -7,6 +7,7 @@ import '../models/recording.dart';
 import '../models/transcript.dart';
 import '../models/triage.dart';
 export '../models/triage.dart';
+
 abstract interface class RecordingRepository {
   Future<void> upsert(Recording recording);
   Future<Recording?> byId(String id);
@@ -63,6 +64,41 @@ abstract interface class SettingsRepository {
 abstract interface class DiskSpace {
   /// [path] 所在卷的剩余可用空间（字节）。
   Future<int> freeBytes(String path);
+}
+
+/// 本机配置键值存储（SQLite 落地）：模型档位、监听标记、首启标记等。
+/// 密钥同样经此存储（键加 `secret.` 前缀，见 [ConfigKeys]）。
+abstract interface class ConfigStore {
+  Future<String?> read(String key);
+  Future<void> write(String key, String? value); // null = 删除
+}
+
+/// [ConfigStore] 中使用的键名。
+///
+/// 所有配置（含大模型 / 飞书凭据）统一进应用私有数据目录下的 SQLite
+/// 数据库文件；密钥只是多一层 [secretPrefix] 前缀，读写语义与
+/// `SecretKeys` 一一对应。
+abstract final class ConfigKeys {
+  /// 已安装的模型档位，值为 `low` / `medium` / `high`。
+  static const modelTier = 'model.tier';
+
+  /// 上次退出时是否在监听，值为 `'true'` / `'false'`。
+  static const listening = 'state.listening';
+
+  /// 首次启动的默认设置是否已落库。
+  static const firstLaunchDone = 'flags.firstLaunchDone';
+
+  /// 旧版散落在钥匙串与小文件里的配置是否已完成一次性迁移。
+  static const configMigrated = 'flags.configMigrated';
+
+  /// 密钥键前缀：`secret.` + `SecretKeys` 中的键名。
+  static const secretPrefix = 'secret.';
+
+  /// 大模型 API Key（对应 `SecretKeys.llmApiKey`）。
+  static const llmApiKey = '${secretPrefix}llm.api_key';
+
+  /// 飞书应用密钥（对应 `SecretKeys.feishuAppSecret`）。
+  static const feishuAppSecret = '${secretPrefix}feishu.app_secret';
 }
 
 abstract interface class SummaryRepository {

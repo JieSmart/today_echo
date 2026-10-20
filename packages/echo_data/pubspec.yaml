@@ -14,8 +14,6 @@ dependencies:
   echo_core: any
   flutter:
     sdk: flutter
-  flutter_secure_storage: ^11.2.0
-  flutter_secure_storage_platform_interface: ^2.1.1
   path: ^1.9.1
   path_provider: ^2.1.6
 

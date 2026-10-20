@@ -37,9 +37,8 @@ class Recordings extends Table {
 
   /// 任务意义三分类（processing / pending / confirmed / rejected）。
   /// v2 起新增；旧行迁移时按 status 推导初值。
-  IntColumn get triage => intEnum<TriageStatus>().withDefault(
-        Constant(TriageStatus.processing.index),
-      )();
+  IntColumn get triage =>
+      intEnum<TriageStatus>().withDefault(Constant(TriageStatus.processing.index))();
 
   /// 三分类附注（如「判定请求失败，自动重试中」）。
   TextColumn get triageNote => text().nullable()();
@@ -118,4 +117,21 @@ class Settings extends Table {
 
   @override
   Set<Column> get primaryKey => {id};
+}
+
+/// 应用配置键值表（密钥、模型档位、监听/首启标记等，非机密文本一并放这里）。
+///
+/// 值统一以字符串存储（布尔用 `'true'` / `'false'`），键名见 `ConfigKeys`。
+@DataClassName('AppConfigRow')
+class AppConfigEntries extends Table {
+  /// 表名固定为 `app_config`：迁移与诊断 SQL 里直接引用。
+  @override
+  String get tableName => 'app_config';
+
+  TextColumn get key => text()();
+
+  TextColumn get value => text()();
+
+  @override
+  Set<Column> get primaryKey => {key};
 }

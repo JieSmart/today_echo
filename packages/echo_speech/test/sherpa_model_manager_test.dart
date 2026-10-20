@@ -112,6 +112,23 @@ final class Fixture {
   );
 }
 
+/// 内存版配置存储（模拟应用注入的 SQLite `ConfigStore`）。
+final class FakeConfigStore implements ConfigStore {
+  final values = <String, String>{};
+
+  @override
+  Future<String?> read(String key) async => values[key];
+
+  @override
+  Future<void> write(String key, String? value) async {
+    if (value == null) {
+      values.remove(key);
+    } else {
+      values[key] = value;
+    }
+  }
+}
+
 void main() {
   final shared = Fixture('vad/vad.onnx', 'shared-vad', kind: SpeechModelKind.vad);
   final low = Fixture('asr/low/model.onnx', 'low-model-content');
@@ -226,6 +243,29 @@ void main() {
       for (var i = 1; i < received.length; i++) {
         expect(received[i], greaterThanOrEqualTo(received[i - 1]));
       }
+    });
+
+    test('注入 ConfigStore 时档位写入配置库、不生成 tier.txt，并能从库读回', () async {
+      final config = FakeConfigStore();
+      final m = SherpaModelManager(
+        modelsRoot: root.path,
+        device: FakeDevice(),
+        tierFiles: tiers,
+        downloader: downloader,
+        probeFile: shared.file,
+        config: config,
+      );
+
+      await m.install(ModelTier.medium).drain<void>();
+
+      expect(config.values[ConfigKeys.modelTier], 'medium');
+      expect(File(p.join(root.path, 'tier.txt')).existsSync(), isFalse);
+      expect(await m.installedTier(), ModelTier.medium);
+
+      // remove 同步清理配置库里的档位键。
+      await m.remove(ModelTier.medium);
+      expect(config.values.containsKey(ConfigKeys.modelTier), isFalse);
+      expect(await m.installedTier(), isNull);
     });
 
     test('自动选可达来源；GitHub 没有单文件的回落到镜像', () async {

@@ -1,4 +1,4 @@
-/// echo_data 包入口：drift 数据库、各仓储实现、安全存储、磁盘空间与数据目录。
+/// echo_data 包入口：drift 数据库、各仓储实现、配置与密钥存储、磁盘空间与数据目录。
 ///
 /// app 层从这里导入全部公开类型；契约（接口与模型）来自 echo_core。
 library;
@@ -7,8 +7,9 @@ export 'src/db/echo_database.dart';
 export 'src/db/search.dart';
 export 'src/disk/df_disk_space.dart';
 export 'src/paths/echo_paths.dart';
+export 'src/repositories/config_store.dart';
 export 'src/repositories/recording_repository.dart';
 export 'src/repositories/settings_repository.dart';
 export 'src/repositories/summary_repository.dart';
 export 'src/repositories/transcript_repository.dart';
-export 'src/secrets/secure_secret_store.dart';
+export 'src/secrets/sqlite_secret_store.dart';
