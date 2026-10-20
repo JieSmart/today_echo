@@ -29,6 +29,7 @@ import '../config/recorder_config.dart';
 import '../contracts/audio.dart';
 import '../contracts/control.dart';
 import '../contracts/storage.dart';
+import '../log/echo_log.dart';
 import '../models/recording.dart';
 
 /// 人声触发的自动录音控制器。
@@ -151,8 +152,14 @@ final class AutoRecorder implements RecorderController {
     if (_active) {
       return;
     }
+    echoLog('录音', '开始监听');
     final free = await _freeBytes();
     if (free != null && free < minFreeBytes) {
+      echoLog(
+        '录音',
+        '磁盘剩余空间不足，暂停监听'
+            '（剩余 ${(free / 1024 / 1024).round()} MB，阈值 ${(minFreeBytes / 1024 / 1024).round()} MB）',
+      );
       _setStatus(
         RecorderStatus(
           phase: RecorderPhase.paused,
@@ -167,6 +174,7 @@ final class AutoRecorder implements RecorderController {
       stream = await _source.start();
     } catch (error, stackTrace) {
       _reportError(error, stackTrace);
+      echoLog('录音', '音频源启动失败：$error');
       _setStatus(RecorderStatus(phase: RecorderPhase.paused, pauseReason: '无法启动音频输入：$error'));
       return;
     }
@@ -191,6 +199,7 @@ final class AutoRecorder implements RecorderController {
       _setStatus(RecorderStatus.stopped);
       return;
     }
+    echoLog('录音', '主动停止监听');
     _active = false;
     await _detachSource();
     await _chain;
@@ -212,6 +221,7 @@ final class AutoRecorder implements RecorderController {
     if (!_active || !_recording) {
       return;
     }
+    echoLog('录音', '手动结束当前片段 ${echoShortId(_segmentId!)}');
     await _endSegment();
   }
 
@@ -356,6 +366,10 @@ final class AutoRecorder implements RecorderController {
     _vad.reset();
     liveTranscriber?.reset();
     _setStatus(_recordingStatus);
+    echoLog(
+      '录音',
+      '人声触发，开始片段 ${echoShortId(id)}（含预录 ${preRollSamples * Duration.millisecondsPerSecond ~/ config.sampleRate}ms）',
+    );
     for (final frame in preRollFrames) {
       if (!await _write(frame)) {
         return; // 写盘失败已在 _write 内收尾。
@@ -370,6 +384,7 @@ final class AutoRecorder implements RecorderController {
 
   /// 达到单段最长时间：结束当前片段（带尾部裁剪），立即无缝开新片段。
   Future<void> _rollOver() async {
+    echoLog('录音', '单段超时，切段 ${echoShortId(_segmentId!)}');
     await _closeSegment(keepSamples: _keepSamplesFor());
     if (!_active) {
       return;
@@ -426,6 +441,7 @@ final class AutoRecorder implements RecorderController {
       error = error == null ? '关闭写盘失败：$closeError' : '$error；关闭写盘失败：$closeError';
     }
     if (keep <= 0) {
+      echoLog('录音', '片段 ${echoShortId(id)} 结束：无有效人声，整段丢弃');
       return;
     }
     final recording = Recording(
@@ -441,6 +457,14 @@ final class AutoRecorder implements RecorderController {
     } catch (upsertError, stackTrace) {
       _reportError(upsertError, stackTrace);
     }
+    final statusLabel = status == ProcessingStatus.failed
+        ? 'failed；原因：${error ?? '未知'}'
+        : 'recorded';
+    echoLog(
+      '录音',
+      '片段 ${echoShortId(id)} 结束：保留 '
+          '${(keep / config.sampleRate).toStringAsFixed(1)}s（状态 $statusLabel）',
+    );
   }
 
   /// 结束片段时应保留的采样数：最后一次人声结束位置 + min(其后的静音, tailKeep)。
@@ -507,6 +531,7 @@ final class AutoRecorder implements RecorderController {
   }
 
   Future<void> _pauseListening(String reason) async {
+    echoLog('录音', '暂停监听：$reason');
     _active = false;
     await _detachSource();
     _emitZeroLevel();

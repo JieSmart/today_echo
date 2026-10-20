@@ -14,6 +14,7 @@ library;
 
 import 'dart:io';
 
+import 'package:echo_core/echo_core.dart' show echoLog;
 import 'package:sherpa_onnx/sherpa_onnx.dart' as sherpa;
 
 bool _initialized = false;
@@ -40,6 +41,8 @@ void ensureSherpaBindings() {
   }
   sherpa.initBindings(path);
   _initialized = true;
+  // 自动解析失败才走到这里：生产环境出现即说明打包布局有异，值得留痕。
+  echoLog('语音', 'sherpa 原生绑定经回退路径加载（自动解析失败）');
 }
 
 /// 在自动解析失败时定位原生库所在目录；找不到返回 null。

@@ -37,6 +37,17 @@ String echoShortId(String id) {
   return id;
 }
 
+/// URL 的日志形：只保留 scheme + host（如 `https://api.example.com`）。
+///
+/// 给大模型 baseUrl 之类的地址打日志用：不落路径与 query，杜绝误打凭据。
+String echoLogOrigin(String url) {
+  final uri = Uri.tryParse(url.trim());
+  if (uri == null || uri.host.isEmpty) {
+    return '（无法解析的地址）';
+  }
+  return '${uri.scheme}://${uri.host}';
+}
+
 /// 当前时刻的 `HH:mm:ss.SSS`。
 String _timestamp() {
   final now = DateTime.now();

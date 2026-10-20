@@ -5,7 +5,7 @@ library;
 import 'dart:isolate';
 import 'dart:typed_data';
 
-import 'package:echo_core/echo_core.dart' show Diarizer, SpeakerTurn;
+import 'package:echo_core/echo_core.dart' show Diarizer, SpeakerTurn, echoLog;
 import 'package:sherpa_onnx/sherpa_onnx.dart' as sherpa;
 
 import '../asr/level_normalizer.dart';
@@ -85,6 +85,11 @@ final class SherpaDiarizer implements Diarizer {
           ),
         );
       }
+      echoLog(
+        '语音',
+        '说话人分离完成：${turns.map((t) => t.speaker).toSet().length} 个说话人'
+            '（${turns.length} 段发言）',
+      );
       return turns;
     } finally {
       diarizer.free();

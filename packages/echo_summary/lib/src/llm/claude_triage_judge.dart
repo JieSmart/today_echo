@@ -17,6 +17,9 @@ import 'package:meta/meta.dart';
 
 import '../summary_exceptions.dart';
 
+/// 判定链路的日志标签。
+const _logTag = '判定';
+
 /// 一次判定的完整结论。
 final class TriageDecision {
   const TriageDecision({required this.verdict, this.title, this.note});
@@ -106,11 +109,19 @@ class ClaudeTriageJudge {
     var attempt = 0;
     while (true) {
       try {
+        final watch = Stopwatch()..start();
         final text = await _completeOnce(user: user);
-        return _parse(text);
+        final decision = _parse(text);
+        echoLog(
+          _logTag,
+          '判定响应（耗时 ${(watch.elapsedMilliseconds / 1000).toStringAsFixed(1)}s，'
+          '结论 ${decision.verdict.name}）',
+        );
+        return decision;
       } on SummaryException catch (error) {
         final retriable = error is _RetriableSummaryException;
         if (!retriable || attempt >= maxRetries) rethrow;
+        echoLog(_logTag, '判定请求失败，自动重试（第 ${attempt + 1} 次）：${error.message}');
         await _delayFn(baseRetryDelay * (1 << attempt));
         attempt++;
       }
@@ -133,6 +144,7 @@ class ClaudeTriageJudge {
 
   Future<String> _completeOnce({required String user}) async {
     final uri = _messagesUri();
+    echoLog(_logTag, '判定请求发出：模型 ${config.model} @ ${echoLogOrigin(config.baseUrl)}');
     Response<String> response;
     try {
       response = await _dio.post<String>(
@@ -177,12 +189,7 @@ class ClaudeTriageJudge {
   TriageDecision parse(String text) => _parse(text);
 
   TriageDecision _parse(String text) {
-    final lines = text
-        .trim()
-        .split('\n')
-        .map((l) => l.trim())
-        .where((l) => l.isNotEmpty)
-        .toList();
+    final lines = text.trim().split('\n').map((l) => l.trim()).where((l) => l.isNotEmpty).toList();
     if (lines.isEmpty) return TriageDecision.undecided;
     final first = lines.first.toLowerCase();
     final verdict = switch (first) {
@@ -238,11 +245,14 @@ class ClaudeTriageJudge {
       if (trimmed.startsWith('<')) {
         throw SummaryResponseFormatException(
           '大模型返回了网页而不是 JSON，baseUrl 可能配置错误'
-              '（应指向 Claude 协议 API 根地址，如 https://api.example.com/v1）',
+          '（应指向 Claude 协议 API 根地址，如 https://api.example.com/v1）',
           trimmed.length > 200 ? trimmed.substring(0, 200) : trimmed,
         );
       }
-      throw SummaryResponseFormatException('大模型返回的内容无法解析', body.length > 200 ? body.substring(0, 200) : body);
+      throw SummaryResponseFormatException(
+        '大模型返回的内容无法解析',
+        body.length > 200 ? body.substring(0, 200) : body,
+      );
     }
   }
 
@@ -268,7 +278,9 @@ class ClaudeTriageJudge {
   }
 
   SummaryException _errorMessageFrom(dynamic error, int status) {
-    final message = error is Map<String, dynamic> ? (error['message']?.toString() ?? '') : error.toString();
+    final message = error is Map<String, dynamic>
+        ? (error['message']?.toString() ?? '')
+        : error.toString();
     final detail = message.isEmpty ? 'HTTP $status' : message;
     if (status == 401 || status == 403) {
       return SummaryAuthException('大模型鉴权失败（HTTP $status），请检查 API key：$detail');

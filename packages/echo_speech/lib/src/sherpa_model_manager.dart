@@ -18,6 +18,9 @@ import 'package:path/path.dart' as p;
 import 'model_downloader.dart';
 import 'model_manifest.dart';
 
+/// 模型安装/删除链路的日志标签（与转写、降噪同属语音链路）。
+const _logTag = '语音';
+
 /// 模型下载/校验过程中的失败（消息为中文，可直接展示）。
 class SpeechModelException implements Exception {
   SpeechModelException(this.message);
@@ -246,6 +249,7 @@ final class SherpaModelManager implements ModelManager {
     _pauseRequested = false;
     final files = _files(tier);
     final chosen = source ?? (await _probeAll()).firstOrNull?.source ?? DownloadSource.github;
+    echoLog(_logTag, '开始安装 ${tier.name} 档模型（${files.length} 个文件，来源 ${chosen.name}）');
     final state = _initialFiles(tier);
     final speed = _SpeedMeter(_speedWindow);
     ModelDownloadSnapshot snap(DownloadSource s) => ModelDownloadSnapshot(
@@ -264,6 +268,7 @@ final class SherpaModelManager implements ModelManager {
       Object? lastError;
       for (final s in order) {
         try {
+          echoLog(_logTag, '开始下载 ${f.name}（第 ${i + 1}/${files.length} 个，来源 ${s.name}）');
           await for (final received in _downloadOne(f, s)) {
             speed.add(received - state[i].receivedBytes);
             state[i] = _with(state[i], received, FileState.downloading);
@@ -274,23 +279,30 @@ final class SherpaModelManager implements ModelManager {
           await _verifyAndPublish(f);
           state[i] = _with(state[i], f.bytes, FileState.done);
           yield snap(s);
+          echoLog(_logTag, '${f.name} 完成（${_mb(f.bytes)}）');
           lastError = null;
           break;
         } on DownloadCancelled {
           if (_pauseRequested) throw const ModelDownloadPaused();
           lastError = SpeechModelException('下载被中断');
         } on SpeechModelException catch (e) {
+          echoLog(_logTag, '下载 ${f.name} 失败（来源 ${s.name}）：${_describe(e)}');
           lastError = e;
           state[i] = _with(state[i], 0, FileState.waiting);
         } catch (e) {
           if (_pauseRequested) throw const ModelDownloadPaused();
+          echoLog(_logTag, '下载 ${f.name} 失败（来源 ${s.name}）：${_describe(e)}');
           lastError = SpeechModelException('下载 ${f.name} 失败：${_describe(e)}');
         }
       }
-      if (lastError != null) throw lastError;
+      if (lastError != null) {
+        echoLog(_logTag, '${f.name} 各来源均失败：$lastError');
+        throw lastError;
+      }
     }
     await _writeTier(tier);
     await _removeOthers(tier);
+    echoLog(_logTag, '模型安装完成（${tier.name} 档，共 ${files.length} 个文件）');
     speed.reset();
     yield snap(chosen);
   }

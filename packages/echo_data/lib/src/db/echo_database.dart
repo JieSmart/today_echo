@@ -86,6 +86,7 @@ class EchoDatabase extends _$EchoDatabase {
       await customStatement('PRAGMA foreign_keys = ON');
       // WAL 提升读写并发性能（内存库上无效果，也无副作用）。
       await customStatement('PRAGMA journal_mode = WAL');
+      echoLog('数据', '数据库打开完成（schema v$schemaVersion）');
     },
   );
 
