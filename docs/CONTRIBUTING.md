@@ -6,7 +6,7 @@
 |---|---|---|
 | `packages/echo_core` | 领域模型、模块契约（`lib/src/contracts`，含实时字幕端口 `LiveTranscriber`）、平台无关业务逻辑：录音状态机、后处理流水线、总结调度 | 纯 Dart |
 | `packages/echo_audio` | 麦克风采集（record）、WAV 文件输入源、WAV 写盘（wav_io） | echo_core |
-| `packages/echo_speech` | sherpa-onnx：Silero VAD、三档转写（SenseVoice / Paraformer small / Qwen3-ASR 0.6B）、流式实时转写（`SherpaLiveTranscriber`，录制中实时字幕）、说话人分离（pyannote 分段 + CAMPPlus/eres2netv2 声纹）、GTCRN 降噪、模型清单与下载（GitHub / hf-mirror，可续传；档位下载清单 `manifestFor` 按磁盘现状标注，与 `install` 首快照共用构造，Demo 仿实现同口径） | echo_core |
+| `packages/echo_speech` | sherpa-onnx：Silero VAD、三档转写（SenseVoice / Paraformer small / Qwen3-ASR 0.6B；转写与声纹前做电平归一化，见下方「语音链路备注」）、流式实时转写（`SherpaLiveTranscriber`，录制中实时字幕）、说话人分离（pyannote 分段 + CAMPPlus/eres2netv2 声纹）、GTCRN 降噪、模型清单与下载（GitHub / hf-mirror，可续传；档位下载清单 `manifestFor` 按磁盘现状标注，与 `install` 首快照共用构造，Demo 仿实现同口径） | echo_core |
 | `packages/echo_data` | drift + SQLite：录音、文字稿（FTS5 trigram 检索）、总结、设置；全部配置（含密钥）存 `app_config` 键值表；磁盘清理 | echo_core |
 | `packages/echo_summary` | 大模型总结（Claude 协议 / Anthropic Messages API 兼容）、飞书云文档 + 消息（只发文字） | echo_core |
 | `packages/echo_platform` | 原生插件：macOS 阻止系统空闲休眠（IOPMAssertion）、开机自启（SMAppService） | echo_core |
@@ -36,6 +36,12 @@
 - 本机工具链（2026-10-19 主开发机复核）：stable `Flutter` 3.47.7 在 PATH（version-fox 管理）；windowing 构建轨道用 `~/development/flutter_main`（见「多窗口备注」）；`Xcode.app` 与 CocoaPods 1.16.2 已安装；`pubspec.yaml` 的 `dependency_overrides` 指向的 `~/development/patches/nativeapi` 本机存在。`pub get` / `analyze` / `test` / `build macos` 均可本机直接执行。
 - 不提交模型文件、录音文件和生成目录。
 - 项目文档在 `docs/`：PRODUCT.md（产品事实）、DESIGN.md（视觉设计）、CONTRIBUTING.md（本文件，开发约定）；面向 AI agent 的流程铁律与陷阱清单在根目录 `AGENTS.md`，常用子 agent 定义在 `.zcode/agents/`。
+
+### 语音链路备注（电平归一化与高档识别）
+
+- **降噪会压低电平**：GTCRN 对 16 kHz 输入整体衰减明显（实测同一段录音 RMS 0.0098 → 0.0039、0.0275 → 0.0063，约 −8 ~ −13 dB），而降噪版正是转写、说话人分离与回放的输入。
+- **转写/声纹前必须归一化**：`TieredTranscriber._transcribeSync` 与 `SherpaDiarizer._diarizeSync` 在切段 / 提取声纹前调用 `normalizeLevel`（`lib/src/asr/level_normalizer.dart`：峰值拉到 0.9、增益上限 30 dB、正常电平不衰减、过载压回 0.9）。实测同一段录音，未归一化时最高档输出大量错字短句（`检组。/幸福的。/我是谁？`），归一化后恢复为语义通顺的长句，VAD 语音覆盖率 60.5% → 72.5%。新增任何「读 WAV → 识别/声纹」的入口都要走这一步，否则会重演最高档识别劣化。
+- **Qwen3-ASR 的解码预算不要调大 `maxTotalLen`**：decoder 的 KV 缓存按该值静态分配（28 层 × K/V，int8 decoder 本身 756 MB），512 是内存红线；`maxNewTokens` 已设为 512（与 `maxTotalLen` 匹配），实测 128/512/1024 在真实录音上输出逐字相同，传递上限不是准确率瓶颈。
 
 ### 实时字幕（录制中流式转写）备注
 
