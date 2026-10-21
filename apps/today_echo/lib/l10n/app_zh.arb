@@ -108,6 +108,9 @@
         }
     },
     "searchCollapseHits": "收起",
+    "searchLoadMore": "加载更多",
+    "searchNoMore": "没有更多结果了",
+    "searchIncludeTrashed": "包含最近删除",
     "sectionRecording": "录音",
     "sectionSummary": "总结",
     "sectionGlossary": "术语表",

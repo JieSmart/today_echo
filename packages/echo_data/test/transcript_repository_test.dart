@@ -219,6 +219,76 @@ void main() {
       expect(hits.length, 1);
     });
 
+    test('limit/offset 分页：窗口按检索顺序推进，越界返回空', () async {
+      await seed();
+      // 另播三条片段，各含两句「复盘」（LIKE 回退路径），共 6 条命中；
+      // 检索顺序按片段开始时间倒序、片段内 idx 倒序：r5 → r4 → r3。
+      for (final (id, hour) in [('r3', 11), ('r4', 12), ('r5', 13)]) {
+        await recordings.upsert(makeRecording(id, DateTime(2026, 10, 12, hour)));
+        await repo.save(
+          Transcript(
+            recordingId: id,
+            utterances: [
+              Utterance(start: Duration.zero, end: const Duration(seconds: 1), text: '第一句复盘记录'),
+              const Utterance(
+                start: Duration(seconds: 1),
+                end: Duration(seconds: 2),
+                text: '第二句复盘记录',
+              ),
+            ],
+          ),
+        );
+      }
+
+      final all = await repo.search('复盘');
+      expect(all.length, 6);
+
+      // 分页窗口拼接后与全量顺序一致。
+      final page1 = await repo.search('复盘', limit: 4, offset: 0);
+      final page2 = await repo.search('复盘', limit: 4, offset: 4);
+      expect(page1.length, 4);
+      expect(page2.length, 2);
+      expect(
+        [...page1, ...page2].map((h) => h.recordingId).toList(),
+        all.map((h) => h.recordingId).toList(),
+      );
+      expect(
+        [...page1, ...page2].map(utteranceOf).map((u) => u.text).toList(),
+        all.map(utteranceOf).map((u) => u.text).toList(),
+      );
+
+      // offset 超过总命中数返回空；负 offset 同样不产生非法 SQL。
+      expect(await repo.search('复盘', limit: 4, offset: 6), isEmpty);
+      expect(await repo.search('复盘', limit: 4, offset: -1), isEmpty);
+    });
+
+    test('最近删除的片段默认不参与检索，includeTrashed 可包含', () async {
+      await seed();
+      // r2 进入「最近删除」（trashedAt 落库）。
+      final r2 = await recordings.byId('r2');
+      await recordings.upsert(
+        Recording(
+          id: r2!.id,
+          startedAt: r2.startedAt,
+          duration: r2.duration,
+          rawPath: r2.rawPath,
+          status: r2.status,
+          triage: TriageStatus.rejected,
+          trashedAt: DateTime(2026, 10, 13),
+        ),
+      );
+
+      // 默认不含：只剩 r1 的命中。
+      expect(await repo.search('火锅'), isEmpty);
+      expect((await repo.search('星巴克')).map((h) => h.recordingId).toList(), ['r1']);
+
+      // includeTrashed: true 时最近删除也能搜到。
+      expect((await repo.search('火锅', includeTrashed: true)).map((h) => h.recordingId).toList(), [
+        'r2',
+      ]);
+      expect((await repo.search('星巴克', includeTrashed: true)).length, 1);
+    });
+
     test('空查询返回空列表', () async {
       expect(await repo.search(''), isEmpty);
       expect(await repo.search('   '), isEmpty);

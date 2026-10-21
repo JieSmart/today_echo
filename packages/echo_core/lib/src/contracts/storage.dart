@@ -57,7 +57,16 @@ abstract interface class TranscriptRepository {
   Future<Transcript?> byRecording(String recordingId);
 
   /// 中文全文检索（不少于 1 个字符），按时间倒序。
-  Future<List<TranscriptHit>> search(String query, {int limit = 50});
+  ///
+  /// - [limit] / [offset] 分页取命中句（默认一页 50 条），供搜索页
+  ///   「加载更多」增量拉取，不再一刀切截断；
+  /// - [includeTrashed] 是否包含「最近删除」的片段（默认不含）。
+  Future<List<TranscriptHit>> search(
+    String query, {
+    int limit = 50,
+    int offset = 0,
+    bool includeTrashed = false,
+  });
 }
 
 abstract interface class SettingsRepository {

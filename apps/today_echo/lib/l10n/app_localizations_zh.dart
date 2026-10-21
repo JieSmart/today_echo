@@ -182,6 +182,15 @@ class AppLocalizationsZh extends AppLocalizations {
   String get searchCollapseHits => '收起';
 
   @override
+  String get searchLoadMore => '加载更多';
+
+  @override
+  String get searchNoMore => '没有更多结果了';
+
+  @override
+  String get searchIncludeTrashed => '包含最近删除';
+
+  @override
   String get sectionRecording => '录音';
 
   @override

@@ -3,6 +3,9 @@
 /// 按天分组，组内按片段聚合卡片（片段标题 + 时长/说话人 + 命中句预览 +
 /// 展开全部 + 「N 处命中」），点击命中句进片段详情并定位（?t=positionMs）。
 /// 单列版式（内容 max-width ~720 居中），与今天页同构。
+///
+/// 结果不再一刀切截断：按 [searchPageSize] 一页增量「加载更多」；
+/// 「包含最近删除」开关（默认关）控制是否检索最近删除的片段。
 library;
 
 import 'dart:async';
@@ -17,9 +20,13 @@ import '../../providers/providers.dart';
 import '../../theme/theme.dart';
 import '../../widgets/format.dart';
 import '../../widgets/page_layout.dart';
+import '../../widgets/split_row.dart';
 
 /// 搜索防抖时长。
 const searchDebounce = Duration(milliseconds: 300);
+
+/// 搜索每页条数：一页不满即无更多结果（BACKLOG A2-6）。
+const searchPageSize = 50;
 
 /// 搜索页。
 final class SearchPage extends ConsumerStatefulWidget {
@@ -32,6 +39,9 @@ final class SearchPage extends ConsumerStatefulWidget {
 final class _SearchPageState extends ConsumerState<SearchPage> {
   Timer? _debounce;
   String _query = '';
+
+  /// 是否把「最近删除」的片段也纳入检索（默认关，BACKLOG A2-8）。
+  bool _includeTrashed = false;
   final TextEditingController _fieldController = TextEditingController();
 
   @override
@@ -115,7 +125,7 @@ final class _SearchPageState extends ConsumerState<SearchPage> {
         ),
       );
     } else {
-      results = _SearchResults(query: _query);
+      results = _SearchResults(query: _query, includeTrashed: _includeTrashed);
     }
 
     return Scaffold(
@@ -128,6 +138,22 @@ final class _SearchPageState extends ConsumerState<SearchPage> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 field,
+                // 「包含最近删除」开关：找刚删的内容时打开，默认不打扰。
+                Padding(
+                  padding: const EdgeInsets.only(top: 8),
+                  child: SplitRow(
+                    leading: Text(
+                      l10n.searchIncludeTrashed,
+                      style: Theme.of(context).textTheme.labelMedium
+                          ?.copyWith(color: scheme.onSurfaceVariant),
+                    ),
+                    trailing: Switch(
+                      key: const Key('search-include-trashed'),
+                      value: _includeTrashed,
+                      onChanged: (value) => setState(() => _includeTrashed = value),
+                    ),
+                  ),
+                ),
                 const SizedBox(height: 8),
                 Expanded(child: results),
               ],
@@ -170,25 +196,179 @@ final class _SuggestionChip extends StatelessWidget {
   }
 }
 
-final class _SearchResults extends ConsumerWidget {
-  const _SearchResults({required this.query});
+/// 检索结果区：自己管分页状态（查询词 / 「包含最近删除」变化时整体重拉），
+/// 按页经 [searchPageSize] 增量拉取，底部给「加载更多 / 没有更多结果」。
+final class _SearchResults extends ConsumerStatefulWidget {
+  const _SearchResults({required this.query, required this.includeTrashed});
 
   final String query;
 
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final l10n = AppLocalizations.of(context)!;
-    final results = ref.watch(searchResultsProvider(query));
+  /// 是否包含「最近删除」的片段。
+  final bool includeTrashed;
 
-    return results.when(
-      loading: () => const Center(child: CircularProgressIndicator()),
-      error: (error, _) => Center(child: Text('${l10n.loadFailed}: $error')),
-      data: (entries) {
-        if (entries.isEmpty) {
-          return Center(child: Text(l10n.searchEmpty));
-        }
-        return _GroupedResults(entries: entries, query: query);
-      },
+  @override
+  ConsumerState<_SearchResults> createState() => _SearchResultsState();
+}
+
+final class _SearchResultsState extends ConsumerState<_SearchResults> {
+  final _entries = <SearchEntry>[];
+
+  /// 上一页拉满 [searchPageSize] 条即认为可能还有下一页。
+  bool _hasMore = true;
+  bool _loading = false;
+  Object? _error;
+
+  /// 递增请求序号：查询词 / 开关快速变化时丢弃过期响应。
+  int _requestSeq = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    _reload();
+  }
+
+  @override
+  void didUpdateWidget(covariant _SearchResults oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.query != widget.query || oldWidget.includeTrashed != widget.includeTrashed) {
+      _reload();
+    }
+  }
+
+  /// 查询条件变化：清空已加载页，从第一页重拉。
+  void _reload() {
+    final seq = ++_requestSeq;
+    setState(() {
+      _entries.clear();
+      _hasMore = true;
+      _error = null;
+      _loading = true;
+    });
+    _fetchPage(seq);
+  }
+
+  void _loadMore() {
+    setState(() => _loading = true);
+    _fetchPage(_requestSeq);
+  }
+
+  Future<void> _fetchPage(int seq) async {
+    try {
+      final hits = await ref
+          .read(transcriptRepositoryProvider)
+          .search(
+            widget.query,
+            limit: searchPageSize,
+            offset: _entries.length,
+            includeTrashed: widget.includeTrashed,
+          );
+      final recordingRepo = ref.read(recordingRepositoryProvider);
+      final entries = <SearchEntry>[];
+      for (final hit in hits) {
+        entries.add(SearchEntry(hit: hit, recording: await recordingRepo.byId(hit.recordingId)));
+      }
+      if (!mounted || seq != _requestSeq) {
+        return;
+      }
+      setState(() {
+        _entries.addAll(entries);
+        _hasMore = hits.length == searchPageSize;
+        _loading = false;
+        _error = null;
+      });
+    } catch (error) {
+      if (!mounted || seq != _requestSeq) {
+        return;
+      }
+      // 已有内容时保留列表，底部的「加载更多」仍可重试。
+      setState(() {
+        _loading = false;
+        _error = error;
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context)!;
+    if (_entries.isEmpty) {
+      if (_loading) {
+        return const Center(child: CircularProgressIndicator());
+      }
+      if (_error != null) {
+        return Center(child: Text('${l10n.loadFailed}: $_error'));
+      }
+      return Center(child: Text(l10n.searchEmpty));
+    }
+    return _GroupedResults(
+      entries: _entries,
+      query: widget.query,
+      footer: _ResultListFooter(
+        hasMore: _hasMore,
+        loading: _loading,
+        error: _error,
+        onLoadMore: _loadMore,
+      ),
+    );
+  }
+}
+
+/// 结果列表底部分页脚：还有下一页给描边「加载更多」（加载中转圈），
+/// 拉完给「没有更多结果」；翻页失败保留按钮可重试。
+final class _ResultListFooter extends StatelessWidget {
+  const _ResultListFooter({
+    required this.hasMore,
+    required this.loading,
+    required this.error,
+    required this.onLoadMore,
+  });
+
+  final bool hasMore;
+  final bool loading;
+  final Object? error;
+  final VoidCallback onLoadMore;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context)!;
+    final text = Theme.of(context).textTheme;
+    final scheme = Theme.of(context).colorScheme;
+    if (!hasMore) {
+      return Padding(
+        padding: const EdgeInsets.only(top: 4, bottom: 8),
+        child: Center(
+          child: Text(
+            l10n.searchNoMore,
+            style: text.labelSmall?.copyWith(color: scheme.onSurfaceVariant),
+          ),
+        ),
+      );
+    }
+    return Padding(
+      padding: const EdgeInsets.only(top: 4, bottom: 8),
+      child: Column(
+        children: [
+          if (error != null)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 4),
+              child: Text(
+                '${l10n.loadFailed}: $error',
+                style: text.labelSmall?.copyWith(color: scheme.error),
+              ),
+            ),
+          OutlinedButton(
+            key: const Key('search-load-more'),
+            onPressed: loading ? null : onLoadMore,
+            child: loading
+                ? const SizedBox(
+                    width: 16,
+                    height: 16,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  )
+                : Text(l10n.searchLoadMore),
+          ),
+        ],
+      ),
     );
   }
 }
@@ -201,12 +381,15 @@ final class _ClipHits {
   final List<SearchEntry> entries;
 }
 
-/// 按天分组的结果列表：天组头（10月13日 · 星期一）→ 片段卡片。
+/// 按天分组的结果列表：天组头（10月13日 · 星期一）→ 片段卡片 → 分页脚。
 final class _GroupedResults extends StatelessWidget {
-  const _GroupedResults({required this.entries, required this.query});
+  const _GroupedResults({required this.entries, required this.query, this.footer});
 
   final List<SearchEntry> entries;
   final String query;
+
+  /// 列表底部的分页脚（加载更多 / 没有更多结果）。
+  final Widget? footer;
 
   /// 按片段聚合，再按天分组；天倒序（最新在前），组内保持检索排序。
   List<MapEntry<DateTime, List<_ClipHits>>> _group() {
@@ -244,6 +427,7 @@ final class _GroupedResults extends StatelessWidget {
           _DayHeader(day: group.key),
           for (final clip in group.value) _ClipHitCard(clip: clip, query: query),
         ],
+        ?footer,
       ],
     );
   }
