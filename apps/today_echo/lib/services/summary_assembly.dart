@@ -66,10 +66,8 @@ final class DynamicSummaryPublisher implements SummaryPublisher {
   }
 }
 
-/// 总结控制器的安全包装：生成完成与失败都发一条系统通知
-/// （失败通知避免静默失败；成功通知兑现 PRODUCT.md 总结链路末环
-/// 「→ 系统通知」与确认页「总结生成后会通知你」的承诺——
-/// 用户点完「总结今天」就能走开，不必盯着窗口等）。
+/// 总结控制器的安全包装：生成失败时发一条系统通知再抛出，避免静默失败
+/// （调度器与托盘菜单等调用方各自决定如何处理异常）。
 final class NotifyingSummaryController implements SummaryController {
   const NotifyingSummaryController({required this.inner, required this.notifier});
 
@@ -79,18 +77,7 @@ final class NotifyingSummaryController implements SummaryController {
   @override
   Future<DailySummary> generateNow(DateTime day) async {
     try {
-      final summary = await inner.generateNow(day);
-      try {
-        await notifier.show(
-          title: '今日回响 · 总结已生成',
-          body:
-              '${summary.day.year}-${summary.day.month.toString().padLeft(2, '0')}-'
-              '${summary.day.day.toString().padLeft(2, '0')} 的总结已完成，点击查看。',
-        );
-      } catch (_) {
-        // 通知只是提醒，不能让通知失败掩盖生成成功。
-      }
-      return summary;
+      return await inner.generateNow(day);
     } on Object catch (error) {
       // 通知只是提醒，失败不能掩盖原始错误。
       try {
