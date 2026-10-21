@@ -298,19 +298,3 @@ final class SearchEntry {
   /// 展示用的时间：优先片段开始时间。
   DateTime? get displayedAt => recording?.startedAt;
 }
-
-/// 执行一次全文检索，并补齐每条命中的片段信息。
-final searchResultsProvider = FutureProvider.autoDispose.family<List<SearchEntry>, String>((
-  ref,
-  query,
-) async {
-  final repo = ref.watch(transcriptRepositoryProvider);
-  final recordingRepo = ref.watch(recordingRepositoryProvider);
-  final hits = await repo.search(query);
-  final entries = <SearchEntry>[];
-  for (final hit in hits) {
-    final recording = await recordingRepo.byId(hit.recordingId);
-    entries.add(SearchEntry(hit: hit, recording: recording));
-  }
-  return entries;
-});
