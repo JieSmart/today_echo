@@ -198,17 +198,17 @@
 | 已暂停 | 暖纸底 + 描边 | `outlineVariant` | 显示暂停原因（`onSurfaceVariant`） |
 | 已停止 | 暖纸底 + 描边 | `outlineVariant` | — |
 
-波形（`live_waveform.dart`）：48 根 3px 宽、2px 间距的电平条，高 40；录音中 `palette.accent`（灯下誊写 = 琥珀）、监听中 `scheme.primary`（同为 accent 族，亮色取 ink 档）；无人声也保持 4% 低矮基线，让用户确认麦克风在工作。录音中还有「还有 N 段待处理 + 立即处理」的后处理行（白 70% / `onSurfaceVariant` + TextButton）。录制中在波形下方另有独立一行**右对齐**的「结束本段」`TextButton.icon`（14px `square` 图标、`white70`、紧凑密度，Key `card-finish-segment`；收尾当前片段、不打断监听，与 HUD 的同名按钮对齐——HUD 侧两态按钮见 §4.2.1，主窗大开关继续承担「停止监听」）。不放标题行——计时 + 开关是定宽集群，textScaler 2.0 + 360px 窄宽实测右溢出 118px（收紧间距 / 字号补不回），故独立成行右对齐保住不溢出（`recording_status_card_test.dart`、`text_scale_test.dart` 固化）；监听 / 暂停 / 停止态不显示。
+波形（`live_waveform.dart`）：48 根 3px 宽、2px 间距的电平条，高 40；录音中 `palette.accent`（灯下誊写 = 琥珀）、监听中 `scheme.primary`（同为 accent 族，亮色取 ink 档）；无人声也保持 4% 低矮基线，让用户确认麦克风在工作。录音中还有「还有 N 段待处理 + 立即处理」的后处理行（白 70% / `onSurfaceVariant` + TextButton）。录制中在波形下方另有独立一行**右对齐**的「结束本段」`TextButton.icon`（14px `square` 图标、`white70`、紧凑密度，Key `card-finish-segment`；收尾当前片段、不打断监听，与 HUD 的同名按钮对齐——HUD 侧按钮见 §4.2.1，主窗大开关继续承担「停止监听」）。不放标题行——计时 + 开关是定宽集群，textScaler 2.0 + 360px 窄宽实测右溢出 118px（收紧间距 / 字号补不回），故独立成行右对齐保住不溢出（`recording_status_card_test.dart`、`text_scale_test.dart` 固化）；监听 / 暂停 / 停止态不显示。
 
 ### 4.2.1 录制 HUD 小窗（`ui/hud/live_hud.dart`，独立窗口形态）
 
 开始监听后弹出的常驻迷你窗（300×250，官方实验性 windowing API 独立窗口，非主窗收起；无系统标题栏与边框——经 `windowHandle` + objc `setStyleMask:` 改 Borderless，见 `hud_window_root.dart`，只剩自绘圆角纸面）：
 
 - 结构：状态行（8px 状态点 + 标题 + 录制中的等宽大号计时）→ 26px 实时电平波形 → 最近两行转写（`LiveUtterance.text`，来自引擎的流式识别、时间升序取末尾两条；单行省略、partial 行尾不加光标——紧凑窗省空间，完整时间线在主窗「今天」页；空时占位文案；暂停时改为暂停原因）→ 底部按钮行；整块可点恢复主窗，pan 起手整窗拖动（见下「窗口限制」）。
-- 底部按钮行：左侧停止按钮组 + 右侧「打开主窗口」。监听 / 暂停中只有「停止监听」（`circleStop` 图标，`onSurface`）；录制中多一枚「结束本段」（`square` 图标，`onSurfaceVariant`，收尾当前片段不打断监听）。停止按钮组包 Wrap（textScaler 放大按按钮折行，不横向溢出）。
+- 底部按钮行：左侧「结束本段」（仅录制中，`square` 图标，`onSurfaceVariant`，收尾当前片段不打断监听）+ 右侧「打开主窗口」。「结束本段」包 Wrap（textScaler 放大按按钮折行，不横向溢出）。**不放「停止监听」**（2026-10-21 移除，BACKLOG W4）：300px 窄窗按钮并排时一次误触 = 之后所有天静默无录音，代价过高且冗余——托盘菜单与主窗大开关均有入口。
 - 视觉：暗色 `surfaceDark` 底 + `lineSoft` 描边 radius 16，亮色 `paper` 底 + `paperHairline` 描边，无投影；HUD 窗常暗色（自带 MaterialApp 壳）。
 - 语义色同 §2.8：琥珀只出现在录制点 / 录制计时，青瓷只出现在监听点。
-- **窗口限制（2026-10-15 裁决，用户接受）**：windowing API 无 alwaysOnTop——HUD 不能置顶，会被其他应用遮挡；无透明 / 精确定位（位置由系统摆放）。satellite 类型在 macOS 未实现，HUD 用 regular 独立窗口（不跟随主窗）。去系统边框（2026-10-16）追加取舍：无系统红叉（关闭走「停止监听」，状态回 stopped 自动销毁窗）、不可拖边缩放（固定 300×250）；移动方式为**整窗可拖**（2026-10-16 用户要求，推翻同日早先「不可拖动」的取舍，裁决见 §7.5）——根 GestureDetector 的 pan 起手触发 `hud_window_root.dart` 的 `_HudChrome.startWindowDrag`（FFI 取 `NSApp.currentEvent`，经 `performSelectorOnMainThread:withObject:waitUntilDone:` 派发到 AppKit 主线程执行 `performWindowDragWithEvent:`）。手势竞技场语义：原地松手 tap 胜出恢复主窗，位移超 touch slop 后 pan 胜出拖窗；按钮（结束本段 / 停止监听 / 打开主窗口）无位移点击照常，从按钮上起手拖动也拖窗。
+- **窗口限制（2026-10-15 裁决，用户接受）**：windowing API 无 alwaysOnTop——HUD 不能置顶，会被其他应用遮挡；无透明 / 精确定位（位置由系统摆放）。satellite 类型在 macOS 未实现，HUD 用 regular 独立窗口（不跟随主窗）。去系统边框（2026-10-16）追加取舍：无系统红叉（关闭走「停止监听」——入口在托盘菜单 / 主窗，状态回 stopped 自动销毁窗）、不可拖边缩放（固定 300×250）；移动方式为**整窗可拖**（2026-10-16 用户要求，推翻同日早先「不可拖动」的取舍，裁决见 §7.5）——根 GestureDetector 的 pan 起手触发 `hud_window_root.dart` 的 `_HudChrome.startWindowDrag`（FFI 取 `NSApp.currentEvent`，经 `performSelectorOnMainThread:withObject:waitUntilDone:` 派发到 AppKit 主线程执行 `performWindowDragWithEvent:`）。手势竞技场语义：原地松手 tap 胜出恢复主窗，位移超 touch slop 后 pan 胜出拖窗；按钮（结束本段 / 打开主窗口）无位移点击照常，从按钮上起手拖动也拖窗。
 
 ### 4.2.2 「今天」页录制中的片段卡 LiveClip（`today_page.dart` `_LiveClip`，原型 .clip.is-live）
 

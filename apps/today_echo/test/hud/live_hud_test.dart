@@ -1,7 +1,8 @@
 /// LiveHud 组件测试：状态行（青瓷监听点 / 琥珀录制点 + 等宽计时递增）、
 /// 波形、最近两行转写（LiveUtterance 契约）渲染与空态占位、点击恢复主
-/// 窗口回调、暂停原因、停止按钮（监听中=停监听；录制中=+结束本段）、
-/// 整窗拖动手势（pan 起手触发 onStartDrag，tap 路径不触发）。
+/// 窗口回调、暂停原因、「结束本段」按钮（仅录制中）、HUD 不提供「停止
+/// 监听」（防误触回归）、整窗拖动手势（pan 起手触发 onStartDrag，tap
+/// 路径不触发）。
 library;
 
 import 'package:echo_core/echo_core.dart';
@@ -211,7 +212,7 @@ void main() {
     expect(restored, 1);
   });
 
-  testWidgets('监听中：只有「停止监听」按钮，点击后停止监听', (tester) async {
+  testWidgets('监听中：无「停止监听」也无「结束本段」（停止监听防误触回归）', (tester) async {
     final backend = DemoBackend();
     final spy = _SpyRecorderController(backend.recorder);
     await _pump(
@@ -220,20 +221,20 @@ void main() {
       overridesOnly: [recorderControllerProvider.overrideWithValue(spy)],
     );
 
-    expect(find.byKey(const Key('hud-stop-listening')), findsOneWidget);
+    // 「停止监听」一次误触 = 之后所有天静默无录音，不放 HUD
+    // （托盘菜单与主窗仍有入口）；监听态也不需要「结束本段」。
+    expect(find.byKey(const Key('hud-stop-listening')), findsNothing);
     expect(find.byKey(const Key('hud-finish-segment')), findsNothing);
+    expect(find.text('停止监听'), findsNothing);
 
-    await tester.tap(find.byKey(const Key('hud-stop-listening')));
+    // 点 HUD 本体只是恢复主窗，不会停止监听。
+    await tester.tap(find.text('检测到人声会自动开始录音，实时字幕随录音显示'));
     await tester.pumpAndSettle();
-    expect(spy.stopListeningCalls, 1);
+    expect(spy.stopListeningCalls, 0);
     expect(spy.finishSegmentCalls, 0);
-
-    // 收尾：回 stopped 取消演示电平定时器，避免悬挂。
-    backend.recorder.debugSetStatus(RecorderStatus.stopped);
-    await tester.pumpAndSettle();
   });
 
-  testWidgets('录制中：「结束本段」+「停止监听」两个按钮，动作各自生效', (tester) async {
+  testWidgets('录制中：只有「结束本段」，点击后收尾当前片段（不停止监听）', (tester) async {
     final backend = DemoBackend();
     final spy = _SpyRecorderController(backend.recorder);
     var drags = 0;
@@ -248,8 +249,8 @@ void main() {
       RecorderStatus(phase: RecorderPhase.recording, currentRecordingId: 'r1'),
     );
     await tester.pumpAndSettle();
-    expect(find.byKey(const Key('hud-stop-listening')), findsOneWidget);
     expect(find.byKey(const Key('hud-finish-segment')), findsOneWidget);
+    expect(find.byKey(const Key('hud-stop-listening')), findsNothing);
 
     // 结束本段：finishSegment 被调，状态回监听（demo 语义），按钮消失。
     await tester.tap(find.byKey(const Key('hud-finish-segment')));
@@ -257,12 +258,6 @@ void main() {
     expect(spy.finishSegmentCalls, 1);
     expect(spy.stopListeningCalls, 0);
     expect(find.byKey(const Key('hud-finish-segment')), findsNothing);
-    expect(find.byKey(const Key('hud-stop-listening')), findsOneWidget);
-
-    // 停止监听。
-    await tester.tap(find.byKey(const Key('hud-stop-listening')));
-    await tester.pumpAndSettle();
-    expect(spy.stopListeningCalls, 1);
 
     // 按钮点击是 tap 路径（原地松手），不触发整窗拖动。
     expect(drags, 0);
@@ -272,7 +267,7 @@ void main() {
     await tester.pumpAndSettle();
   });
 
-  testWidgets('暂停态：只有「停止监听」；停止态：两个按钮都没有', (tester) async {
+  testWidgets('暂停态 / 停止态：都没有「结束本段」与「停止监听」', (tester) async {
     final backend = DemoBackend();
     await _pump(tester, backend);
 
@@ -280,17 +275,18 @@ void main() {
       const RecorderStatus(phase: RecorderPhase.paused, pauseReason: '磁盘剩余空间不足'),
     );
     await tester.pumpAndSettle();
-    expect(find.byKey(const Key('hud-stop-listening')), findsOneWidget);
     expect(find.byKey(const Key('hud-finish-segment')), findsNothing);
+    expect(find.byKey(const Key('hud-stop-listening')), findsNothing);
 
     backend.recorder.debugSetStatus(RecorderStatus.stopped);
     await tester.pumpAndSettle();
-    expect(find.byKey(const Key('hud-stop-listening')), findsNothing);
     expect(find.byKey(const Key('hud-finish-segment')), findsNothing);
+    expect(find.byKey(const Key('hud-stop-listening')), findsNothing);
   });
 }
 
-/// 包装 Demo 控制器记录方法调用（HUD 停止按钮的行为断言用）。
+/// 包装 Demo 控制器记录方法调用（「结束本段」生效、且 HUD 路径不触发
+/// 「停止监听」的断言用）。
 final class _SpyRecorderController implements RecorderController {
   _SpyRecorderController(this._inner);
 
