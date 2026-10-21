@@ -321,6 +321,13 @@ final class DemoRecordingRepository implements RecordingRepository {
       _recordings.values.toList()..sort((a, b) => a.startedAt.compareTo(b.startedAt));
 
   @override
+  Future<Set<DateTime>> recordedDaysOfMonth(int year, int month) async => {
+    for (final r in _recordings.values)
+      if (r.startedAt.year == year && r.startedAt.month == month)
+        DateTime(r.startedAt.year, r.startedAt.month, r.startedAt.day),
+  };
+
+  @override
   Future<List<Recording>> byDay(DateTime day) async => _byDay(day);
 
   @override

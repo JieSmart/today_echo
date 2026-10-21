@@ -31,6 +31,13 @@ final class MemoryRecordings implements RecordingRepository {
   Future<List<Recording>> all() async => store.values.toList();
 
   @override
+  Future<Set<DateTime>> recordedDaysOfMonth(int year, int month) async => {
+    for (final r in store.values)
+      if (r.startedAt.year == year && r.startedAt.month == month)
+        DateTime(r.startedAt.year, r.startedAt.month, r.startedAt.day),
+  };
+
+  @override
   Future<List<Recording>> byTriage(Set<TriageStatus> statuses) async =>
       store.values.where((r) => statuses.contains(r.triage)).toList();
 

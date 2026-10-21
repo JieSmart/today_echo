@@ -77,6 +77,32 @@ class DriftRecordingRepository implements RecordingRepository {
   }
 
   @override
+  Future<Set<DateTime>> recordedDaysOfMonth(int year, int month) async {
+    // 月级聚合（BACKLOG A2-7）：只取该月区间内的去重开始时刻，不拉全表。
+    // 天的归属依赖本地时区，SQLite 内按 ms 折算天会算成 UTC 日（夏令时
+    // 切换日出错），所以 SQL 只做区间过滤 + DISTINCT，折成自然日放在 Dart。
+    final start = DateTime(year, month);
+    final end = DateTime(year, month + 1);
+    final rows = await _db
+        .customSelect(
+          'SELECT DISTINCT started_at_ms FROM $recordingsTableName '
+          'WHERE started_at_ms >= ? AND started_at_ms < ?',
+          variables: [
+            Variable<int>(start.millisecondsSinceEpoch),
+            Variable<int>(end.millisecondsSinceEpoch),
+          ],
+          readsFrom: {_db.recordings},
+        )
+        .get();
+    final days = <DateTime>{};
+    for (final row in rows) {
+      final at = DateTime.fromMillisecondsSinceEpoch(row.read<int>('started_at_ms'));
+      days.add(DateTime(at.year, at.month, at.day));
+    }
+    return days;
+  }
+
+  @override
   Future<List<Recording>> byDay(DateTime day) {
     final (startMs, endMs) = _dayRange(day);
     final query = _db.select<$RecordingsTable, RecordingRow>(_db.recordings)
@@ -112,18 +138,17 @@ class DriftRecordingRepository implements RecordingRepository {
     // 到期 = trashedAtMs + trashRetentionDays 天 ≤ now。
     // SQL 表达式比较（trashRetentionDays 可能为 null，用 COALESCE 兜住）。
     final nowMs = DateTime.now().millisecondsSinceEpoch;
-    final rows = await _db.customSelect(
-      'SELECT * FROM $recordingsTableName '
-      'WHERE triage = ? '
-      'AND trashed_at_ms IS NOT NULL AND '
-      'trashed_at_ms + COALESCE(trash_retention_days, 30) * 86400000 <= ? '
-      'ORDER BY started_at_ms ASC',
-      variables: [
-        Variable<int>(TriageStatus.rejected.index),
-        Variable<int>(nowMs),
-      ],
-      readsFrom: {_db.recordings},
-    ).get();
+    final rows = await _db
+        .customSelect(
+          'SELECT * FROM $recordingsTableName '
+          'WHERE triage = ? '
+          'AND trashed_at_ms IS NOT NULL AND '
+          'trashed_at_ms + COALESCE(trash_retention_days, 30) * 86400000 <= ? '
+          'ORDER BY started_at_ms ASC',
+          variables: [Variable<int>(TriageStatus.rejected.index), Variable<int>(nowMs)],
+          readsFrom: {_db.recordings},
+        )
+        .get();
     return rows.map(_mapFromQueryRow).toList();
   }
 

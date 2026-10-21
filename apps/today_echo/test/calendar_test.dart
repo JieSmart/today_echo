@@ -75,8 +75,16 @@ void main() {
     _tallWindow(tester);
     final backend = DemoBackend();
     final now = DateTime.now();
-    // 上个月 10 号造一段录音（DemoBackend 种子数据的远 past 天未必落在
-    // 上个月，这里显式铺一个确定有数据的日子）。
+    // 种子里 40/42 天前的远 past 片段会随运行日期落进不同月份（如 10 月
+    // 下旬运行时恰好落在上个月），先清掉今天之前的种子，让「上个月只有
+    // 10 号有数据」的断言与运行日期无关。
+    final today = DateTime(now.year, now.month, now.day);
+    for (final r in await backend.recordings.all()) {
+      if (r.startedAt.isBefore(today)) {
+        await backend.recordings.delete(r.id);
+      }
+    }
+    // 上个月 10 号造一段录音（显式铺一个确定有数据的日子）。
     backend.recordings.put(
       Recording(
         id: 'cal-dot-1',

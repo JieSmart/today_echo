@@ -195,6 +195,13 @@ final class MemoryRecordingRepository implements RecordingRepository {
   Future<List<Recording>> all() async => _sorted();
 
   @override
+  Future<Set<DateTime>> recordedDaysOfMonth(int year, int month) async => {
+    for (final recording in _byId.values)
+      if (recording.startedAt.year == year && recording.startedAt.month == month)
+        DateTime(recording.startedAt.year, recording.startedAt.month, recording.startedAt.day),
+  };
+
+  @override
   Future<List<Recording>> pending() async =>
       _sorted().where((recording) => recording.status != ProcessingStatus.completed).toList();
 
