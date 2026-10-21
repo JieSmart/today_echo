@@ -41,6 +41,34 @@ http.Response errorResponse(int statusCode, String message) => http.Response(
   headers: {'content-type': 'application/json'},
 );
 
+/// Claude 协议流式成功响应：thinking 增量 + 多段 text 增量。
+http.Response sseMessage(List<String> textChunks) => http.Response(
+  [
+    'event: message_start',
+    'data: {"type":"message_start","message":{"role":"assistant"}}',
+    '',
+    'event: content_block_delta',
+    'data: {"type":"content_block_delta","index":0,"delta":{"type":"thinking_delta","thinking":"内部推理"}}',
+    for (final chunk in textChunks) ...[
+      '',
+      'event: content_block_delta',
+      'data: ${jsonEncode({
+        'type': 'content_block_delta',
+        'index': 1,
+        'delta': {'type': 'text_delta', 'text': chunk},
+      })}',
+    ],
+    '',
+    'event: message_delta',
+    'data: {"type":"message_delta","delta":{"stop_reason":"end_turn"}}',
+    '',
+    'event: message_stop',
+    'data: {"type":"message_stop"}',
+  ].join('\n'),
+  200,
+  headers: {'content-type': 'text/event-stream; charset=utf-8'},
+);
+
 SummaryInputSegment segment(List<String> lines) =>
     SummaryInputSegment(startedAt: DateTime(2026, 10, 12, 9), lines: lines);
 
@@ -96,6 +124,7 @@ void main() {
       expect(body['model'], 'glm-4.7');
       expect(body['temperature'], 0.3);
       expect(body['max_tokens'], greaterThan(0));
+      expect(body['stream'], true, reason: '总结必须流式：网关对非流式响应有 60 秒超时线');
       expect(body['system'] as String, contains('EchoCore'));
       final messages = (body['messages'] as List).cast<Map<String, dynamic>>();
       expect(messages, hasLength(1));
@@ -217,11 +246,86 @@ void main() {
     });
   });
 
+  group('流式 SSE 响应', () {
+    test('text_delta 拼接为正文，thinking_delta 不计入', () async {
+      final client = MockClient((_) async => sseMessage(['今天谈了三件事。', '其一是排期。']));
+      final generator = makeGenerator(client);
+      final result = await generator.generate(
+        day: day,
+        segments: [
+          segment(['hi']),
+        ],
+      );
+      expect(result, '今天谈了三件事。其一是排期。');
+    });
+
+    test('流中 overloaded 错误事件可重试，恢复后成功', () async {
+      final delays = <Duration>[];
+      var call = 0;
+      final client = MockClient(
+        (_) async => call++ == 0
+            ? http.Response(
+                'event: error\ndata: {"type":"error","error":{"type":"overloaded_error","message":"Overloaded"}}',
+                200,
+                headers: {'content-type': 'text/event-stream; charset=utf-8'},
+              )
+            : sseMessage(['恢复后的总结']),
+      );
+      final generator = makeGenerator(client, delays: delays);
+      final result = await generator.generate(
+        day: day,
+        segments: [
+          segment(['hi']),
+        ],
+      );
+      expect(result, '恢复后的总结');
+      expect(delays, isNotEmpty);
+    });
+
+    test('流式只有 thinking 无正文 → 响应格式异常', () async {
+      final client = MockClient(
+        (_) async => http.Response(
+          [
+            'data: {"type":"content_block_delta","index":0,"delta":{"type":"thinking_delta","thinking":"想完了"}}',
+            'data: {"type":"message_delta","delta":{"stop_reason":"max_tokens"}}',
+            'data: {"type":"message_stop"}',
+          ].join('\n'),
+          200,
+          headers: {'content-type': 'text/event-stream; charset=utf-8'},
+        ),
+      );
+      final generator = makeGenerator(client);
+      await expectLater(
+        generator.generate(
+          day: day,
+          segments: [
+            segment(['hi']),
+          ],
+        ),
+        throwsA(isA<SummaryResponseFormatException>()),
+      );
+    });
+
+    test('端点退回普通 JSON（不支持流式）时照常解析', () async {
+      final client = MockClient((_) async => message('非流式回退'));
+      final generator = makeGenerator(client);
+      final result = await generator.generate(
+        day: day,
+        segments: [
+          segment(['hi']),
+        ],
+      );
+      expect(result, '非流式回退');
+    });
+  });
+
   group('重试与错误映射', () {
     test('429 两次后成功，退避延迟按指数增长', () async {
       final delays = <Duration>[];
       var call = 0;
-      final client = MockClient((_) async => call++ < 2 ? errorResponse(429, '太频繁') : message('成功'));
+      final client = MockClient(
+        (_) async => call++ < 2 ? errorResponse(429, '太频繁') : message('成功'),
+      );
       final generator = makeGenerator(client, delays: delays);
       final result = await generator.generate(
         day: day,
@@ -388,9 +492,7 @@ void main() {
 
 /// 把 http.Client 包装成 dio 实例（自定义 HttpClientAdapter，记录原始请求供断言）。
 dio.Dio _dioOver(http.Client client) {
-  final dioImpl = dio.Dio(
-    dio.BaseOptions(validateStatus: (_) => true),
-  );
+  final dioImpl = dio.Dio(dio.BaseOptions(validateStatus: (_) => true));
   dioImpl.httpClientAdapter = _DioHttpClient(client);
   return dioImpl;
 }
@@ -411,7 +513,9 @@ final class _DioHttpClient implements dio.HttpClientAdapter {
     Future<void>? cancelFuture,
   ) async {
     final request = http.Request(options.method, options.uri);
-    options.headers.forEach((String name, dynamic value) => request.headers[name] = value.toString());
+    options.headers.forEach(
+      (String name, dynamic value) => request.headers[name] = value.toString(),
+    );
     if (requestStream != null) {
       final bytes = await requestStream.fold<BytesBuilder>(
         BytesBuilder(),
