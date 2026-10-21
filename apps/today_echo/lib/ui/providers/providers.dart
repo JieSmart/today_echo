@@ -177,14 +177,29 @@ final recordedDaysProvider = FutureProvider.autoDispose.family<Set<DateTime>, in
 // 三分类（归置）provider。
 // ---------------------------------------------------------------------------
 
-/// 「待确认」片段列表（按开始时间升序）。
+/// 片段列表按开始时间降序（最新在前）。
+///
+/// 「归置」页的待确认 / 最近删除用这个顺序：积压几十段时第一眼该看到
+/// 最新的，而不是最旧的噪音片段常年霸首。注意总结参与清单
+/// （confirmedClipsProvider）必须保持时间正序（总结文字稿按片段顺序
+/// 拼接），不要共用这个排序。
+List<Recording> _newestFirst(List<Recording> recordings) =>
+    [...recordings]..sort((a, b) => b.startedAt.compareTo(a.startedAt));
+
+/// 「待确认」片段列表（按开始时间降序：最新在前）。
 final pendingClipsProvider = StreamProvider.autoDispose<List<Recording>>((ref) {
-  return ref.watch(recordingRepositoryProvider).watchTriage({TriageStatus.pending});
+  return ref
+      .watch(recordingRepositoryProvider)
+      .watchTriage({TriageStatus.pending})
+      .map(_newestFirst);
 });
 
-/// 「最近删除」片段列表（按开始时间升序）。
+/// 「最近删除」片段列表（按开始时间降序：最新在前）。
 final trashedClipsProvider = StreamProvider.autoDispose<List<Recording>>((ref) {
-  return ref.watch(recordingRepositoryProvider).watchTriage({TriageStatus.rejected});
+  return ref
+      .watch(recordingRepositoryProvider)
+      .watchTriage({TriageStatus.rejected})
+      .map(_newestFirst);
 });
 
 /// 「已确认正事」片段列表（总结页参与清单）。
