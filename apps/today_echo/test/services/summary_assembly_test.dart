@@ -83,6 +83,76 @@ void main() {
       throwsA(isA<SummaryException>()),
     );
   });
+
+  group('NotifyingSummaryController', () {
+    test('生成成功后发「总结已生成」通知并返回结果', () async {
+      final notifications = <(String, String)>[];
+      final controller = NotifyingSummaryController(
+        inner: _OkController(),
+        notifier: _RecordingNotifier(notifications),
+      );
+      final summary = await controller.generateNow(DateTime(2026, 10, 21));
+      expect(summary.markdown, '# 总结');
+      expect(notifications, hasLength(1));
+      expect(notifications.single.$1, '今日回响 · 总结已生成');
+      expect(notifications.single.$2, contains('2026-10-21'));
+    });
+
+    test('生成失败发「总结失败」通知再抛出原始异常', () async {
+      final notifications = <(String, String)>[];
+      final controller = NotifyingSummaryController(
+        inner: _ThrowingController(),
+        notifier: _RecordingNotifier(notifications),
+      );
+      await expectLater(
+        controller.generateNow(DateTime(2026, 10, 21)),
+        throwsA(isA<SummaryException>()),
+      );
+      expect(notifications.single.$1, '今日回响 · 总结失败');
+    });
+
+    test('成功通知自身失败不掩盖生成结果', () async {
+      final controller = NotifyingSummaryController(
+        inner: _OkController(),
+        notifier: _FailingNotifier(),
+      );
+      final summary = await controller.generateNow(DateTime(2026, 10, 21));
+      expect(summary.markdown, '# 总结');
+    });
+  });
+}
+
+final class _OkController implements SummaryController {
+  @override
+  Future<DailySummary> generateNow(DateTime day) async => DailySummary(
+    day: day,
+    markdown: '# 总结',
+    createdAt: DateTime(2026, 10, 21, 15),
+    model: 'glm-5.3',
+  );
+}
+
+final class _ThrowingController implements SummaryController {
+  @override
+  Future<DailySummary> generateNow(DateTime day) async => throw const SummaryException('生成失败');
+}
+
+final class _RecordingNotifier implements Notifier {
+  _RecordingNotifier(this.log);
+
+  final List<(String, String)> log;
+
+  @override
+  Future<void> show({required String title, required String body, String? payload}) async {
+    log.add((title, body));
+  }
+}
+
+final class _FailingNotifier implements Notifier {
+  @override
+  Future<void> show({required String title, required String body, String? payload}) async {
+    throw StateError('通知服务不可用');
+  }
 }
 
 Future<AppSettings> _emptySettings() async => const AppSettings();
