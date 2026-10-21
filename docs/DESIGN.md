@@ -153,7 +153,7 @@
 - **常驻侧栏**：`AdaptiveScaffold` 左侧 216px 品牌侧栏（中性底色取 `context.echo.panel`：亮 = 暖纸本体，暗 = `#141920` / 月浸靛青 `#131824`，不用 `surfaceContainerLow` 的紫灰 tint），顶部是品牌区（`audioWaveform` accent 图标 + 产品名衬线 w600），下方是**自绘行式导航**（`_SideNavItem`：16px 图标 + 文字同行、行高 ≥ 44、选中 = 浅底圆角胶囊 + accent 图标、右侧小号 accent 数字角标，Semantics selected 可达），底部常驻隐私注记（lock 图标 + 两行小字）。不用 `NavigationRail`——其「图标在上 label 在下」的胶囊形态与原型 `.side-nav` 不同。侧栏是常驻主导航，不是手机的旋转。
 - **内容区单列**：与原型一致，宽屏内容区也是一列、限宽居中——
   - 今日页：内容 `maxWidth: 720`（`PageFrame`），页头一行（衬线日期 22px w600 + 日期切换小箭头 + 状态胶囊 + 总结按钮推到行尾；实现是 `FittedBox.scaleDown > ConstrainedBox(minWidth: 可用宽) > min Row(spaceBetween)`——1× 字号下缩放比为 1 日期不缩小，textScaler 2.0 时整行收缩不溢出；不要用定宽 `SizedBox`（恒定缩小）或 `Spacer`（FittedBox 子级无界约束断言））→ 副标题 → 横幅 → 过滤胶囊 → 内联状态卡 → 时间线（`today_page.dart`）；
-  - 搜索页：内容 `maxWidth: 720`，搜索框 → 建议行 / 结果列表（`search_page.dart`）；
+  - 搜索页：内容 `maxWidth: 720`，搜索框 → 「包含最近删除」开关行 → 建议行 / 结果列表（结果列表底部有「加载更多」分页脚，`search_page.dart`）；
   - 设置页：两组分栏，左右各一个 `Expanded`，中缝 32px（`settings_page.dart` 的 `_SettingsColumns`），分栏之后是**通栏**的隐私分组——隐私流向图横排要整行宽度，塞进半列只能纵排或被裁切；
   - 首启引导 / 「设置 → 本机语音模型」页：内容 `maxWidth: 720` 限宽居中（`onboarding_page.dart`、`models_page.dart`；模型页为标准 Scaffold + AppBar，跟随系统亮暗、无整页换肤，2026-10-16 裁决）。
 - **阅读行宽**：Markdown 正文限制 680px 居中（`summary_page.dart`）；片段详情整页限宽 760px（`segment_detail_page.dart`）。
@@ -170,7 +170,7 @@
 - 时间轴行的时钟列（固定 56px 宽列 + tabular figures，`today_page.dart` `_TimelineTile`）；
 - 录音中的大号计时（`headlineSmall` + tabular figures，`recording_status_card.dart`）；
 - 设置页所有 trailing 数值（分钟数、时刻、保留天数、剩余空间，`settings_page.dart`）;
-- 搜索结果的时间戳（`search_page.dart` `_ResultRow`）。
+- 搜索结果命中句的时间戳与天组头（`search_page.dart` `_ClipHitCard` / `_DayHeader`）。
 
 ### 3.5 导航目标
 
@@ -223,9 +223,9 @@
 
 列表不用卡片，用「留白分隔 / 发丝线」：
 
-- **行内左右分置**（`ui/widgets/split_row.dart` 的 `SplitRow`）：左簇贴左、右簇贴右，同一行垂直居中；放不下（窄宽度 / 文字放大）时右簇换到下一行并保持右对齐，左簇先按可用宽折行，不产生 RenderFlex 溢出。设置页各行与「下载内容」清单共用。**不要用 `Wrap(alignment: spaceBetween)` 实现左右分置**——Wrap 的 spaceBetween 要求子级自然宽，子级一旦撑满可用宽（如包一层 `Align` 让折行时也靠右）就每次必折行，行会退化成上下两行 / 行宽参差居中（2026-10-20 用户走查发现「下载内容」与设置项全变上下两行）。
+- **行内左右分置**（`ui/widgets/split_row.dart` 的 `SplitRow`）：左簇贴左、右簇贴右，同一行垂直居中；放不下（窄宽度 / 文字放大）时右簇换到下一行并保持右对齐，左簇先按可用宽折行，不产生 RenderFlex 溢出。设置页各行、「下载内容」清单与搜索页「包含最近删除」开关行（左 `labelMedium` 文案、右 `Switch`，`search_page.dart`）共用。**不要用 `Wrap(alignment: spaceBetween)` 实现左右分置**——Wrap 的 spaceBetween 要求子级自然宽，子级一旦撑满可用宽（如包一层 `Align` 让折行时也靠右）就每次必折行，行会退化成上下两行 / 行宽参差居中（2026-10-20 用户走查发现「下载内容」与设置项全变上下两行）。
 - **今日时间轴**（`today_page.dart` `_TimelineTile`）：透明 `Material` + `InkWell`（radius 12），行内边距 `vertical: 14, horizontal: 4`，行与行之间只靠留白分隔，无卡片无分隔线。结构：56px 时钟列 → 时长（`bodyLarge` w600）+ 错误信息（`EchoColors.error`）→ `StatusBadge` → 18px `chevronRight`（`outline` 色）。
-- **搜索结果**（`search_page.dart` `_ResultRow`）：行式 + 底部 1px `outlineVariant` 发丝分隔线；命中词**加粗 + 主色**（`_HighlightedText`）；下方 4px 间距的时间戳（`labelSmall` + tabular figures）。
+- **搜索结果**（`search_page.dart`，2026-10-21 追平）：按天分组——`_DayHeader` 天组头（`titleSmall` w600 + `onSurfaceVariant` + tabular figures，天倒序、最新在前）→ 片段命中卡片 `_ClipHitCard`（描边块：`surfaceContainerLow` 底 + `outlineVariant` 描边 radius 14；衬线标题 + 时长/说话人小字 +「N 处命中」琥珀数字（`accentOnSurface` + tabular figures）；命中句行 = 等宽时间戳 + `_HighlightedText` 命中词**加粗 + 主色**，行间发丝线分隔，先展示前 2 句、点击展开全部，逐句可点进片段详情定位）。列表底部分页脚 `_ResultListFooter`：还有下一页给居中 `OutlinedButton`「加载更多」（加载中换 16px 2px 细环并禁用，翻页失败保留按钮可重试），拉完换「没有更多结果了」小字（`labelSmall` + `onSurfaceVariant`）。
 - **转写句子列表**（`segment_detail_page.dart` `_TranscriptList`）：ListTile，当前播放句高亮为 `primaryContainer` 50% alpha（radius 12）；说话人标签用 container 色循环（`primaryContainer` → `secondaryContainer` → `tertiaryContainer` → `surfaceContainerHighest`，radius 6）。
 
 ### 4.4 状态徽标（`apps/today_echo/lib/ui/widgets/status_badge.dart`）
@@ -265,7 +265,7 @@
 | 层级 | 组件 | 场景 |
 |---|---|---|
 | 主要确认 | `FilledButton`（图标用 18px Lucide） | 空态「立即生成」、对话框「好」 |
-| 次要操作 | `OutlinedButton`（无图标）/ `OutlinedButton.icon` | 倍速切换、重新生成、打开飞书链接 |
+| 次要操作 | `OutlinedButton`（无图标）/ `OutlinedButton.icon` | 倍速切换、重新生成、打开飞书链接、搜索「加载更多」 |
 | 行内/弱操作 | `TextButton` | 「立即处理」、取消、复制链接 |
 | 大开关 | `IconButton.filledTonal` | 录音状态卡的麦克风/停止按钮（录音中底改白 12%） |
 | 播放 | `IconButton.filled` | 片段详情的播放/暂停 |

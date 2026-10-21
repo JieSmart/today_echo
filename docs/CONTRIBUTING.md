@@ -8,7 +8,7 @@
 | `packages/echo_audio` | 麦克风采集（record）、WAV 文件输入源、WAV 写盘（wav_io） | echo_core |
 | `packages/echo_speech` | sherpa-onnx：Silero VAD、三档转写（SenseVoice / Paraformer small / Qwen3-ASR 0.6B；转写与声纹前做电平归一化，见下方「语音链路备注」）、流式实时转写（`SherpaLiveTranscriber`，录制中实时字幕）、说话人分离（pyannote 分段 + CAMPPlus/eres2netv2 声纹）、GTCRN 降噪、模型清单与下载（GitHub / hf-mirror，可续传；档位下载清单 `manifestFor` 按磁盘现状标注，与 `install` 首快照共用构造，Demo 仿实现同口径） | echo_core |
 | `packages/echo_data` | drift + SQLite：录音、文字稿（FTS5 trigram 检索）、总结、设置；全部配置（含密钥）存 `app_config` 键值表；磁盘清理 | echo_core |
-| `packages/echo_summary` | 大模型总结（Claude 协议 / Anthropic Messages API 兼容）、飞书云文档 + 消息（只发文字） | echo_core |
+| `packages/echo_summary` | 大模型总结与任务意义判定（Claude 协议 / Anthropic Messages API 兼容，SSE 流式请求与事件流解析，见下方「大模型请求备注」）、飞书云文档 + 消息（只发文字） | echo_core |
 | `packages/echo_platform` | 原生插件：macOS 阻止系统空闲休眠（IOPMAssertion）、开机自启（SMAppService） | echo_core |
 | `packages/echo_acceptance` | 端到端验收测试：真实组件（VAD/降噪/转写/分离/drift/总结生成器）拼成流水线，以 WAV 文件喂入自动验证产品需求 | echo_audio、echo_core、echo_data、echo_speech、echo_summary |
 | `apps/today_echo` | Android + macOS App：界面、后台录音服务、依赖装配（实时字幕行在 Android 侧经 isolate 协议转发，见下方备注） | 以上全部 |
@@ -58,6 +58,12 @@
 - 模型清单：liveAsr 四文件（`asr/streaming-zipformer/`，约 198 MB）**三档共用**、随档位一起下载，但**不参与档位完整性判定**（`SherpaModelManager._filesPresent` 排除 liveAsr）——老安装缺它时档位仍算已装、后处理照常，模型页 `_LiveAsrRow` 单独补全（install 跳过已就绪文件，只补缺）。
 - 装配时机：`buildRecordingEngine` 在装配时检查一次模型，四文件齐全才挂实时转写器（缺则静默纯录制、不报错）；监听中补全的模型要引擎重建（重开监听 / 改设置）才生效。
 - 跨 isolate：Android 前台服务 isolate 的实时字幕行经 `recorder_status_codec.dart` 的 `encodeLiveUtterances` / `decodeLiveUtterances` 以 `{'evt': 'live', 'lines': [...]}` 转发到主 isolate；该文件是录音状态与实时转写行跨 isolate 协议的唯一编解码处（纯函数，可独立测试）。
+
+### 大模型请求（SSE 流式）备注 —— `fix/summary-sse-stream`
+
+- **总结与判定请求一律 SSE 流式**（`stream: true`，2026-10-21 落地）：网关（openresty 等）对非流式上游响应常有 60 秒级的 `proxy_read_timeout`，思考型模型生成全天总结常超该时限，整包等待会被 504 掐断（真机实录：非流式 3 次重试全败，同网关同模型流式 177 秒正常完成）。dio 5 的 `receiveTimeout` 语义是相邻数据块的间隔，增量事件持续到达会不断重置，不会误报超时。
+- **事件流解析集中在 `claude_sse.dart`**：整包收完后统一解析（正文量级几十 KB，无需增量消费）；`text_delta` 拼正文、`thinking_delta` 忽略、`error` 事件按类型映射。端点不支持流式退回普通 JSON 时走原有解析路径（`looksLikeClaudeSse` 判别），向后兼容。
+- **可重试判定是公开 API**：`SummaryRetriableException`（总结与判定共用）——限流 / 5xx / overloaded / 空内容（thinking 吃满预算）可重试，鉴权类不重试；不要改回私有异常。
 
 ### 多窗口（windowing）备注 —— `feat/live-hud-windowing` 分支
 
