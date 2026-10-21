@@ -250,6 +250,43 @@ void main() {
     expect(find.textContaining('生成好的总结'), findsWidgets);
   });
 
+  testWidgets('生成态按日期隔离：A 日生成中切到 B 日不显示「正在生成」（2026-10-21 走查 F12）', (tester) async {
+    final controller = _MockSummaryController();
+    final completer = Completer<DailySummary>();
+    when(() => controller.generateNow(any())).thenAnswer((_) => completer.future);
+    final backend = DemoBackend(summaryController: controller);
+    for (final recording in await backend.recordings.all()) {
+      await backend.recordings.delete(recording.id);
+    }
+    backend.summaries.debugClear();
+    _seedTriageClips(backend, DateTime.now());
+
+    await pumpPage(tester, const SummaryPage(), backend.overrides);
+    await tester.tap(find.byKey(const Key('generate-now')));
+    await tester.pump();
+    expect(find.byKey(const Key('sum-steps')), findsOneWidget);
+
+    // 切到昨天：生成动画不得错挂到昨天头上。
+    await tester.tap(find.byTooltip('前一天'));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('sum-steps')), findsNothing);
+
+    // 切回今天：生成动画仍在。
+    await tester.tap(find.byTooltip('后一天'));
+    await tester.pump();
+    expect(find.byKey(const Key('sum-steps')), findsOneWidget);
+
+    final today = DateTime.now();
+    completer.complete(
+      DailySummary(
+        day: DateTime(today.year, today.month, today.day),
+        markdown: '## 完成',
+        createdAt: today,
+      ),
+    );
+    await tester.pumpAndSettle();
+  });
+
   testWidgets('生成失败显示错误信息', (tester) async {
     final controller = _MockSummaryController();
     when(() => controller.generateNow(any())).thenThrow(Exception('额度不足'));
