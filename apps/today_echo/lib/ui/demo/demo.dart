@@ -316,6 +316,10 @@ final class DemoRecordingRepository implements RecordingRepository {
   @override
   Future<Recording?> byId(String id) async => _recordings[id];
 
+  /// 该片段是否在「最近删除」中（trashedAt 已落库且未恢复），
+  /// 供演示文字稿检索过滤（对齐 Drift 实现的 trashed_at_ms 过滤）。
+  bool isTrashed(String id) => _recordings[id]?.trashedAt != null;
+
   @override
   Future<List<Recording>> all() async =>
       _recordings.values.toList()..sort((a, b) => a.startedAt.compareTo(b.startedAt));
@@ -375,7 +379,14 @@ final class DemoRecordingRepository implements RecordingRepository {
 }
 
 /// 内存文字稿仓库：search 按包含匹配，时间倒序。
+///
+/// [isTrashed] 由 [DemoBackend] 接到内存录音仓库，用于检索时区分
+/// 「最近删除」的片段（与 DriftTranscriptRepository 的 trashed 过滤对齐）。
 final class DemoTranscriptRepository implements TranscriptRepository {
+  DemoTranscriptRepository({this.isTrashed});
+
+  /// 片段是否在「最近删除」中；由 [DemoBackend] 接到内存录音仓库。
+  final bool Function(String recordingId)? isTrashed;
   final _transcripts = <String, Transcript>{};
 
   /// 写入演示文字稿。
@@ -388,10 +399,18 @@ final class DemoTranscriptRepository implements TranscriptRepository {
   Future<Transcript?> byRecording(String recordingId) async => _transcripts[recordingId];
 
   @override
-  Future<List<TranscriptHit>> search(String query, {int limit = 50, int offset = 0}) async {
+  Future<List<TranscriptHit>> search(
+    String query, {
+    int limit = 50,
+    int offset = 0,
+    bool includeTrashed = false,
+  }) async {
     final lowered = query.toLowerCase();
     final hits = <(DateTime, TranscriptHit)>[];
     for (final transcript in _transcripts.values) {
+      if (!includeTrashed && (isTrashed?.call(transcript.recordingId) ?? false)) {
+        continue;
+      }
       for (final utterance in transcript.utterances) {
         if (utterance.text.toLowerCase().contains(lowered)) {
           hits.add((
@@ -890,7 +909,7 @@ final class DemoBackend {
   final recorder = DemoRecorderController();
   final pipeline = DemoPipelineController();
   final recordings = DemoRecordingRepository();
-  final transcripts = DemoTranscriptRepository();
+  late final transcripts = DemoTranscriptRepository(isTrashed: recordings.isTrashed);
   final summaries = DemoSummaryRepository();
 
   /// 三分类用户动作：内存版，直接操作上面的 DemoRecordingRepository

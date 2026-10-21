@@ -4,7 +4,8 @@
 /// 展开全部 + 「N 处命中」），点击命中句进片段详情并定位（?t=positionMs）。
 /// 单列版式（内容 max-width ~720 居中），与今天页同构。
 ///
-/// 结果不再一刀切截断：按 [searchPageSize] 一页增量「加载更多」。
+/// 结果不再一刀切截断：按 [searchPageSize] 一页增量「加载更多」；
+/// 「包含最近删除」开关（默认关）控制是否检索最近删除的片段。
 library;
 
 import 'dart:async';
@@ -19,6 +20,7 @@ import '../../providers/providers.dart';
 import '../../theme/theme.dart';
 import '../../widgets/format.dart';
 import '../../widgets/page_layout.dart';
+import '../../widgets/split_row.dart';
 
 /// 搜索防抖时长。
 const searchDebounce = Duration(milliseconds: 300);
@@ -37,6 +39,9 @@ final class SearchPage extends ConsumerStatefulWidget {
 final class _SearchPageState extends ConsumerState<SearchPage> {
   Timer? _debounce;
   String _query = '';
+
+  /// 是否把「最近删除」的片段也纳入检索（默认关，BACKLOG A2-8）。
+  bool _includeTrashed = false;
   final TextEditingController _fieldController = TextEditingController();
 
   @override
@@ -120,7 +125,7 @@ final class _SearchPageState extends ConsumerState<SearchPage> {
         ),
       );
     } else {
-      results = _SearchResults(query: _query);
+      results = _SearchResults(query: _query, includeTrashed: _includeTrashed);
     }
 
     return Scaffold(
@@ -133,6 +138,22 @@ final class _SearchPageState extends ConsumerState<SearchPage> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 field,
+                // 「包含最近删除」开关：找刚删的内容时打开，默认不打扰。
+                Padding(
+                  padding: const EdgeInsets.only(top: 8),
+                  child: SplitRow(
+                    leading: Text(
+                      l10n.searchIncludeTrashed,
+                      style: Theme.of(context).textTheme.labelMedium
+                          ?.copyWith(color: scheme.onSurfaceVariant),
+                    ),
+                    trailing: Switch(
+                      key: const Key('search-include-trashed'),
+                      value: _includeTrashed,
+                      onChanged: (value) => setState(() => _includeTrashed = value),
+                    ),
+                  ),
+                ),
                 const SizedBox(height: 8),
                 Expanded(child: results),
               ],
@@ -175,12 +196,15 @@ final class _SuggestionChip extends StatelessWidget {
   }
 }
 
-/// 检索结果区：自己管分页状态（查询词变化时整体重拉），
+/// 检索结果区：自己管分页状态（查询词 / 「包含最近删除」变化时整体重拉），
 /// 按页经 [searchPageSize] 增量拉取，底部给「加载更多 / 没有更多结果」。
 final class _SearchResults extends ConsumerStatefulWidget {
-  const _SearchResults({required this.query});
+  const _SearchResults({required this.query, required this.includeTrashed});
 
   final String query;
+
+  /// 是否包含「最近删除」的片段。
+  final bool includeTrashed;
 
   @override
   ConsumerState<_SearchResults> createState() => _SearchResultsState();
@@ -194,7 +218,7 @@ final class _SearchResultsState extends ConsumerState<_SearchResults> {
   bool _loading = false;
   Object? _error;
 
-  /// 递增请求序号：查询词快速变化时丢弃过期响应。
+  /// 递增请求序号：查询词 / 开关快速变化时丢弃过期响应。
   int _requestSeq = 0;
 
   @override
@@ -206,7 +230,7 @@ final class _SearchResultsState extends ConsumerState<_SearchResults> {
   @override
   void didUpdateWidget(covariant _SearchResults oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.query != widget.query) {
+    if (oldWidget.query != widget.query || oldWidget.includeTrashed != widget.includeTrashed) {
       _reload();
     }
   }
@@ -232,7 +256,12 @@ final class _SearchResultsState extends ConsumerState<_SearchResults> {
     try {
       final hits = await ref
           .read(transcriptRepositoryProvider)
-          .search(widget.query, limit: searchPageSize, offset: _entries.length);
+          .search(
+            widget.query,
+            limit: searchPageSize,
+            offset: _entries.length,
+            includeTrashed: widget.includeTrashed,
+          );
       final recordingRepo = ref.read(recordingRepositoryProvider);
       final entries = <SearchEntry>[];
       for (final hit in hits) {

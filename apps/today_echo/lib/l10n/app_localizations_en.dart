@@ -190,6 +190,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get searchNoMore => 'No more results';
 
   @override
+  String get searchIncludeTrashed => 'Include recently deleted';
+
+  @override
   String get sectionRecording => 'Recording';
 
   @override

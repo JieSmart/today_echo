@@ -324,6 +324,52 @@ void main() {
     expect(find.text('没有更多结果了'), findsOneWidget);
   });
 
+  testWidgets('「包含最近删除」开关：默认搜不到，打开后能找到', (tester) async {
+    final backend = await onboardedBackend();
+    // 一段已进「最近删除」的片段（trashedAt 落库）。
+    final now = DateTime.now();
+    backend.recordings.put(
+      Recording(
+        id: 'tr-1',
+        startedAt: DateTime(now.year, now.month, now.day).add(const Duration(hours: 10)),
+        duration: const Duration(minutes: 2),
+        status: ProcessingStatus.completed,
+        rawPath: '/demo/tr-1.wav',
+        triage: TriageStatus.rejected,
+        trashedAt: now.subtract(const Duration(hours: 1)),
+        title: '刚删的探测片段',
+      ),
+    );
+    backend.transcripts.put(
+      const Transcript(
+        recordingId: 'tr-1',
+        utterances: [
+          Utterance(start: Duration.zero, end: Duration(seconds: 5), text: '删除探测词就在这句里。'),
+        ],
+      ),
+    );
+
+    await _pumpWithRouter(tester, backend);
+    await tester.enterText(find.byKey(const Key('search-field')), '删除探测词');
+    await tester.pump(const Duration(milliseconds: 300));
+    await tester.pumpAndSettle();
+
+    // 默认不含最近删除：空态。
+    expect(find.text('没有找到相关内容'), findsOneWidget);
+
+    // 打开开关：同一段内容能搜到。
+    await tester.tap(find.byKey(const Key('search-include-trashed')));
+    await tester.pumpAndSettle();
+    expect(find.text('没有找到相关内容'), findsNothing);
+    expect(find.text('刚删的探测片段'), findsOneWidget);
+    expect(find.text('1 处命中'), findsOneWidget);
+
+    // 关回开关：恢复空态。
+    await tester.tap(find.byKey(const Key('search-include-trashed')));
+    await tester.pumpAndSettle();
+    expect(find.text('没有找到相关内容'), findsOneWidget);
+  });
+
   testWidgets('textScaler 2.0 不溢出', (tester) async {
     final backend = await onboardedBackend();
     setWindowSize(tester, const Size(800, 1200));

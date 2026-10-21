@@ -262,6 +262,33 @@ void main() {
       expect(await repo.search('复盘', limit: 4, offset: -1), isEmpty);
     });
 
+    test('最近删除的片段默认不参与检索，includeTrashed 可包含', () async {
+      await seed();
+      // r2 进入「最近删除」（trashedAt 落库）。
+      final r2 = await recordings.byId('r2');
+      await recordings.upsert(
+        Recording(
+          id: r2!.id,
+          startedAt: r2.startedAt,
+          duration: r2.duration,
+          rawPath: r2.rawPath,
+          status: r2.status,
+          triage: TriageStatus.rejected,
+          trashedAt: DateTime(2026, 10, 13),
+        ),
+      );
+
+      // 默认不含：只剩 r1 的命中。
+      expect(await repo.search('火锅'), isEmpty);
+      expect((await repo.search('星巴克')).map((h) => h.recordingId).toList(), ['r1']);
+
+      // includeTrashed: true 时最近删除也能搜到。
+      expect((await repo.search('火锅', includeTrashed: true)).map((h) => h.recordingId).toList(), [
+        'r2',
+      ]);
+      expect((await repo.search('星巴克', includeTrashed: true)).length, 1);
+    });
+
     test('空查询返回空列表', () async {
       expect(await repo.search(''), isEmpty);
       expect(await repo.search('   '), isEmpty);

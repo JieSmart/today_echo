@@ -244,8 +244,12 @@ final class MemoryTranscriptRepository implements TranscriptRepository {
   Future<Transcript?> byRecording(String recordingId) async => _byRecording[recordingId];
 
   @override
-  Future<List<TranscriptHit>> search(String query, {int limit = 50, int offset = 0}) async =>
-      const [];
+  Future<List<TranscriptHit>> search(
+    String query, {
+    int limit = 50,
+    int offset = 0,
+    bool includeTrashed = false,
+  }) async => const [];
 }
 
 /// 内存总结仓库。

@@ -109,6 +109,7 @@
     "searchCollapseHits": "Collapse",
     "searchLoadMore": "Load more",
     "searchNoMore": "No more results",
+    "searchIncludeTrashed": "Include recently deleted",
     "sectionRecording": "Recording",
     "sectionSummary": "Summary",
     "sectionGlossary": "Glossary",

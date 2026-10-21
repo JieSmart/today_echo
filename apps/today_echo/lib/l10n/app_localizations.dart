@@ -417,6 +417,12 @@ abstract class AppLocalizations {
   /// **'没有更多结果了'**
   String get searchNoMore;
 
+  /// No description provided for @searchIncludeTrashed.
+  ///
+  /// In zh, this message translates to:
+  /// **'包含最近删除'**
+  String get searchIncludeTrashed;
+
   /// No description provided for @sectionRecording.
   ///
   /// In zh, this message translates to:

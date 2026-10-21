@@ -19,14 +19,15 @@ class DriftTranscriptRepository implements TranscriptRepository {
   final EchoDatabase _db;
 
   /// 检索共用的 SELECT 主体：句子联录音片段，按片段开始时间倒序、句内序号倒序。
-  /// `{match}` 由调用方按 LIKE / FTS 分支替换；`?` 依次绑定匹配串与 limit / offset。
+  /// `{match}` 由调用方按 LIKE / FTS 分支替换；`{trashFilter}` 按是否包含
+  /// 最近删除替换；`?` 依次绑定匹配串与 limit / offset。
   static const String _baseSql = '''
 SELECT u.recording_id AS recording_id, u.idx AS idx,
        u.start_ms AS start_ms, u.end_ms AS end_ms,
        u.body AS body, u.speaker AS speaker
 FROM utterances u
 JOIN recordings r ON r.id = u.recording_id
-WHERE {match}
+WHERE {match}{trashFilter}
 ORDER BY r.started_at_ms DESC, u.idx DESC
 LIMIT ? OFFSET ?''';
 
@@ -73,23 +74,31 @@ LIMIT ? OFFSET ?''';
   }
 
   @override
-  Future<List<TranscriptHit>> search(String query, {int limit = 50, int offset = 0}) async {
+  Future<List<TranscriptHit>> search(
+    String query, {
+    int limit = 50,
+    int offset = 0,
+    bool includeTrashed = false,
+  }) async {
     final q = query.trim();
     if (q.isEmpty || limit <= 0 || offset < 0) {
       return const [];
     }
 
-    final String sql;
+    var sql = _baseSql.replaceFirst(
+      '{trashFilter}',
+      includeTrashed ? '' : ' AND r.trashed_at_ms IS NULL',
+    );
     final String matchParam;
     if (supportsTrigram(q)) {
-      sql = _baseSql.replaceFirst(
+      sql = sql.replaceFirst(
         '{match}',
         'u.rowid IN (SELECT rowid FROM $utterancesFtsName '
             'WHERE $utterancesFtsName MATCH ?)',
       );
       matchParam = ftsPhrase(q);
     } else {
-      sql = _baseSql.replaceFirst('{match}', "u.body LIKE ? ESCAPE '$likeEscapeChar'");
+      sql = sql.replaceFirst('{match}', "u.body LIKE ? ESCAPE '$likeEscapeChar'");
       matchParam = likePattern(q);
     }
 

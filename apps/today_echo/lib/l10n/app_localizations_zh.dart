@@ -188,6 +188,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get searchNoMore => '没有更多结果了';
 
   @override
+  String get searchIncludeTrashed => '包含最近删除';
+
+  @override
   String get sectionRecording => '录音';
 
   @override
