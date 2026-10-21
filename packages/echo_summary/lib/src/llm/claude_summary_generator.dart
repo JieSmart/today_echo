@@ -1,10 +1,12 @@
 /// Claude 协议（Anthropic Messages API 兼容）大模型总结生成器。
 ///
 /// 用 dio 直连 `POST /v1/messages`（面向智谱 GLM 的 Anthropic 兼容端点与
-/// Claude 协议聚合网关），支持自定义 baseUrl；低 temperature、429/5xx 指数
-/// 退避重试（次数与延迟可注入），错误转换为 [SummaryException] 子类；
-/// 超长文字稿自动 map-reduce。鉴权同时携带 `x-api-key`（Anthropic 原生）
-/// 与 `Authorization: Bearer`（多数兼容网关接受 Bearer）。
+/// Claude 协议聚合网关），支持自定义 baseUrl；请求走 SSE 流式（思考型模型
+/// 生成全天总结常超过网关 60 秒的非流式超时线，流式增量保活连接，见
+/// [claude_sse.dart]）；低 temperature、429/5xx 指数退避重试（次数与延迟
+/// 可注入），错误转换为 [SummaryException] 子类；超长文字稿自动 map-reduce。
+/// 鉴权同时携带 `x-api-key`（Anthropic 原生）与 `Authorization: Bearer`
+/// （多数兼容网关接受 Bearer）。
 library;
 
 import 'dart:async';
@@ -15,6 +17,7 @@ import 'package:echo_core/echo_core.dart';
 
 import '../prompt/prompt_builder.dart';
 import '../summary_exceptions.dart';
+import 'claude_sse.dart';
 
 /// 总结链路的日志标签。
 const _logTag = '总结';
@@ -58,7 +61,8 @@ class ClaudeSummaryGenerator implements SummaryGenerator {
   /// 首次重试的等待时长，之后按 2 的指数倍增长。
   final Duration baseRetryDelay;
 
-  /// 单次请求超时。
+  /// 单次请求超时。流式请求下是「相邻两次收到数据之间的间隔」：
+  /// 增量事件持续到达时不断重置，生成全程可以远超该值。
   final Duration requestTimeout;
 
   /// 提示词构建器（可注入，便于测试）。
@@ -116,7 +120,7 @@ class ClaudeSummaryGenerator implements SummaryGenerator {
         );
         return text;
       } on SummaryException catch (error) {
-        final retriable = error is _RetriableSummaryException;
+        final retriable = error is SummaryRetriableException;
         if (!retriable || attempt >= maxRetries) rethrow;
         echoLog(_logTag, '总结请求失败，自动重试（第 ${attempt + 1} 次）：${error.message}');
         await _delayFn(baseRetryDelay * (1 << attempt));
@@ -160,6 +164,9 @@ class ClaudeSummaryGenerator implements SummaryGenerator {
           'model': config.model,
           'max_tokens': budget,
           'temperature': temperature,
+          // 流式：思考型模型生成全天总结常超过网关对非流式响应的 60 秒
+          // 超时线（整包等待被 504 掐断），增量事件让连接保活。
+          'stream': true,
           'system': system,
           'messages': [
             {'role': 'user', 'content': user},
@@ -191,12 +198,15 @@ class ClaudeSummaryGenerator implements SummaryGenerator {
     return Uri.parse(path);
   }
 
-  /// 解析 Claude 协议响应：`content` 数组里 text 块拼接为正文。
+  /// 解析 Claude 协议响应：流式走 SSE 事件拼接，否则 `content` 数组里 text 块拼接。
   String _parseResponse(Response<String> response) {
     final body = response.data ?? '';
     final status = response.statusCode ?? 0;
     if (status < 200 || status >= 300) {
       throw _mapErrorBody(status, body);
+    }
+    if (looksLikeClaudeSse(body)) {
+      return _textFromSse(body);
     }
 
     final dynamic decoded = _decodeJson(body);
@@ -215,6 +225,27 @@ class ClaudeSummaryGenerator implements SummaryGenerator {
         if (block is Map<String, dynamic> && block['type'] == 'text')
           (block['text'] as String?) ?? '',
     ].join().trim();
+    if (text.isEmpty) {
+      throw const SummaryResponseFormatException('大模型返回了空内容');
+    }
+    return text;
+  }
+
+  /// 从 SSE 事件流提取正文：error 事件按类型映射异常，空正文报格式错误。
+  String _textFromSse(String body) {
+    final sse = parseClaudeSseBody(body);
+    if (sse.errorMessage != null) {
+      final type = sse.errorType ?? '';
+      final message = '大模型流式响应报错（$type）：${sse.errorMessage}';
+      if (type.contains('overloaded') || type.contains('rate_limit') || type.contains('api')) {
+        throw SummaryRetriableException(message);
+      }
+      if (type.contains('authentication') || type.contains('permission')) {
+        throw SummaryAuthException(message);
+      }
+      throw SummaryException(message);
+    }
+    final text = sse.text.trim();
     if (text.isEmpty) {
       throw const SummaryResponseFormatException('大模型返回了空内容');
     }
@@ -255,13 +286,13 @@ class ClaudeSummaryGenerator implements SummaryGenerator {
       return SummaryAuthException('大模型鉴权失败（HTTP $status），请检查 API key：$detail');
     }
     if (status == 429) {
-      return _RetriableSummaryException('大模型限流（429），请稍后重试：$detail');
+      return SummaryRetriableException('大模型限流（429），请稍后重试：$detail');
     }
     if (status == 402) {
       return SummaryQuotaException('大模型额度不足（402）：$detail');
     }
     if (status >= 500) {
-      return _RetriableSummaryException('大模型服务端错误（HTTP $status）：$detail');
+      return SummaryRetriableException('大模型服务端错误（HTTP $status）：$detail');
     }
     return SummaryException('大模型请求失败（HTTP $status）：$detail');
   }
@@ -276,13 +307,13 @@ class ClaudeSummaryGenerator implements SummaryGenerator {
       return SummaryAuthException('大模型鉴权失败（HTTP $status），请检查 API key：$detail');
     }
     if (status == 429) {
-      return _RetriableSummaryException('大模型限流（429），请稍后重试：$detail');
+      return SummaryRetriableException('大模型限流（429），请稍后重试：$detail');
     }
     if (status == 402) {
       return SummaryQuotaException('大模型额度不足（402）：$detail');
     }
     if (status >= 500) {
-      return _RetriableSummaryException('大模型服务端错误（HTTP $status）：$detail');
+      return SummaryRetriableException('大模型服务端错误（HTTP $status）：$detail');
     }
     return SummaryException('大模型请求失败（HTTP $status）：$detail');
   }
@@ -307,9 +338,4 @@ class ClaudeSummaryGenerator implements SummaryGenerator {
       return null;
     }
   }
-}
-
-/// 内部标记：需要指数退避重试的异常（429 / 5xx）。
-class _RetriableSummaryException extends SummaryException {
-  const _RetriableSummaryException(super.message);
 }

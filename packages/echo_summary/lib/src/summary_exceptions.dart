@@ -39,6 +39,13 @@ class SummaryResponseFormatException extends SummaryException {
   const SummaryResponseFormatException(super.message, [super.cause]);
 }
 
+/// 值得退避重试的大模型错误（429 / 5xx / 流式 overloaded 等瞬时故障）。
+///
+/// 总结与判定链路据此决定是否重试；耗尽后原样抛给调用方。
+class SummaryRetriableException extends SummaryException {
+  const SummaryRetriableException(super.message, [super.cause]);
+}
+
 /// 飞书发布失败，[step] 标明是哪一步出错（如「创建云文档」）。
 class FeishuPublishException extends SummaryException {
   const FeishuPublishException({required this.step, required String message, Object? cause})

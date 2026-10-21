@@ -16,6 +16,7 @@ import 'package:echo_core/echo_core.dart';
 import 'package:meta/meta.dart';
 
 import '../summary_exceptions.dart';
+import 'claude_sse.dart';
 
 /// 判定链路的日志标签。
 const _logTag = '判定';
@@ -119,7 +120,7 @@ class ClaudeTriageJudge {
         );
         return decision;
       } on SummaryException catch (error) {
-        final retriable = error is _RetriableSummaryException;
+        final retriable = error is SummaryRetriableException;
         if (!retriable || attempt >= maxRetries) rethrow;
         echoLog(_logTag, '判定请求失败，自动重试（第 ${attempt + 1} 次）：${error.message}');
         await _delayFn(baseRetryDelay * (1 << attempt));
@@ -153,6 +154,9 @@ class ClaudeTriageJudge {
           'model': config.model,
           'max_tokens': maxTokens,
           'temperature': temperature,
+          // 流式：与总结同因——网关对非流式响应有 60 秒级超时线，
+          // 思考型模型判定超长文字稿可能超线被 504 掐断。
+          'stream': true,
           'system': _systemPrompt,
           'messages': [
             {'role': 'user', 'content': user},
@@ -212,6 +216,9 @@ class ClaudeTriageJudge {
     if (status < 200 || status >= 300) {
       throw _mapErrorBody(status, body);
     }
+    if (looksLikeClaudeSse(body)) {
+      return _textFromSse(body);
+    }
     final dynamic decoded = _decodeJson(body);
     if (decoded is! Map<String, dynamic>) {
       throw SummaryResponseFormatException('大模型返回的内容无法解析', body);
@@ -232,7 +239,32 @@ class ClaudeTriageJudge {
       // 空内容常见于瞬时网关故障，或思考型模型把 max_tokens 全部耗在
       // thinking 块上（无正文）：按可重试处理，耗尽后由调用方落「疑似」暂存。
       final stopReason = decoded['stop_reason']?.toString() ?? '未知';
-      throw _RetriableSummaryException('大模型返回了空内容（stop_reason: $stopReason）');
+      throw SummaryRetriableException('大模型返回了空内容（stop_reason: $stopReason）');
+    }
+    return text;
+  }
+
+  /// 从 SSE 事件流提取正文：error 事件按类型映射异常，空正文按可重试处理
+  /// （与非流式路径同因：思考型模型把预算全部耗在 thinking 块上）。
+  String _textFromSse(String body) {
+    final sse = parseClaudeSseBody(body);
+    if (sse.errorMessage != null) {
+      final type = sse.errorType ?? '';
+      final message = '大模型流式响应报错（$type）：${sse.errorMessage}';
+      if (type.contains('overloaded') || type.contains('rate_limit') || type.contains('api')) {
+        throw SummaryRetriableException(message);
+      }
+      if (type.contains('authentication') || type.contains('permission')) {
+        throw SummaryAuthException(message);
+      }
+      throw SummaryException(message);
+    }
+    final text = sse.text.trim();
+    if (text.isEmpty) {
+      // 空内容常见于瞬时网关故障，或思考型模型把 max_tokens 全部耗在
+      // thinking 块上（无正文）：按可重试处理，耗尽后由调用方落「疑似」暂存。
+      final stopReason = sse.stopReason ?? '未知';
+      throw SummaryRetriableException('大模型返回了空内容（stop_reason: $stopReason）');
     }
     return text;
   }
@@ -269,10 +301,10 @@ class ClaudeTriageJudge {
       return SummaryAuthException('大模型鉴权失败（HTTP $status），请检查 API key：$detail');
     }
     if (status == 429) {
-      return _RetriableSummaryException('大模型限流（429）：$detail');
+      return SummaryRetriableException('大模型限流（429）：$detail');
     }
     if (status >= 500) {
-      return _RetriableSummaryException('大模型服务端错误（HTTP $status）：$detail');
+      return SummaryRetriableException('大模型服务端错误（HTTP $status）：$detail');
     }
     return SummaryException('大模型请求失败（HTTP $status）：$detail');
   }
@@ -286,10 +318,10 @@ class ClaudeTriageJudge {
       return SummaryAuthException('大模型鉴权失败（HTTP $status），请检查 API key：$detail');
     }
     if (status == 429) {
-      return _RetriableSummaryException('大模型限流（429）：$detail');
+      return SummaryRetriableException('大模型限流（429）：$detail');
     }
     if (status >= 500) {
-      return _RetriableSummaryException('大模型服务端错误（HTTP $status）：$detail');
+      return SummaryRetriableException('大模型服务端错误（HTTP $status）：$detail');
     }
     return SummaryException('大模型请求失败（HTTP $status）：$detail');
   }
@@ -313,9 +345,4 @@ class ClaudeTriageJudge {
       return null;
     }
   }
-}
-
-/// 内部标记：需要指数退避重试的异常（429 / 5xx）。
-class _RetriableSummaryException extends SummaryException {
-  const _RetriableSummaryException(super.message);
 }
