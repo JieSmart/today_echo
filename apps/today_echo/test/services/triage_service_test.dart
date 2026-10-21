@@ -478,6 +478,9 @@ final class _ThrowingExpiredTrashRepo implements RecordingRepository {
   @override
   Future<List<Recording>> all() async => _inner.all();
   @override
+  Future<Set<DateTime>> recordedDaysOfMonth(int year, int month) =>
+      _inner.recordedDaysOfMonth(year, month);
+  @override
   Future<List<Recording>> byTriage(Set<TriageStatus> statuses) async => _inner.byTriage(statuses);
   @override
   Future<List<Recording>> expiredTrash() async => throw StateError('db locked');
@@ -509,6 +512,9 @@ final class _DeleteFailsOnFirstRepo implements RecordingRepository {
   @override
   Future<List<Recording>> all() async => _inner.all();
   @override
+  Future<Set<DateTime>> recordedDaysOfMonth(int year, int month) =>
+      _inner.recordedDaysOfMonth(year, month);
+  @override
   Future<List<Recording>> byTriage(Set<TriageStatus> statuses) async => _inner.byTriage(statuses);
   @override
   Future<List<Recording>> expiredTrash() async => _inner.expiredTrash();
@@ -537,6 +543,8 @@ final class _AllThrowsRepo implements RecordingRepository {
   Future<List<Recording>> pending() async => const [];
   @override
   Future<List<Recording>> all() async => throw StateError('clean boom');
+  @override
+  Future<Set<DateTime>> recordedDaysOfMonth(int year, int month) async => const {};
   @override
   Future<List<Recording>> byTriage(Set<TriageStatus> statuses) async => const [];
   @override
@@ -575,6 +583,9 @@ final class _CountingCleanRepo implements RecordingRepository {
     onAll();
     return const [];
   }
+
+  @override
+  Future<Set<DateTime>> recordedDaysOfMonth(int year, int month) async => const {};
 
   @override
   Future<List<Recording>> byTriage(Set<TriageStatus> statuses) async => const [];

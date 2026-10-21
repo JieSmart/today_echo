@@ -118,6 +118,38 @@ void main() {
       expect(find.text('2'), findsOneWidget);
     });
 
+    testWidgets('待确认列表最新在前：较晚开始的片段排在上面（降序）', (tester) async {
+      _tallWindow(tester);
+      final backend = DemoBackend();
+      // 种子里已有一段 40 天前的 pending（「客户访谈」）；再铺两段同一天
+      // 不同时刻的 pending，验证列表按开始时间降序——最新的排最前，
+      // 最旧的种子片段垫底。
+      final base = DateTime.now();
+      final day = DateTime(base.year, base.month, base.day - 5);
+      Recording pendingClip(String id, DateTime at, String title) => Recording(
+        id: id,
+        startedAt: at,
+        duration: const Duration(minutes: 2),
+        status: ProcessingStatus.completed,
+        rawPath: '/demo/$id.wav',
+        triage: TriageStatus.pending,
+        title: title,
+      );
+      backend.recordings.put(
+        pendingClip('sort-older', day.add(const Duration(hours: 8)), '较早的待确认片段'),
+      );
+      backend.recordings.put(
+        pendingClip('sort-newer', day.add(const Duration(hours: 20)), '较晚的待确认片段'),
+      );
+      await pumpPage(tester, const SortPage(), backend.overrides);
+
+      final newerTop = tester.getTopLeft(find.text('较晚的待确认片段')).dy;
+      final olderTop = tester.getTopLeft(find.text('较早的待确认片段')).dy;
+      final seedTop = tester.getTopLeft(find.text('客户访谈 · 数字人展厅需求')).dy;
+      expect(newerTop < olderTop, isTrue, reason: '较晚开始的片段应排在较早日上面');
+      expect(olderTop < seedTop, isTrue, reason: '种子片段在 40 天前，应排在最后');
+    });
+
     testWidgets('两个 tab 的空态文案', (tester) async {
       _tallWindow(tester);
       final backend = DemoBackend();

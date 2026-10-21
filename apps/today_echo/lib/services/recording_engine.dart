@@ -147,6 +147,9 @@ final class NoopRecordingRepository implements RecordingRepository {
   Future<List<Recording>> all() async => const [];
 
   @override
+  Future<Set<DateTime>> recordedDaysOfMonth(int year, int month) async => const {};
+
+  @override
   Future<List<Recording>> byTriage(Set<TriageStatus> statuses) async => const [];
 
   @override

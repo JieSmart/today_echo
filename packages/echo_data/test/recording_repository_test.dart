@@ -1,4 +1,4 @@
-/// 录音仓储测试：增删改查、按天边界、pending 过滤与排序、watch 监听。
+/// 录音仓储测试：增删改查、按天边界、pending 过滤与排序、月级日历聚合、watch 监听。
 library;
 
 import 'package:echo_core/echo_core.dart';
@@ -54,7 +54,9 @@ void main() {
         denoisedPath: '/tmp/old.wav',
       ),
     );
-    await repo.upsert(makeRecording('r1', DateTime(2026, 10, 12, 9), status: ProcessingStatus.completed));
+    await repo.upsert(
+      makeRecording('r1', DateTime(2026, 10, 12, 9), status: ProcessingStatus.completed),
+    );
 
     final back = await repo.byId('r1');
     expect(back!.status, ProcessingStatus.completed);
@@ -121,6 +123,35 @@ void main() {
 
     final rows = await repo.pending();
     expect(rows.map((r) => r.id).toList(), ['b', 'c', 'd']);
+  });
+
+  test('recordedDaysOfMonth：只算当月、同日去重、最近删除也算、空月为空', () async {
+    // 当月三天（其中 10 号两段 → 去重成一个日期）。
+    await repo.upsert(makeRecording('a', DateTime(2026, 10, 10, 9)));
+    await repo.upsert(makeRecording('b', DateTime(2026, 10, 10, 22)));
+    await repo.upsert(makeRecording('c', DateTime(2026, 10, 31, 23, 59, 59, 999)));
+    // 最近删除的片段也算「这一天录过」。
+    await repo.upsert(
+      Recording(
+        id: 'trashed',
+        startedAt: DateTime(2026, 10, 12, 8),
+        duration: const Duration(minutes: 1),
+        rawPath: '/tmp/trashed.raw.wav',
+        status: ProcessingStatus.completed,
+        triage: TriageStatus.rejected,
+        trashedAt: DateTime(2026, 10, 20),
+      ),
+    );
+    // 边界外：上月末最后一毫秒、下月第一毫秒。
+    await repo.upsert(makeRecording('prev', DateTime(2026, 9, 30, 23, 59, 59, 999)));
+    await repo.upsert(makeRecording('next', DateTime(2026, 11, 1)));
+
+    final days = await repo.recordedDaysOfMonth(2026, 10);
+    expect(days, {DateTime(2026, 10, 10), DateTime(2026, 10, 12), DateTime(2026, 10, 31)});
+
+    // 空月返回空集合；跨年（12 月 → 次年 1 月）由 DateTime(year, month+1) 归一。
+    expect(await repo.recordedDaysOfMonth(2026, 8), isEmpty);
+    expect(await repo.recordedDaysOfMonth(2027, 1), isEmpty);
   });
 
   test('watchDay 发出初始值并在写入后更新', () async {

@@ -21,6 +21,12 @@ abstract interface class RecordingRepository {
   /// 全部片段，按开始时间升序（供保留策略清理使用）。
   Future<List<Recording>> all();
 
+  /// 某月（本地时区 [year] 年 [month] 月）有录音的日期集合（日历打点用）。
+  ///
+  /// 只看 startedAt，不分三分类状态与处理状态：最近删除的片段也算
+  /// 「这一天录过」。数据层按月聚合（不拉全表），返回自然日（去掉时分秒）。
+  Future<Set<DateTime>> recordedDaysOfMonth(int year, int month);
+
   /// 处于某几个三分类归置状态的片段，按开始时间升序
   /// （「归置」页的待确认 / 最近删除列表）。
   Future<List<Recording>> byTriage(Set<TriageStatus> statuses);

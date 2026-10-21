@@ -154,37 +154,46 @@ final summaryOfDayProvider = StreamProvider.autoDispose.family<DailySummary?, Da
 
 /// 某月「有片段」的日期集合（日历打点用）。
 ///
-/// [monthKey] = year * 100 + month。一次 all() 折叠出当月集合——契约层
-/// 没有 watchAll，翻月时 autoDispose 会重新拉；若日历常开翻月频繁，
-/// 升级路径是给 RecordingRepository 加按月 watch（见 calendar_panel 取舍注释）。
+/// [monthKey] = year * 100 + month。数据层按月 SQL 聚合（只取该月去重的
+/// 开始时刻，不拉全表，BACKLOG A2-7），翻月时 autoDispose 重新拉。
 /// 最近删除的片段也算「有数据」：日历回答的是「这一天有没有录过」，
 /// 而不是「现在还剩什么」。
 final recordedDaysProvider = FutureProvider.autoDispose.family<Set<DateTime>, int>((
   ref,
   monthKey,
 ) async {
-  final recordings = await ref.watch(recordingRepositoryProvider).all();
   final year = monthKey ~/ 100;
   final month = monthKey % 100;
-  return {
-    for (final recording in recordings)
-      if (recording.startedAt.year == year && recording.startedAt.month == month)
-        DateTime(recording.startedAt.year, recording.startedAt.month, recording.startedAt.day),
-  };
+  return ref.watch(recordingRepositoryProvider).recordedDaysOfMonth(year, month);
 });
 
 // ---------------------------------------------------------------------------
 // 三分类（归置）provider。
 // ---------------------------------------------------------------------------
 
-/// 「待确认」片段列表（按开始时间升序）。
+/// 片段列表按开始时间降序（最新在前）。
+///
+/// 「归置」页的待确认 / 最近删除用这个顺序：积压几十段时第一眼该看到
+/// 最新的，而不是最旧的噪音片段常年霸首。注意总结参与清单
+/// （confirmedClipsProvider）必须保持时间正序（总结文字稿按片段顺序
+/// 拼接），不要共用这个排序。
+List<Recording> _newestFirst(List<Recording> recordings) =>
+    [...recordings]..sort((a, b) => b.startedAt.compareTo(a.startedAt));
+
+/// 「待确认」片段列表（按开始时间降序：最新在前）。
 final pendingClipsProvider = StreamProvider.autoDispose<List<Recording>>((ref) {
-  return ref.watch(recordingRepositoryProvider).watchTriage({TriageStatus.pending});
+  return ref
+      .watch(recordingRepositoryProvider)
+      .watchTriage({TriageStatus.pending})
+      .map(_newestFirst);
 });
 
-/// 「最近删除」片段列表（按开始时间升序）。
+/// 「最近删除」片段列表（按开始时间降序：最新在前）。
 final trashedClipsProvider = StreamProvider.autoDispose<List<Recording>>((ref) {
-  return ref.watch(recordingRepositoryProvider).watchTriage({TriageStatus.rejected});
+  return ref
+      .watch(recordingRepositoryProvider)
+      .watchTriage({TriageStatus.rejected})
+      .map(_newestFirst);
 });
 
 /// 「已确认正事」片段列表（总结页参与清单）。
