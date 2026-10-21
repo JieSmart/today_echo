@@ -1,5 +1,6 @@
 /// 录制 HUD 小窗：主窗口收起后的常驻迷你界面（监听 / 录制状态 + 波形 +
-/// 最近两行转写 + 停止按钮 + 「打开主窗口」）。整个 HUD 可点击恢复主窗口，
+/// 最近两行转写 + 「结束本段」按钮 + 「打开主窗口」）。整个 HUD 可点击恢复
+/// 主窗口，
 /// 也可整窗拖动（[onStartDrag] 在 pan 起手时触发 AppKit 的
 /// performWindowDragWithEvent:，去边框后无标题栏的替代移动方式）。
 ///
@@ -175,7 +176,7 @@ final class _LiveHudState extends ConsumerState<LiveHud> with TickerProviderStat
         // 窗口拖动（performWindowDragWithEvent:）。竞技场语义：
         // 原地松手 → tap 胜出 → 恢复主窗（onTap，不触发拖动）；位移超
         // slop → pan 胜出 → tap 被否决（拖动路径不会误触恢复）；按钮自身
-        // 的 tap（结束本段 / 停止监听 / 打开主窗口）在无位移时照常胜出，
+        // 的 tap（结束本段 / 打开主窗口）在无位移时照常胜出，
         // 从按钮上起手拖动也会拖窗——整窗可拖，符合需求。
         onPanStart: (_) => widget.onStartDrag?.call(),
         child: AnimatedContainer(
@@ -275,10 +276,12 @@ final class _LiveHudState extends ConsumerState<LiveHud> with TickerProviderStat
                           ],
                         ),
                 ),
-                // ④ 底部按钮行：左侧停止按钮组（监听中只有「停止监听」；
-                // 录制中加「结束本段」=收尾当前片段不打断监听），右侧恢复
-                // 主窗口（点 HUD 本体等效）。停止按钮包 Wrap：textScaler
-                // 放大时按按钮折行，不横向溢出（300 紧凑窗）。
+                // ④ 底部按钮行：左侧「结束本段」（仅录制中出现，收尾当前
+                // 片段不打断监听），右侧恢复主窗口（点 HUD 本体等效）。
+                // 「停止监听」不放 HUD：一次误触 = 之后所有天静默无录音，
+                // 代价过高（托盘菜单与主窗已有入口，BACKLOG W4）。
+                // 「结束本段」包 Wrap：textScaler 放大时按按钮折行，不横向
+                // 溢出（300 紧凑窗）。
                 Row(
                   children: [
                     Expanded(
@@ -302,23 +305,6 @@ final class _LiveHudState extends ConsumerState<LiveHud> with TickerProviderStat
                                 semanticLabel: l10n.finishSegment,
                               ),
                               label: Text(l10n.finishSegment),
-                            ),
-                          if (status.phase != RecorderPhase.stopped)
-                            TextButton.icon(
-                              key: const Key('hud-stop-listening'),
-                              style: TextButton.styleFrom(
-                                visualDensity: VisualDensity.compact,
-                                padding: const EdgeInsets.symmetric(horizontal: 8),
-                                foregroundColor: scheme.onSurface,
-                              ),
-                              onPressed: () =>
-                                  unawaited(ref.read(recorderControllerProvider).stopListening()),
-                              icon: Icon(
-                                LucideIcons.circleStop,
-                                size: 14,
-                                semanticLabel: l10n.stopListening,
-                              ),
-                              label: Text(l10n.stopListening),
                             ),
                         ],
                       ),
