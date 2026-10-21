@@ -175,7 +175,12 @@ final class AutoRecorder implements RecorderController {
     } catch (error, stackTrace) {
       _reportError(error, stackTrace);
       echoLog('录音', '音频源启动失败：$error');
-      _setStatus(RecorderStatus(phase: RecorderPhase.paused, pauseReason: '无法启动音频输入：$error'));
+      _setStatus(
+        RecorderStatus(
+          phase: RecorderPhase.paused,
+          pauseReason: '$kAudioStartFailedPausePrefix：$error',
+        ),
+      );
       return;
     }
     _active = true;

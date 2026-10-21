@@ -19,6 +19,13 @@ enum RecorderPhase {
   paused,
 }
 
+/// [RecorderStatus.pauseReason] 的前缀：音频源启动失败导致的暂停。
+///
+/// 这类暂停往往源于设备级故障（如外接显示器熄灭断掉其麦克风），设备恢复后
+/// 重试即可成功——控制器据此前缀识别「值得自动重试」的暂停，区别于磁盘不足
+/// 等需要用户处理的暂停。
+const String kAudioStartFailedPausePrefix = '无法启动音频输入';
+
 final class RecorderStatus {
   const RecorderStatus({
     required this.phase,

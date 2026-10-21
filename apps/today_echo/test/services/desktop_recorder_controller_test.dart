@@ -1,4 +1,5 @@
-/// DesktopRecorderController 测试：假引擎驱动启停、暂停重试重建、设置重建。
+/// DesktopRecorderController 测试：假引擎驱动启停、暂停重试重建、设置重建、
+/// 音源停滞看门狗（断流重建、退避、录音中收尾、暂停态甄别）。
 library;
 
 import 'dart:async';
@@ -24,6 +25,70 @@ final class ThresholdVad implements VoiceDetector {
 
   @override
   void dispose() {}
+}
+
+/// 恒判人声的 VAD（驱动状态机进入录音态）。
+final class SpeechVad implements VoiceDetector {
+  @override
+  int get frameSize => 512;
+
+  @override
+  bool isSpeech(Float32List frame) => true;
+
+  @override
+  void reset() {}
+
+  @override
+  void dispose() {}
+}
+
+/// 可编程帧源：测试按需泵帧（512 采样/帧），不泵即模拟断流。
+final class PumpFrameSource implements AudioFrameSource {
+  final _controller = StreamController<Float32List>();
+
+  @override
+  int get sampleRate => 16000;
+
+  @override
+  Future<Stream<Float32List>> start() async => _controller.stream;
+
+  @override
+  Future<void> stop() async {}
+
+  /// 泵入 [frames] 帧静音采样。
+  void pump(int frames) {
+    if (!_controller.isClosed) {
+      _controller.add(Float32List(frames * 512));
+    }
+  }
+}
+
+/// start 即抛错的源（模拟音频设备不可用）。
+final class ThrowingStartSource implements AudioFrameSource {
+  @override
+  int get sampleRate => 16000;
+
+  @override
+  Future<Stream<Float32List>> start() async => throw StateError('音频设备不存在');
+
+  @override
+  Future<void> stop() async {}
+}
+
+/// 记录收尾调用的写盘器。
+final class RecordingWriter implements SegmentWriter {
+  final List<String> closed = [];
+
+  @override
+  Future<String> open(String recordingId) async => '/mem/$recordingId.wav';
+
+  @override
+  Future<void> write(Float32List samples) async {}
+
+  @override
+  Future<void> closeAndTruncate(int keepSamples) async {
+    closed.add('closed:$keepSamples');
+  }
 }
 
 /// 可编程假音频源。
@@ -271,6 +336,199 @@ void main() {
       await Future<void>.delayed(Duration.zero);
       expect(events.last, isEmpty);
       await sub.cancel();
+      await controller.dispose();
+    });
+  });
+
+  // ---------------------------------------------------------------------------
+  // 音源停滞看门狗（短阈值驱动：停滞 200ms 判定、20ms 巡检、退避封顶 600ms）
+  // ---------------------------------------------------------------------------
+
+  /// 泵帧后等状态机的异步帧处理链走完（帧经微任务队列路由）。
+  Future<void> flushFrames() async {
+    for (var i = 0; i < 6; i++) {
+      await Future<void>.delayed(const Duration(milliseconds: 2));
+    }
+  }
+
+  test('音源断流：监听中超过阈值无帧 → 重建引擎并保持监听', () async {
+    await withClock(Clock.fixed(DateTime(2026, 10, 12, 9)), () async {
+      final sources = <PumpFrameSource>[];
+      RecordingEngine factory() {
+        factoryCalls++;
+        final source = PumpFrameSource();
+        sources.add(source);
+        return RecordingEngine(
+          recorder: AutoRecorder(
+            source: source,
+            vad: ThresholdVad(),
+            writer: MemoryWriter(),
+            recordings: MemoryRecordings(),
+            diskSpace: disk,
+            dataDir: '/data',
+          ),
+          source: source,
+          vad: ThresholdVad(),
+        );
+      }
+
+      final controller = DesktopRecorderController(
+        engineFactory: factory,
+        stallThreshold: const Duration(milliseconds: 200),
+        stallBackoffCap: const Duration(milliseconds: 600),
+        stallTickInterval: const Duration(milliseconds: 20),
+      );
+      await controller.startListening();
+      sources.last.pump(20);
+      await flushFrames();
+      expect(controller.current.phase, RecorderPhase.listening);
+      expect(factoryCalls, 1);
+
+      // 停止泵帧（模拟断流）：阈值后重建，回到监听。
+      await Future<void>.delayed(const Duration(milliseconds: 400));
+      expect(factoryCalls, 2);
+      expect(controller.current.phase, RecorderPhase.listening);
+      await controller.dispose();
+    });
+  });
+
+  test('音源断流：录音中重建 → 当前片段收尾、回到监听', () async {
+    await withClock(Clock.fixed(DateTime(2026, 10, 12, 9)), () async {
+      final sources = <PumpFrameSource>[];
+      final writer = RecordingWriter();
+      RecordingEngine factory() {
+        factoryCalls++;
+        final source = PumpFrameSource();
+        sources.add(source);
+        return RecordingEngine(
+          recorder: AutoRecorder(
+            source: source,
+            vad: SpeechVad(),
+            writer: writer,
+            recordings: MemoryRecordings(),
+            diskSpace: disk,
+            dataDir: '/data',
+          ),
+          source: source,
+          vad: SpeechVad(),
+        );
+      }
+
+      final controller = DesktopRecorderController(
+        engineFactory: factory,
+        stallThreshold: const Duration(milliseconds: 200),
+        stallBackoffCap: const Duration(milliseconds: 600),
+        stallTickInterval: const Duration(milliseconds: 20),
+      );
+      await controller.startListening();
+      // 恒人声 VAD：16 帧过触发防抖（0.5s）后进入录音。
+      sources.last.pump(40);
+      await flushFrames();
+      expect(controller.current.phase, RecorderPhase.recording);
+
+      await Future<void>.delayed(const Duration(milliseconds: 400));
+      expect(factoryCalls, 2);
+      expect(writer.closed, hasLength(1));
+      expect(controller.current.phase, RecorderPhase.listening);
+      await controller.dispose();
+    });
+  });
+
+  test('磁盘不足暂停：无帧但不触发看门狗重建', () async {
+    await withClock(Clock.fixed(DateTime(2026, 10, 12, 9)), () async {
+      disk.bytes = 1024;
+      final controller = DesktopRecorderController(
+        engineFactory: engineFactory,
+        stallThreshold: const Duration(milliseconds: 200),
+        stallBackoffCap: const Duration(milliseconds: 600),
+        stallTickInterval: const Duration(milliseconds: 20),
+      );
+      await controller.startListening();
+      expect(controller.current.phase, RecorderPhase.paused);
+
+      await Future<void>.delayed(const Duration(milliseconds: 400));
+      expect(factoryCalls, 1);
+      await controller.dispose();
+    });
+  });
+
+  test('音频源启动失败暂停：看门狗按退避自动重试', () async {
+    await withClock(Clock.fixed(DateTime(2026, 10, 12, 9)), () async {
+      RecordingEngine throwingSourceFactory() {
+        factoryCalls++;
+        final source = ThrowingStartSource();
+        return RecordingEngine(
+          recorder: AutoRecorder(
+            source: source,
+            vad: ThresholdVad(),
+            writer: MemoryWriter(),
+            recordings: MemoryRecordings(),
+            diskSpace: disk,
+            dataDir: '/data',
+          ),
+          source: source,
+          vad: ThresholdVad(),
+        );
+      }
+
+      final controller = DesktopRecorderController(
+        engineFactory: throwingSourceFactory,
+        stallThreshold: const Duration(milliseconds: 200),
+        stallBackoffCap: const Duration(milliseconds: 600),
+        stallTickInterval: const Duration(milliseconds: 20),
+      );
+      await controller.startListening();
+      expect(controller.current.phase, RecorderPhase.paused);
+      expect(controller.current.pauseReason, contains(kAudioStartFailedPausePrefix));
+
+      // 首次重试在阈值后；第二次须再等翻倍的退避（400ms），450ms 内只重试一次。
+      await Future<void>.delayed(const Duration(milliseconds: 450));
+      expect(factoryCalls, 2);
+      await controller.dispose();
+    });
+  });
+
+  test('帧恢复后退避归零：再次断流仍按基础阈值重建', () async {
+    await withClock(Clock.fixed(DateTime(2026, 10, 12, 9)), () async {
+      final sources = <PumpFrameSource>[];
+      RecordingEngine factory() {
+        factoryCalls++;
+        final source = PumpFrameSource();
+        sources.add(source);
+        return RecordingEngine(
+          recorder: AutoRecorder(
+            source: source,
+            vad: ThresholdVad(),
+            writer: MemoryWriter(),
+            recordings: MemoryRecordings(),
+            diskSpace: disk,
+            dataDir: '/data',
+          ),
+          source: source,
+          vad: ThresholdVad(),
+        );
+      }
+
+      final controller = DesktopRecorderController(
+        engineFactory: factory,
+        stallThreshold: const Duration(milliseconds: 200),
+        stallBackoffCap: const Duration(milliseconds: 600),
+        stallTickInterval: const Duration(milliseconds: 20),
+      );
+      await controller.startListening();
+      sources.last.pump(20);
+      await flushFrames();
+
+      // 第一次断流 → 重建（进入退避）。
+      await Future<void>.delayed(const Duration(milliseconds: 350));
+      expect(factoryCalls, 2);
+
+      // 新引擎恢复供帧 → 退避归零；再次断流应在基础阈值（200ms）后重建，
+      // 而非翻倍的 400ms。
+      sources.last.pump(20);
+      await flushFrames();
+      await Future<void>.delayed(const Duration(milliseconds: 350));
+      expect(factoryCalls, 3);
       await controller.dispose();
     });
   });
