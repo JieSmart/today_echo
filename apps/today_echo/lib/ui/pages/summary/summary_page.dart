@@ -45,11 +45,24 @@ final class SummaryPage extends ConsumerStatefulWidget {
 }
 
 final class _SummaryPageState extends ConsumerState<SummaryPage> {
-  bool _generating = false;
+  /// 正在生成的日期；生成态按日期隔离——A 日生成中切到 B 日不能把
+  /// 「正在生成」错挂到 B 日头上（2026-10-21 走查实录：10-20 补生成
+  /// 期间切回 10-21，页面误显「正在生成今日总结（3 段）」）。
+  DateTime? _generatingDay;
+
+  /// 生成失败的日期与错误；同样只挂在出错的那天。
+  DateTime? _generateErrorDay;
   String? _generateError;
   int _step = 0;
   Timer? _step1Timer;
   Timer? _step2Timer;
+
+  /// [day] 与正在生成/出错的是否同一天。
+  bool _isScopedTo(DateTime day, DateTime? scoped) =>
+      scoped != null &&
+      scoped.year == day.year &&
+      scoped.month == day.month &&
+      scoped.day == day.day;
 
   @override
   void dispose() {
@@ -67,8 +80,9 @@ final class _SummaryPageState extends ConsumerState<SummaryPage> {
   Future<void> _generate(DateTime day) async {
     echoLog('总结', '用户点击「立即生成」（${formatDayLabel(day)}）');
     setState(() {
-      _generating = true;
+      _generatingDay = day;
       _generateError = null;
+      _generateErrorDay = null;
       _step = 0;
     });
     _step1Timer = Timer(_step1Delay, () {
@@ -85,13 +99,16 @@ final class _SummaryPageState extends ConsumerState<SummaryPage> {
       await ref.read(summaryControllerProvider).generateNow(day);
     } catch (error) {
       if (mounted) {
-        setState(() => _generateError = error.toString());
+        setState(() {
+          _generateError = error.toString();
+          _generateErrorDay = day;
+        });
       }
     } finally {
       _cancelStepTimers();
       if (mounted) {
         setState(() {
-          _generating = false;
+          _generatingDay = null;
           _step = 0;
         });
       }
@@ -128,7 +145,7 @@ final class _SummaryPageState extends ConsumerState<SummaryPage> {
                 // 日期只保留 DateSwitcher 一处（原 SummaryDayHeader 与其重复）。
                 DateSwitcher(day: day),
                 const SizedBox(height: 12),
-                if (_generating)
+                if (_isScopedTo(day, _generatingDay))
                   _GeneratingSteps(step: _step, clipCount: confirmedClips.length)
                 else ...[
                   const _LlmKeyHint(),
@@ -146,7 +163,7 @@ final class _SummaryPageState extends ConsumerState<SummaryPage> {
                       clipCount: clipCount,
                       pendingCount: pendingCount,
                       isToday: isToday,
-                      generateError: _generateError,
+                      generateError: _isScopedTo(day, _generateErrorDay) ? _generateError : null,
                       onGenerate: () => _generate(day),
                     ),
                   ),
