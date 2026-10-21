@@ -107,6 +107,8 @@
         }
     },
     "searchCollapseHits": "Collapse",
+    "searchLoadMore": "Load more",
+    "searchNoMore": "No more results",
     "sectionRecording": "Recording",
     "sectionSummary": "Summary",
     "sectionGlossary": "Glossary",

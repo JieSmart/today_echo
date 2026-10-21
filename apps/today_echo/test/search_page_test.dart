@@ -278,6 +278,52 @@ void main() {
     expect(foundBold, isTrue, reason: '命中词应渲染为加粗的独立 TextSpan');
   });
 
+  testWidgets('结果超过一页时给「加载更多」，拉完给「没有更多结果」', (tester) async {
+    final backend = await onboardedBackend();
+    // 一段今天 09:00 的片段，60 句都含「锚点句子」（一页 50 条，需翻一页）。
+    final now = DateTime.now();
+    backend.recordings.put(
+      Recording(
+        id: 'pg-1',
+        startedAt: DateTime(now.year, now.month, now.day).add(const Duration(hours: 9)),
+        duration: const Duration(minutes: 30),
+        status: ProcessingStatus.completed,
+        rawPath: '/demo/pg-1.wav',
+        title: '分页探测片段',
+      ),
+    );
+    backend.transcripts.put(
+      Transcript(
+        recordingId: 'pg-1',
+        utterances: [
+          for (var i = 1; i <= 60; i++)
+            Utterance(
+              start: Duration(seconds: i),
+              end: Duration(seconds: i + 1),
+              text: '锚点句子第 $i 句',
+            ),
+        ],
+      ),
+    );
+
+    await _pumpWithRouter(tester, backend);
+    await tester.enterText(find.byKey(const Key('search-field')), '锚点句子');
+    await tester.pump(const Duration(milliseconds: 300));
+    await tester.pumpAndSettle();
+
+    // 第一页：50 处命中，底部有「加载更多」。
+    expect(find.text('50 处命中'), findsOneWidget);
+    expect(find.text('加载更多'), findsOneWidget);
+
+    await tester.tap(find.byKey(const Key('search-load-more')));
+    await tester.pumpAndSettle();
+
+    // 第二页拉完：命中数补齐到 60，翻页按钮换成「没有更多结果」。
+    expect(find.text('60 处命中'), findsOneWidget);
+    expect(find.text('加载更多'), findsNothing);
+    expect(find.text('没有更多结果了'), findsOneWidget);
+  });
+
   testWidgets('textScaler 2.0 不溢出', (tester) async {
     final backend = await onboardedBackend();
     setWindowSize(tester, const Size(800, 1200));

@@ -405,6 +405,18 @@ abstract class AppLocalizations {
   /// **'收起'**
   String get searchCollapseHits;
 
+  /// No description provided for @searchLoadMore.
+  ///
+  /// In zh, this message translates to:
+  /// **'加载更多'**
+  String get searchLoadMore;
+
+  /// No description provided for @searchNoMore.
+  ///
+  /// In zh, this message translates to:
+  /// **'没有更多结果了'**
+  String get searchNoMore;
+
   /// No description provided for @sectionRecording.
   ///
   /// In zh, this message translates to:

@@ -388,7 +388,7 @@ final class DemoTranscriptRepository implements TranscriptRepository {
   Future<Transcript?> byRecording(String recordingId) async => _transcripts[recordingId];
 
   @override
-  Future<List<TranscriptHit>> search(String query, {int limit = 50}) async {
+  Future<List<TranscriptHit>> search(String query, {int limit = 50, int offset = 0}) async {
     final lowered = query.toLowerCase();
     final hits = <(DateTime, TranscriptHit)>[];
     for (final transcript in _transcripts.values) {
@@ -402,7 +402,7 @@ final class DemoTranscriptRepository implements TranscriptRepository {
       }
     }
     hits.sort((a, b) => b.$1.compareTo(a.$1));
-    return hits.take(limit).map((e) => e.$2).toList();
+    return hits.skip(offset).take(limit).map((e) => e.$2).toList();
   }
 
   DateTime _transcriptTime(String recordingId) => DateTime.now();
