@@ -54,6 +54,11 @@ final class SpeakerTimeline extends StatelessWidget {
     return LayoutBuilder(
       builder: (context, constraints) {
         final width = constraints.maxWidth;
+        // 近零宽（列表滚动回收 / 折叠动画中）不画，也避开 clamp(3.0, width)
+        // 在 width < 3 时的非法区间。
+        if (width < 4) {
+          return const SizedBox.shrink();
+        }
         void seekToX(double dx) {
           final seek = onSeek;
           if (seek == null) {

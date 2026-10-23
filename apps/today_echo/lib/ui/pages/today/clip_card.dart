@@ -1,7 +1,11 @@
 /// 片段卡片：描边块 + 展开/收起文字稿 + 三分类操作。
 /// 状态徽标随 TriageStatus 变色（青瓷=确认、琥珀=待确认、青灰=处理中、红=最近删除）。
+/// 展开态的说话人进度带就地播放：点 / 拖任意位置从该时刻出声，不跳页
+/// （2026-10-23 用户走查：不要打开新页面，就在这里播放）；「回放」按钮仍进详情页。
 /// 交互基准：docs/今日回响 产品设计原型/app/screens-today.jsx 的 ClipCard。
 library;
+
+import 'dart:async';
 
 import 'package:echo_core/echo_core.dart';
 import 'package:flutter/material.dart';
@@ -11,6 +15,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../../l10n/app_localizations.dart';
 import '../../../services/triage_service.dart' show isTriageAutoRetrying, isTriageRetryNote;
+import '../../playback/audio_playback.dart';
 import '../../providers/providers.dart';
 import '../../theme/theme.dart';
 import '../../widgets/format.dart';
@@ -33,6 +38,81 @@ final class ClipCard extends ConsumerStatefulWidget {
 final class _ClipCardState extends ConsumerState<ClipCard> {
   bool _expanded = false;
 
+  // 卡内就地播放：播放器懒建（第一次点进度带才创建），组件销毁时拆除。
+  // 收起只暂停（保留进度与已加载的播放器，再展开可原地续播）。
+  AudioPlayback? _player;
+  Future<void>? _loadFuture;
+  bool _playing = false;
+  Duration _position = Duration.zero;
+  StreamSubscription<void>? _positionSub;
+  StreamSubscription<void>? _playingSub;
+
+  /// 互斥位 notifier 的引用缓存：dispose 里不能再用 ref（riverpod 3 禁止），
+  /// 第一次播放时在挂载状态下取好，拆除时走这个字段。
+  NowPlayingCardId? _playbackOwner;
+
+  /// 卡内播放被其他卡片抢占时自行暂停（同一时刻只有一张卡出声）。
+  void _yieldPlayback(String? nowPlayingId) {
+    if (nowPlayingId != widget.recording.id && _playing) {
+      unawaited(_player?.pause());
+    }
+  }
+
+  /// 从 [at] 开始就地播放（降噪版优先，与详情页同源选择）。
+  Future<void> _playFrom(Duration at) async {
+    final recording = widget.recording;
+    final path = recording.denoisedPath ?? recording.rawPath;
+    if (path.isEmpty) {
+      return;
+    }
+    if (_player == null) {
+      _createPlayer();
+      // seek 必须等 load 完成（just_audio 未装载不能定位）；缓存 load
+      // Future，连点 / 拖动连发 seek 时共用同一次装载。
+      _loadFuture = _player!.load(path);
+    }
+    await _loadFuture;
+    _playbackOwner ??= ref.read(nowPlayingCardIdProvider.notifier);
+    _playbackOwner!.claim(recording.id);
+    await _player!.seek(at);
+    await _player!.play();
+  }
+
+  void _createPlayer() {
+    final player = ref.read(audioPlaybackFactoryProvider)();
+    _player = player;
+    _positionSub = player.position.listen((p) {
+      if (mounted) {
+        setState(() => _position = p);
+      }
+    });
+    _playingSub = player.playing.listen((p) {
+      if (mounted) {
+        setState(() => _playing = p);
+      }
+    });
+  }
+
+  Future<void> _teardownPlayer() async {
+    unawaited(_positionSub?.cancel());
+    unawaited(_playingSub?.cancel());
+    _positionSub = null;
+    _playingSub = null;
+    _loadFuture = null;
+    final player = _player;
+    _player = null;
+    _playing = false;
+    _position = Duration.zero;
+    _playbackOwner?.releaseIf(widget.recording.id);
+    await player?.dispose();
+  }
+
+  @override
+  void dispose() {
+    unawaited(_teardownPlayer());
+    super.dispose();
+  }
+
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
@@ -40,6 +120,8 @@ final class _ClipCardState extends ConsumerState<ClipCard> {
     final scheme = Theme.of(context).colorScheme;
     final recording = widget.recording;
     final transcriptAsync = ref.watch(transcriptProvider(recording.id));
+    // 其他卡开始播放时本卡让位（build 里监听，与组件生命周期同步）。
+    ref.listen(nowPlayingCardIdProvider, (_, next) => _yieldPlayback(next));
 
     return Container(
       decoration: BoxDecoration(
@@ -54,7 +136,13 @@ final class _ClipCardState extends ConsumerState<ClipCard> {
             color: Colors.transparent,
             child: InkWell(
               borderRadius: BorderRadius.circular(14),
-              onTap: () => setState(() => _expanded = !_expanded),
+              onTap: () {
+                // 收起即暂停：进度带藏起来了，声音没理由继续。
+                if (_expanded) {
+                  _player?.pause();
+                }
+                setState(() => _expanded = !_expanded);
+              },
               child: Padding(
                 padding: const EdgeInsets.fromLTRB(17, 13, 17, 11),
                 child: Column(
@@ -231,13 +319,49 @@ final class _ClipCardState extends ConsumerState<ClipCard> {
                   ],
                 ),
               ),
-            // 说话人时间轴：一眼看出谁在整段的哪些位置发言、各说了多久。
-            // 说话人进度带：点任意位置带定位跳进片段详情页，从该时刻开始播放。
-            SpeakerTimeline(
-              utterances: transcript.utterances,
-              total: recording.duration,
-              onSeek: (at) =>
-                  GoRouter.of(context).push('/segment/${recording.id}?t=${at.inMilliseconds}'),
+            // 说话人进度带：点 / 拖任意位置就地在卡内播放，不跳页。
+            // 播放过才出现播放/暂停小键（暂停后可原地续播）。
+            Row(
+              children: [
+                if (_player != null)
+                  Padding(
+                    padding: const EdgeInsets.only(right: 8),
+                    // InkWell 需要 Material 祖先，没有就点击抛错/静默失效。
+                    child: Material(
+                      color: Colors.transparent,
+                      child: Tooltip(
+                        message: _playing ? l10n.pause : l10n.play,
+                        child: InkWell(
+                          key: const Key('card-play-toggle'),
+                          borderRadius: BorderRadius.circular(6),
+                          onTap: () {
+                            if (_playing) {
+                              unawaited(_player?.pause());
+                            } else {
+                              unawaited(_playFrom(_position));
+                            }
+                          },
+                          child: Padding(
+                            padding: const EdgeInsets.all(3),
+                            child: Icon(
+                              _playing ? LucideIcons.pause : LucideIcons.play,
+                              size: 13,
+                              color: scheme.onSurfaceVariant,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                Expanded(
+                  child: SpeakerTimeline(
+                    utterances: transcript.utterances,
+                    total: recording.duration,
+                    position: _player == null ? null : _position,
+                    onSeek: _playFrom,
+                  ),
+                ),
+              ],
             ),
             const SizedBox(height: 10),
             for (final line in transcript.utterances)
