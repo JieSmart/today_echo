@@ -227,6 +227,7 @@
 - **今日时间轴**（`today_page.dart` `_TimelineTile`）：透明 `Material` + `InkWell`（radius 12），行内边距 `vertical: 14, horizontal: 4`，行与行之间只靠留白分隔，无卡片无分隔线。结构：56px 时钟列 → 时长（`bodyLarge` w600）+ 错误信息（`EchoColors.error`）→ `StatusBadge` → 18px `chevronRight`（`outline` 色）。
 - **搜索结果**（`search_page.dart`，2026-10-21 追平）：按天分组——`_DayHeader` 天组头（`titleSmall` w600 + `onSurfaceVariant` + tabular figures，天倒序、最新在前）→ 片段命中卡片 `_ClipHitCard`（描边块：`surfaceContainerLow` 底 + `outlineVariant` 描边 radius 14；衬线标题 + 时长/说话人小字 +「N 处命中」琥珀数字（`accentOnSurface` + tabular figures）；命中句行 = 等宽时间戳 + `_HighlightedText` 命中词**加粗 + 主色**，行间发丝线分隔，先展示前 2 句、点击展开全部，逐句可点进片段详情定位）。列表底部分页脚 `_ResultListFooter`：还有下一页给居中 `OutlinedButton`「加载更多」（加载中换 16px 2px 细环并禁用，翻页失败保留按钮可重试），拉完换「没有更多结果了」小字（`labelSmall` + `onSurfaceVariant`）。
 - **转写句子列表**（`segment_detail_page.dart` `_TranscriptList`）：ListTile，当前播放句高亮为 `primaryContainer` 50% alpha（radius 12）；说话人标签用 container 色循环（`primaryContainer` → `secondaryContainer` → `tertiaryContainer` → `surfaceContainerHighest`，radius 6）。
+- **说话人时间轴**（`ui/widgets/speaker_timeline.dart` `SpeakerTimeline`，2026-10-23）：把一段录音按总时长等比铺成 12px 细带（`surfaceContainerHigh` 底轨 radius 3），每句转写画成对应说话人色的色块（`speakerPalette` 五色循环，未归属句用 `onSurfaceVariant` 35% alpha 中性灰；radius 2，最窄 3px 保可见），带下 `Wrap` 图例给出每个说话人的累计发言时长（色点 + `labelSmall` + JetBrainsMono tabular 数字，未归属句不入图例）。色块 Tooltip 为该句起止时刻，点色块跳播到句首（详情页接播放器 seek；卡片内不可点）。入口：「今天」片段卡片展开态文字稿上方、片段详情页转写列表上方（详情页另有头部元信息行——等宽 `09:00 – 09:03` 时间段 + 总时长）。
 
 ### 4.4 状态徽标（`apps/today_echo/lib/ui/widgets/status_badge.dart`）
 
