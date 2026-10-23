@@ -14,6 +14,7 @@ import '../../../services/triage_service.dart' show isTriageAutoRetrying, isTria
 import '../../providers/providers.dart';
 import '../../theme/theme.dart';
 import '../../widgets/format.dart';
+import '../../widgets/speaker_timeline.dart';
 import '../../widgets/triage_badge.dart';
 
 /// 片段卡片（「今天」时间线与「归置」共用）。
@@ -230,6 +231,9 @@ final class _ClipCardState extends ConsumerState<ClipCard> {
                   ],
                 ),
               ),
+            // 说话人时间轴：一眼看出谁在整段的哪些位置发言、各说了多久。
+            SpeakerTimeline(utterances: transcript.utterances, total: recording.duration),
+            const SizedBox(height: 10),
             for (final line in transcript.utterances)
               _TranscriptLine(line: line, startedAt: recording.startedAt),
             if (widget.showActions && recording.triage == TriageStatus.pending) ...[
@@ -362,14 +366,6 @@ final class _TranscriptLine extends StatelessWidget {
   final Utterance line;
   final DateTime startedAt;
 
-  static const _speakerColors = <Color>[
-    Color(0xFF9FB4C7),
-    Color(0xFFA9C4B4),
-    Color(0xFFC9B48A),
-    Color(0xFFB7A9C7),
-    Color(0xFFC7A9A9),
-  ];
-
   @override
   Widget build(BuildContext context) {
     final text = Theme.of(context).textTheme;
@@ -379,9 +375,7 @@ final class _TranscriptLine extends StatelessWidget {
     final speaker = line.speaker;
     // 编号已重排为连续 1..K，取模循环五色即可；旧代码的 clamp 会让 6 号以上
     // 全部撞同一个颜色（2026-10-19 第 3 轮走查 F5）。
-    final speakerColor = speaker == null
-        ? scheme.onSurfaceVariant
-        : _speakerColors[(speaker - 1) % _speakerColors.length];
+    final speakerColor = speaker == null ? scheme.onSurfaceVariant : speakerPaletteColor(speaker);
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 3),
       child: Row(

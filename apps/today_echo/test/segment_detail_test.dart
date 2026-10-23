@@ -57,6 +57,37 @@ void main() {
     expect(createdPlayers.last.lastSeekedTo, const Duration(seconds: 6));
   });
 
+  testWidgets('头部显示时间段与总时长', (tester) async {
+    final backend = DemoBackend(audioFactory: _factory);
+    await _pump(tester, backend);
+
+    // demo 片段 1：09:00 开始、3 分 12 秒。
+    expect(find.text('09:00 – 09:03'), findsOneWidget);
+    expect(find.text('3:12'), findsOneWidget);
+  });
+
+  testWidgets('文字稿上方有说话人时间轴图例（累计发言时长）', (tester) async {
+    final backend = DemoBackend(audioFactory: _factory);
+    await _pump(tester, backend);
+
+    // demo 片段 1：说话人 1 共 14 秒（0–6 与 14–22），说话人 2 共 8 秒。
+    expect(find.text('说话人 1'), findsWidgets);
+    expect(find.text('说话人 2'), findsWidgets);
+    // 0:14 同时出现在图例与文字稿行的时间戳里；0:08 仅图例有。
+    expect(find.text('0:14'), findsWidgets);
+    expect(find.text('0:08'), findsOneWidget);
+  });
+
+  testWidgets('点时间轴色块跳播到该句位置', (tester) async {
+    final backend = DemoBackend(audioFactory: _factory);
+    await _pump(tester, backend);
+
+    await tester.tap(find.byTooltip('0:06 – 0:14'));
+    await tester.pumpAndSettle();
+
+    expect(createdPlayers.last.lastSeekedTo, const Duration(seconds: 6));
+  });
+
   testWidgets('播放/暂停按钮切换，播放后当前句高亮', (tester) async {
     final backend = DemoBackend(audioFactory: _factory);
     await _pump(tester, backend);

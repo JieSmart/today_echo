@@ -11,7 +11,9 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import '../../../l10n/app_localizations.dart';
 import '../../playback/audio_playback.dart';
 import '../../providers/providers.dart';
+import '../../theme/theme.dart';
 import '../../widgets/format.dart';
+import '../../widgets/speaker_timeline.dart';
 
 /// 可选的倍速档位。
 const speedOptions = [1.0, 1.5, 2.0];
@@ -165,6 +167,10 @@ final class _SegmentDetailPageState extends ConsumerState<SegmentDetailPage> {
             child: ListView(
               padding: const EdgeInsets.all(16),
               children: [
+                if (_recording != null) ...[
+                  _RecordingMeta(recording: _recording!),
+                  const SizedBox(height: 12),
+                ],
                 _PlayerBar(
                   playing: _playing,
                   position: _position,
@@ -191,11 +197,23 @@ final class _SegmentDetailPageState extends ConsumerState<SegmentDetailPage> {
                             child: Text(l10n.noTranscript),
                           ),
                         )
-                      : _TranscriptList(
-                          utterances: transcript.utterances,
-                          position: _position,
-                          playing: _playing,
-                          onSeek: _seekTo,
+                      : Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            // 说话人时间轴：点色块直接跳到该句位置播放。
+                            SpeakerTimeline(
+                              utterances: transcript.utterances,
+                              total: _recording?.duration ?? transcript.utterances.last.end,
+                              onSeek: _seekTo,
+                            ),
+                            const SizedBox(height: 12),
+                            _TranscriptList(
+                              utterances: transcript.utterances,
+                              position: _position,
+                              playing: _playing,
+                              onSeek: _seekTo,
+                            ),
+                          ],
                         ),
                 ),
               ],
@@ -203,6 +221,34 @@ final class _SegmentDetailPageState extends ConsumerState<SegmentDetailPage> {
           ),
         ),
       ),
+    );
+  }
+}
+
+/// 片段元信息行：时间段（开始 – 结束）与总时长，等宽数字与卡片头部同款。
+final class _RecordingMeta extends StatelessWidget {
+  const _RecordingMeta({required this.recording});
+
+  final Recording recording;
+
+  @override
+  Widget build(BuildContext context) {
+    final text = Theme.of(context).textTheme;
+    final scheme = Theme.of(context).colorScheme;
+    final style = text.labelMedium?.copyWith(
+      color: scheme.onSurfaceVariant,
+      fontFamily: EchoFonts.mono,
+      fontFeatures: const [FontFeature.tabularFigures()],
+    );
+    return Row(
+      children: [
+        Text(
+          '${formatClock(recording.startedAt)} – ${formatClock(recording.endedAt)}',
+          style: style,
+        ),
+        const SizedBox(width: 12),
+        Text(formatDuration(recording.duration), style: style),
+      ],
     );
   }
 }
