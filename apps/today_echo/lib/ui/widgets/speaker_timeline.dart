@@ -10,17 +10,11 @@ import '../../l10n/app_localizations.dart';
 import '../theme/theme.dart';
 import 'format.dart';
 
-/// 说话人标签的低饱和循环色（文字稿行内标签与时间轴共用同一套，单一来源）。
-const speakerPalette = <Color>[
-  Color(0xFF9FB4C7),
-  Color(0xFFA9C4B4),
-  Color(0xFFC9B48A),
-  Color(0xFFB7A9C7),
-  Color(0xFFC7A9A9),
-];
-
 /// 说话人编号 → 颜色（编号已重排为连续 1..K，取模循环五色即可）。
-Color speakerPaletteColor(int speaker) => speakerPalette[(speaker - 1) % speakerPalette.length];
+/// 色板本体是 EchoColors.speakerPalette——品牌色只在 theme.dart 定义，
+/// 此处只提供取用入口，文字稿行内标签与时间轴共用。
+Color speakerPaletteColor(int speaker) =>
+    EchoColors.speakerPalette[(speaker - 1) % EchoColors.speakerPalette.length];
 
 final class SpeakerTimeline extends StatelessWidget {
   const SpeakerTimeline({required this.utterances, required this.total, this.onSeek, super.key});
