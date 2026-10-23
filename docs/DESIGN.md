@@ -152,7 +152,7 @@
 
 - **常驻侧栏**：`AdaptiveScaffold` 左侧 216px 品牌侧栏（中性底色取 `context.echo.panel`：亮 = 暖纸本体，暗 = `#141920` / 月浸靛青 `#131824`，不用 `surfaceContainerLow` 的紫灰 tint），顶部是品牌区（`audioWaveform` accent 图标 + 产品名衬线 w600），下方是**自绘行式导航**（`_SideNavItem`：16px 图标 + 文字同行、行高 ≥ 44、选中 = 浅底圆角胶囊 + accent 图标、右侧小号 accent 数字角标，Semantics selected 可达），底部常驻隐私注记（lock 图标 + 两行小字）。不用 `NavigationRail`——其「图标在上 label 在下」的胶囊形态与原型 `.side-nav` 不同。侧栏是常驻主导航，不是手机的旋转。
 - **内容区单列**：与原型一致，宽屏内容区也是一列、限宽居中——
-  - 今日页：内容 `maxWidth: 720`（`PageFrame`），页头一行（衬线日期 22px w600 + 日期切换小箭头 + 状态胶囊 + 总结按钮推到行尾；实现是 `FittedBox.scaleDown > ConstrainedBox(minWidth: 可用宽) > min Row(spaceBetween)`——1× 字号下缩放比为 1 日期不缩小，textScaler 2.0 时整行收缩不溢出；不要用定宽 `SizedBox`（恒定缩小）或 `Spacer`（FittedBox 子级无界约束断言））→ 副标题 → 横幅 → 过滤胶囊 → 内联状态卡 → 时间线（`today_page.dart`）；
+  - 今日页：内容 `maxWidth: 720`（`PageFrame`），页头一行（衬线日期 22px w600 + 日期切换小箭头 + 状态胶囊 + 总结按钮推到行尾；实现是 `FittedBox.scaleDown > ConstrainedBox(minWidth: 可用宽) > min Row(spaceBetween)`——1× 字号下缩放比为 1 日期不缩小，textScaler 2.0 时整行收缩不溢出；不要用定宽 `SizedBox`（恒定缩小）或 `Spacer`（FittedBox 子级无界约束断言））→ 副标题 → 横幅 → 过滤胶囊 → 内联状态卡 → 时间线（`today_page.dart`）；过滤胶囊行尾是排序胶囊（`_FilterChip` + `arrowDownUp` 12px 图标，显示当前态「最近在前/最早在前」，点击翻转）——时间线**默认最近在前**（最新片段置顶），可切回正序（早 → 晚）；录制中的 LiveClip 永远置顶，排序只作用于已存片段（2026-10-23 用户要求）；
   - 搜索页：内容 `maxWidth: 720`，搜索框 → 「包含最近删除」开关行 → 建议行 / 结果列表（结果列表底部有「加载更多」分页脚，`search_page.dart`）；
   - 设置页：两组分栏，左右各一个 `Expanded`，中缝 32px（`settings_page.dart` 的 `_SettingsColumns`），分栏之后是**通栏**的隐私分组——隐私流向图横排要整行宽度，塞进半列只能纵排或被裁切；
   - 首启引导 / 「设置 → 本机语音模型」页：内容 `maxWidth: 720` 限宽居中（`onboarding_page.dart`、`models_page.dart`；模型页为标准 Scaffold + AppBar，跟随系统亮暗、无整页换肤，2026-10-16 裁决）。
