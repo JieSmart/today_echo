@@ -320,39 +320,50 @@ final class _ClipCardState extends ConsumerState<ClipCard> {
                 ),
               ),
             // 说话人进度带：点 / 拖任意位置就地在卡内播放，不跳页。
-            // 播放过才出现播放/暂停小键（暂停后可原地续播）。
+            // 播放键常驻最前（未播过点它 = 从头播），键旁等宽数字给出
+            // 当前进度 / 总时间（2026-10-23 用户走查）。
             Row(
               children: [
-                if (_player != null)
-                  Padding(
-                    padding: const EdgeInsets.only(right: 8),
-                    // InkWell 需要 Material 祖先，没有就点击抛错/静默失效。
-                    child: Material(
-                      color: Colors.transparent,
-                      child: Tooltip(
-                        message: _playing ? l10n.pause : l10n.play,
-                        child: InkWell(
-                          key: const Key('card-play-toggle'),
-                          borderRadius: BorderRadius.circular(6),
-                          onTap: () {
-                            if (_playing) {
-                              unawaited(_player?.pause());
-                            } else {
-                              unawaited(_playFrom(_position));
-                            }
-                          },
-                          child: Padding(
-                            padding: const EdgeInsets.all(3),
-                            child: Icon(
-                              _playing ? LucideIcons.pause : LucideIcons.play,
-                              size: 13,
-                              color: scheme.onSurfaceVariant,
-                            ),
+                Padding(
+                  padding: const EdgeInsets.only(right: 8),
+                  // InkWell 需要 Material 祖先，没有就点击抛错/静默失效。
+                  child: Material(
+                    color: Colors.transparent,
+                    child: Tooltip(
+                      message: _playing ? l10n.pause : l10n.play,
+                      child: InkWell(
+                        key: const Key('card-play-toggle'),
+                        borderRadius: BorderRadius.circular(6),
+                        onTap: () {
+                          if (_playing) {
+                            unawaited(_player?.pause());
+                          } else {
+                            unawaited(_playFrom(_position));
+                          }
+                        },
+                        child: Padding(
+                          padding: const EdgeInsets.all(3),
+                          child: Icon(
+                            _playing ? LucideIcons.pause : LucideIcons.play,
+                            size: 13,
+                            color: scheme.onSurfaceVariant,
                           ),
                         ),
                       ),
                     ),
                   ),
+                ),
+                Padding(
+                  padding: const EdgeInsets.only(right: 10),
+                  child: Text(
+                    '${formatDuration(_position)} / ${formatDuration(recording.duration)}',
+                    style: text.labelSmall?.copyWith(
+                      color: scheme.onSurfaceVariant,
+                      fontFamily: EchoFonts.mono,
+                      fontFeatures: const [FontFeature.tabularFigures()],
+                    ),
+                  ),
+                ),
                 Expanded(
                   child: SpeakerTimeline(
                     utterances: transcript.utterances,

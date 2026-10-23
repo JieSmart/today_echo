@@ -94,9 +94,15 @@ void main() {
     );
     await _pump(tester, backend);
 
-    // 展开 09:00 的卡片（demo 当天唯一有文字稿的片段），点进度带中点。
+    // 展开 09:00 的卡片（demo 当天唯一有文字稿的片段）。
     await tester.tap(find.text('09:00 – 09:03'));
     await tester.pumpAndSettle();
+
+    // 播放键常驻最前（未播过也在），键旁等宽「进度 / 总时间」。
+    expect(find.byKey(const Key('card-play-toggle')), findsOneWidget);
+    expect(find.text('0:00 / 3:12'), findsOneWidget);
+
+    // 点进度带中点。
     await tester.tap(find.byType(SpeakerTimeline));
     // 播放起周期计时器，不能 pumpAndSettle。
     await tester.pump(const Duration(milliseconds: 300));
