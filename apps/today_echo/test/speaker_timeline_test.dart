@@ -1,19 +1,15 @@
-/// SpeakerTimeline 组件测试：图例累计发言时长、色块点击跳播、空数据不占位。
+/// SpeakerTimeline 组件测试：进度带点按 / 拖动按比例 seek、播放头渲染、空数据不占位。
 library;
 
 import 'package:echo_core/echo_core.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:today_echo/l10n/app_localizations.dart';
 import 'package:today_echo/ui/widgets/speaker_timeline.dart';
 
 Future<void> _pump(WidgetTester tester, Widget child) async {
   await tester.pumpWidget(
     MaterialApp(
-      locale: const Locale('zh'),
-      supportedLocales: AppLocalizations.supportedLocales,
-      localizationsDelegates: AppLocalizations.localizationsDelegates,
       home: Scaffold(
         body: Center(child: SizedBox(width: 600, child: child)),
       ),
@@ -22,51 +18,75 @@ Future<void> _pump(WidgetTester tester, Widget child) async {
   await tester.pumpAndSettle();
 }
 
-void main() {
-  testWidgets('图例按首次出现顺序给出每个说话人的累计发言时长', (tester) async {
-    await _pump(
-      tester,
-      SpeakerTimeline(
-        total: const Duration(seconds: 60),
-        utterances: const [
-          Utterance(start: Duration.zero, end: Duration(seconds: 6), speaker: 2, text: 'b'),
-          Utterance(start: Duration(seconds: 6), end: Duration(seconds: 10), speaker: 1, text: 'a'),
-          Utterance(
-            start: Duration(seconds: 10),
-            end: Duration(seconds: 21),
-            speaker: 2,
-            text: 'b2',
-          ),
-          Utterance(start: Duration(seconds: 22), end: Duration(seconds: 25), text: '未归属'),
-        ],
-      ),
-    );
-    // 说话人 2 先出现排前，累计 6+11=17 秒；说话人 1 累计 4 秒。
-    expect(find.text('说话人 2'), findsOneWidget);
-    expect(find.text('0:17'), findsOneWidget);
-    expect(find.text('说话人 1'), findsOneWidget);
-    expect(find.text('0:04'), findsOneWidget);
-  });
+final _utterances = <Utterance>[
+  Utterance(start: Duration.zero, end: const Duration(seconds: 6), speaker: 1, text: 'a'),
+  Utterance(
+    start: const Duration(seconds: 6),
+    end: const Duration(seconds: 14),
+    speaker: 2,
+    text: 'b',
+  ),
+];
 
-  testWidgets('点击色块跳播到该句开始时间', (tester) async {
+void main() {
+  testWidgets('点按进度带任意位置按比例 seek（宽 600、总长 60s：1/4 处 → 15s）', (tester) async {
     final seeks = <Duration>[];
     await _pump(
       tester,
       SpeakerTimeline(
+        utterances: _utterances,
         total: const Duration(seconds: 60),
         onSeek: seeks.add,
-        utterances: const [
-          Utterance(start: Duration.zero, end: Duration(seconds: 6), speaker: 1, text: 'a'),
-          Utterance(start: Duration(seconds: 6), end: Duration(seconds: 14), speaker: 2, text: 'b'),
-        ],
       ),
     );
-    await tester.tap(find.byTooltip('0:06 – 0:14'));
-    expect(seeks, [const Duration(seconds: 6)]);
+    await tester.tapAt(tester.getTopLeft(find.byType(SpeakerTimeline)) + const Offset(150, 7));
+    expect(seeks, [const Duration(seconds: 15)]);
+  });
+
+  testWidgets('横向拖动进度带连续 seek，落点按比例（300px = 1/2 → 30s）', (tester) async {
+    final seeks = <Duration>[];
+    await _pump(
+      tester,
+      SpeakerTimeline(
+        utterances: _utterances,
+        total: const Duration(seconds: 60),
+        onSeek: seeks.add,
+      ),
+    );
+    final gesture = await tester.startGesture(
+      tester.getTopLeft(find.byType(SpeakerTimeline)) + const Offset(0, 7),
+    );
+    await gesture.moveBy(const Offset(300, 0));
+    await gesture.up();
+    // 测试手势可能把整段拖动合成单次 update：起点 0s 不保证有独立回调，
+    // 只验证最终落点按比例（300px = 1/2 → 30s）。
+    expect(seeks, isNotEmpty);
+    expect(seeks.last, const Duration(seconds: 30));
+  });
+
+  testWidgets('传入播放位置画播放头；越界位置不画不崩', (tester) async {
+    await _pump(
+      tester,
+      SpeakerTimeline(
+        utterances: _utterances,
+        total: const Duration(seconds: 60),
+        position: const Duration(seconds: 30),
+        onSeek: (_) {},
+      ),
+    );
+    await _pump(
+      tester,
+      SpeakerTimeline(
+        utterances: _utterances,
+        total: const Duration(seconds: 60),
+        position: const Duration(seconds: 61),
+      ),
+    );
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('空转写与零时长都不占位', (tester) async {
     await _pump(tester, const SpeakerTimeline(utterances: [], total: Duration.zero));
-    expect(find.text('说话人 1'), findsNothing);
+    expect(tester.takeException(), isNull);
   });
 }

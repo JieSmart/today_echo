@@ -1,14 +1,14 @@
-/// 说话人时间轴：把一段录音按总时长等比铺成一条细带，每句转写按其说话人
-/// 颜色画在对应位置上，下方图例给出每个说话人的累计发言时长。
-/// 灯下誊写基调：细条 + 低饱和色块，无渐变无装饰；色块可点（详情页跳播）。
+/// 说话人时间轴：把一段录音按总时长等比铺成一条**播放进度带**，每句转写按
+/// 其说话人颜色画在对应位置上；点按 / 横向拖动带上任意位置即跳转到该时刻，
+/// 有播放进度时以琥珀色播放头指示当前位置。
+/// 灯下誊写基调：细条 + 低饱和色块，无渐变无装饰；不设图例——57 个说话人
+/// 的累计时长墙证明图例在真实数据下不可用（2026-10-23 用户走查）。
 library;
 
 import 'package:echo_core/echo_core.dart';
 import 'package:flutter/material.dart';
 
-import '../../l10n/app_localizations.dart';
 import '../theme/theme.dart';
-import 'format.dart';
 
 /// 说话人编号 → 颜色（编号已重排为连续 1..K，取模循环五色即可）。
 /// 色板本体是 EchoColors.speakerPalette——品牌色只在 theme.dart 定义，
@@ -17,15 +17,24 @@ Color speakerPaletteColor(int speaker) =>
     EchoColors.speakerPalette[(speaker - 1) % EchoColors.speakerPalette.length];
 
 final class SpeakerTimeline extends StatelessWidget {
-  const SpeakerTimeline({required this.utterances, required this.total, this.onSeek, super.key});
+  const SpeakerTimeline({
+    required this.utterances,
+    required this.total,
+    this.onSeek,
+    this.position,
+    super.key,
+  });
 
   final List<Utterance> utterances;
 
-  /// 片段总时长（时间轴的 100% 刻度；个别句子超出时以最后一句为准）。
+  /// 片段总时长（进度带的 100% 刻度；个别句子超出时以最后一句为准）。
   final Duration total;
 
-  /// 点色块跳播（详情页传播放器 seek；卡片内不传即不可点）。
+  /// 点按 / 拖动进度带跳转（详情页传播放器 seek；卡片内传「带 ?t= 跳详情页」）。
   final ValueChanged<Duration>? onSeek;
+
+  /// 当前播放位置（画播放头；卡片内无播放器则不传）。
+  final Duration? position;
 
   @override
   Widget build(BuildContext context) {
@@ -41,160 +50,88 @@ final class SpeakerTimeline extends StatelessWidget {
     if (span <= Duration.zero) {
       return const SizedBox.shrink();
     }
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        _Strip(utterances: utterances, span: span, onSeek: onSeek),
-        const SizedBox(height: 6),
-        _Legend(utterances: utterances),
-      ],
-    );
-  }
-}
-
-/// 时间带：底轨 + 每句一个色块，位置与宽度按句的起止等比换算。
-final class _Strip extends StatelessWidget {
-  const _Strip({required this.utterances, required this.span, required this.onSeek});
-
-  final List<Utterance> utterances;
-  final Duration span;
-  final ValueChanged<Duration>? onSeek;
-
-  @override
-  Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    final spanMs = span.inMilliseconds;
     return LayoutBuilder(
       builder: (context, constraints) {
         final width = constraints.maxWidth;
-        return SizedBox(
-          height: 12,
-          child: Stack(
-            clipBehavior: Clip.none,
-            children: [
-              // 底轨：无转写覆盖的区间也能看出整段范围。
-              Positioned.fill(
-                child: Container(
-                  decoration: BoxDecoration(
-                    color: scheme.surfaceContainerHigh,
-                    borderRadius: BorderRadius.circular(3),
+        void seekToX(double dx) {
+          final seek = onSeek;
+          if (seek == null) {
+            return;
+          }
+          seek(span * (dx / width).clamp(0.0, 1.0));
+        }
+
+        return GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTapUp: onSeek == null ? null : (details) => seekToX(details.localPosition.dx),
+          onHorizontalDragStart: onSeek == null
+              ? null
+              : (details) => seekToX(details.localPosition.dx),
+          onHorizontalDragUpdate: onSeek == null
+              ? null
+              : (details) => seekToX(details.localPosition.dx),
+          child: SizedBox(
+            height: 14,
+            child: Stack(
+              clipBehavior: Clip.none,
+              children: [
+                // 底轨：无转写覆盖的区间也能看出整段范围。
+                Positioned.fill(
+                  child: Container(
+                    decoration: BoxDecoration(
+                      color: scheme.surfaceContainerHigh,
+                      borderRadius: BorderRadius.circular(3),
+                    ),
                   ),
                 ),
-              ),
-              for (final utterance in utterances)
-                Positioned(
-                  left: (utterance.start.inMilliseconds / spanMs * width).clamp(0.0, width),
-                  width: ((utterance.end - utterance.start).inMilliseconds / spanMs * width).clamp(
-                    3.0,
-                    width,
+                for (final utterance in utterances)
+                  Positioned(
+                    left: (utterance.start.inMilliseconds / span.inMilliseconds * width).clamp(
+                      0.0,
+                      width,
+                    ),
+                    width:
+                        ((utterance.end - utterance.start).inMilliseconds /
+                                span.inMilliseconds *
+                                width)
+                            .clamp(3.0, width),
+                    top: 2,
+                    bottom: 2,
+                    child: Container(
+                      decoration: BoxDecoration(
+                        color: utterance.speaker == null
+                            ? scheme.onSurfaceVariant.withValues(alpha: 0.35)
+                            : speakerPaletteColor(utterance.speaker!),
+                        borderRadius: BorderRadius.circular(2),
+                      ),
+                    ),
                   ),
-                  top: 2,
-                  bottom: 2,
-                  child: _Block(
-                    utterance: utterance,
-                    tooltip:
-                        '${formatDuration(utterance.start)} – ${formatDuration(utterance.end)}',
-                    onTap: onSeek == null ? null : () => onSeek!(utterance.start),
-                  ),
-                ),
-            ],
+                if (position case final played?) ...[
+                  if (played > Duration.zero && played <= span)
+                    Positioned(
+                      left:
+                          ((played.inMilliseconds / span.inMilliseconds) * width).clamp(
+                            0.0,
+                            width,
+                          ) -
+                          1,
+                      top: 0,
+                      bottom: 0,
+                      width: 2,
+                      child: Container(
+                        decoration: BoxDecoration(
+                          color: scheme.primary,
+                          borderRadius: BorderRadius.circular(1),
+                        ),
+                      ),
+                    ),
+                ],
+              ],
+            ),
           ),
         );
       },
-    );
-  }
-}
-
-/// 单个色块：有说话人用低饱和循环色，未归属用中性灰。
-final class _Block extends StatelessWidget {
-  const _Block({required this.utterance, required this.tooltip, required this.onTap});
-
-  final Utterance utterance;
-  final String tooltip;
-  final VoidCallback? onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    final color = utterance.speaker == null
-        ? scheme.onSurfaceVariant.withValues(alpha: 0.35)
-        : speakerPaletteColor(utterance.speaker!);
-    return Tooltip(
-      message: tooltip,
-      child: GestureDetector(
-        onTap: onTap,
-        child: Container(
-          decoration: BoxDecoration(color: color, borderRadius: BorderRadius.circular(2)),
-        ),
-      ),
-    );
-  }
-}
-
-/// 图例：按首次出现顺序列出每个说话人的累计发言时长（未归属句不入图例）。
-final class _Legend extends StatelessWidget {
-  const _Legend({required this.utterances});
-
-  final List<Utterance> utterances;
-
-  @override
-  Widget build(BuildContext context) {
-    final l10n = AppLocalizations.of(context)!;
-    final text = Theme.of(context).textTheme;
-    final scheme = Theme.of(context).colorScheme;
-    // 有序去重 + 累计发言时长。
-    final order = <int>[];
-    final totals = <int, Duration>{};
-    for (final utterance in utterances) {
-      final speaker = utterance.speaker;
-      if (speaker == null) {
-        continue;
-      }
-      if (!totals.containsKey(speaker)) {
-        order.add(speaker);
-        totals[speaker] = Duration.zero;
-      }
-      final piece = utterance.duration;
-      if (!piece.isNegative) {
-        totals[speaker] = totals[speaker]! + piece;
-      }
-    }
-    if (order.isEmpty) {
-      return const SizedBox.shrink();
-    }
-    return Wrap(
-      spacing: 14,
-      runSpacing: 4,
-      children: [
-        for (final speaker in order)
-          Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Container(
-                width: 8,
-                height: 8,
-                decoration: BoxDecoration(
-                  color: speakerPaletteColor(speaker),
-                  borderRadius: BorderRadius.circular(2),
-                ),
-              ),
-              const SizedBox(width: 5),
-              Text(
-                l10n.speakerLabel(speaker),
-                style: text.labelSmall?.copyWith(color: scheme.onSurfaceVariant),
-              ),
-              const SizedBox(width: 6),
-              Text(
-                formatDuration(totals[speaker]!),
-                style: text.labelSmall?.copyWith(
-                  color: scheme.onSurfaceVariant,
-                  fontFamily: EchoFonts.mono,
-                  fontFeatures: const [FontFeature.tabularFigures()],
-                ),
-              ),
-            ],
-          ),
-      ],
     );
   }
 }

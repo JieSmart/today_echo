@@ -8,6 +8,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:today_echo/l10n/app_localizations.dart';
 import 'package:today_echo/ui/demo/demo.dart';
 import 'package:today_echo/ui/pages/segment/segment_detail_page.dart';
+import 'package:today_echo/ui/widgets/speaker_timeline.dart';
 
 import 'helpers.dart';
 
@@ -66,26 +67,34 @@ void main() {
     expect(find.text('3:12'), findsOneWidget);
   });
 
-  testWidgets('文字稿上方有说话人时间轴图例（累计发言时长）', (tester) async {
+  testWidgets('进度带不带说话人图例（57 个说话人的累计时长墙不可用，2026-10-23 走查）', (tester) async {
     final backend = DemoBackend(audioFactory: _factory);
     await _pump(tester, backend);
 
-    // demo 片段 1：说话人 1 共 14 秒（0–6 与 14–22），说话人 2 共 8 秒。
-    expect(find.text('说话人 1'), findsWidgets);
-    expect(find.text('说话人 2'), findsWidgets);
-    // 0:14 同时出现在图例与文字稿行的时间戳里；0:08 仅图例有。
+    // 文字稿行的相对时间戳仍在；图例独有的累计时长文本不再出现。
     expect(find.text('0:14'), findsWidgets);
-    expect(find.text('0:08'), findsOneWidget);
+    expect(find.text('0:08'), findsNothing);
   });
 
-  testWidgets('点时间轴色块跳播到该句位置', (tester) async {
+  testWidgets('进度带点按任意位置就地 seek（总长 3:12，中点 → 1:36）', (tester) async {
     final backend = DemoBackend(audioFactory: _factory);
     await _pump(tester, backend);
 
-    await tester.tap(find.byTooltip('0:06 – 0:14'));
+    final strip = find.byType(SpeakerTimeline);
+    await tester.tapAt(tester.getTopLeft(strip) + Offset(tester.getSize(strip).width * 0.5, 7));
     await tester.pumpAndSettle();
 
-    expect(createdPlayers.last.lastSeekedTo, const Duration(seconds: 6));
+    // span = max(3:12, 最后一句 22s) = 3:12，中点 → 96s。
+    expect(createdPlayers.last.lastSeekedTo, const Duration(seconds: 96));
+  });
+
+  testWidgets('带定位跳入（initialSeek > 0）自动开始播放', (tester) async {
+    final backend = DemoBackend(audioFactory: _factory);
+    await _pump(tester, backend, initialSeek: const Duration(seconds: 6));
+    await tester.pump(const Duration(milliseconds: 300));
+
+    // 播放中 → 工具翻转为「暂停」。
+    expect(find.byTooltip('暂停'), findsOneWidget);
   });
 
   testWidgets('播放/暂停按钮切换，播放后当前句高亮', (tester) async {
