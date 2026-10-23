@@ -747,6 +747,12 @@ class AppLocalizationsZh extends AppLocalizations {
   String get todayFilterTrash => '最近删除';
 
   @override
+  String get todayOrderLatest => '最近在前';
+
+  @override
+  String get todayOrderEarliest => '最早在前';
+
+  @override
   String todaySummaryButton(int count) {
     return '总结今天（$count 段）';
   }

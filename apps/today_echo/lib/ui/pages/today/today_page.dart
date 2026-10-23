@@ -36,6 +36,8 @@ final class TodayPage extends ConsumerStatefulWidget {
 
 final class _TodayPageState extends ConsumerState<TodayPage> {
   _TodayFilter _filter = _TodayFilter.all;
+  // 时间线排序：默认「最近在前」（最新片段置顶），可切回正序（早 → 晚）。
+  bool _latestFirst = true;
   Timer? _midnightTicker;
 
   @override
@@ -93,6 +95,7 @@ final class _TodayPageState extends ConsumerState<TodayPage> {
         ],
         status: status,
         isToday: isToday,
+        latestFirst: _latestFirst,
       ),
     );
 
@@ -125,7 +128,12 @@ final class _TodayPageState extends ConsumerState<TodayPage> {
           // 未就绪 / 暂不录音」的等待态，因此这里不展示 denoiseBannerTitle。
           const SizedBox.shrink(),
         const SizedBox(height: 16),
-        _FilterChips(selected: _filter, onSelected: (f) => setState(() => _filter = f)),
+        _FilterChips(
+          selected: _filter,
+          onSelected: (f) => setState(() => _filter = f),
+          latestFirst: _latestFirst,
+          onToggleOrder: () => setState(() => _latestFirst = !_latestFirst),
+        ),
         const SizedBox(height: 16),
         // 监听状态卡只属于「今天」；历史日期不显示实时状态（录音仍在后台）。
         if (isToday) ...[const RecordingStatusCard(), const SizedBox(height: 12)],
@@ -461,10 +469,19 @@ final class _WarnBanner extends StatelessWidget {
 // ---------------------------------------------------------------------------
 
 final class _FilterChips extends StatelessWidget {
-  const _FilterChips({required this.selected, required this.onSelected});
+  const _FilterChips({
+    required this.selected,
+    required this.onSelected,
+    required this.latestFirst,
+    required this.onToggleOrder,
+  });
 
   final _TodayFilter selected;
   final ValueChanged<_TodayFilter> onSelected;
+
+  /// 时间线排序当前态（true = 最近在前）；chip 显示现值，点击翻转。
+  final bool latestFirst;
+  final VoidCallback onToggleOrder;
 
   @override
   Widget build(BuildContext context) {
@@ -484,17 +501,31 @@ final class _FilterChips extends StatelessWidget {
             selected: filter == selected,
             onTap: () => onSelected(filter),
           ),
+        _FilterChip(
+          key: const Key('toggle-order'),
+          label: latestFirst ? l10n.todayOrderLatest : l10n.todayOrderEarliest,
+          selected: false,
+          onTap: onToggleOrder,
+          icon: LucideIcons.arrowDownUp,
+        ),
       ],
     );
   }
 }
 
 final class _FilterChip extends StatelessWidget {
-  const _FilterChip({super.key, required this.label, required this.selected, required this.onTap});
+  const _FilterChip({
+    super.key,
+    required this.label,
+    required this.selected,
+    required this.onTap,
+    this.icon,
+  });
 
   final String label;
   final bool selected;
   final VoidCallback onTap;
+  final IconData? icon;
 
   @override
   Widget build(BuildContext context) {
@@ -512,12 +543,21 @@ final class _FilterChip extends StatelessWidget {
             borderRadius: BorderRadius.circular(999),
             border: Border.all(color: scheme.outlineVariant),
           ),
-          child: Text(
-            label,
-            style: Theme.of(context).textTheme.labelMedium?.copyWith(
-              color: selected ? scheme.onSurface : scheme.onSurfaceVariant,
-              fontWeight: selected ? FontWeight.w600 : FontWeight.w400,
-            ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (icon != null) ...[
+                Icon(icon, size: 12, color: scheme.onSurfaceVariant),
+                const SizedBox(width: 5),
+              ],
+              Text(
+                label,
+                style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                  color: selected ? scheme.onSurface : scheme.onSurfaceVariant,
+                  fontWeight: selected ? FontWeight.w600 : FontWeight.w400,
+                ),
+              ),
+            ],
           ),
         ),
       ),
@@ -530,11 +570,19 @@ final class _FilterChip extends StatelessWidget {
 // ---------------------------------------------------------------------------
 
 final class _Timeline extends StatelessWidget {
-  const _Timeline({required this.recordings, required this.status, required this.isToday});
+  const _Timeline({
+    required this.recordings,
+    required this.status,
+    required this.isToday,
+    required this.latestFirst,
+  });
 
   final List<Recording> recordings;
   final RecorderStatus status;
   final bool isToday;
+
+  /// true = 最近在前（默认）；false = 正序（早 → 晚）。
+  final bool latestFirst;
 
   @override
   Widget build(BuildContext context) {
@@ -565,7 +613,8 @@ final class _Timeline extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         if (live) ...[_LiveClip(startedAt: status.segmentStartedAt!), const SizedBox(height: 12)],
-        for (final recording in recordings) ...[
+        // 录制中的 LiveClip 永远置顶（进行中的事最要紧），排序只作用于已存片段。
+        for (final recording in latestFirst ? recordings.reversed : recordings) ...[
           ClipCard(recording: recording),
           const SizedBox(height: 12),
         ],

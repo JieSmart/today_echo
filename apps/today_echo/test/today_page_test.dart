@@ -56,7 +56,7 @@ void main() {
     expect(find.byKey(const Key('summary-today')), findsOneWidget);
   });
 
-  testWidgets('时间轴：按开始时间升序显示当天片段（ClipCard）', (tester) async {
+  testWidgets('时间轴：默认最近在前（倒序），点排序胶囊切回正序', (tester) async {
     _tallWindow(tester);
     final backend = DemoBackend();
     await _pump(tester, backend);
@@ -67,10 +67,17 @@ void main() {
     expect(find.textContaining('14:00 – 14:00'), findsOneWidget);
     expect(find.textContaining('16:00 – 16:02'), findsOneWidget);
 
-    // 升序：09:00 卡在 10:30 卡上方。
-    final firstTop = tester.getTopLeft(find.textContaining('09:00 – 09:03')).dy;
-    final secondTop = tester.getTopLeft(find.textContaining('10:30 – 10:31')).dy;
-    expect(firstTop, lessThan(secondTop));
+    double topOf(String s) => tester.getTopLeft(find.textContaining(s)).dy;
+
+    // 默认「最近在前」：16:00 卡在 10:30 卡上方，胶囊文案为「最近在前」。
+    expect(topOf('16:00 – 16:02'), lessThan(topOf('10:30 – 10:31')));
+    expect(find.text('最近在前'), findsOneWidget);
+
+    // 点排序胶囊 → 「最早在前」，恢复升序（09:00 卡在 10:30 卡上方）。
+    await tester.tap(find.byKey(const Key('toggle-order')));
+    await tester.pumpAndSettle();
+    expect(find.text('最早在前'), findsOneWidget);
+    expect(topOf('09:00 – 09:03'), lessThan(topOf('10:30 – 10:31')));
   });
 
   testWidgets('过滤胶囊：正事/待确认/最近删除只显示对应三分类的片段', (tester) async {
