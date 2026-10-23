@@ -232,7 +232,13 @@ final class _ClipCardState extends ConsumerState<ClipCard> {
                 ),
               ),
             // 说话人时间轴：一眼看出谁在整段的哪些位置发言、各说了多久。
-            SpeakerTimeline(utterances: transcript.utterances, total: recording.duration),
+            // 说话人进度带：点任意位置带定位跳进片段详情页，从该时刻开始播放。
+            SpeakerTimeline(
+              utterances: transcript.utterances,
+              total: recording.duration,
+              onSeek: (at) =>
+                  GoRouter.of(context).push('/segment/${recording.id}?t=${at.inMilliseconds}'),
+            ),
             const SizedBox(height: 10),
             for (final line in transcript.utterances)
               _TranscriptLine(line: line, startedAt: recording.startedAt),

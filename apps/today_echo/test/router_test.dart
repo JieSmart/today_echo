@@ -35,7 +35,10 @@ void main() {
   testWidgets('/segment/:id 带数字 t 参数可正常跳转', (tester) async {
     final router = await build(tester);
     unawaited(router.push('/segment/demo-20260101-090000-000?t=12500'));
-    await tester.pumpAndSettle();
+    // 带定位跳入会自动播放（demo 播放器起 100ms 周期计时器），
+    // 不能 pumpAndSettle，改固定帧推进。
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 200));
     // 详情页已入栈渲染：int.tryParse('12500') 成功，无未捕获异常。
     expect(tester.takeException(), isNull);
     expect(router.routerDelegate.currentConfiguration.isNotEmpty, isTrue);

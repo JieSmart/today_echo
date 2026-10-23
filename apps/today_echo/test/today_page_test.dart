@@ -8,8 +8,10 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'package:today_echo/services/triage_service.dart' show triageRetryExhaustedNote;
 import 'package:today_echo/ui/demo/demo.dart';
+import 'package:today_echo/ui/pages/segment/segment_detail_page.dart';
 import 'package:today_echo/ui/pages/today/today_page.dart';
 import 'package:today_echo/ui/providers/providers.dart';
+import 'package:today_echo/ui/widgets/speaker_timeline.dart';
 
 import 'helpers.dart';
 
@@ -78,6 +80,32 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('最早在前'), findsOneWidget);
     expect(topOf('09:00 – 09:03'), lessThan(topOf('10:30 – 10:31')));
+  });
+
+  testWidgets('进度带点选：带定位跳进片段详情页并自动播放', (tester) async {
+    _tallWindow(tester);
+    final players = <DemoAudioPlayback>[];
+    final backend = DemoBackend(
+      audioFactory: () {
+        final player = DemoAudioPlayback();
+        players.add(player);
+        return player;
+      },
+    );
+    await backend.settings.save(const AppSettings().copyWith(onboardingDone: true));
+    // 走完整路由（pumpApp）：点进度带要真实 push 到 /segment/:id?t=。
+    await pumpApp(tester, backend);
+
+    // 展开 09:00 的卡片（demo 当天唯一有文字稿的片段），点进度带中点。
+    await tester.tap(find.text('09:00 – 09:03'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byType(SpeakerTimeline));
+    // 自动播放起周期计时器，不能 pumpAndSettle。
+    await tester.pump(const Duration(milliseconds: 300));
+
+    expect(find.byType(SegmentDetailPage), findsOneWidget);
+    // 总长 3:12，中点 → 1:36。
+    expect(players.last.lastSeekedTo, const Duration(seconds: 96));
   });
 
   testWidgets('过滤胶囊：正事/待确认/最近删除只显示对应三分类的片段', (tester) async {

@@ -102,7 +102,10 @@ final class _SegmentDetailPageState extends ConsumerState<SegmentDetailPage> {
     await player.load(path);
     await player.setSpeed(_speed);
     if (widget.initialSeek > Duration.zero) {
+      // 带定位跳入（搜索命中 / 卡片进度带点选）即从该时刻开始播放——
+      // 用户点的是「从这里听」，不该再让他找一遍播放键。
       await player.seek(widget.initialSeek);
+      await player.play();
     }
     unawaited(old?.dispose());
     if (mounted) {
@@ -200,10 +203,11 @@ final class _SegmentDetailPageState extends ConsumerState<SegmentDetailPage> {
                       : Column(
                           crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [
-                            // 说话人时间轴：点色块直接跳到该句位置播放。
+                            // 说话人进度带：点 / 拖任意位置就地 seek，播放头跟随进度。
                             SpeakerTimeline(
                               utterances: transcript.utterances,
                               total: _recording?.duration ?? transcript.utterances.last.end,
+                              position: _position,
                               onSeek: _seekTo,
                             ),
                             const SizedBox(height: 12),
