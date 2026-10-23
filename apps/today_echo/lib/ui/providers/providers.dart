@@ -73,6 +73,27 @@ final audioPlaybackFactoryProvider = Provider<AudioPlaybackFactory>(
 // 派生状态 provider。
 // ---------------------------------------------------------------------------
 
+/// 当前正在卡内播放音频的片段 id（null = 没有卡在播）。
+///
+/// 卡片播放是就地、单实例语义：某张卡开始播时写入自己 id，其余卡监听到
+/// id 易主即自行暂停——同一时刻只有一张卡出声。
+final class NowPlayingCardId extends Notifier<String?> {
+  @override
+  String? build() => null;
+
+  /// 某张卡开始播放（写入自己 id，其余卡监听到易主即让位）。
+  void claim(String recordingId) => state = recordingId;
+
+  /// 播放结束 / 卡片销毁时清位（仍是自己持有才清，不误伤新主人）。
+  void releaseIf(String recordingId) {
+    if (state == recordingId) {
+      state = null;
+    }
+  }
+}
+
+final nowPlayingCardIdProvider = NotifierProvider<NowPlayingCardId, String?>(NowPlayingCardId.new);
+
 /// 录音状态流。
 final recorderStatusProvider = StreamProvider<RecorderStatus>(
   (ref) => ref.watch(recorderControllerProvider).status,

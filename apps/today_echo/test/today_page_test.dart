@@ -82,7 +82,7 @@ void main() {
     expect(topOf('09:00 – 09:03'), lessThan(topOf('10:30 – 10:31')));
   });
 
-  testWidgets('进度带点选：带定位跳进片段详情页并自动播放', (tester) async {
+  testWidgets('进度带点选：卡内就地播放，不跳页', (tester) async {
     _tallWindow(tester);
     final players = <DemoAudioPlayback>[];
     final backend = DemoBackend(
@@ -92,20 +92,77 @@ void main() {
         return player;
       },
     );
-    await backend.settings.save(const AppSettings().copyWith(onboardingDone: true));
-    // 走完整路由（pumpApp）：点进度带要真实 push 到 /segment/:id?t=。
-    await pumpApp(tester, backend);
+    await _pump(tester, backend);
 
     // 展开 09:00 的卡片（demo 当天唯一有文字稿的片段），点进度带中点。
     await tester.tap(find.text('09:00 – 09:03'));
     await tester.pumpAndSettle();
     await tester.tap(find.byType(SpeakerTimeline));
-    // 自动播放起周期计时器，不能 pumpAndSettle。
+    // 播放起周期计时器，不能 pumpAndSettle。
     await tester.pump(const Duration(milliseconds: 300));
 
-    expect(find.byType(SegmentDetailPage), findsOneWidget);
-    // 总长 3:12，中点 → 1:36。
-    expect(players.last.lastSeekedTo, const Duration(seconds: 96));
+    // 不跳页：仍在今天页，没有详情页。
+    expect(find.byType(SegmentDetailPage), findsNothing);
+    // 就地播：卡自己的播放器装载降噪音频、seek 到中点（总长 3:12 → 1:36）、
+    // 播放中（卡内小键翻转为暂停）。
+    expect(players, hasLength(1));
+    expect(players.single.lastLoadedPath, '/demo/demo-20260101-090000-000.denoised.wav');
+    expect(players.single.lastSeekedTo, const Duration(seconds: 96));
+    expect(find.byTooltip('暂停'), findsOneWidget);
+  });
+
+  testWidgets('两张卡互斥：播第二张时第一张自动暂停', (tester) async {
+    _tallWindow(tester);
+    final players = <DemoAudioPlayback>[];
+    final backend = DemoBackend(
+      audioFactory: () {
+        final player = DemoAudioPlayback();
+        players.add(player);
+        return player;
+      },
+    );
+    final today = DateTime.now();
+    final day = DateTime(today.year, today.month, today.day);
+    backend.recordings
+      ..put(_rec('dup-a', day, hour: 20, triage: TriageStatus.confirmed, title: '甲片段'))
+      ..put(_rec('dup-b', day, hour: 21, triage: TriageStatus.confirmed, title: '乙片段'));
+    backend.transcripts
+      ..put(
+        Transcript(
+          recordingId: 'dup-a',
+          utterances: const [
+            Utterance(start: Duration.zero, end: Duration(seconds: 10), speaker: 1, text: '甲在说话。'),
+          ],
+        ),
+      )
+      ..put(
+        Transcript(
+          recordingId: 'dup-b',
+          utterances: const [
+            Utterance(start: Duration.zero, end: Duration(seconds: 10), speaker: 1, text: '乙在说话。'),
+          ],
+        ),
+      );
+    await _pump(tester, backend);
+
+    // 默认最近在前：乙（21 点）在上。先播乙。
+    await tester.tap(find.text('乙片段'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byType(SpeakerTimeline).first);
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(find.byTooltip('暂停'), findsOneWidget);
+
+    // 再展开甲（20 点，在下方）并点它的进度带 → 乙自动让位。
+    await tester.tap(find.text('甲片段'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byType(SpeakerTimeline).last);
+    await tester.pump(const Duration(milliseconds: 300));
+
+    expect(players, hasLength(2));
+    expect(players[0].lastSeekedTo, const Duration(seconds: 60)); // 乙：2 分钟中点
+    expect(players[1].lastSeekedTo, const Duration(seconds: 60)); // 甲：2 分钟中点
+    // 同一时刻只有一张卡在播：页面上只有一枚「暂停」。
+    expect(find.byTooltip('暂停'), findsOneWidget);
   });
 
   testWidgets('过滤胶囊：正事/待确认/最近删除只显示对应三分类的片段', (tester) async {
