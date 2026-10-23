@@ -320,12 +320,12 @@ final class _ClipCardState extends ConsumerState<ClipCard> {
                 ),
               ),
             // 说话人进度带：点 / 拖任意位置就地在卡内播放，不跳页。
-            // 播放键常驻最前（未播过点它 = 从头播），键旁等宽数字给出
+            // 播放键常驻最前（未播过点它 = 从头播），带右端等宽数字给出
             // 当前进度 / 总时间（2026-10-23 用户走查）。
             Row(
               children: [
                 Padding(
-                  padding: const EdgeInsets.only(right: 8),
+                  padding: const EdgeInsets.only(right: 10),
                   // InkWell 需要 Material 祖先，没有就点击抛错/静默失效。
                   child: Material(
                     color: Colors.transparent,
@@ -353,8 +353,16 @@ final class _ClipCardState extends ConsumerState<ClipCard> {
                     ),
                   ),
                 ),
+                Expanded(
+                  child: SpeakerTimeline(
+                    utterances: transcript.utterances,
+                    total: recording.duration,
+                    position: _player == null ? null : _position,
+                    onSeek: _playFrom,
+                  ),
+                ),
                 Padding(
-                  padding: const EdgeInsets.only(right: 10),
+                  padding: const EdgeInsets.only(left: 10),
                   child: Text(
                     '${formatDuration(_position)} / ${formatDuration(recording.duration)}',
                     style: text.labelSmall?.copyWith(
@@ -362,14 +370,6 @@ final class _ClipCardState extends ConsumerState<ClipCard> {
                       fontFamily: EchoFonts.mono,
                       fontFeatures: const [FontFeature.tabularFigures()],
                     ),
-                  ),
-                ),
-                Expanded(
-                  child: SpeakerTimeline(
-                    utterances: transcript.utterances,
-                    total: recording.duration,
-                    position: _player == null ? null : _position,
-                    onSeek: _playFrom,
                   ),
                 ),
               ],
