@@ -438,6 +438,8 @@
     "todayFilterOk": "正事",
     "todayFilterPending": "待确认",
     "todayFilterTrash": "最近删除",
+    "todayOrderLatest": "最近在前",
+    "todayOrderEarliest": "最早在前",
     "todaySummaryButton": "总结今天（{count} 段）",
     "@todaySummaryButton": {
         "placeholders": {

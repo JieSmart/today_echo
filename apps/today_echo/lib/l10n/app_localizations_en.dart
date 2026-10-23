@@ -759,6 +759,12 @@ class AppLocalizationsEn extends AppLocalizations {
   String get todayFilterTrash => 'Recently deleted';
 
   @override
+  String get todayOrderLatest => 'Latest first';
+
+  @override
+  String get todayOrderEarliest => 'Earliest first';
+
+  @override
   String todaySummaryButton(int count) {
     return 'Summarize today ($count)';
   }

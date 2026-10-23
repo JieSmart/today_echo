@@ -416,6 +416,8 @@
     "todayFilterOk": "Work",
     "todayFilterPending": "To confirm",
     "todayFilterTrash": "Recently deleted",
+    "todayOrderLatest": "Latest first",
+    "todayOrderEarliest": "Earliest first",
     "todaySummaryButton": "Summarize today ({count})",
     "todaySummaryButtonNoCount": "Summarize today",
     "viewDaySummary": "View this day's summary",

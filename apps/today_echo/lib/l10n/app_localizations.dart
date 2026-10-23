@@ -1455,6 +1455,18 @@ abstract class AppLocalizations {
   /// **'最近删除'**
   String get todayFilterTrash;
 
+  /// No description provided for @todayOrderLatest.
+  ///
+  /// In zh, this message translates to:
+  /// **'最近在前'**
+  String get todayOrderLatest;
+
+  /// No description provided for @todayOrderEarliest.
+  ///
+  /// In zh, this message translates to:
+  /// **'最早在前'**
+  String get todayOrderEarliest;
+
   /// No description provided for @todaySummaryButton.
   ///
   /// In zh, this message translates to:
