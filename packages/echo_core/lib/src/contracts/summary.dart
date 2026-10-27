@@ -74,5 +74,8 @@ abstract interface class SecretStore {
 /// [SecretStore] 中使用的键名。
 abstract final class SecretKeys {
   static const llmApiKey = 'llm.api_key';
+
+  /// 远程 ASR 服务的可选鉴权 key（服务端当前不校验，预留收紧时使用）。
+  static const asrApiKey = 'asr.api_key';
   static const feishuAppSecret = 'feishu.app_secret';
 }

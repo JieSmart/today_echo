@@ -112,6 +112,9 @@ abstract final class ConfigKeys {
   /// 大模型 API Key（对应 `SecretKeys.llmApiKey`）。
   static const llmApiKey = '${secretPrefix}llm.api_key';
 
+  /// 远程 ASR 可选鉴权 Key（对应 `SecretKeys.asrApiKey`）。
+  static const asrApiKey = '${secretPrefix}asr.api_key';
+
   /// 飞书应用密钥（对应 `SecretKeys.feishuAppSecret`）。
   static const feishuAppSecret = '${secretPrefix}feishu.app_secret';
 }

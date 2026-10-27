@@ -4,7 +4,7 @@
 今日回响的语音层：基于 [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) 的
 **人声检测（Silero VAD）、离线转写（Paraformer / SenseVoice / Qwen3-ASR 三档）、
 说话人分离（pyannote + CAM++ / ERes2NetV2）、降噪（GTCRN）与模型下载管理**。
-全部推理在本地完成，音频不出设备。
+降噪、说话人分离与实时字幕全部本地推理；正式转写优先走用户自部署的远程 ASR 服务（`RemoteTranscriber`），失败回退本地三档。
 
 实现 `echo_core` 的语音契约（`VoiceDetector`、`Transcriber`、`Diarizer`、
 `Denoiser`、`ModelManager`）。

@@ -16,11 +16,15 @@ final class TieredSpeechEngines {
     required this.modelsRoot,
     required this.loadTier,
     required this.loadSettings,
+    this.loadSecret,
   });
 
   final String modelsRoot;
   final TierLoader loadTier;
   final Future<AppSettings> Function() loadSettings;
+
+  /// 密钥读取（SecretStore.read）；远程转写的可选鉴权 key 走这里。
+  final Future<String?> Function(String key)? loadSecret;
 
   Future<SpeechModelPaths> _paths() async {
     final tier = await loadTier();
@@ -53,6 +57,24 @@ final class _DynamicTranscriber implements Transcriber {
 
   @override
   Future<List<Utterance>> transcribe(String wavPath) async {
+    // 远程优先：开启且配置了端点就先上传给用户自部署的 ASR 服务，
+    // 失败（断网/服务挂了/返回异常）记日志后回退本机模型，不阻塞后处理。
+    final settings = await _e.loadSettings();
+    final baseUrl = settings.asrBaseUrl.trim();
+    if (settings.asrRemoteEnabled && baseUrl.isNotEmpty) {
+      try {
+        final secret = _e.loadSecret;
+        final apiKey = secret == null ? null : await secret(SecretKeys.asrApiKey);
+        echoLog('语音', '转写使用远程 ASR（$baseUrl）');
+        return await RemoteTranscriber(
+          baseUrl: baseUrl,
+          apiKey: apiKey?.isEmpty ?? true ? null : apiKey,
+        ).transcribe(wavPath);
+      } catch (e) {
+        echoLog('语音', '远程转写失败，回退本机模型：$e');
+      }
+    }
+
     final paths = await _e._paths();
     echoLog('语音', '转写使用 ${paths.tier.name} 档模型');
     final glossary = paths.tier == ModelTier.high

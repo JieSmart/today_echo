@@ -514,6 +514,32 @@ final class _SettingsFormState extends ConsumerState<_SettingsForm> {
       ],
     );
 
+    final asrGroup = _SettingsSection(
+      title: l10n.sectionAsrRemote,
+      children: [
+        _SettingsRow(
+          title: l10n.asrRemoteEnabled,
+          desc: l10n.asrRemoteDesc,
+          trailing: _EchoSwitch(
+            switchKey: const Key('asr-remote-enabled'),
+            value: settings.asrRemoteEnabled,
+            onChanged: (v) => _saveAndNotify((s) => s.copyWith(asrRemoteEnabled: v)),
+          ),
+        ),
+        _SettingsRow(
+          isLast: true,
+          title: l10n.asrBaseUrl,
+          desc: l10n.asrBaseUrlDesc,
+          trailing: _InlineTextField(
+            textFieldKey: const Key('asr-base-url'),
+            label: l10n.asrBaseUrl,
+            initialValue: settings.asrBaseUrl,
+            onSubmit: (v) => _save((s) => s.copyWith(asrBaseUrl: v.trim())),
+          ),
+        ),
+      ],
+    );
+
     final feishuGroup = _SettingsSection(
       title: l10n.sectionFeishu,
       children: [
@@ -773,7 +799,7 @@ final class _SettingsFormState extends ConsumerState<_SettingsForm> {
       padding: EdgeInsets.zero,
       children: [
         _SettingsColumns(
-          left: [recordingGroup, summaryGroup, glossaryGroup, llmGroup],
+          left: [recordingGroup, summaryGroup, glossaryGroup, llmGroup, asrGroup],
           right: [feishuGroup, storageGroup, modelGroup, appearanceGroup, languageGroup],
         ),
         // 隐私说明通栏：隐私流向图三节点横排需要整行宽度，放进半列只能纵向

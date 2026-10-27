@@ -259,6 +259,21 @@ class AppLocalizationsZh extends AppLocalizations {
   String get llmApiKey => 'API Key';
 
   @override
+  String get sectionAsrRemote => '远程转写';
+
+  @override
+  String get asrRemoteEnabled => '启用远程转写';
+
+  @override
+  String get asrRemoteDesc => '录音的正式转写优先发给远程 Qwen3-ASR 服务，失败自动回退本机模型；开启后音频会上传到下面的地址。';
+
+  @override
+  String get asrBaseUrl => '服务地址';
+
+  @override
+  String get asrBaseUrlDesc => 'Qwen3-ASR 服务根地址，转写接口为 服务地址 + /v1/asr';
+
+  @override
   String get save => '保存';
 
   @override
@@ -315,7 +330,7 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
-  String get privacyNote => '录音仅保存在本机；只有文字稿会被发送给你配置的大模型。';
+  String get privacyNote => '录音保存在本机；正式转写默认发给你自部署的识别服务（可在设置关闭），判定与总结只发送文字。';
 
   @override
   String get settingsSaved => '已保存';
@@ -357,7 +372,8 @@ class AppLocalizationsZh extends AppLocalizations {
   String get onboardingModelTitle => '下载模型';
 
   @override
-  String get onboardingModelBody => '语音识别、说话人分离与降噪都在本机离线完成，首次使用需要下载模型包。';
+  String get onboardingModelBody =>
+      '人声检测、实时字幕、说话人分离与降噪都在本机离线完成；正式转写优先使用你自部署的远程服务，失败自动回退本机。首次使用需要下载模型包。';
 
   @override
   String get onboardingModelReady => '模型已就绪';
@@ -958,14 +974,14 @@ class AppLocalizationsZh extends AppLocalizations {
   String get privacyFlowLocalTitle => '本机';
 
   @override
-  String get privacyFlowAudioOnlyHere => '音频只到这里';
+  String get privacyFlowAudioOnlyHere => '音频不出第三方';
 
   @override
   String get privacyFlowLocalDesc =>
-      '降噪 → 实时转写 → 区分说话人，全部在本机完成（降噪在片段录完后进行）。音频文件永远保存在本机，到期自动清理；判定与总结只发送文字。';
+      '降噪 → 实时转写 → 区分说话人，全部在本机完成（降噪在片段录完后进行）。正式转写默认发送到你自部署的识别服务、失败回退本机模型；音频文件保存在本机、到期自动清理；判定与总结只发送文字。';
 
   @override
-  String get privacyFlowLocalDescCompact => '降噪 · 转写 · 区分说话人，全部在这台设备上完成；判定与总结只发送文字';
+  String get privacyFlowLocalDescCompact => '降噪 · 实时转写 · 区分说话人在本机完成；正式转写发你的自部署服务，判定与总结只发送文字';
 
   @override
   String get privacyFlowOnlyText => '仅文字';
@@ -1006,7 +1022,7 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
-  String get sidebarPrivacyNote => '录音与转写都在本机完成，音频永不离开这台设备。';
+  String get sidebarPrivacyNote => '降噪与说话人分离在本机完成；正式转写默认发你自部署的服务，不出第三方。';
 
   @override
   String get searchTryLabel => '试一试：';

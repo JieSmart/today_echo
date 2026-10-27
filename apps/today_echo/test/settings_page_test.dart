@@ -180,7 +180,7 @@ void main() {
 
     expect(find.byKey(const Key('privacy-flow')), findsOneWidget);
     expect(find.byIcon(LucideIcons.arrowDown), findsWidgets);
-    expect(find.textContaining('全部在这台设备上完成'), findsOneWidget);
+    expect(find.textContaining('在本机完成'), findsOneWidget);
     expect(
       find.byWidgetPredicate(
         (w) => w is SingleChildScrollView && w.scrollDirection == Axis.horizontal,
