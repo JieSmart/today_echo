@@ -9,7 +9,7 @@
 | `packages/echo_speech` | sherpa-onnx：Silero VAD、三档转写（SenseVoice / Paraformer small / Qwen3-ASR 0.6B；转写与声纹前做电平归一化，见下方「语音链路备注」）、流式实时转写（`SherpaLiveTranscriber`，录制中实时字幕）、说话人分离（pyannote 分段 + CAMPPlus/eres2netv2 声纹）、GTCRN 降噪、模型清单与下载（GitHub / hf-mirror，可续传；档位下载清单 `manifestFor` 按磁盘现状标注，与 `install` 首快照共用构造，Demo 仿实现同口径） | echo_core |
 | `packages/echo_data` | drift + SQLite：录音、文字稿（FTS5 trigram 检索）、总结、设置；全部配置（含密钥）存 `app_config` 键值表；磁盘清理 | echo_core |
 | `packages/echo_summary` | 大模型总结与任务意义判定（Claude 协议 / Anthropic Messages API 兼容，SSE 流式请求与事件流解析，见下方「大模型请求备注」）、飞书云文档 + 消息（只发文字） | echo_core |
-| `packages/echo_platform` | 原生插件：macOS 阻止系统空闲休眠（IOPMAssertion）、开机自启（SMAppService） | echo_core |
+| `packages/echo_platform` | 原生插件：macOS 阻止系统空闲休眠（IOPMAssertion）、开机自启（SMAppService）、安全作用域 bookmark 创建/解析（`saveSecurityBookmark` / `resolveSecurityBookmark`，macOS 沙盒下用户自选目录的持久访问权，见「数据存储位置备注」） | echo_core |
 | `packages/echo_acceptance` | 端到端验收测试：真实组件（VAD/降噪/转写/分离/drift/总结生成器）拼成流水线，以 WAV 文件喂入自动验证产品需求 | echo_audio、echo_core、echo_data、echo_speech、echo_summary |
 | `apps/today_echo` | Android + macOS App：界面、后台录音服务、依赖装配（实时字幕行在 Android 侧经 isolate 协议转发，见下方备注） | 以上全部 |
 
@@ -23,7 +23,9 @@
 `<dataRoot>/state.json`、`.first_launch_done` 与系统钥匙串条目由 app 层的
 `LegacyConfigImporter` 在启动装配时一次性迁移并清理（迁移完成后写
 `flags.configMigrated=true`，不再触碰旧载体）。新增配置一律用 `ConfigKeys` 常量，
-不再引入新的小文件或系统安全存储依赖。
+不再引入新的小文件或系统安全存储依赖（唯一例外是数据根指针 `data-root.json`——
+它是装配期引导信息而非应用配置，必须放在数据根之外才能在被换掉后仍可读，
+见下方「数据存储位置备注」）。
 
 ## 规则
 
@@ -36,6 +38,28 @@
 - 本机工具链（2026-10-19 主开发机复核）：stable `Flutter` 3.47.7 在 PATH（version-fox 管理）；windowing 构建轨道用 `~/development/flutter_main`（见「多窗口备注」）；`Xcode.app` 与 CocoaPods 1.16.2 已安装；`pubspec.yaml` 的 `dependency_overrides` 指向的 `~/development/patches/nativeapi` 本机存在。`pub get` / `analyze` / `test` / `build macos` 均可本机直接执行。
 - 不提交模型文件、录音文件和生成目录。
 - 项目文档在 `docs/`：PRODUCT.md（产品事实）、DESIGN.md（视觉设计）、CONTRIBUTING.md（本文件，开发约定）；面向 AI agent 的流程铁律与陷阱清单在根目录 `AGENTS.md`，常用子 agent 定义在 `.zcode/agents/`。
+
+### 数据存储位置（macOS）备注 —— `feat/storage-path`
+
+- **数据根指针 `data-root.json`**（echo_data 的 `DataRootPointer`）：固定放在
+  application support 目录（数据根之外），内容 `{"path", "bookmark"}`；读取一律
+  容错——文件缺失、JSON 损坏、path 为空、指向目录已不存在都返回 null（视为
+  「使用默认位置」），绝不让坏指针阻断启动。`app_bootstrap` 的数据根解析优先级：
+  测试注入 override > 指针 > 默认 `EchoPaths.resolve()`。
+- **macOS 沙盒授权**：选目录走 `file_selector`（apps/today_echo 新依赖，
+  NSOpenPanel / powerbox），`Release.entitlements` 加
+  `com.apple.security.files.user-selected.read-write`（Debug 构建不沙箱，无需此
+  entitlement）；持久访问权经 echo_platform 的 `saveSecurityBookmark` /
+  `resolveSecurityBookmark` 通道存进指针的 bookmark 字段，启动时先解析 bookmark
+  恢复访问权，失败降级为路径直读。
+- **目标路径校验在 service 层**（`StorageLocationService`，UI 不重复实现）：与
+  当前数据根相同 / 包含它 / 在它内部一律拒绝（目标在当前根内部会让复制自嵌套
+  直到写爆磁盘，必须挡在复制之前），另有可写探测（落临时文件并删除）与目标卷
+  剩余空间 ≥ 现数据根占用（`du` 语义递归求和；空间查不到时按「不确定」放行，
+  可写已验证且复制中途失败不破坏旧数据）。
+- **迁移失败语义**：指针只在复制与校验全部成功后写；失败（复制 / 校验 / 写指针）
+  指针未写、旧数据绝不删，重启后仍用原位置。复制跑在后台 isolate（1 MB 块读写、
+  每 4 MB 上报进度），迁移前先停录音、关 drift 库。
 
 ### 控制台日志约定
 
