@@ -8,6 +8,7 @@ library;
 
 import 'dart:async';
 
+import 'package:echo_core/echo_core.dart';
 import 'package:file_selector/file_selector.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -43,7 +44,7 @@ final class _StoragePathRowState extends ConsumerState<StoragePathRow> {
     final l10n = AppLocalizations.of(context)!;
     try {
       final selected = await getDirectoryPath();
-      if (!mounted || selected == null || selected == service.currentRootPath) {
+      if (!mounted || selected == null) {
         return;
       }
       final check = await service.validate(selected);
@@ -55,9 +56,15 @@ final class _StoragePathRowState extends ConsumerState<StoragePathRow> {
           _showInfoSnackBar(messenger, l10n.storageTargetNotWritable);
         case StorageTargetInsufficientSpace():
           _showInfoSnackBar(messenger, l10n.storageTargetNotEnoughSpace);
+        case StorageTargetInvalid():
+          _showInfoSnackBar(messenger, l10n.storageTargetInvalid);
         case StorageTargetOk():
           await _confirm(service, selected);
       }
+    } catch (error, stackTrace) {
+      // 选目录插件异常 / 写指针失败等：兜底提示，不让异常悬空。
+      echoLogError('后台错误', '更改存储位置失败', error, stackTrace);
+      _showInfoSnackBar(messenger, l10n.storageChangeFailed);
     } finally {
       if (mounted) {
         setState(() => _busy = false);
