@@ -7,6 +7,7 @@ library;
 
 export 'src/asr/level_normalizer.dart';
 export 'src/asr/live_transcriber.dart';
+export 'src/asr/remote_transcriber.dart';
 export 'src/asr/result_text.dart';
 export 'src/asr/tiered_transcriber.dart';
 export 'src/asr/traditional_to_simplified.dart';

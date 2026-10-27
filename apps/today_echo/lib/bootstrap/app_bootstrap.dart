@@ -221,6 +221,7 @@ final class AppBootstrap {
       modelsRoot: paths.models.path,
       loadTier: modelManager.installedTier,
       loadSettings: settingsLoader,
+      loadSecret: secrets.read,
     );
     final processor = PostProcessor(
       recordings: recordings,

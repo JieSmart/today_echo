@@ -495,7 +495,7 @@ void main() {
     await _pump(tester, backend);
 
     expect(find.textContaining('点击卡片展开文字稿'), findsOneWidget);
-    expect(find.text('录音仅保存在本机；只有文字稿会被发送给你配置的大模型。'), findsOneWidget);
+    expect(find.text('录音保存在本机；正式转写默认发给你自部署的识别服务（可在设置关闭），判定与总结只发送文字。'), findsOneWidget);
   });
 
   testWidgets('正在录制：实时转写行只显示最近 6 行', (tester) async {

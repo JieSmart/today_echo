@@ -555,6 +555,36 @@ abstract class AppLocalizations {
   /// **'API Key'**
   String get llmApiKey;
 
+  /// No description provided for @sectionAsrRemote.
+  ///
+  /// In zh, this message translates to:
+  /// **'远程转写'**
+  String get sectionAsrRemote;
+
+  /// No description provided for @asrRemoteEnabled.
+  ///
+  /// In zh, this message translates to:
+  /// **'启用远程转写'**
+  String get asrRemoteEnabled;
+
+  /// No description provided for @asrRemoteDesc.
+  ///
+  /// In zh, this message translates to:
+  /// **'录音的正式转写优先发给远程 Qwen3-ASR 服务，失败自动回退本机模型；开启后音频会上传到下面的地址。'**
+  String get asrRemoteDesc;
+
+  /// No description provided for @asrBaseUrl.
+  ///
+  /// In zh, this message translates to:
+  /// **'服务地址'**
+  String get asrBaseUrl;
+
+  /// No description provided for @asrBaseUrlDesc.
+  ///
+  /// In zh, this message translates to:
+  /// **'Qwen3-ASR 服务根地址，转写接口为 服务地址 + /v1/asr'**
+  String get asrBaseUrlDesc;
+
   /// No description provided for @save.
   ///
   /// In zh, this message translates to:
@@ -666,7 +696,7 @@ abstract class AppLocalizations {
   /// No description provided for @privacyNote.
   ///
   /// In zh, this message translates to:
-  /// **'录音仅保存在本机；只有文字稿会被发送给你配置的大模型。'**
+  /// **'录音保存在本机；正式转写默认发给你自部署的识别服务（可在设置关闭），判定与总结只发送文字。'**
   String get privacyNote;
 
   /// No description provided for @settingsSaved.
@@ -750,7 +780,7 @@ abstract class AppLocalizations {
   /// No description provided for @onboardingModelBody.
   ///
   /// In zh, this message translates to:
-  /// **'语音识别、说话人分离与降噪都在本机离线完成，首次使用需要下载模型包。'**
+  /// **'人声检测、实时字幕、说话人分离与降噪都在本机离线完成；正式转写优先使用你自部署的远程服务，失败自动回退本机。首次使用需要下载模型包。'**
   String get onboardingModelBody;
 
   /// No description provided for @onboardingModelReady.
@@ -1836,19 +1866,19 @@ abstract class AppLocalizations {
   /// No description provided for @privacyFlowAudioOnlyHere.
   ///
   /// In zh, this message translates to:
-  /// **'音频只到这里'**
+  /// **'音频不出第三方'**
   String get privacyFlowAudioOnlyHere;
 
   /// No description provided for @privacyFlowLocalDesc.
   ///
   /// In zh, this message translates to:
-  /// **'降噪 → 实时转写 → 区分说话人，全部在本机完成（降噪在片段录完后进行）。音频文件永远保存在本机，到期自动清理；判定与总结只发送文字。'**
+  /// **'降噪 → 实时转写 → 区分说话人，全部在本机完成（降噪在片段录完后进行）。正式转写默认发送到你自部署的识别服务、失败回退本机模型；音频文件保存在本机、到期自动清理；判定与总结只发送文字。'**
   String get privacyFlowLocalDesc;
 
   /// No description provided for @privacyFlowLocalDescCompact.
   ///
   /// In zh, this message translates to:
-  /// **'降噪 · 转写 · 区分说话人，全部在这台设备上完成；判定与总结只发送文字'**
+  /// **'降噪 · 实时转写 · 区分说话人在本机完成；正式转写发你的自部署服务，判定与总结只发送文字'**
   String get privacyFlowLocalDescCompact;
 
   /// No description provided for @privacyFlowOnlyText.
@@ -1920,7 +1950,7 @@ abstract class AppLocalizations {
   /// No description provided for @sidebarPrivacyNote.
   ///
   /// In zh, this message translates to:
-  /// **'录音与转写都在本机完成，音频永不离开这台设备。'**
+  /// **'降噪与说话人分离在本机完成；正式转写默认发你自部署的服务，不出第三方。'**
   String get sidebarPrivacyNote;
 
   /// No description provided for @searchTryLabel.

@@ -262,6 +262,22 @@ class AppLocalizationsEn extends AppLocalizations {
   String get llmApiKey => 'API Key';
 
   @override
+  String get sectionAsrRemote => 'Remote Transcription';
+
+  @override
+  String get asrRemoteEnabled => 'Enable remote transcription';
+
+  @override
+  String get asrRemoteDesc =>
+      'Finished recordings are transcribed by your self-hosted Qwen3-ASR service first, falling back to on-device models on failure; audio is uploaded to the address below while enabled.';
+
+  @override
+  String get asrBaseUrl => 'Base URL';
+
+  @override
+  String get asrBaseUrlDesc => 'Root URL of your Qwen3-ASR service (endpoint: base URL + /v1/asr)';
+
+  @override
   String get save => 'Save';
 
   @override
@@ -320,7 +336,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get privacyNote =>
-      'Recordings stay on this device. Only transcripts are sent to the LLM you configure.';
+      'Recordings stay on this device. Final transcription goes to your self-hosted service by default (toggle in Settings); classification and summary send text only.';
 
   @override
   String get settingsSaved => 'Saved';
@@ -365,7 +381,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get onboardingModelBody =>
-      'Speech recognition, speaker diarization and denoising all run offline on this device. Model packages are downloaded on first use.';
+      'Voice detection, live captions, speaker separation and denoising all run offline on this device; final transcription prefers your self-hosted service and falls back to on-device models. Model packages are downloaded on first use.';
 
   @override
   String get onboardingModelReady => 'Models ready';
@@ -980,15 +996,15 @@ class AppLocalizationsEn extends AppLocalizations {
   String get privacyFlowLocalTitle => 'On this device';
 
   @override
-  String get privacyFlowAudioOnlyHere => 'Audio never leaves here';
+  String get privacyFlowAudioOnlyHere => 'No third-party audio';
 
   @override
   String get privacyFlowLocalDesc =>
-      'Denoise → live transcription → speaker separation, all on this device (denoising runs after each clip ends). Audio never leaves it and expires automatically; classification and summary send text only.';
+      'Denoise → live transcription → speaker separation, all on this device (denoising runs after each clip ends). Final transcription goes to your self-hosted service by default and falls back to on-device models; audio is kept on this device and expires automatically; classification and summary send text only.';
 
   @override
   String get privacyFlowLocalDescCompact =>
-      'Denoise, transcribe and separate speakers on this device; classification and summary send text only';
+      'Denoise, live-transcribe and separate speakers on this device; final transcription goes to your self-hosted service; classification and summary send text only';
 
   @override
   String get privacyFlowOnlyText => 'Text only';
@@ -1032,7 +1048,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get sidebarPrivacyNote =>
-      'Recording and transcription happen on this device; audio never leaves it.';
+      'Denoising and speaker separation happen on this device; final transcription goes to your self-hosted service — never a third party.';
 
   @override
   String get searchTryLabel => 'Try:';

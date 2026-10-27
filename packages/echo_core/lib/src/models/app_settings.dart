@@ -32,6 +32,8 @@ final class AppSettings {
     this.glossary = const [],
     this.llmBaseUrl = 'https://api.example.com/v1',
     this.llmModel = 'glm-4.7',
+    this.asrRemoteEnabled = true,
+    this.asrBaseUrl = 'https://asr.example.com',
     this.feishuEnabled = false,
     this.feishuAppId = '',
     this.feishuReceiveId = '',
@@ -68,6 +70,15 @@ final class AppSettings {
   final String llmBaseUrl;
 
   final String llmModel;
+
+  /// 录音片段的正式转写是否优先走远程 ASR 服务（用户自部署的 Qwen3-ASR）。
+  ///
+  /// 默认开启：音频会上传到 [asrBaseUrl] 指向的用户自有端点；请求失败自动
+  /// 回退本机模型。关闭后完全本机转写，音频不出设备。
+  final bool asrRemoteEnabled;
+
+  /// 远程 ASR 服务的根地址（请求发到 `{baseUrl}/v1/asr`）；API key 存 SecretStore。
+  final String asrBaseUrl;
 
   /// 是否把每日总结推送到飞书（App Secret 存 SecretStore）。
   final bool feishuEnabled;
@@ -116,6 +127,8 @@ final class AppSettings {
     List<String>? glossary,
     String? llmBaseUrl,
     String? llmModel,
+    bool? asrRemoteEnabled,
+    String? asrBaseUrl,
     bool? feishuEnabled,
     String? feishuAppId,
     String? feishuReceiveId,
@@ -137,6 +150,8 @@ final class AppSettings {
     glossary: glossary ?? this.glossary,
     llmBaseUrl: llmBaseUrl ?? this.llmBaseUrl,
     llmModel: llmModel ?? this.llmModel,
+    asrRemoteEnabled: asrRemoteEnabled ?? this.asrRemoteEnabled,
+    asrBaseUrl: asrBaseUrl ?? this.asrBaseUrl,
     feishuEnabled: feishuEnabled ?? this.feishuEnabled,
     feishuAppId: feishuAppId ?? this.feishuAppId,
     feishuReceiveId: feishuReceiveId ?? this.feishuReceiveId,
@@ -169,6 +184,8 @@ final class AppSettings {
           : d.glossary,
       llmBaseUrl: pick('llmBaseUrl', d.llmBaseUrl),
       llmModel: pick('llmModel', d.llmModel),
+      asrRemoteEnabled: pick('asrRemoteEnabled', d.asrRemoteEnabled),
+      asrBaseUrl: pick('asrBaseUrl', d.asrBaseUrl),
       feishuEnabled: pick('feishuEnabled', d.feishuEnabled),
       feishuAppId: pick('feishuAppId', d.feishuAppId),
       feishuReceiveId: pick('feishuReceiveId', d.feishuReceiveId),
@@ -193,6 +210,8 @@ final class AppSettings {
     'glossary': glossary,
     'llmBaseUrl': llmBaseUrl,
     'llmModel': llmModel,
+    'asrRemoteEnabled': asrRemoteEnabled,
+    'asrBaseUrl': asrBaseUrl,
     'feishuEnabled': feishuEnabled,
     'feishuAppId': feishuAppId,
     'feishuReceiveId': feishuReceiveId,
@@ -217,6 +236,8 @@ final class AppSettings {
       other.summaryMinute == summaryMinute &&
       other.llmBaseUrl == llmBaseUrl &&
       other.llmModel == llmModel &&
+      other.asrRemoteEnabled == asrRemoteEnabled &&
+      other.asrBaseUrl == asrBaseUrl &&
       other.feishuEnabled == feishuEnabled &&
       other.feishuAppId == feishuAppId &&
       other.feishuReceiveId == feishuReceiveId &&
@@ -241,6 +262,8 @@ final class AppSettings {
     Object.hashAll(glossary),
     llmBaseUrl,
     llmModel,
+    asrRemoteEnabled,
+    asrBaseUrl,
     feishuEnabled,
     feishuAppId,
     feishuReceiveId,

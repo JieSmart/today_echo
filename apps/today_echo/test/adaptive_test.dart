@@ -33,7 +33,7 @@ void main() {
     expect(find.byKey(const Key('side-nav-搜索')), findsOneWidget);
     expect(find.byKey(const Key('side-nav-设置')), findsOneWidget);
     // 底部常驻隐私注记。
-    expect(find.text('录音与转写都在本机完成，音频永不离开这台设备。'), findsOneWidget);
+    expect(find.text('降噪与说话人分离在本机完成；正式转写默认发你自部署的服务，不出第三方。'), findsOneWidget);
     // 侧栏行可点击切换页面。
     await tester.tap(find.byKey(const Key('side-nav-设置')));
     await tester.pumpAndSettle();
