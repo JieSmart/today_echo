@@ -4,8 +4,8 @@
 /// - 校验：目标可写（落临时文件）且目标卷剩余空间 ≥ 现数据根占用（模型
 ///   目录可能上 GB，用 `du` 语义递归求和）；
 /// - 迁移：停录音 → 关数据库 → 后台 isolate 递归复制整根（带进度回调，
-///   主 isolate 不卡）→ 校验（文件数与 db 文件大小一致）→ 写指针（含
-///   macOS 沙盒 bookmark）；
+///   主 isolate 不卡）→ 校验（整树总字节数与 db 文件大小一致）→ 写指针
+///   （含 macOS 沙盒 bookmark）；
 /// - 仅切换：只写指针不迁移（用户接受空数据根起跑）。
 ///
 /// 安全底线：指针只在复制与校验全部成功后写；失败绝不删旧数据。数据库
@@ -32,6 +32,15 @@ final class StorageTargetOk extends StorageTargetCheck {
 
   /// 现数据根占用（递归）。
   final int currentBytes;
+}
+
+/// 目标路径与当前数据根关系非法：与当前根相同、包含当前根、或在当前根
+/// 内部（后者复制时会自嵌套直到写爆磁盘，必须挡在复制之前）。
+final class StorageTargetInvalid extends StorageTargetCheck {
+  const StorageTargetInvalid({required this.reason});
+
+  /// 人类可读的拒绝原因（UI 显示固定文案，此字段供日志与测试）。
+  final String reason;
 }
 
 /// 目标路径不可写（落临时文件失败）。
@@ -93,8 +102,33 @@ final class StorageLocationService {
     return Isolate.run(() => _treeSizeSync(Directory(sourcePath)));
   }
 
-  /// 校验目标路径：可写（落临时文件并删除）、目标卷剩余空间 ≥ 现数据根占用。
+  /// 目标路径与当前数据根的非法关系描述；合法返回 null。
+  ///
+  /// 三种非法关系：target 与 current 相同；target 包含 current（把数据根
+  /// 搬进自己的父树）；target 在 current 内部（复制自嵌套直到写爆磁盘）。
+  /// 先 normalize 再比较（`/a/b/.`、尾斜杠、相对段都归一）。
+  String? _pathRelationProblem(String targetPath) {
+    final current = p.normalize(_currentRoot.path);
+    final target = p.normalize(targetPath);
+    if (p.equals(current, target)) {
+      return '目标路径与当前数据目录相同';
+    }
+    if (p.isWithin(target, current)) {
+      return '目标路径包含当前数据目录';
+    }
+    if (p.isWithin(current, target)) {
+      return '目标路径在当前数据目录内部';
+    }
+    return null;
+  }
+
+  /// 校验目标路径：路径关系合法、可写（落临时文件并删除）、目标卷剩余
+  /// 空间 ≥ 现数据根占用。
   Future<StorageTargetCheck> validate(String targetPath) async {
+    final problem = _pathRelationProblem(targetPath);
+    if (problem != null) {
+      return StorageTargetInvalid(reason: problem);
+    }
     try {
       final probe = File(_probePath(targetPath));
       await probe.parent.create(recursive: true);
@@ -122,30 +156,45 @@ final class StorageLocationService {
   /// 完整迁移：停录音 → 关数据库 → 复制整根（进度回调：已复制/总字节）→
   /// 校验 → 写指针（含 bookmark）。
   ///
-  /// 失败抛 [StorageMigrationException]；指针只在成功后写，旧数据绝不删。
+  /// 失败抛 [StorageMigrationException]（含目标路径非法与写指针失败）；
+  /// 指针只在成功后写，旧数据绝不删。
   Future<void> migrate({
     required String targetPath,
     void Function(int copiedBytes, int totalBytes)? onProgress,
   }) async {
+    // 硬校验路径关系（防御纵深，不依赖 UI 层）：子目录目标会让 _copyTree
+    // 把 target 内容再复制进 target 内部无限递归。
+    final problem = _pathRelationProblem(targetPath);
+    if (problem != null) {
+      throw StorageMigrationException('目标路径非法：$problem');
+    }
     echoLog('数据', '开始迁移数据到 $targetPath');
     await _stopListening();
     await _closeDatabase();
-    int total;
     try {
-      total = await _copyTree(targetPath, onProgress);
+      final total = await _copyTree(targetPath, onProgress);
       await _verify(targetPath, total);
+      // 写指针也纳入 try：bookmark 通道异常 / 指针写失败 = 迁移未完成，
+      // 统一包装为 StorageMigrationException（指针未写，语义不变）。
+      await _writePointer(targetPath);
     } on StorageMigrationException {
       rethrow;
     } catch (error, stackTrace) {
       echoLogError('数据', '迁移失败，指针未写、旧数据未动', error, stackTrace);
-      throw StorageMigrationException('复制或校验失败', error);
+      throw StorageMigrationException('复制、校验或写指针失败', error);
     }
-    await _writePointer(targetPath);
     echoLog('数据', '迁移完成（重启应用后生效）');
   }
 
   /// 仅切换不迁移：只写指针（新根按空数据起跑）。
+  ///
+  /// 同样拒绝与当前根的非法路径关系：指向当前根内部会让启动解析出
+  /// 「数据根套在旧数据根里」的结构。
   Future<void> switchOnly({required String targetPath}) async {
+    final problem = _pathRelationProblem(targetPath);
+    if (problem != null) {
+      throw StorageMigrationException('目标路径非法：$problem');
+    }
     echoLog('数据', '仅切换数据根到 $targetPath（不迁移，重启后生效）');
     await _writePointer(targetPath);
   }
@@ -193,7 +242,7 @@ final class StorageLocationService {
     return total;
   }
 
-  /// 校验：目标树文件数与源一致、db 文件大小一致（抽查）。
+  /// 校验：目标树总字节数与源一致、db 文件大小一致（抽查）。
   Future<void> _verify(String targetPath, int totalBytes) async {
     final copiedTotal = await Isolate.run(() => _treeSizeSync(Directory(targetPath)));
     if (copiedTotal != totalBytes) {

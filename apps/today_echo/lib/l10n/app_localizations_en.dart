@@ -1170,4 +1170,11 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get storageTargetNotEnoughSpace =>
       'Not enough free space at the target location for the existing data.';
+
+  @override
+  String get storageTargetInvalid =>
+      'The target path cannot be the current data folder itself, inside it, or contain it.';
+
+  @override
+  String get storageChangeFailed => 'Changing the storage location failed. Please try again.';
 }

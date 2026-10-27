@@ -2168,6 +2168,18 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'目标位置剩余空间不足，放不下现有数据。'**
   String get storageTargetNotEnoughSpace;
+
+  /// No description provided for @storageTargetInvalid.
+  ///
+  /// In zh, this message translates to:
+  /// **'目标路径不能是当前数据目录本身、在其内部，或包含它。'**
+  String get storageTargetInvalid;
+
+  /// No description provided for @storageChangeFailed.
+  ///
+  /// In zh, this message translates to:
+  /// **'更改存储路径失败，请重试。'**
+  String get storageChangeFailed;
 }
 
 class _AppLocalizationsDelegate extends LocalizationsDelegate<AppLocalizations> {

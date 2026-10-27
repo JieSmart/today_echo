@@ -172,6 +172,56 @@ void main() {
     });
   });
 
+  group('路径关系校验（防自嵌套）', () {
+    test('目标是当前根的子目录 → StorageTargetInvalid', () async {
+      final check = await build().validate('${sourceRoot.path}/raw');
+      expect(check, isA<StorageTargetInvalid>());
+      expect((check as StorageTargetInvalid).reason, isNotEmpty);
+    });
+
+    test('目标是当前根的父目录 → StorageTargetInvalid', () async {
+      final check = await build().validate('${temp.path}/source');
+      expect(check, isA<StorageTargetInvalid>());
+    });
+
+    test('目标与当前根相同（尾斜杠与 ./ 归一后）→ StorageTargetInvalid', () async {
+      expect(await build().validate('${sourceRoot.path}/'), isA<StorageTargetInvalid>());
+      expect(await build().validate('${sourceRoot.path}/.'), isA<StorageTargetInvalid>());
+    });
+
+    test('migrate 直调子目录目标 → 抛异常、指针未写、未停录音未关库', () async {
+      await expectLater(
+        build().migrate(targetPath: '${sourceRoot.path}/x'),
+        throwsA(isA<StorageMigrationException>()),
+      );
+
+      expect(pointerFile.existsSync(), isFalse);
+      expect(stopCount, 0);
+      expect(closeCount, 0);
+    });
+
+    test('switchOnly 子目录目标 → 抛异常且指针未写', () async {
+      await expectLater(
+        build().switchOnly(targetPath: '${sourceRoot.path}/x'),
+        throwsA(isA<StorageMigrationException>()),
+      );
+
+      expect(pointerFile.existsSync(), isFalse);
+    });
+
+    test('写指针失败（bookmark 通道抛错）→ 包装为 StorageMigrationException，指针未写', () async {
+      await expectLater(
+        build(createBookmark: (_) async => throw StateError('bookmark 通道炸了'))
+            .migrate(targetPath: targetRoot.path),
+        throwsA(isA<StorageMigrationException>()),
+      );
+
+      expect(pointerFile.existsSync(), isFalse);
+      // 复制本身已成功（目标树已建出），但语义上迁移未完成。
+      expect(targetRoot.existsSync(), isTrue);
+    });
+  });
+
   group('macAppBundlePath', () {
     test('从可执行路径向上找 .app bundle', () {
       expect(

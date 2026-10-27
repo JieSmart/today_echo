@@ -1133,4 +1133,10 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get storageTargetNotEnoughSpace => '目标位置剩余空间不足，放不下现有数据。';
+
+  @override
+  String get storageTargetInvalid => '目标路径不能是当前数据目录本身、在其内部，或包含它。';
+
+  @override
+  String get storageChangeFailed => '更改存储路径失败，请重试。';
 }
