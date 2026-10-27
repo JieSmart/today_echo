@@ -1088,4 +1088,49 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get themeMoon => '月浸靛青';
+
+  @override
+  String get settingsStoragePath => '数据存储位置';
+
+  @override
+  String get settingsStoragePathChange => '更改…';
+
+  @override
+  String get storageMigrateTitle => '更改数据存储位置';
+
+  @override
+  String get storageMigrateQuestion => '是否立即迁移现有数据？（录音、文字稿、总结与模型，模型可能上 GB）';
+
+  @override
+  String get storageMigrateAndSwitch => '迁移并切换';
+
+  @override
+  String get storageSwitchOnly => '仅切换不迁移';
+
+  @override
+  String get storageMigrateProgress => '正在迁移数据…';
+
+  @override
+  String get storageMigrateDoneTitle => '迁移完成';
+
+  @override
+  String get storageMigrateDone => '迁移完成，重启应用后生效。原位置的数据未删除。';
+
+  @override
+  String get storageMigrateFailedTitle => '迁移失败';
+
+  @override
+  String get storageMigrateFailed => '迁移未完成，原数据不受影响，仍使用原位置。';
+
+  @override
+  String get storageRestartNow => '立即重启';
+
+  @override
+  String get storageRestartManually => '自动重启失败，请手动退出并重新打开应用。';
+
+  @override
+  String get storageTargetNotWritable => '该目录不可写，请换一个位置。';
+
+  @override
+  String get storageTargetNotEnoughSpace => '目标位置剩余空间不足，放不下现有数据。';
 }

@@ -2078,6 +2078,96 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'月浸靛青'**
   String get themeMoon;
+
+  /// No description provided for @settingsStoragePath.
+  ///
+  /// In zh, this message translates to:
+  /// **'数据存储位置'**
+  String get settingsStoragePath;
+
+  /// No description provided for @settingsStoragePathChange.
+  ///
+  /// In zh, this message translates to:
+  /// **'更改…'**
+  String get settingsStoragePathChange;
+
+  /// No description provided for @storageMigrateTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'更改数据存储位置'**
+  String get storageMigrateTitle;
+
+  /// No description provided for @storageMigrateQuestion.
+  ///
+  /// In zh, this message translates to:
+  /// **'是否立即迁移现有数据？（录音、文字稿、总结与模型，模型可能上 GB）'**
+  String get storageMigrateQuestion;
+
+  /// No description provided for @storageMigrateAndSwitch.
+  ///
+  /// In zh, this message translates to:
+  /// **'迁移并切换'**
+  String get storageMigrateAndSwitch;
+
+  /// No description provided for @storageSwitchOnly.
+  ///
+  /// In zh, this message translates to:
+  /// **'仅切换不迁移'**
+  String get storageSwitchOnly;
+
+  /// No description provided for @storageMigrateProgress.
+  ///
+  /// In zh, this message translates to:
+  /// **'正在迁移数据…'**
+  String get storageMigrateProgress;
+
+  /// No description provided for @storageMigrateDoneTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'迁移完成'**
+  String get storageMigrateDoneTitle;
+
+  /// No description provided for @storageMigrateDone.
+  ///
+  /// In zh, this message translates to:
+  /// **'迁移完成，重启应用后生效。原位置的数据未删除。'**
+  String get storageMigrateDone;
+
+  /// No description provided for @storageMigrateFailedTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'迁移失败'**
+  String get storageMigrateFailedTitle;
+
+  /// No description provided for @storageMigrateFailed.
+  ///
+  /// In zh, this message translates to:
+  /// **'迁移未完成，原数据不受影响，仍使用原位置。'**
+  String get storageMigrateFailed;
+
+  /// No description provided for @storageRestartNow.
+  ///
+  /// In zh, this message translates to:
+  /// **'立即重启'**
+  String get storageRestartNow;
+
+  /// No description provided for @storageRestartManually.
+  ///
+  /// In zh, this message translates to:
+  /// **'自动重启失败，请手动退出并重新打开应用。'**
+  String get storageRestartManually;
+
+  /// No description provided for @storageTargetNotWritable.
+  ///
+  /// In zh, this message translates to:
+  /// **'该目录不可写，请换一个位置。'**
+  String get storageTargetNotWritable;
+
+  /// No description provided for @storageTargetNotEnoughSpace.
+  ///
+  /// In zh, this message translates to:
+  /// **'目标位置剩余空间不足，放不下现有数据。'**
+  String get storageTargetNotEnoughSpace;
 }
 
 class _AppLocalizationsDelegate extends LocalizationsDelegate<AppLocalizations> {
