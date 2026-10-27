@@ -551,5 +551,22 @@
     "themeVariant": "Accent theme",
     "themeVariantDesc": "Changes the accent, not the layout; light/dark still follows the system",
     "themeLamp": "Lamplight",
-    "themeMoon": "Moonlit Indigo"
+    "themeMoon": "Moonlit Indigo",
+    "settingsStoragePath": "Data location",
+    "settingsStoragePathChange": "Change…",
+    "storageMigrateTitle": "Change data location",
+    "storageMigrateQuestion": "Migrate existing data now? (recordings, transcripts, summaries and models — models can be several GB)",
+    "storageMigrateAndSwitch": "Migrate & switch",
+    "storageSwitchOnly": "Switch without migrating",
+    "storageMigrateProgress": "Migrating data…",
+    "storageMigrateDoneTitle": "Migration complete",
+    "storageMigrateDone": "Migration complete. Restart the app to apply it. Nothing was deleted from the old location.",
+    "storageMigrateFailedTitle": "Migration failed",
+    "storageMigrateFailed": "Migration did not finish. Existing data is untouched and the current location is still in use.",
+    "storageRestartNow": "Restart now",
+    "storageRestartManually": "Automatic restart failed. Please quit and reopen the app.",
+    "storageTargetNotWritable": "That folder is not writable. Choose another location.",
+    "storageTargetNotEnoughSpace": "Not enough free space at the target location for the existing data.",
+    "storageTargetInvalid": "The target path cannot be the current data folder itself, inside it, or contain it.",
+    "storageChangeFailed": "Changing the storage location failed. Please try again."
 }

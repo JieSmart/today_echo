@@ -1121,4 +1121,60 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get themeMoon => 'Moonlit Indigo';
+
+  @override
+  String get settingsStoragePath => 'Data location';
+
+  @override
+  String get settingsStoragePathChange => 'Change…';
+
+  @override
+  String get storageMigrateTitle => 'Change data location';
+
+  @override
+  String get storageMigrateQuestion =>
+      'Migrate existing data now? (recordings, transcripts, summaries and models — models can be several GB)';
+
+  @override
+  String get storageMigrateAndSwitch => 'Migrate & switch';
+
+  @override
+  String get storageSwitchOnly => 'Switch without migrating';
+
+  @override
+  String get storageMigrateProgress => 'Migrating data…';
+
+  @override
+  String get storageMigrateDoneTitle => 'Migration complete';
+
+  @override
+  String get storageMigrateDone =>
+      'Migration complete. Restart the app to apply it. Nothing was deleted from the old location.';
+
+  @override
+  String get storageMigrateFailedTitle => 'Migration failed';
+
+  @override
+  String get storageMigrateFailed =>
+      'Migration did not finish. Existing data is untouched and the current location is still in use.';
+
+  @override
+  String get storageRestartNow => 'Restart now';
+
+  @override
+  String get storageRestartManually => 'Automatic restart failed. Please quit and reopen the app.';
+
+  @override
+  String get storageTargetNotWritable => 'That folder is not writable. Choose another location.';
+
+  @override
+  String get storageTargetNotEnoughSpace =>
+      'Not enough free space at the target location for the existing data.';
+
+  @override
+  String get storageTargetInvalid =>
+      'The target path cannot be the current data folder itself, inside it, or contain it.';
+
+  @override
+  String get storageChangeFailed => 'Changing the storage location failed. Please try again.';
 }

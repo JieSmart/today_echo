@@ -19,6 +19,10 @@ public class EchoPlatformPlugin: NSObject, FlutterPlugin {
   /// 当前持有的休眠断言 id；nil 表示未持有。
   private var assertionID: IOPMAssertionID?
 
+  /// 已调用过 startAccessingSecurityScopedResource 的路径（进程存活期内不
+  /// stop，也绝不重复 start——同一 URL 二次 start 会失败）。
+  private var accessedScopePaths = Set<String>()
+
   public static func register(with registrar: FlutterPluginRegistrar) {
     let channel = FlutterMethodChannel(
       name: "cn.jiedev.echo_platform",
@@ -43,6 +47,10 @@ public class EchoPlatformPlugin: NSObject, FlutterPlugin {
       isLaunchAtLogin(result)
     case "setDockVisible":
       setDockVisible(call, result)
+    case "saveSecurityBookmark":
+      saveSecurityBookmark(call, result)
+    case "resolveSecurityBookmark":
+      resolveSecurityBookmark(call, result)
     default:
       result(FlutterMethodNotImplemented)
     }
@@ -180,5 +188,79 @@ public class EchoPlatformPlugin: NSObject, FlutterPlugin {
       NSApp.activate(ignoringOtherApps: true)
     }
     result(nil)
+  }
+
+  // MARK: - 安全作用域 bookmark（沙盒下访问用户自选目录）
+
+  /// 为路径创建 bookmarkData 并以 base64 返回；失败返回 nil（非沙盒 /
+  /// 权限不足等都不致命，Dart 侧按无 bookmark 降级）。
+  private func saveSecurityBookmark(
+    _ call: FlutterMethodCall, _ result: @escaping FlutterResult
+  ) {
+    guard let args = call.arguments as? [String: Any],
+      let path = args["path"] as? String
+    else {
+      result(
+        FlutterError(
+          code: "invalid_arguments",
+          message: "saveSecurityBookmark 需要 String 参数 path",
+          details: call.arguments as? String
+        ))
+      return
+    }
+    let url = URL(fileURLWithPath: path, isDirectory: true)
+    do {
+      let data = try url.bookmarkData(options: .withSecurityScope, includingResourceValuesForKeys: nil, relativeTo: nil)
+      result(data.base64EncodedString())
+    } catch {
+      // 非沙盒下偶发不支持 withSecurityScope：退一步试普通 bookmark（无沙盒
+      // 本就不需要 scope 授权，解析端 startAccessing 也允许失败）。
+      do {
+        let data = try url.bookmarkData()
+        result(data.base64EncodedString())
+      } catch {
+        NSLog("[echo_platform] saveSecurityBookmark 失败（非致命）: \(error)")
+        result(nil)
+      }
+    }
+  }
+
+  /// 解析 bookmark 并 startAccessingSecurityScopedResource（进程存活期内
+  /// 不 stop）；成功返回解析出的路径，失败返回 nil。
+  private func resolveSecurityBookmark(
+    _ call: FlutterMethodCall, _ result: @escaping FlutterResult
+  ) {
+    guard let args = call.arguments as? [String: Any],
+      let base64 = args["bookmark"] as? String,
+      let data = Data(base64Encoded: base64)
+    else {
+      result(
+        FlutterError(
+          code: "invalid_arguments",
+          message: "resolveSecurityBookmark 需要 String(base64) 参数 bookmark",
+          details: call.arguments as? String
+        ))
+      return
+    }
+    var isStale = false
+    guard let url = try? URL(
+      resolvingBookmarkData: data,
+      options: .withSecurityScope,
+      relativeTo: nil,
+      bookmarkDataIsStale: &isStale
+    ) else {
+      NSLog("[echo_platform] resolveSecurityBookmark 解析失败（非致命）")
+      result(nil)
+      return
+    }
+    let path = url.path
+    // 同一路径只 start 一次；失败也放行（非沙盒下 start 返回 false 属正常，
+    // 目录本就可访问）。
+    if !accessedScopePaths.contains(path) {
+      if url.startAccessingSecurityScopedResource() {
+        accessedScopePaths.insert(path)
+      }
+    }
+    result(path)
   }
 }

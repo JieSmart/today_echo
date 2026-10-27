@@ -42,6 +42,7 @@ import '../services/recording_engine.dart';
 import '../services/retention_runner.dart';
 import '../services/sleep_guard_watcher.dart';
 import '../services/startup_repair.dart';
+import '../services/storage_location_service.dart';
 import '../services/summary_assembly.dart';
 import '../services/tiered_speech.dart';
 import '../services/triage_service.dart';
@@ -52,10 +53,8 @@ import '../ui/providers/providers.dart';
 ///
 /// Android 默认「仅充电时处理」= true：移动设备上离线转写耗电明显，
 /// 默认只在充电时消化积压；macOS 常供电，保持默认 false。
-AppSettings firstLaunchSettings({
-  required bool isAndroid,
-  required AppSettings base,
-}) => isAndroid ? base.copyWith(processOnlyWhenCharging: true) : base;
+AppSettings firstLaunchSettings({required bool isAndroid, required AppSettings base}) =>
+    isAndroid ? base.copyWith(processOnlyWhenCharging: true) : base;
 
 /// 一次装配的产物：provider overrides 与需要后续接线 / 测试访问的对象。
 final class AppAssembly {
@@ -120,10 +119,15 @@ final class AppBootstrap {
 
     // ------------------------------------------------------------------
     // 数据目录与数据库（drift 只在主 isolate 使用）
+    //
+    // 解析优先级：测试注入 override > 指针文件（用户自定义位置）> 默认
+    // application support。指针命中且带 bookmark（macOS 沙盒）时先解析
+    // bookmark 恢复对该目录的访问权，失败降级为路径直读（Debug 非沙盒
+    // 下本就无需授权）。
     // ------------------------------------------------------------------
-    final paths = _dataRootOverride != null
-        ? EchoPaths(_dataRootOverride)
-        : await EchoPaths.resolve();
+    final dataRootPointer = await DataRootPointer.locate();
+    final pointerEntry = await dataRootPointer.read();
+    final paths = await _resolveDataRoot(pointerEntry);
     await paths.ensure();
     echoLog('启动', '数据目录就绪：${paths.root.path}');
     final db = EchoDatabase.open(directory: paths.db);
@@ -142,9 +146,7 @@ final class AppBootstrap {
       legacySecrets: _LegacyKeychainSecrets(
         // 与旧版 SecureSecretStore 相同的 macOS 选项（不用 Data Protection
         // Keychain），保证迁移能读到历史条目；迁移后不再使用钥匙串。
-        const FlutterSecureStorage(
-          mOptions: MacOsOptions(usesDataProtectionKeychain: false),
-        ),
+        const FlutterSecureStorage(mOptions: MacOsOptions(usesDataProtectionKeychain: false)),
       ),
       dataRoot: paths.root,
       modelsRoot: paths.models,
@@ -161,10 +163,7 @@ final class AppBootstrap {
       await settingsRepo.save(settings);
       echoLog('启动', '设置加载完成（注入初始设置）');
     } else if (!await localState.readFirstLaunchDone()) {
-      final withDefaults = firstLaunchSettings(
-        isAndroid: isAndroid,
-        base: settings,
-      );
+      final withDefaults = firstLaunchSettings(isAndroid: isAndroid, base: settings);
       if (withDefaults != settings) {
         await settingsRepo.save(withDefaults);
       }
@@ -180,8 +179,7 @@ final class AppBootstrap {
     // ------------------------------------------------------------------
     // 密钥已统一存 SQLite（secret.* 键），不再走系统钥匙串。
     final secrets = SqliteSecretStore(configStore);
-    final notifier =
-        await FlutterLocalNotifier.create() ?? const _NoopNotifier();
+    final notifier = await FlutterLocalNotifier.create() ?? const _NoopNotifier();
     final DiskSpace diskSpace;
     if (isAndroid) {
       diskSpace = MethodChannelDiskSpace();
@@ -189,9 +187,7 @@ final class AppBootstrap {
       diskSpace = DfDiskSpace();
     }
     // 桌面常供电，永远满足「仅充电时处理」；Android 走 battery_plus。
-    final powerState = isAndroid
-        ? BatteryPowerState()
-        : const AlwaysChargingPowerState();
+    final powerState = isAndroid ? BatteryPowerState() : const AlwaysChargingPowerState();
 
     // ------------------------------------------------------------------
     // 每日总结：服务 + 调度（跑在常驻的主 isolate，理由见汇报）
@@ -201,24 +197,15 @@ final class AppBootstrap {
       recordings: recordings,
       transcripts: transcripts,
       summaries: summaries,
-      generator: DynamicSummaryGenerator(
-        loadSettings: settingsLoader,
-        secrets: secrets,
-      ),
+      generator: DynamicSummaryGenerator(loadSettings: settingsLoader, secrets: secrets),
       dataDir: paths.root.path,
       files: const IoTextFileWriter(),
       notifier: notifier,
-      publisher: DynamicSummaryPublisher(
-        loadSettings: settingsLoader,
-        secrets: secrets,
-      ),
+      publisher: DynamicSummaryPublisher(loadSettings: settingsLoader, secrets: secrets),
       loadSettings: settingsLoader,
       onError: _logError,
     );
-    final summaryController = NotifyingSummaryController(
-      inner: summaryService,
-      notifier: notifier,
-    );
+    final summaryController = NotifyingSummaryController(inner: summaryService, notifier: notifier);
     // 总结只在用户点击时发生（产品红线）：这里不再启动每日定时总结。
     // SummaryScheduler 保留给将来「提醒我总结」的本地通知，但绝不自动调用模型。
 
@@ -264,8 +251,7 @@ final class AppBootstrap {
 
     final RecorderController recorder;
     if (isAndroid) {
-      recorder = AndroidForegroundRecorderProxy(configProvider: androidConfigOf)
-        ..init();
+      recorder = AndroidForegroundRecorderProxy(configProvider: androidConfigOf)..init();
     } else {
       recorder = DesktopRecorderController(
         engineFactory: () => buildRecordingEngine(
@@ -284,6 +270,18 @@ final class AppBootstrap {
     }
 
     // ------------------------------------------------------------------
+    // 数据存储位置：设置页可改数据根（校验 / 迁移 / 写指针）。
+    // 持有录音控制器与数据库的关闭入口——迁移前先停录音再关库。
+    // ------------------------------------------------------------------
+    final storageLocationService = StorageLocationService(
+      currentRoot: paths.root,
+      pointer: dataRootPointer,
+      stopListening: recorder.stopListening,
+      closeDatabase: db.close,
+      createBookmark: SecurityBookmarks.save,
+    );
+
+    // ------------------------------------------------------------------
     // 任务意义三分类：判定环节 + 用户动作 + 到期清理
     // ------------------------------------------------------------------
     // 判定器与总结共用同一条线：每次判定时按当前设置与密钥现组装 ClaudeTriageJudge。
@@ -296,9 +294,7 @@ final class AppBootstrap {
       if (apiKey == null || apiKey.isEmpty) {
         throw const SummaryException('未配置大模型 API Key，请先在设置中填写');
       }
-      final judge = ClaudeTriageJudge(
-        config: buildLlmConfig(currentSettings, apiKey),
-      );
+      final judge = ClaudeTriageJudge(config: buildLlmConfig(currentSettings, apiKey));
       return judge.judge(lines: lines, glossary: glossary);
     }
 
@@ -316,10 +312,7 @@ final class AppBootstrap {
       trashDays: () => settings.trashRetentionDays,
       onError: _logError,
     );
-    final trashPurge = TrashPurgeRunner(
-      recordings: recordings,
-      onError: _logError,
-    );
+    final trashPurge = TrashPurgeRunner(recordings: recordings, onError: _logError);
 
     // ------------------------------------------------------------------
     // 触发编排、保留策略、启动修复
@@ -337,14 +330,10 @@ final class AppBootstrap {
       diskWatchdog: DiskWatchdog(
         diskSpace: diskSpace,
         dataDir: paths.root.path,
-        minFreeBytes: () async =>
-            (await settingsLoader()).minFreeSpaceMb * 1024 * 1024,
+        minFreeBytes: () async => (await settingsLoader()).minFreeSpaceMb * 1024 * 1024,
         onBelowThreshold: (freeBytes) async {
           pausedForDisk = true;
-          echoLog(
-            '录音',
-            '磁盘剩余空间不足（${(freeBytes / 1024 / 1024).round()} MB），暂停监听',
-          );
+          echoLog('录音', '磁盘剩余空间不足（${(freeBytes / 1024 / 1024).round()} MB），暂停监听');
           if (isAndroid) {
             await recorder.stopListening();
           }
@@ -369,10 +358,7 @@ final class AppBootstrap {
     await orchestrator.start();
 
     final retention = RetentionRunner(
-      cleaner: RetentionCleaner(
-        recordings: recordings,
-        fileDeleter: const _IoFileDeleter(),
-      ),
+      cleaner: RetentionCleaner(recordings: recordings, fileDeleter: const _IoFileDeleter()),
       // 「最近删除」到期清理与保留清理同一节奏（启动一次 + 每 24 小时一次）。
       purgeTrash: trashPurge.scanAll,
       loadSettings: settingsLoader,
@@ -413,8 +399,7 @@ final class AppBootstrap {
 
     // macOS：产品承诺「常驻自动听」，同样按上次意图恢复；首次安装完成引导后
     // 由引导页显式开始监听。用户主动停止过（标记 false）就不自作主张。
-    final restoreListening =
-        settings.onboardingDone && await localState.readListeningFlag();
+    final restoreListening = settings.onboardingDone && await localState.readListeningFlag();
     if (restoreListening) {
       echoLog('启动', '恢复监听（上次退出时在监听）');
       unawaited(recorder.startListening());
@@ -445,17 +430,12 @@ final class AppBootstrap {
           reconcileAndroidRecordings();
         }
       });
-      lifecycleListener = AppLifecycleListener(
-        onResume: reconcileAndroidRecordings,
-      );
+      lifecycleListener = AppLifecycleListener(onResume: reconcileAndroidRecordings);
     }
 
     // 录音时阻止系统空闲休眠（产品承诺：只阻止空闲休眠，屏幕照常熄灭）。
     // macOS 走 IOPMAssertion；其他平台是 Noop。
-    final sleepGuard = SleepGuardWatcher(
-      createSleepGuard(),
-      onError: _logError,
-    );
+    final sleepGuard = SleepGuardWatcher(createSleepGuard(), onError: _logError);
     unawaited(sleepGuard.observe(recorder.current));
     recorder.status.listen((status) => unawaited(sleepGuard.observe(status)));
 
@@ -518,9 +498,7 @@ final class AppBootstrap {
           echoLog('总结', '用户点击托盘「总结今天」');
           final now = DateTime.now();
           try {
-            await summaryController.generateNow(
-              DateTime(now.year, now.month, now.day),
-            );
+            await summaryController.generateNow(DateTime(now.year, now.month, now.day));
           } catch (_) {
             // NotifyingSummaryController 已发通知。
           }
@@ -547,18 +525,14 @@ final class AppBootstrap {
       settingsRepositoryProvider.overrideWithValue(settingsRepo),
       secretStoreProvider.overrideWithValue(secrets),
       modelManagerProvider.overrideWithValue(modelManager),
-      permissionGatewayProvider.overrideWithValue(
-        const RealPermissionGateway(),
-      ),
+      permissionGatewayProvider.overrideWithValue(const RealPermissionGateway()),
       audioPlaybackFactoryProvider.overrideWithValue(JustAudioPlayback.new),
       triageActionsProvider.overrideWithValue(triageActions),
       triageReprocessProvider.overrideWithValue(triageRunner.processCompleted),
+      storageLocationServiceProvider.overrideWithValue(storageLocationService),
     ];
 
-    echoLog(
-      '启动',
-      '装配完成（总耗时 ${(watch.elapsedMilliseconds / 1000).toStringAsFixed(1)}s）',
-    );
+    echoLog('启动', '装配完成（总耗时 ${(watch.elapsedMilliseconds / 1000).toStringAsFixed(1)}s）');
     return AppAssembly(
       overrides: overrides,
       paths: paths,
@@ -573,6 +547,29 @@ final class AppBootstrap {
   void _logError(Object error, StackTrace stackTrace) {
     echoLogError('后台错误', '后台任务异常', error, stackTrace);
   }
+
+  /// 按指针文件解析数据根（优先级：测试注入 override > 指针 > 默认）。
+  ///
+  /// 指针命中时若带 bookmark（macOS 沙盒）先解析恢复访问权；解析失败
+  /// 降级为路径直读（Debug 非沙盒下本就无需授权）。
+  Future<EchoPaths> _resolveDataRoot(DataRootPointerEntry? pointerEntry) async {
+    if (_dataRootOverride != null) {
+      return EchoPaths(_dataRootOverride);
+    }
+    if (pointerEntry == null) {
+      return EchoPaths.resolve();
+    }
+    var resolvedPath = pointerEntry.path;
+    final bookmark = pointerEntry.bookmark;
+    if (bookmark != null) {
+      final restored = await SecurityBookmarks.resolve(bookmark);
+      if (restored != null) {
+        resolvedPath = restored;
+      }
+    }
+    echoLog('启动', '使用自定义数据根：$resolvedPath');
+    return EchoPaths(Directory(resolvedPath));
+  }
 }
 
 /// 无通知环境（不支持的平台 / 部分测试）的占位 [Notifier]。
@@ -580,11 +577,7 @@ final class _NoopNotifier implements Notifier {
   const _NoopNotifier();
 
   @override
-  Future<void> show({
-    required String title,
-    required String body,
-    String? payload,
-  }) async {}
+  Future<void> show({required String title, required String body, String? payload}) async {}
 }
 
 /// 旧版系统钥匙串的读取封装，只在一次性配置迁移里使用。

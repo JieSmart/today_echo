@@ -22,6 +22,7 @@ import '../../theme/theme.dart';
 import '../../widgets/page_layout.dart';
 import '../../widgets/privacy_flow.dart';
 import '../../widgets/split_row.dart';
+import 'storage_path_row.dart';
 
 /// 设置页。
 final class SettingsPage extends ConsumerWidget {
@@ -599,6 +600,8 @@ final class _SettingsFormState extends ConsumerState<_SettingsForm> {
     final storageGroup = _SettingsSection(
       title: l10n.sectionStorage,
       children: [
+        // 数据存储路径：仅 macOS（Android 存储由系统管，不提供更改入口）。
+        if (defaultTargetPlatform == TargetPlatform.macOS) const StoragePathRow(),
         _SettingsRow(
           key: const Key('keep-original-days'),
           title: l10n.keepOriginalDays,

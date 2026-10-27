@@ -8,6 +8,7 @@ import 'dart:async';
 import 'package:echo_core/echo_core.dart' hide Notifier;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../services/storage_location_service.dart';
 import '../playback/audio_playback.dart';
 
 // ---------------------------------------------------------------------------
@@ -296,6 +297,11 @@ final triageActionsProvider = Provider<TriageActions>(
 /// 不会触发三分类判定（判定是编排器的后续步骤）。装配层接入
 /// `SegmentTriageRunner.processCompleted`；演示/测试默认空操作。
 final triageReprocessProvider = Provider<Future<void> Function()>((ref) => () async {});
+
+/// 数据存储位置服务：校验 / 迁移 / 写指针（设置页「数据存储路径」行）。
+final storageLocationServiceProvider = Provider<StorageLocationService>(
+  (ref) => throw UnimplementedError('装配层须 override storageLocationServiceProvider'),
+);
 
 /// 模型是否全部就绪。
 final modelReadyProvider = FutureProvider<bool>((ref) {
