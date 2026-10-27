@@ -9,4 +9,5 @@ library;
 
 export 'src/channel.dart' show EchoPlatformMethods, echoPlatformMethodChannel;
 export 'src/launch_at_login.dart' show EchoPlatform;
+export 'src/security_bookmark.dart' show SecurityBookmarks;
 export 'src/sleep_guard.dart' show MacSleepGuard, NoopSleepGuard, createSleepGuard;
