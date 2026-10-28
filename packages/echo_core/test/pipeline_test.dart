@@ -403,6 +403,104 @@ void main() {
       // 不存在的片段。
       await expectLater(f.processor.retranscribe('missing'), throwsStateError);
     });
+
+    test('转写期间片段被彻底删除：静默丢弃结果，不写文字稿、不复活片段、不抛错', () async {
+      final f = _Fixture();
+      final recording = await f.addRecording('r1');
+      await f.recordings.upsert(
+        recording.copyWith(status: ProcessingStatus.completed, triage: TriageStatus.confirmed),
+      );
+      final gate = Completer<void>();
+      final gated = _GatedTranscriber(gate, f.transcriber);
+      final processor = PostProcessor(
+        recordings: f.recordings,
+        transcripts: f.transcripts,
+        denoiser: f.denoiser,
+        transcriber: gated,
+        diarizer: f.diarizer,
+        dataDir: '/data',
+      );
+
+      final running = processor.retranscribe('r1');
+      await gated.started.future; // 转写进行中（数秒耗时窗口）
+      // 模拟 RecordingTriageActions.deleteNow：不经 _busy 直删行
+      // （真实实现还会删音频文件，这里聚焦行删除对收尾 upsert 的影响）。
+      await f.recordings.delete('r1');
+      gate.complete();
+      // 不抛错：调用方无需为「片段已不存在」做特判。
+      await expectLater(running, completes);
+
+      // 无新写入：片段不被复活成无音频的 confirmed 僵尸，文字稿也不落库。
+      expect(await f.recordings.byId('r1'), isNull);
+      expect(await f.transcripts.byRecording('r1'), isNull);
+    });
+
+    test('转写期间 triage 被改回 pending：完成后保留 pending 与标题，只刷新处理状态', () async {
+      final f = _Fixture();
+      final recording = await f.addRecording('r1');
+      await f.recordings.upsert(
+        recording.copyWith(
+          status: ProcessingStatus.completed,
+          triage: TriageStatus.confirmed,
+          title: '晨会对齐',
+        ),
+      );
+      final gate = Completer<void>();
+      final gated = _GatedTranscriber(gate, f.transcriber);
+      final processor = PostProcessor(
+        recordings: f.recordings,
+        transcripts: f.transcripts,
+        denoiser: f.denoiser,
+        transcriber: gated,
+        diarizer: f.diarizer,
+        dataDir: '/data',
+      );
+
+      final running = processor.retranscribe('r1');
+      await gated.started.future;
+      // 用户在转写期间反悔（归置动作直写仓库，不经 _busy）。
+      final during = (await f.recordings.byId('r1'))!;
+      await f.recordings.upsert(during.copyWith(triage: TriageStatus.pending));
+      gate.complete();
+      await running;
+
+      // 开始时的旧快照（confirmed）没有被写回；只有处理状态被刷新。
+      final after = (await f.recordings.byId('r1'))!;
+      expect(after.triage, TriageStatus.pending);
+      expect(after.status, ProcessingStatus.completed);
+      expect(after.title, '晨会对齐');
+      // 文字稿照常覆盖为新结果。
+      final transcript = await f.transcripts.byRecording('r1');
+      expect(transcript!.utterances.map((u) => u.text), ['你好', '在忙什么']);
+    });
+
+    test('片段已删除且转写失败（deleteNow 极端时序）：异常原样抛出、不复活片段', () async {
+      final f = _Fixture();
+      final recording = await f.addRecording('r1');
+      await f.recordings.upsert(recording.copyWith(status: ProcessingStatus.completed));
+      // deleteNow 已删音频文件 → 转写器读不到文件抛错。
+      f.transcriber.error = 'wav file missing';
+      final gate = Completer<void>();
+      final gated = _GatedTranscriber(gate, f.transcriber);
+      final processor = PostProcessor(
+        recordings: f.recordings,
+        transcripts: f.transcripts,
+        denoiser: f.denoiser,
+        transcriber: gated,
+        diarizer: f.diarizer,
+        dataDir: '/data',
+      );
+
+      final running = processor.retranscribe('r1');
+      await gated.started.future;
+      await f.recordings.delete('r1');
+      gate.complete();
+      // 失败语义照旧：异常原样抛给调用方。
+      await expectLater(running, throwsA('wav file missing'));
+
+      // 失败路径从不 upsert：行不被复活。
+      expect(await f.recordings.byId('r1'), isNull);
+    });
   });
 
   group('assignSpeakers', () {
