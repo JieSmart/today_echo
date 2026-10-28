@@ -266,11 +266,13 @@
 | 层级 | 组件 | 场景 |
 |---|---|---|
 | 主要确认 | `FilledButton`（图标用 18px Lucide） | 空态「立即生成」、对话框「好」 |
-| 次要操作 | `OutlinedButton`（无图标）/ `OutlinedButton.icon` | 倍速切换、重新生成、打开飞书链接、搜索「加载更多」 |
+| 次要操作 | `OutlinedButton`（无图标）/ `OutlinedButton.icon` | 倍速切换、重新生成、打开飞书链接、搜索「加载更多」、片段卡「重新转写」（2026-10-28，见下） |
 | 行内/弱操作 | `TextButton` | 「立即处理」、取消、复制链接 |
 | 大开关 | `IconButton.filledTonal` | 录音状态卡的麦克风/停止按钮（录音中底改白 12%） |
 | 播放 | `IconButton.filled` | 片段详情的播放/暂停 |
 | 输入框 | `InputDecorationTheme(border: OutlineInputBorder())` | 全局统一描边输入框（`theme.dart`） |
+
+片段卡「重新转写」按钮（`clip_card.dart`，Key `retranscribe-clip`，2026-10-28）：已确认正事卡展开操作区里与「反悔 / 删除」并排的 `OutlinedButton.icon`（12px `audioLines` 图标，与行内其他操作按钮同款）；进行中禁用并把图标换成 12px 细环 spinner（`EchoColors.slate`，strokeWidth 1.6）+ 文案「转写中…」；失败在按钮下方用 `bodySmall` + `EchoColors.danger` 红字给出原因（「重新转写失败：{error}」，l10n `retranscribeFailed`），按钮随即恢复可再试——旧文字稿保留在卡上原位，不切错误态。文案取 l10n `retranscribeClip` / `retranscribing`。
 
 ### 4.7 其他全局约定
 

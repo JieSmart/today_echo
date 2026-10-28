@@ -102,6 +102,14 @@
 - **识别结果要容错解析**：`getResult` 在模型输出含裸换行时会抛 `FormatException`（sherpa 拼 JSON 未转义），一段失败会让整个片段的转写清零（2026-10-20 实录两段）。`tiered_transcriber.dart` 的 `_resultText` 在解析失败时用 `result_text.dart` 从异常携带的原始 JSON 里抢救 `text`，取不到才 rethrow。
 - **Qwen3-ASR 的解码预算不要调大 `maxTotalLen`**：decoder 的 KV 缓存按该值静态分配（28 层 × K/V，int8 decoder 本身 756 MB），512 是内存红线；`maxNewTokens` 已设为 512（与 `maxTotalLen` 匹配），实测 128/512/1024 在真实录音上输出逐字相同，传递上限不是准确率瓶颈。
 
+### 单片段重转写备注 —— `feat/retranscribe-button`
+
+- **入口与语义**：`PostProcessor.retranscribe(recordingId)`（echo_core）对单个已完成片段重跑转写 + 说话人分离并整篇覆盖旧文字稿；转写器是装配时注入的同一个 `Transcriber`（`TieredSpeechEngines` 动态解析，每次调用重读档位 / 远程 ASR 设置 / 高档热词），所以重转写用的就是「当前」设置。降噪版缺失时先补一次降噪、失败回退原始版（只记日志，不标失败）。不动 triage / title / triageNote，也不触发重新判定。
+- **失败语义与流水线相反，别「顺手统一」**：流水线失败把片段标 `failed`（卡片会切错误页）；重转写失败保持 `completed` 与旧文字稿、异常原样 rethrow 给调用方。`_transcribeAndAssign` / `_saveTranscript` 是两条路径的公共主体，落库与错误处理由调用方各自写——合并回去就会重演「失败吃掉旧文字稿」。
+- **与流水线共用 `_busy` 防重入**：忙碌时抛 `StateError`（「后处理进行中，请稍后再试」），不是静默空操作（与 `runNow` / `processPending` 的语义不同）；进度照常经 `progress` 流汇报。音频双空（rawPath 空且无降噪版）抛「音频文件已被清理」。
+- **落稿前必须重读片段**（`RecordingRepository.byId`）：转写耗数秒，期间归置动作不经 `_busy` 直写仓库，若用开始时的旧快照收尾，会把 triage 写回原值、甚至复活已彻底删除的片段。重读为 null = 已删除：静默丢弃结果（不 save 文字稿、不 upsert、不抛错）；还在则用新快照收尾 upsert。
+- **UI 装配三件套**（`apps/today_echo/lib/ui/providers/providers.dart`）：`retranscribeProvider`（装配层必须 override——bootstrap 注入 `processor.retranscribe`，`DemoBackend(retranscribe:)` 注入测试 fake，默认模拟 600ms 成功）、`retranscribeClipProvider`（成功后 invalidate `transcriptProvider` 刷新该卡文字稿缓存；`StateError` 剥 `Bad state:` 前缀转纯中文 `RetranscribeException`）、`clipRetranscribeStateProvider`（每卡 running / error 状态表：成功即清条目，失败保留错误文案直到重试，start 覆盖旧错误）。
+
 ### 实时字幕（录制中流式转写）备注
 
 - 链路：`AutoRecorder`（echo_core）持有 `LiveTranscriber`（契约在 `contracts/audio.dart`），只喂**已成功写盘**的帧（含预录，字幕与落盘内容一致），行流转发到 `RecorderController.liveTranscript`；新片段开始 reset、片段结束补发空表清屏。实现是 echo_speech 的 `SherpaLiveTranscriber`（sherpa OnlineRecognizer，int8 中英双语 streaming-zipformer，token 级清洗 + 繁转简）。
