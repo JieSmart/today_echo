@@ -12,7 +12,7 @@ pub workspace，单 `pubspec.lock`：`apps/today_echo`（Android + macOS App：�
 
 ## 做事习惯
 
-- **开发不落在 main 上**：新功能与修复在 git worktree 里开分支干（`git worktree add .worktrees/wt_<主题> -b feat|fix|restyle/<主题>`，`.worktrees/` 已 ignore），main 只收验收过的合并。能并行的任务各开一个 worktree、文件域不重叠。纯文档、单行级小修例外。worktree 放项目内是为了 IDEA MCP 能直接索引到（符号与主检出同名会双份，IDEA 级重构注意指对文件）。
+- **开发不落在 main 上**：新功能与修复在 git worktree 里开分支干（`git worktree add .worktrees/wt_<主题> -b feat|fix|restyle/<主题>`，`.worktrees/` 已 ignore），main 只收验收过的合并。能并行的任务各开一个 worktree、文件域不重叠。纯文档、单行级小修例外。worktree 放项目内是为了 IDEA MCP 能直接索引到（符号与主检出同名会双份，IDEA 级重构注意指对文件）。**合并进 main 后随手清理**：`git worktree remove` 删工作树目录、`git branch -d` 删已并分支，不留残骸。
 - **提交小步、中文说清意图**：一个提交说清做了什么与为什么，提交历史是写给验收者看的。
 - **交前自验**：`dart analyze` 零告警、`dart format .` 无 diff、受影响的包跑测试。运行器按包分：纯 Dart 包（echo_summary）`dart test`；依赖 Flutter 的（apps/today_echo、echo_acceptance）必须 `flutter test`。
 - **测试跟着行为走**：公开类有测试；音频逻辑用 WAV 文件或合成采样做确定性验证。
