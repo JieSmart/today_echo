@@ -1,15 +1,21 @@
-/// 数据存储位置服务：校验目标路径、整根迁移数据、写数据根指针。
+/// 数据存储位置服务：校验目标路径、迁移数据、写数据根指针。
 ///
 /// 职责（设置页「数据存储路径」行的后端）：
 /// - 校验：目标可写（落临时文件）且目标卷剩余空间 ≥ 现数据根占用（模型
 ///   目录可能上 GB，用 `du` 语义递归求和）；
-/// - 迁移：停录音 → 关数据库 → 后台 isolate 递归复制整根（带进度回调，
-///   主 isolate 不卡）→ 校验（整树总字节数与 db 文件大小一致）→ 写指针
-///   （含 macOS 沙盒 bookmark）；
+/// - 迁移：停录音 → `VACUUM INTO` 快照数据库到新位置 → 后台 isolate 复制
+///   其余目录（raw / denoised / summaries / models，排除 db，带进度回调，
+///   主 isolate 不卡）→ 校验 → 写指针（含 macOS 沙盒 bookmark）；
 /// - 仅切换：只写指针不迁移（用户接受空数据根起跑）。
 ///
-/// 安全底线：指针只在复制与校验全部成功后写；失败绝不删旧数据。数据库
-/// 关闭后仓储调用会抛错，由 UI 侧把用户阻断在进度层，重启后恢复。
+/// **迁移期间不关数据库**：drift 的 `close()` 会等流查询的暂停监听器交付
+/// done 事件，监听器被 UI 订阅暂停时（如列表页滚走）永不恢复，close 实测
+/// 永不返回（2026-10-28 真机迁移卡死）。改用 SQLite 的 `VACUUM INTO` 对
+/// 打开中的库做一致性快照（含 WAL 内容、单文件无 WAL），应用全程可用；
+/// 录音在复制前停止，普通目录由此静止。切换后重启生效，重启前旧库照常
+/// 服务。
+///
+/// 安全底线：指针只在快照、复制与校验全部成功后写；失败绝不删旧数据。
 library;
 
 import 'dart:async';
@@ -71,22 +77,29 @@ final class StorageMigrationException implements Exception {
 
 /// 数据存储位置服务。
 final class StorageLocationService {
-  /// [currentRoot] 现数据根；[stopListening] 迁移前停录音；[closeDatabase]
-  /// 迁移前关 drift 库；[freeBytes] 目标卷剩余空间（桌面默认 df）；[createBookmark]
-  /// macOS 沙盒 bookmark 创建（测试与非 macOS 为 null）。
+  /// [currentRoot] 现数据根；[stopListening] 迁移前停录音；[snapshotDatabase]
+  /// 把打开中的数据库一致性快照到目标文件（生产为 `VACUUM INTO`）；[freeBytes]
+  /// 目标卷剩余空间（桌面默认 df）；[createBookmark] macOS 沙盒 bookmark
+  /// 创建（测试与非 macOS 为 null）。
   StorageLocationService({
     required this._currentRoot,
     required this.pointer,
     required this._stopListening,
-    required this._closeDatabase,
+    required this._snapshotDatabase,
     Future<int> Function(String path)? freeBytes,
     this._createBookmark,
   }) : _freeBytes = freeBytes ?? DfDiskSpace().freeBytes;
 
+  /// 数据库快照超时：正常毫秒级（库仅数十 MB），超时按迁移失败处理。
+  static const _snapshotTimeout = Duration(seconds: 30);
+
+  /// 空间查询超时：df 在挂死的卷上可能永远不返回，超时按「查不到」放行。
+  static const _freeBytesTimeout = Duration(seconds: 10);
+
   final Directory _currentRoot;
   final DataRootPointer pointer;
   final Future<void> Function() _stopListening;
-  final Future<void> Function() _closeDatabase;
+  final Future<void> Function(String targetDbPath) _snapshotDatabase;
   final Future<int> Function(String path) _freeBytes;
   final Future<String?> Function(String path)? _createBookmark;
 
@@ -140,10 +153,10 @@ final class StorageLocationService {
     final current = await currentBytes();
     int free;
     try {
-      free = await _freeBytes(targetPath);
+      free = await _freeBytes(targetPath).timeout(_freeBytesTimeout);
     } catch (error) {
-      // 剩余空间查不到时按「不确定」放行：可写已验证，空间由系统兜底
-      // （复制中途失败也不会破坏旧数据）。
+      // 剩余空间查不到 / 查询超时（挂死的卷上 df 永不返回）时按「不确定」
+      // 放行：可写已验证，空间由系统兜底（复制中途失败也不会破坏旧数据）。
       echoLog('数据', '查询目标卷剩余空间失败，跳过空间校验：$error');
       return StorageTargetOk(currentBytes: current);
     }
@@ -153,11 +166,12 @@ final class StorageLocationService {
     return StorageTargetOk(currentBytes: current);
   }
 
-  /// 完整迁移：停录音 → 关数据库 → 复制整根（进度回调：已复制/总字节）→
-  /// 校验 → 写指针（含 bookmark）。
+  /// 完整迁移：停录音 → `VACUUM INTO` 快照数据库 → 复制其余目录（进度回调：
+  /// 已复制/总字节）→ 校验 → 写指针（含 bookmark）。
   ///
-  /// 失败抛 [StorageMigrationException]（含目标路径非法与写指针失败）；
-  /// 指针只在成功后写，旧数据绝不删。
+  /// 不关数据库（原因见库头注释）：快照经生产连接的 `VACUUM INTO` 完成，
+  /// 一致且含 WAL；复制排除 db 目录。失败抛 [StorageMigrationException]
+  /// （含目标路径非法、快照与写指针失败）；指针只在成功后写，旧数据绝不删。
   Future<void> migrate({
     required String targetPath,
     void Function(int copiedBytes, int totalBytes)? onProgress,
@@ -170,8 +184,11 @@ final class StorageLocationService {
     }
     echoLog('数据', '开始迁移数据到 $targetPath');
     await _stopListening();
-    await _closeDatabase();
     try {
+      // 先快照数据库（父目录先建好；超时按失败，库只有几十 MB 不会真超）。
+      final targetDb = File(p.join(targetPath, 'db', databaseFileName));
+      await targetDb.parent.create(recursive: true);
+      await _snapshotDatabase(targetDb.path).timeout(_snapshotTimeout);
       final total = await _copyTree(targetPath, onProgress);
       await _verify(targetPath, total);
       // 写指针也纳入 try：bookmark 通道异常 / 指针写失败 = 迁移未完成，
@@ -181,7 +198,7 @@ final class StorageLocationService {
       rethrow;
     } catch (error, stackTrace) {
       echoLogError('数据', '迁移失败，指针未写、旧数据未动', error, stackTrace);
-      throw StorageMigrationException('复制、校验或写指针失败', error);
+      throw StorageMigrationException('快照、复制、校验或写指针失败', error);
     }
     echoLog('数据', '迁移完成（重启应用后生效）');
   }
@@ -204,21 +221,26 @@ final class StorageLocationService {
     await pointer.write(DataRootPointerEntry(path: targetPath, bookmark: bookmark));
   }
 
-  /// 在后台 isolate 里递归复制整个数据根到 [targetPath]，返回总字节数。
+  /// 在后台 isolate 里递归复制数据根到 [targetPath]，返回总字节数。
   ///
-  /// 进度经 SendPort 每 4 MB 汇报一次（单文件内也有进度，模型大文件不再
-  /// 长时间停滞）。复制为同步 I/O 跑在 isolate 里，主 isolate 不参与。
+  /// 根级 `db/` 目录不复制（数据库已由 `VACUUM INTO` 快照到目标，打开中的
+  /// 库文件不能直接拷）。进度经 SendPort 每 4 MB 汇报一次（单文件内也有
+  /// 进度，模型大文件不再长时间停滞）。复制为同步 I/O 跑在 isolate 里，
+  /// 主 isolate 不参与。
   Future<int> _copyTree(
     String targetPath,
     void Function(int copiedBytes, int totalBytes)? onProgress,
   ) async {
     final sourcePath = _currentRoot.path;
-    final total = await Isolate.run(() => _treeSizeSync(Directory(sourcePath)));
+    final total = await Isolate.run(
+      () => _treeSizeSync(Directory(sourcePath), excludeRootChild: databaseDirName),
+    );
     final port = ReceivePort();
     final isolate = await Isolate.spawn(_copyIsolateEntry, <Object?>[
       sourcePath,
       targetPath,
       port.sendPort,
+      databaseDirName,
     ]);
     var copied = 0;
     final done = Completer<void>();
@@ -242,18 +264,26 @@ final class StorageLocationService {
     return total;
   }
 
-  /// 校验：目标树总字节数与源一致、db 文件大小一致（抽查）。
+  /// 校验：目标树（排除 db）总字节数与源一致、快照出的 db 是合法 SQLite 文件。
+  ///
+  /// db 不比大小——`VACUUM INTO` 产物是整理过的单文件（无 WAL、碎片回收），
+  /// 体积与源文件天然不同；只验 SQLite 文件头。体积口径两侧都排除根级 db：
+  /// 源侧复制时排除，目标侧的 db 是快照产物、不属复制体积。
   Future<void> _verify(String targetPath, int totalBytes) async {
-    final copiedTotal = await Isolate.run(() => _treeSizeSync(Directory(targetPath)));
+    final copiedTotal = await Isolate.run(
+      () => _treeSizeSync(Directory(targetPath), excludeRootChild: databaseDirName),
+    );
     if (copiedTotal != totalBytes) {
       throw StorageMigrationException('校验失败：体积不一致（$totalBytes → $copiedTotal）');
     }
-    final sourceDb = File('${_currentRoot.path}/db/$databaseFileName');
-    if (sourceDb.existsSync()) {
-      final targetDb = File('$targetPath/db/$databaseFileName');
-      if (!targetDb.existsSync() || targetDb.lengthSync() != sourceDb.lengthSync()) {
-        throw StorageMigrationException('校验失败：db 文件大小不一致');
-      }
+    final targetDb = File('$targetPath/db/$databaseFileName');
+    if (!targetDb.existsSync()) {
+      throw StorageMigrationException('校验失败：目标 db 缺失');
+    }
+    final header = targetDb.openSync().readSync(_sqliteHeaderLength);
+    if (header.length < _sqliteHeader.length ||
+        String.fromCharCodes(header.sublist(0, _sqliteHeader.length)) != _sqliteHeader) {
+      throw StorageMigrationException('校验失败：目标 db 不是合法 SQLite 文件');
     }
   }
 
@@ -264,13 +294,27 @@ final class StorageLocationService {
 /// isolate 间「复制完成」哨兵消息。
 const String _copyDone = 'done';
 
+/// SQLite 文件头的魔数（文件以 `SQLite format 3\0` 开头，15 字符 + NUL）。
+const String _sqliteHeader = 'SQLite format 3';
+
+const int _sqliteHeaderLength = 16;
+
+/// 数据根下数据库目录名（迁移复制时排除，库由快照落到目标）。
+const String databaseDirName = 'db';
+
 /// 复制 isolate 入口：同步递归复制，进度经 [SendPort] 发回。
 void _copyIsolateEntry(List<Object?> args) {
   final sourcePath = args[0] as String;
   final targetPath = args[1] as String;
   final sendPort = args[2] as SendPort;
+  final excludeRootChild = args[3] as String?;
   try {
-    _copyDirSync(Directory(sourcePath), Directory(targetPath), sendPort);
+    _copyDirSync(
+      Directory(sourcePath),
+      Directory(targetPath),
+      sendPort,
+      excludeRootChild: excludeRootChild,
+    );
     sendPort.send(_copyDone);
   } catch (error) {
     sendPort.send(<String, Object?>{'error': error.toString()});
@@ -278,15 +322,28 @@ void _copyIsolateEntry(List<Object?> args) {
 }
 
 /// 同步递归复制目录；跳过符号链接；每个文件按 1 MB 块复制，每 4 MB 上报。
-void _copyDirSync(Directory source, Directory target, SendPort sendPort) {
+///
+/// [excludeRootChild] 只在根层生效（跳过同名直接子项，用于排除 db 目录），
+/// 子目录递归时不带这个排除。
+void _copyDirSync(
+  Directory source,
+  Directory target,
+  SendPort sendPort, {
+  String? excludeRootChild,
+  bool isRoot = true,
+}) {
   target.createSync(recursive: true);
   for (final entity in source.listSync(followLinks: false)) {
-    final destinationPath = '${target.path}/${p.basename(entity.path)}';
+    final name = p.basename(entity.path);
+    if (isRoot && name == excludeRootChild) {
+      continue;
+    }
+    final destinationPath = '${target.path}/$name';
     if (entity is Link) {
       continue;
     }
     if (entity is Directory) {
-      _copyDirSync(entity, Directory(destinationPath), sendPort);
+      _copyDirSync(entity, Directory(destinationPath), sendPort, isRoot: false);
     } else if (entity is File) {
       _copyFileSync(entity.path, destinationPath, sendPort);
     }
@@ -329,13 +386,24 @@ void _copyFileSync(String sourcePath, String targetPath, SendPort sendPort) {
 }
 
 /// 递归求目录占用字节（isolate 内跑；跳过符号链接）。
-int _treeSizeSync(Directory directory) {
+///
+/// [excludeRootChild] 只在根层跳过同名直接子项（复制与校验同口径，排除
+/// db 目录），子目录递归不带此排除。
+int _treeSizeSync(Directory directory, {String? excludeRootChild, bool isRoot = true}) {
   var total = 0;
   if (!directory.existsSync()) {
     return total;
   }
-  for (final entity in directory.listSync(recursive: true, followLinks: false)) {
-    if (entity is File) {
+  for (final entity in directory.listSync(followLinks: false)) {
+    if (isRoot && p.basename(entity.path) == excludeRootChild) {
+      continue;
+    }
+    if (entity is Link) {
+      continue;
+    }
+    if (entity is Directory) {
+      total += _treeSizeSync(entity, isRoot: false);
+    } else if (entity is File) {
       total += entity.lengthSync();
     }
   }

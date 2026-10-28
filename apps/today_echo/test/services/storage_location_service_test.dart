@@ -1,7 +1,8 @@
 /// StorageLocationService（数据存储位置服务）测试。
 ///
-/// 用临时目录构造假数据根，验证：复制完整性、进度回调、失败时不写指针、
-/// 空间与可写校验。数据库与录音用记录调用的假回调，不涉及真实 drift。
+/// 用临时目录构造假数据根，验证：快照调用、复制完整性（排除 db）、进度
+/// 回调、失败时不写指针、空间与可写校验。数据库快照用写假 SQLite 文件的
+/// 假回调，不涉及真实 drift。
 library;
 
 import 'dart:io';
@@ -11,13 +12,19 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:today_echo/platform/process_restart.dart';
 import 'package:today_echo/services/storage_location_service.dart';
 
+/// 合法 SQLite 文件头（服务端校验用它判快照产物有效）。
+const sqliteHeader = 'SQLite format 3';
+
 void main() {
   late Directory temp;
   late Directory sourceRoot;
   late Directory targetRoot;
   late File pointerFile;
   late int stopCount;
-  late int closeCount;
+  late List<String> snapshotPaths;
+  // 假快照行为：默认写合法 SQLite 头文件；设为抛错模拟快照失败。
+  Object? snapshotError;
+  List<int> Function()? snapshotPayload;
 
   setUp(() async {
     temp = await Directory.systemTemp.createTemp('storage_location_test');
@@ -25,7 +32,9 @@ void main() {
     targetRoot = Directory('${temp.path}/target/TodayEcho');
     pointerFile = File('${temp.path}/pointer/data-root.json');
     stopCount = 0;
-    closeCount = 0;
+    snapshotPaths = [];
+    snapshotError = null;
+    snapshotPayload = null;
     // 造一个有层级的数据根：db / raw / models，含根级文件。
     File('${sourceRoot.path}/db/echo.sqlite')
       ..createSync(recursive: true)
@@ -56,17 +65,27 @@ void main() {
       currentRoot: sourceRoot,
       pointer: DataRootPointer(pointerFile),
       stopListening: () async => stopCount++,
-      closeDatabase: () async => closeCount++,
+      snapshotDatabase: (targetDbPath) async {
+        if (snapshotError != null) {
+          throw snapshotError!;
+        }
+        snapshotPaths.add(targetDbPath);
+        File(targetDbPath)
+            .writeAsBytesSync(snapshotPayload?.call() ?? '$sqliteHeader\x00'.codeUnits);
+      },
       freeBytes: freeBytes ?? ((_) async => 1 << 40),
       createBookmark: createBookmark,
     );
   }
 
+  /// 复制体积口径：根级 db 排除（快照产物不算复制体积）。
+  final copiedBytes = 1024 + 3 * 1024 * 1024 + 2;
+
   group('validate', () {
-    test('可写且空间充足 → StorageTargetOk，携带现数据根占用', () async {
+    test('可写且空间充足 → StorageTargetOk，携带现数据根占用（含 db）', () async {
       final check = await build().validate(targetRoot.path);
       expect(check, isA<StorageTargetOk>());
-      expect((check as StorageTargetOk).currentBytes, 2048 + 1024 + 3 * 1024 * 1024 + 2);
+      expect((check as StorageTargetOk).currentBytes, 2048 + copiedBytes);
     });
 
     test('剩余空间不足 → StorageTargetInsufficientSpace', () async {
@@ -92,35 +111,57 @@ void main() {
   });
 
   group('migrate', () {
-    test('完整迁移：复制完整、指针写入、回调顺序正确、进度到总量', () async {
+    test('完整迁移：快照落位、排除 db 复制完整、指针写入、顺序正确', () async {
+      final order = <String>[];
       final progress = <int>[];
-      await build(
+      final service = StorageLocationService(
+        currentRoot: sourceRoot,
+        pointer: DataRootPointer(pointerFile),
+        stopListening: () async {
+          stopCount++;
+          order.add('stop');
+        },
+        snapshotDatabase: (targetDbPath) async {
+          snapshotPaths.add(targetDbPath);
+          order.add('snapshot');
+          File(targetDbPath).writeAsBytesSync('$sqliteHeader\x00'.codeUnits);
+        },
+        freeBytes: (_) async => 1 << 40,
         createBookmark: (_) async => 'bm64',
-      ).migrate(targetPath: targetRoot.path, onProgress: (copied, total) => progress.add(copied));
+      );
+      await service.migrate(
+        targetPath: targetRoot.path,
+        onProgress: (copied, total) => progress.add(copied),
+      );
 
-      // 复制完整性：文件数一致、逐文件字节一致。
-      final sourceFiles =
-          sourceRoot
+      // 顺序：先停录音，再快照。
+      expect(order, ['stop', 'snapshot']);
+      expect(snapshotPaths.single, '${targetRoot.path}/db/$databaseFileName');
+
+      // 复制完整性：除根级 db 外文件数一致、逐文件字节一致；源 db 的
+      // 占位文件没有被拷进目标。
+      List<(String, int)> treeOf(Directory root) =>
+          root
               .listSync(recursive: true, followLinks: false)
               .whereType<File>()
-              .map((f) => (f.path.substring(sourceRoot.path.length), f.lengthSync()))
+              .map((f) => (f.path.substring(root.path.length), f.lengthSync()))
               .toList()
             ..sort((a, b) => a.$1.compareTo(b.$1));
-      final targetFiles =
-          targetRoot
-              .listSync(recursive: true, followLinks: false)
-              .whereType<File>()
-              .map((f) => (f.path.substring(targetRoot.path.length), f.lengthSync()))
-              .toList()
-            ..sort((a, b) => a.$1.compareTo(b.$1));
+      final sourceFiles = treeOf(sourceRoot).where((e) => !e.$1.startsWith('/db/')).toList();
+      // 目标树对比同样排除根级 db（快照产物，下方单独验内容）。
+      final targetFiles = treeOf(targetRoot).where((e) => !e.$1.startsWith('/db/')).toList();
       expect(targetFiles, sourceFiles);
 
-      // 进度：单调不减，最后到达总字节。
+      // 目标 db 是快照产物（非源文件拷贝）。
+      final targetDb = File('${targetRoot.path}/db/$databaseFileName');
+      expect(targetDb.readAsBytesSync(), '$sqliteHeader\x00'.codeUnits);
+
+      // 进度：单调不减，最后到达复制总字节（不含 db）。
       expect(progress, isNotEmpty);
       for (var i = 1; i < progress.length; i++) {
         expect(progress[i], greaterThanOrEqualTo(progress[i - 1]));
       }
-      expect(progress.last, 2048 + 1024 + 3 * 1024 * 1024 + 2);
+      expect(progress.last, copiedBytes);
 
       // 指针已写（含注入的 bookmark）。
       final pointer = DataRootPointer(pointerFile);
@@ -128,15 +169,11 @@ void main() {
       expect(entry, isNotNull);
       expect(entry!.path, targetRoot.path);
       expect(entry.bookmark, 'bm64');
-
-      // 回调顺序：先停录音、再关库。
       expect(stopCount, 1);
-      expect(closeCount, 1);
     });
 
-    test('复制失败（目标 db 位置被文件占住）→ 异常且指针未写', () async {
-      // 目标根内先放一个名为 db 的文件：复制要建 db 目录时必然失败。
-      File('${targetRoot.path}/db').createSync(recursive: true);
+    test('快照失败（数据库层抛错）→ 异常且指针未写', () async {
+      snapshotError = StateError('VACUUM INTO 失败');
 
       await expectLater(
         build().migrate(targetPath: targetRoot.path),
@@ -147,7 +184,17 @@ void main() {
       // 旧数据未动。
       expect(File('${sourceRoot.path}/db/echo.sqlite').existsSync(), isTrue);
       expect(stopCount, 1);
-      expect(closeCount, 1);
+    });
+
+    test('快照产物不是合法 SQLite（校验）→ 异常且指针未写', () async {
+      snapshotPayload = () => List.filled(64, 0);
+
+      await expectLater(
+        build().migrate(targetPath: targetRoot.path),
+        throwsA(isA<StorageMigrationException>()),
+      );
+
+      expect(pointerFile.existsSync(), isFalse);
     });
 
     test('bookmark 创建失败（返回 null）不阻断迁移，指针照写', () async {
@@ -159,7 +206,7 @@ void main() {
   });
 
   group('switchOnly', () {
-    test('只写指针：不停录音、不关库、不复制', () async {
+    test('只写指针：不停录音、不快照、不复制', () async {
       await build().switchOnly(targetPath: targetRoot.path);
 
       // 目标根尚未创建（仅切换不迁移），read() 的容错会当它不存在——
@@ -167,7 +214,7 @@ void main() {
       final json = await pointerFile.readAsString();
       expect(json, contains('"path": "${targetRoot.path}"'));
       expect(stopCount, 0);
-      expect(closeCount, 0);
+      expect(snapshotPaths, isEmpty);
       expect(targetRoot.existsSync(), isFalse);
     });
   });
@@ -189,7 +236,7 @@ void main() {
       expect(await build().validate('${sourceRoot.path}/.'), isA<StorageTargetInvalid>());
     });
 
-    test('migrate 直调子目录目标 → 抛异常、指针未写、未停录音未关库', () async {
+    test('migrate 直调子目录目标 → 抛异常、指针未写、未停录音未快照', () async {
       await expectLater(
         build().migrate(targetPath: '${sourceRoot.path}/x'),
         throwsA(isA<StorageMigrationException>()),
@@ -197,7 +244,7 @@ void main() {
 
       expect(pointerFile.existsSync(), isFalse);
       expect(stopCount, 0);
-      expect(closeCount, 0);
+      expect(snapshotPaths, isEmpty);
     });
 
     test('switchOnly 子目录目标 → 抛异常且指针未写', () async {
