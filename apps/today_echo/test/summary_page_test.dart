@@ -22,6 +22,8 @@ final class _FailingSummaryRepo implements SummaryRepository {
   @override
   Future<void> save(DailySummary summary) async {}
   @override
+  Future<List<DailySummary>> all() async => const [];
+  @override
   Future<DailySummary?> byDay(DateTime day) async => null;
   @override
   Stream<DailySummary?> watchDay(DateTime day) =>

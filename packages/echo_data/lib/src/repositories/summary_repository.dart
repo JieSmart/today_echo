@@ -36,6 +36,19 @@ class DriftSummaryRepository implements SummaryRepository {
       );
 
   @override
+  Future<List<DailySummary>> all() async {
+    final rows = await _db.select<$SummariesTable, SummaryRow>(_db.summaries).get();
+    return [
+      for (final row in rows)
+        _map(
+          row,
+          // 行主键就是本地日期键，反解回当天 00:00。
+          DateTime.parse(row.day),
+        ),
+    ];
+  }
+
+  @override
   Future<DailySummary?> byDay(DateTime day) async {
     final query = _db.select<$SummariesTable, SummaryRow>(_db.summaries)
       ..where((t) => t.day.equals(dayKey(day)));

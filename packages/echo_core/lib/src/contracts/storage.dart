@@ -121,6 +121,10 @@ abstract final class ConfigKeys {
 
 abstract interface class SummaryRepository {
   Future<void> save(DailySummary summary);
+
+  /// 全部总结（无过滤无排序保证；启动路径对齐等全表扫描用）。
+  Future<List<DailySummary>> all();
+
   Future<DailySummary?> byDay(DateTime day);
   Stream<DailySummary?> watchDay(DateTime day);
 }

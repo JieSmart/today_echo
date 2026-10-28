@@ -79,4 +79,16 @@ void main() {
       expect(high.numThreads, 4);
     });
   });
+
+  group('TieredTranscriber 文件存在性前置检查', () {
+    test('WAV 缺失时给人话错误，而不是 sherpa 静默失败报「实际 0 Hz」', () async {
+      final transcriber = TieredTranscriber(
+        paths: const SpeechModelPaths('/nonexistent-models', ModelTier.medium),
+      );
+      await expectLater(
+        transcriber.transcribe('/nonexistent/audio.wav'),
+        throwsA(isA<StateError>().having((error) => error.message, 'message', contains('音频文件不存在'))),
+      );
+    });
+  });
 }

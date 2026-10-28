@@ -6,6 +6,7 @@
 /// - 高：Qwen3-ASR 0.6B（自带标点，支持术语表热词；输出统一转为简体）。
 library;
 
+import 'dart:io';
 import 'dart:isolate';
 import 'dart:typed_data';
 
@@ -42,7 +43,13 @@ final class TieredTranscriber implements Transcriber {
   final double maxSpeechDuration;
 
   @override
-  Future<List<Utterance>> transcribe(String wavPath) {
+  Future<List<Utterance>> transcribe(String wavPath) async {
+    // 文件缺失时 sherpa 的 readWave 会静默失败（采样率读成 0），错误面变成
+    // 「只支持 16 kHz WAV，实际 0 Hz」；在这里先给出可行动的原因。
+    // async 包装让缺失错误走 Future 通道（契约返回 Future，调用方统一 await 捕获）。
+    if (!File(wavPath).existsSync()) {
+      throw StateError('音频文件不存在，无法转写：$wavPath（可能已被清理或数据目录已变更）');
+    }
     final paths = this.paths;
     final glossary = List<String>.of(this.glossary);
     final numThreads = this.numThreads;

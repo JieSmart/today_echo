@@ -73,6 +73,18 @@ void main() {
 
       expect(emitted.last!.markdown, '# 总结');
     });
+
+    test('all 返回全部天（day 从日期键反解）', () async {
+      expect(await repo.all(), isEmpty);
+      await repo.save(makeSummary(DateTime(2026, 10, 11)));
+      await repo.save(makeSummary(DateTime(2026, 10, 12)));
+
+      final all = await repo.all();
+      expect(all.length, 2);
+      expect(all.map((s) => s.day).toSet(), {DateTime(2026, 10, 11), DateTime(2026, 10, 12)});
+      expect(all.every((s) => s.markdown == '# 总结'), isTrue);
+      expect(all.every((s) => s.localPath == '/s/2026-10-12.md'), isTrue);
+    });
   });
 
   group('DriftSettingsRepository', () {

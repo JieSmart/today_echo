@@ -154,6 +154,18 @@ final class AppBootstrap {
     ).run();
 
     // ------------------------------------------------------------------
+    // 库内路径对齐：数据根迁移/切换「重启生效」后，把 recordings 与
+    // summaries 里仍指向旧数据根的绝对路径改写到当前根。幂等：已在当前
+    // 根下的跳过，目标文件缺失的保持原值（交由读侧人话报错）。
+    // ------------------------------------------------------------------
+    await StoragePathRealigner(
+      recordings: recordings,
+      summaries: summaries,
+      currentRoot: paths.root.path,
+      fileExists: (path) => File(path).existsSync(),
+    ).run();
+
+    // ------------------------------------------------------------------
     // 设置：首次启动默认值（含测试注入的初始设置）
     // ------------------------------------------------------------------
     var settings = await settingsRepo.load();

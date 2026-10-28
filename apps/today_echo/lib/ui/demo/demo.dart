@@ -454,6 +454,9 @@ final class DemoSummaryRepository implements SummaryRepository {
   Future<void> save(DailySummary summary) async => put(summary);
 
   @override
+  Future<List<DailySummary>> all() async => _summaries.values.toList();
+
+  @override
   Future<DailySummary?> byDay(DateTime day) async => _summaries[_dayKey(day)];
 
   @override

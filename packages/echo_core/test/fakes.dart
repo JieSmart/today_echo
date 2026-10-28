@@ -267,6 +267,9 @@ final class MemorySummaryRepository implements SummaryRepository {
   Future<void> save(DailySummary summary) async => _byDay[_day(summary.day)] = summary;
 
   @override
+  Future<List<DailySummary>> all() async => _byDay.values.toList();
+
+  @override
   Future<DailySummary?> byDay(DateTime day) async => _byDay[_day(day)];
 
   @override
