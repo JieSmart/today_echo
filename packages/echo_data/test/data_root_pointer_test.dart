@@ -95,6 +95,24 @@ void main() {
       await pointer.write(DataRootPointerEntry(path: b.path));
       expect((await pointer.read())!.path, b.path);
     });
+
+    test('原子写：正常写入后无 .tmp 残留', () async {
+      final root = Directory('${temp.path}/TodayEcho')..createSync();
+      await pointer.write(DataRootPointerEntry(path: root.path));
+      expect(File('${pointerFile.path}.tmp').existsSync(), isFalse);
+    });
+
+    test('写中途断电（tmp 已写、rename 未发生）→ 主文件不受影响', () async {
+      // write() 先写 .tmp 再 rename：rename 前死掉只会留下 tmp，正文件
+      // 保持上一次的完整内容，read() 照常读到旧指针。
+      final root = Directory('${temp.path}/TodayEcho')..createSync();
+      await pointer.write(DataRootPointerEntry(path: root.path)); // 主文件 v1
+      await File('${pointerFile.path}.tmp')
+          .writeAsString(jsonEncode({'path': root.path, 'bookmark': 'half-written'}));
+      final entry = await pointer.read();
+      expect(entry!.path, root.path);
+      expect(entry.bookmark, isNull); // v1 没有 bookmark，半成品没进来。
+    });
   });
 
   group('read() 更多损坏形态（对抗性）', () {
