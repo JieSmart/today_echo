@@ -113,6 +113,22 @@ final class _ClipCardState extends ConsumerState<ClipCard> {
     super.dispose();
   }
 
+  /// 重新转写当前片段：维护每卡状态（running/error）并调用动作 provider。
+  ///
+  /// notifier 引用在挂载时取好缓存（dispose 后不能再用 ref，riverpod 3），
+  /// 完成回调直接走缓存引用写状态。错误文案由 retranscribeClipProvider
+  /// 包装成纯中文句子，这里原样落到卡片状态里展示。
+  Future<void> _startRetranscribe(String recordingId) async {
+    final states = ref.read(clipRetranscribeStateProvider.notifier);
+    states.start(recordingId);
+    try {
+      await ref.read(retranscribeClipProvider)(recordingId);
+      states.succeed(recordingId);
+    } catch (error) {
+      states.fail(recordingId, '$error');
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
@@ -236,6 +252,8 @@ final class _ClipCardState extends ConsumerState<ClipCard> {
     TextTheme text,
   ) {
     final recording = widget.recording;
+    // 本卡的重转写状态（running/error）；只在已确认正事的操作区用到。
+    final retranscribe = ref.watch(clipRetranscribeStateProvider)[recording.id];
     if (recording.status == ProcessingStatus.failed) {
       // 失败：给原因和「重试」，不要一直显示「正在区分说话人」。
       return Column(
@@ -450,8 +468,39 @@ final class _ClipCardState extends ConsumerState<ClipCard> {
                     icon: const Icon(LucideIcons.trash2, size: 12),
                     label: Text(l10n.rejectClip),
                   ),
+                  // 重新转写：用当前模型档位/远程 ASR 设置重跑转写并覆盖旧文字稿
+                  //（老模型转写质量差时手动补救）；运行中禁用并转圈。
+                  OutlinedButton.icon(
+                    key: const Key('retranscribe-clip'),
+                    onPressed: (retranscribe?.running ?? false)
+                        ? null
+                        : () => _startRetranscribe(recording.id),
+                    icon: (retranscribe?.running ?? false)
+                        ? const SizedBox(
+                            width: 12,
+                            height: 12,
+                            child: CircularProgressIndicator(
+                              strokeWidth: 1.6,
+                              color: EchoColors.slate,
+                            ),
+                          )
+                        : const Icon(LucideIcons.audioLines, size: 12),
+                    label: Text(
+                      (retranscribe?.running ?? false)
+                          ? l10n.retranscribing
+                          : l10n.retranscribeClip,
+                    ),
+                  ),
                 ],
               ),
+              // 重转写失败：不吞——旧稿还在，红字说明原因，按钮可再试。
+              if (retranscribe?.error case final String error) ...[
+                const SizedBox(height: 8),
+                Text(
+                  l10n.retranscribeFailed(error),
+                  style: text.bodySmall?.copyWith(color: EchoColors.danger),
+                ),
+              ],
             ],
           ],
         );

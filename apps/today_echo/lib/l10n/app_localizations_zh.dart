@@ -711,6 +711,17 @@ class AppLocalizationsZh extends AppLocalizations {
   String get recoverClip => '恢复到「待确认」';
 
   @override
+  String get retranscribeClip => '重新转写';
+
+  @override
+  String get retranscribing => '转写中…';
+
+  @override
+  String retranscribeFailed(String error) {
+    return '重新转写失败：$error';
+  }
+
+  @override
   String get deleteClipNow => '立即彻底删除';
 
   @override

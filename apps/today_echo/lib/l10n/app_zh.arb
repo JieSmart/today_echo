@@ -413,6 +413,16 @@
     "confirmClip": "是正事，参与总结",
     "rejectClip": "不是正事",
     "recoverClip": "恢复到「待确认」",
+    "retranscribeClip": "重新转写",
+    "retranscribing": "转写中…",
+    "retranscribeFailed": "重新转写失败：{error}",
+    "@retranscribeFailed": {
+        "placeholders": {
+            "error": {
+                "type": "String"
+            }
+        }
+    },
     "deleteClipNow": "立即彻底删除",
     "viewTranscript": "查看文字稿",
     "hideTranscript": "收起文字稿",

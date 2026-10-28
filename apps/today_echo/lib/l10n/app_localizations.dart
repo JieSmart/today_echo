@@ -1389,6 +1389,24 @@ abstract class AppLocalizations {
   /// **'恢复到「待确认」'**
   String get recoverClip;
 
+  /// No description provided for @retranscribeClip.
+  ///
+  /// In zh, this message translates to:
+  /// **'重新转写'**
+  String get retranscribeClip;
+
+  /// No description provided for @retranscribing.
+  ///
+  /// In zh, this message translates to:
+  /// **'转写中…'**
+  String get retranscribing;
+
+  /// No description provided for @retranscribeFailed.
+  ///
+  /// In zh, this message translates to:
+  /// **'重新转写失败：{error}'**
+  String retranscribeFailed(String error);
+
   /// No description provided for @deleteClipNow.
   ///
   /// In zh, this message translates to:
