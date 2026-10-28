@@ -6,6 +6,7 @@
 /// 真实 drift（真库实证见 echo_data 的 vacuum_into_test）。
 library;
 
+import 'dart:async';
 import 'dart:io';
 
 import 'package:echo_data/echo_data.dart';
@@ -285,6 +286,25 @@ void main() {
       expect(entry!.path, targetRoot.path);
       expect(entry.bookmark, 'bm64');
       expect(stopCount, 1);
+    });
+
+    test('onProgress 捕获不可发送对象也能迁移——isolate 闭包上下文隔离回归', () async {
+      // 真机实录（2026-10-28）：UI 的 onProgress 闭包捕获 ValueNotifier
+      //（监听链挂着 WidgetsBinding 的 _AsyncCompleter，不可跨 isolate 发送），
+      // 而 _copyTree 里求总量闭包与 port.listen 闭包共享函数上下文，被
+      // 连坐后 Isolate.spawn 抛 unsendable，迁移未开始就失败。回归口径：
+      // onProgress 捕获同样不可发送的 Completer 时，迁移仍须完整成功。
+      final probe = Completer<void>();
+      await build().migrate(
+        targetPath: targetRoot.path,
+        onProgress: (copied, total) {
+          if (!probe.isCompleted) {
+            probe.complete();
+          }
+        },
+      );
+      expect(probe.isCompleted, isTrue);
+      expect(pointerFile.existsSync(), isTrue);
     });
 
     test('预检不过（空间不足）→ 迁移直接失败：未停录音、未快照、指针未写', () async {
