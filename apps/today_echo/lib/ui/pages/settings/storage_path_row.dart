@@ -121,15 +121,19 @@ final class _StoragePathRowState extends ConsumerState<StoragePathRow> {
     await _migrateWithProgress(service, target);
   }
 
-  /// 迁移并阻断在进度层：drift 库关闭后其他页面调用会抛错，期间用户
-  /// 只能等进度或重启。
+  /// 迁移并阻断在进度层：各阶段有文案（检查 / 快照 / 复制 / 校验），失败
+  /// 弹窗带具体原因。
   Future<void> _migrateWithProgress(StorageLocationService service, String target) async {
     final l10n = AppLocalizations.of(context)!;
-    final navigator = Navigator.of(context);
-    // 进度初始 null = 还在统计总量（du 递归求和），先给不定态。
+    // 弹窗都走根 Navigator（showDialog 默认 useRootNavigator: true）；设置页
+    // 在 StatefulShellRoute 的嵌套 Navigator 里，用 Navigator.of(context)
+    // 关弹窗会弹掉页面路由、留下进度框（实测发生过）。
+    final rootNavigator = Navigator.of(context, rootNavigator: true);
     final progress = ValueNotifier<double?>(null);
+    final phase = ValueNotifier<MigrationPhase?>(null);
     final migrating = service.migrate(
       targetPath: target,
+      onPhase: (value) => phase.value = value,
       onProgress: (copied, total) {
         progress.value = total == 0 ? 1 : copied / total;
       },
@@ -138,7 +142,8 @@ final class _StoragePathRowState extends ConsumerState<StoragePathRow> {
       showDialog<void>(
         context: context,
         barrierDismissible: false,
-        builder: (dialogContext) => _MigrationProgressDialog(notifier: progress),
+        builder: (dialogContext) =>
+            _MigrationProgressDialog(notifier: progress, phaseNotifier: phase),
       ),
     );
     Object? error;
@@ -147,8 +152,8 @@ final class _StoragePathRowState extends ConsumerState<StoragePathRow> {
     } catch (caught) {
       error = caught;
     }
-    if (navigator.canPop()) {
-      navigator.pop();
+    if (rootNavigator.canPop()) {
+      rootNavigator.pop();
     }
     if (!mounted) {
       return;
@@ -156,11 +161,24 @@ final class _StoragePathRowState extends ConsumerState<StoragePathRow> {
     if (error == null) {
       await _showDoneDialog();
     } else {
+      final reason = switch (error) {
+        // 预检 / 快照等失败自带中文原因，直接给用户看。
+        final StorageMigrationException e => e.reason,
+        _ => error.toString(),
+      };
       await showDialog<void>(
         context: context,
         builder: (dialogContext) => AlertDialog(
           title: Text(l10n.storageMigrateFailedTitle),
-          content: Text(l10n.storageMigrateFailed),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(l10n.storageMigrateFailed),
+              const SizedBox(height: 10),
+              _monoReason(reason),
+            ],
+          ),
           actions: [
             TextButton(onPressed: () => Navigator.of(dialogContext).pop(), child: Text(l10n.ok)),
           ],
@@ -215,6 +233,16 @@ final class _StoragePathRowState extends ConsumerState<StoragePathRow> {
         ?.copyWith(fontFamily: EchoFonts.mono, fontFamilyFallback: EchoFonts.monoFallback),
   );
 
+  /// 失败弹窗里的具体原因（mono 小字，可长文本换行）。
+  Widget _monoReason(String text) => Text(
+    text,
+    style: Theme.of(context).textTheme.labelSmall?.copyWith(
+      fontFamily: EchoFonts.mono,
+      fontFamilyFallback: EchoFonts.monoFallback,
+      color: Theme.of(context).colorScheme.onSurfaceVariant,
+    ),
+  );
+
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
@@ -249,11 +277,23 @@ final class _StoragePathRowState extends ConsumerState<StoragePathRow> {
   }
 }
 
-/// 迁移进度对话框（不可点外关闭）：细进度带 + mono 百分数。
+/// 迁移进度对话框（不可点外关闭）：阶段文案 + 细进度带 + mono 百分数。
+/// 复制阶段有百分比；其余阶段不定态进度带 + 阶段文案。
 final class _MigrationProgressDialog extends StatelessWidget {
-  const _MigrationProgressDialog({required this.notifier});
+  const _MigrationProgressDialog({required this.notifier, required this.phaseNotifier});
 
   final ValueNotifier<double?> notifier;
+  final ValueNotifier<MigrationPhase?> phaseNotifier;
+
+  /// 阶段文案（复制阶段由百分数自明，不再叠加文案）。
+  static String _phaseLabel(MigrationPhase phase, AppLocalizations l10n) => switch (phase) {
+    MigrationPhase.preflight => l10n.storagePhasePreflight,
+    MigrationPhase.stopRecording => l10n.storagePhaseStopRecording,
+    MigrationPhase.snapshot => l10n.storagePhaseSnapshot,
+    MigrationPhase.verify => l10n.storagePhaseVerify,
+    MigrationPhase.pointer => l10n.storagePhasePointer,
+    MigrationPhase.copy => '',
+  };
 
   @override
   Widget build(BuildContext context) {
@@ -271,12 +311,24 @@ final class _MigrationProgressDialog extends StatelessWidget {
               SizedBox(
                 height: 4,
                 child: LinearProgressIndicator(
-                  // null = 统计总量中，不定态；有值后为定态。
+                  // null = 非复制阶段，不定态；有值后为定态。
                   value: progress,
                   borderRadius: BorderRadius.circular(2),
                 ),
               ),
               const SizedBox(height: 10),
+              ValueListenableBuilder<MigrationPhase?>(
+                valueListenable: phaseNotifier,
+                builder: (context, phase, _) {
+                  final label = phase == null ? '' : _phaseLabel(phase, l10n);
+                  return Text(
+                    label,
+                    style: Theme.of(context).textTheme.labelMedium
+                        ?.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant),
+                  );
+                },
+              ),
+              const SizedBox(height: 4),
               Text(
                 progress == null ? '--' : '${(progress * 100).round()}%',
                 textAlign: TextAlign.end,

@@ -90,6 +90,27 @@ final class PreflightReport {
   String toString() => items.map((i) => i.toString()).join('；');
 }
 
+/// 迁移阶段（UI 据此显示阶段文案；复制前的阶段没有百分比）。
+enum MigrationPhase {
+  /// 预检八项（目标统计、源树求和，几秒到十几秒）。
+  preflight,
+
+  /// 停止录音与空间复核。
+  stopRecording,
+
+  /// `VACUUM INTO` 快照数据库。
+  snapshot,
+
+  /// 后台 isolate 复制其余目录（有百分比）。
+  copy,
+
+  /// 体积对账与 db 文件头校验。
+  verify,
+
+  /// 写数据根指针（含 bookmark）。
+  pointer,
+}
+
 /// 迁移失败（预检 / 快照 / 复制 / 校验环节出错）。指针未写、旧数据未动。
 final class StorageMigrationException implements Exception {
   const StorageMigrationException(this.reason, [this.cause]);
@@ -330,17 +351,26 @@ final class StorageLocationService {
   /// 不关数据库（原因见库头注释）：快照经生产连接的 `VACUUM INTO` 完成，
   /// 一致且含 WAL；复制排除 db 目录。失败抛 [StorageMigrationException]
   /// （含预检未通过、目标路径非法、快照与写指针失败）；指针只在成功后写，
-  /// 旧数据绝不删。
+  /// 旧数据绝不删。[onPhase] 在每个阶段开始时回调（UI 显示阶段文案——
+  /// 复制前的阶段没有百分比，只有阶段文案能说明「还在动」）。
   Future<void> migrate({
     required String targetPath,
     void Function(int copiedBytes, int totalBytes)? onProgress,
+    void Function(MigrationPhase phase)? onPhase,
   }) async {
+    void phase(MigrationPhase value) {
+      echoLog('数据', '迁移阶段：${value.name}');
+      onPhase?.call(value);
+    }
+
     // 预检全过才继续（路径关系非法也在这里拦截，防御纵深不依赖 UI 层）。
+    phase(MigrationPhase.preflight);
     final report = await preflight(targetPath);
     if (!report.allPassed) {
       throw StorageMigrationException('迁移前检查未通过：$report');
     }
     echoLog('数据', '迁移前检查全部通过（${report.items.length} 项），开始迁移数据到 $targetPath');
+    phase(MigrationPhase.stopRecording);
     await _stopListening();
     // 停录音后源数据静止；目标卷空间可能被其他进程吃掉（预检与迁移之间
     // 的时间窗），快照前复核一次。占用重算一次（源树此刻不变，重复 stat
@@ -358,13 +388,17 @@ final class StorageLocationService {
         '（需要 $needed 字节，仅剩 $free 字节）',
       );
     }
+    phase(MigrationPhase.snapshot);
     try {
       // 先快照数据库（父目录先建好；超时按失败，库只有几十 MB 不会真超）。
       final targetDb = File(p.join(targetPath, 'db', databaseFileName));
       await targetDb.parent.create(recursive: true);
       await _snapshotDatabase(targetDb.path).timeout(_snapshotTimeout);
+      phase(MigrationPhase.copy);
       final total = await _copyTree(targetPath, onProgress);
+      phase(MigrationPhase.verify);
       await _verify(targetPath, total);
+      phase(MigrationPhase.pointer);
       // 写指针也纳入 try：bookmark 通道异常 / 指针写失败 = 迁移未完成，
       // 统一包装为 StorageMigrationException（指针未写，语义不变）。
       await _writePointer(targetPath);
@@ -372,7 +406,7 @@ final class StorageLocationService {
       rethrow;
     } catch (error, stackTrace) {
       echoLogError('数据', '迁移失败，指针未写、旧数据未动', error, stackTrace);
-      throw StorageMigrationException('快照、复制、校验或写指针失败', error);
+      throw StorageMigrationException('快照、复制、校验或写指针失败：$error', error);
     }
     echoLog('数据', '迁移完成（重启应用后生效）');
   }

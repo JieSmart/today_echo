@@ -217,6 +217,7 @@ void main() {
     test('完整迁移：预检通过、快照落位、排除 db 复制完整、指针写入、顺序正确', () async {
       final order = <String>[];
       final progress = <int>[];
+      final phases = <MigrationPhase>[];
       final service = StorageLocationService(
         currentRoot: sourceRoot,
         pointer: DataRootPointer(pointerFile),
@@ -234,12 +235,23 @@ void main() {
       );
       await service.migrate(
         targetPath: targetRoot.path,
+        onPhase: phases.add,
         onProgress: (copied, total) => progress.add(copied),
       );
 
       // 顺序：先停录音，再快照。
       expect(order, ['stop', 'snapshot']);
       expect(snapshotPaths.single, '${targetRoot.path}/db/$databaseFileName');
+
+      // 阶段回调：六个阶段齐全、先后有序。
+      expect(phases, [
+        MigrationPhase.preflight,
+        MigrationPhase.stopRecording,
+        MigrationPhase.snapshot,
+        MigrationPhase.copy,
+        MigrationPhase.verify,
+        MigrationPhase.pointer,
+      ]);
 
       // 复制完整性：除根级 db 外文件数一致、逐文件字节一致；源 db 的
       // 占位文件没有被拷进目标。
@@ -276,12 +288,16 @@ void main() {
     });
 
     test('预检不过（空间不足）→ 迁移直接失败：未停录音、未快照、指针未写', () async {
+      final phases = <MigrationPhase>[];
       await expectLater(
-        build(freeBytes: (_) async => 1024).migrate(targetPath: targetRoot.path),
+        build(freeBytes: (_) async => 1024)
+            .migrate(targetPath: targetRoot.path, onPhase: phases.add),
         throwsA(
           isA<StorageMigrationException>().having((e) => e.reason, 'reason', contains('迁移前检查未通过')),
         ),
       );
+      // 失败发生在预检阶段：阶段只报到 preflight，后续阶段没有开始。
+      expect(phases, [MigrationPhase.preflight]);
       expect(stopCount, 0);
       expect(snapshotPaths, isEmpty);
       expect(pointerFile.existsSync(), isFalse);

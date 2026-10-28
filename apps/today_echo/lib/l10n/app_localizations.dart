@@ -2175,6 +2175,36 @@ abstract class AppLocalizations {
   /// **'迁移未完成，原数据不受影响，仍使用原位置。'**
   String get storageMigrateFailed;
 
+  /// No description provided for @storagePhasePreflight.
+  ///
+  /// In zh, this message translates to:
+  /// **'正在检查目标位置…'**
+  String get storagePhasePreflight;
+
+  /// No description provided for @storagePhaseStopRecording.
+  ///
+  /// In zh, this message translates to:
+  /// **'正在停止录音…'**
+  String get storagePhaseStopRecording;
+
+  /// No description provided for @storagePhaseSnapshot.
+  ///
+  /// In zh, this message translates to:
+  /// **'正在快照数据库…'**
+  String get storagePhaseSnapshot;
+
+  /// No description provided for @storagePhaseVerify.
+  ///
+  /// In zh, this message translates to:
+  /// **'正在校验迁移结果…'**
+  String get storagePhaseVerify;
+
+  /// No description provided for @storagePhasePointer.
+  ///
+  /// In zh, this message translates to:
+  /// **'正在写入位置记录…'**
+  String get storagePhasePointer;
+
   /// No description provided for @storageRestartNow.
   ///
   /// In zh, this message translates to:
