@@ -254,18 +254,30 @@ final class StorageLocationService {
     items.add(const PreflightItem.pass('目标形态'));
 
     // 3. 目标为空：已存在的目录必须为空——迁移后校验按体积对账，目标里
-    //    混入旧物必然校验失败且用户目录被塞进一份副本。根级 db 例外（迁移
-    //    自身会在快照前建出 target/db，失败重试不该被自己的残留挡住）。
-    //    目录不存在放行（迁移时创建）。
+    //    混入旧物必然校验失败且用户目录被塞进一份副本。例外两类：根级 db
+    //    目录（迁移自身会在快照前建出 target/db，失败重试不该被自己的残留
+    //    挡住）与 macOS 系统元数据（Finder 打开过文件夹就会自动生成
+    //    .DS_Store，用户无法避免，不算内容）。目录不存在放行（迁移时创建）。
     if (targetType == FileSystemEntityType.directory) {
       // 豁免只限名为 db 的目录：同名普通文件会让快照建库失败，预检就该拦。
-      final hasForeignEntries = Directory(targetPath)
+      final foreign = Directory(targetPath)
           .listSync(followLinks: false)
-          .any((entity) => p.basename(entity.path) != databaseDirName || entity is! Directory);
+          .where(
+            (entity) =>
+                !(p.basename(entity.path) == databaseDirName && entity is Directory) &&
+                !_isOsJunk(p.basename(entity.path)),
+          )
+          .map((entity) => p.basename(entity.path))
+          .toList();
       items.add(
-        hasForeignEntries
-            ? const PreflightItem.fail('目标为空', PreflightFailureKind.targetNotEmpty, '目标目录不是空的')
-            : const PreflightItem.pass('目标为空'),
+        foreign.isEmpty
+            ? const PreflightItem.pass('目标为空')
+            : PreflightItem.fail(
+                '目标为空',
+                PreflightFailureKind.targetNotEmpty,
+                '目标目录不是空的（有 ${foreign.length} 项：'
+                    '${foreign.take(3).join('、')}${foreign.length > 3 ? ' 等' : ''}）',
+              ),
       );
     } else {
       items.add(const PreflightItem.pass('目标为空'));
@@ -561,6 +573,19 @@ final class StorageLocationService {
 
   /// 校验用临时文件路径。
   String _probePath(String targetPath) => '$targetPath/.echo_write_probe';
+
+  /// macOS 系统自动生成的元数据：Finder 打开过文件夹就会出现，用户无法
+  /// 避免，预检不算内容、体积对账两侧同步忽略。
+  static bool _isOsJunk(String name) =>
+      const {
+        '.DS_Store',
+        '.localized',
+        '.Spotlight-V100',
+        '.Trashes',
+        '.TemporaryItems',
+        '.fseventsd',
+      }.contains(name) ||
+      name.startsWith('._');
 }
 
 /// 真实路径口径：normalize 后找最深的已存在祖先，对其
@@ -698,7 +723,12 @@ int _treeSizeSync(Directory directory, {String? excludeRootChild, bool isRoot = 
     return total;
   }
   for (final entity in directory.listSync(followLinks: false)) {
-    if (isRoot && p.basename(entity.path) == excludeRootChild) {
+    final name = p.basename(entity.path);
+    if (isRoot && name == excludeRootChild) {
+      continue;
+    }
+    // 系统元数据与预检豁免同口径：源树和目标树两侧都忽略，体积对账才齐。
+    if (entity is File && StorageLocationService._isOsJunk(name)) {
       continue;
     }
     if (entity is Link) {
