@@ -105,12 +105,24 @@ void main() {
       expect(report.allPassed, isTrue, reason: report.toString());
     });
 
-    test('目标含隐藏文件（.DS_Store）→ 目标为空失败，且探针不落进被拒目标', () async {
+    test('目标只有 macOS 系统元数据（.DS_Store 等）→ 通过（Finder 自动生成，不算内容）', () async {
+      final junky = Directory('${temp.path}/junky-target')..createSync();
+      File('${junky.path}/.DS_Store').writeAsStringSync('x');
+      File('${junky.path}/._apple-double').writeAsStringSync('x');
+      File('${junky.path}/.localized').writeAsStringSync('x');
+      final report = await build().preflight(junky.path);
+      expect(report.allPassed, isTrue, reason: report.toString());
+    });
+
+    test('目标有真实文件 → 目标为空失败，失败详情列出挡路的文件名', () async {
       final dirty = Directory('${temp.path}/dirty-target')..createSync();
-      File('${dirty.path}/.DS_Store').writeAsStringSync('x');
+      File('${dirty.path}/.DS_Store').writeAsStringSync('x'); // 应被忽略
+      File('${dirty.path}/notes.txt').writeAsStringSync('x');
       final report = await build().preflight(dirty.path);
       expect(report.firstFailure!.failure, PreflightFailureKind.targetNotEmpty);
       expect(report.firstFailure!.name, '目标为空');
+      expect(report.firstFailure!.detail, contains('notes.txt'));
+      expect(report.firstFailure!.detail, isNot(contains('.DS_Store')));
       // 该项失败仍有副作用风险，探针不能已经落进去（短路无关，顺序在先）。
       expect(File('${dirty.path}/.echo_write_probe').existsSync(), isFalse);
     });
@@ -305,6 +317,18 @@ void main() {
       );
       expect(probe.isCompleted, isTrue);
       expect(pointerFile.existsSync(), isTrue);
+    });
+
+    test('源与目标都带 Finder 元数据（.DS_Store）→ 预检与体积对账同口径忽略', () async {
+      // Finder 会往任何打开过的文件夹塞 .DS_Store：源树有它（计入体积的
+      // 口径必须与目标侧一致），目标也残留它——否则迁移后校验必然体积不齐。
+      File('${sourceRoot.path}/.DS_Store').writeAsStringSync('finder-junk');
+      targetRoot.createSync(recursive: true);
+      File('${targetRoot.path}/.DS_Store').writeAsStringSync('finder-junk-too');
+      await build().migrate(targetPath: targetRoot.path);
+      final entry = await DataRootPointer(pointerFile).read();
+      expect(entry, isNotNull);
+      expect(entry!.path, targetRoot.path);
     });
 
     test('预检不过（空间不足）→ 迁移直接失败：未停录音、未快照、指针未写', () async {
