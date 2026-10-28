@@ -28,7 +28,7 @@ void main() {
     currentRoot: Directory('${temp.path}/TodayEcho'),
     pointer: DataRootPointer(File('${temp.path}/data-root.json')),
     stopListening: () async {},
-    closeDatabase: () async {},
+    snapshotDatabase: (_) async {},
   );
 
   Future<void> pumpSettings(WidgetTester tester, TargetPlatform platform) async {

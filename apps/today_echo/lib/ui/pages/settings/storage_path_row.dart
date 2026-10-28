@@ -2,8 +2,9 @@
 /// 「更改…」经 file_selector 选目录 → 校验（可写 / 空间）→ 确认对话框
 /// （迁移并切换 / 仅切换不迁移 / 取消）→ 迁移进度 → 完成后可立即重启。
 ///
-/// 迁移由 StorageLocationService 完成（停录音 → 关库 → isolate 复制 →
-/// 校验 → 写指针）；失败绝不写指针，旧数据不动。切换后需重启生效。
+/// 迁移由 StorageLocationService 完成（停录音 → VACUUM INTO 快照数据库
+/// → isolate 复制其余目录 → 校验 → 写指针）；失败绝不写指针，旧数据不动，
+/// 应用全程可用（不关库）。切换后需重启生效。
 library;
 
 import 'dart:async';

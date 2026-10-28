@@ -272,13 +272,14 @@ final class AppBootstrap {
 
     // ------------------------------------------------------------------
     // 数据存储位置：设置页可改数据根（校验 / 迁移 / 写指针）。
-    // 持有录音控制器与数据库的关闭入口——迁移前先停录音再关库。
+    // 迁移不关库（drift close 在流监听暂停时会活锁，见服务头注释）：
+    // 先停录音，再用 VACUUM INTO 对打开中的库做一致性快照到新位置。
     // ------------------------------------------------------------------
     final storageLocationService = StorageLocationService(
       currentRoot: paths.root,
       pointer: dataRootPointer,
       stopListening: recorder.stopListening,
-      closeDatabase: db.close,
+      snapshotDatabase: (targetDbPath) => db.customStatement('VACUUM INTO ?', [targetDbPath]),
       createBookmark: SecurityBookmarks.save,
     );
 
