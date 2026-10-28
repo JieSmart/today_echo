@@ -1192,5 +1192,12 @@ class AppLocalizationsEn extends AppLocalizations {
       'The target path cannot be the current data folder itself, inside it, or contain it.';
 
   @override
+  String get storageTargetNotEmpty =>
+      'The target directory is not empty. Choose an empty directory.';
+
+  @override
   String get storageChangeFailed => 'Changing the storage location failed. Please try again.';
+
+  @override
+  String get storagePreflightFailed => 'Storage checks failed. Migration was cancelled.';
 }

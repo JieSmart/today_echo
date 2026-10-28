@@ -87,9 +87,15 @@ final class DataRootPointer {
   }
 
   /// 写入指针（成功迁移 / 仅切换后调用）。目录不存在时先创建。
+  ///
+  /// 原子写：先写同目录 `.tmp` 再 rename 替换（POSIX rename 同目录原子
+  /// 覆盖）。直接 writeAsString 断电 / 崩溃会留下截断的正文件——指针文件
+  /// 在 application support 目录，用户不该需要手修它。
   Future<void> write(DataRootPointerEntry entry) async {
     await file.parent.create(recursive: true);
     const encoder = JsonEncoder.withIndent('  ');
-    await file.writeAsString(encoder.convert(entry.toJson()));
+    final tmp = File('${file.path}.tmp');
+    await tmp.writeAsString(encoder.convert(entry.toJson()));
+    await tmp.rename(file.path);
   }
 }

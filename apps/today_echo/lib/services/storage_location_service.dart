@@ -1,12 +1,15 @@
-/// 数据存储位置服务：校验目标路径、迁移数据、写数据根指针。
+/// 数据存储位置服务：迁移前预检、迁移数据、写数据根指针。
 ///
 /// 职责（设置页「数据存储路径」行的后端）：
-/// - 校验：目标可写（落临时文件）且目标卷剩余空间 ≥ 现数据根占用（模型
-///   目录可能上 GB，用 `du` 语义递归求和）；
-/// - 迁移：停录音 → `VACUUM INTO` 快照数据库到新位置 → 后台 isolate 复制
-///   其余目录（raw / denoised / summaries / models，排除 db，带进度回调，
-///   主 isolate 不卡）→ 校验 → 写指针（含 macOS 沙盒 bookmark）；
-/// - 仅切换：只写指针不迁移（用户接受空数据根起跑）。
+/// - 预检（[preflight]）：路径关系、目标形态（真实目录）、目标为空、目标
+///   可写、源数据根可读、源数据库有效、目标卷剩余空间——八项全过才允许
+///   迁移；
+/// - 迁移：预检 → 停录音 → 空间复核 → `VACUUM INTO` 快照数据库到新位置 →
+///   后台 isolate 复制其余目录（raw / denoised / summaries / models，排除
+///   db，带进度回调，主 isolate 不卡）→ 校验 → 写指针（含 macOS 沙盒
+///   bookmark）；
+/// - 仅切换：只写指针不迁移（用户接受空数据根起跑），路径关系与目标形态
+///   同样预检。
 ///
 /// **迁移期间不关数据库**：drift 的 `close()` 会等流查询的暂停监听器交付
 /// done 事件，监听器被 UI 订阅暂停时（如列表页滚走）永不恢复，close 实测
@@ -27,44 +30,67 @@ import 'package:echo_core/echo_core.dart';
 import 'package:echo_data/echo_data.dart';
 import 'package:path/path.dart' as p;
 
-/// 校验结果：目标路径可写且空间充足，或失败原因。
-sealed class StorageTargetCheck {
-  const StorageTargetCheck();
+/// 预检失败类别（UI 据此映射提示文案）。
+enum PreflightFailureKind {
+  /// 与当前数据根（或上次写入指针的数据根）相同、包含它、或在它内部。
+  pathRelation,
+
+  /// 目标已存在但不是真实目录（普通文件或符号链接）。
+  targetNotDirectory,
+
+  /// 目标已存在且不是空目录（迁移后校验按体积对账，混入旧物必然失败）。
+  targetNotEmpty,
+
+  /// 目标不可写（落探针文件失败）。
+  notWritable,
+
+  /// 源数据根缺失、不可读或数据库损坏。
+  sourceInvalid,
+
+  /// 目标卷剩余空间不足。
+  insufficientSpace,
 }
 
-/// 校验通过；携带现数据根占用字节数（供确认对话框展示）。
-final class StorageTargetOk extends StorageTargetCheck {
-  const StorageTargetOk({required this.currentBytes});
+/// 一条预检结果：检查名（中文，日志与报告用）+ 通过与否 + 失败详情。
+final class PreflightItem {
+  const PreflightItem.pass(this.name) : failure = null, detail = null;
 
-  /// 现数据根占用（递归）。
-  final int currentBytes;
+  const PreflightItem.fail(this.name, this.failure, this.detail);
+
+  final String name;
+  final PreflightFailureKind? failure;
+  final String? detail;
+
+  bool get passed => failure == null;
+
+  @override
+  String toString() =>
+      passed ? '$name：通过' : '$name：未通过（${failure!.name}${detail == null ? '' : '，$detail'}）';
 }
 
-/// 目标路径与当前数据根关系非法：与当前根相同、包含当前根、或在当前根
-/// 内部（后者复制时会自嵌套直到写爆磁盘，必须挡在复制之前）。
-final class StorageTargetInvalid extends StorageTargetCheck {
-  const StorageTargetInvalid({required this.reason});
+/// 预检报告：一次迁移前检查的全部条目。
+final class PreflightReport {
+  const PreflightReport(this.items);
 
-  /// 人类可读的拒绝原因（UI 显示固定文案，此字段供日志与测试）。
-  final String reason;
+  final List<PreflightItem> items;
+
+  bool get allPassed => items.every((i) => i.passed);
+
+  /// 第一条未通过项（UI 提示用）。
+  PreflightItem? get firstFailure {
+    for (final item in items) {
+      if (!item.passed) {
+        return item;
+      }
+    }
+    return null;
+  }
+
+  @override
+  String toString() => items.map((i) => i.toString()).join('；');
 }
 
-/// 目标路径不可写（落临时文件失败）。
-final class StorageTargetNotWritable extends StorageTargetCheck {
-  const StorageTargetNotWritable({required this.error});
-
-  final Object error;
-}
-
-/// 目标卷剩余空间不足。
-final class StorageTargetInsufficientSpace extends StorageTargetCheck {
-  const StorageTargetInsufficientSpace({required this.freeBytes, required this.neededBytes});
-
-  final int freeBytes;
-  final int neededBytes;
-}
-
-/// 迁移失败（复制 / 校验环节出错）。指针未写、旧数据未动。
+/// 迁移失败（预检 / 快照 / 复制 / 校验环节出错）。指针未写、旧数据未动。
 final class StorageMigrationException implements Exception {
   const StorageMigrationException(this.reason, [this.cause]);
 
@@ -88,7 +114,11 @@ final class StorageLocationService {
     required this._snapshotDatabase,
     Future<int> Function(String path)? freeBytes,
     this._createBookmark,
-  }) : _freeBytes = freeBytes ?? DfDiskSpace().freeBytes;
+  }) : _freeBytes = freeBytes ?? DfDiskSpace().freeBytes,
+       // 关系校验按真实路径口径：源根构造时 canonical 化一次（macOS 大小写
+       // 不敏感卷上 resolveSymbolicLinksSync 会折回真实大小写并解析符号
+       // 链接）；失败（权限等）降级回词法 normalize。
+       _currentCanonical = _canonicalizeSync(_currentRoot.path) ?? p.normalize(_currentRoot.path);
 
   /// 数据库快照超时：正常毫秒级（库仅数十 MB），超时按迁移失败处理。
   static const _snapshotTimeout = Duration(seconds: 30);
@@ -103,6 +133,14 @@ final class StorageLocationService {
   final Future<int> Function(String path) _freeBytes;
   final Future<String?> Function(String path)? _createBookmark;
 
+  /// 当前数据根的真实路径（canonicalize 失败时为词法 normalize，见构造）。
+  final String _currentCanonical;
+
+  /// 最近一次写入指针的数据根（canonical）。同一会话内先迁移/切换到 B 再
+  /// 指向 B 的内部（词法上与启动时的旧根无关）会让重启后出现「数据根套在
+  /// 数据根里」，关系校验对它同样把关。
+  String? _pointerTargetCanonical;
+
   /// 当前数据根路径（设置行标题显示用）。
   String get currentRootPath => _currentRoot.path;
 
@@ -115,75 +153,211 @@ final class StorageLocationService {
     return Isolate.run(() => _treeSizeSync(Directory(sourcePath)));
   }
 
-  /// 目标路径与当前数据根的非法关系描述；合法返回 null。
-  ///
-  /// 三种非法关系：target 与 current 相同；target 包含 current（把数据根
-  /// 搬进自己的父树）；target 在 current 内部（复制自嵌套直到写爆磁盘）。
-  /// 先 normalize 再比较（`/a/b/.`、尾斜杠、相对段都归一）。
-  String? _pathRelationProblem(String targetPath) {
-    final current = p.normalize(_currentRoot.path);
-    final target = p.normalize(targetPath);
-    if (p.equals(current, target)) {
-      return '目标路径与当前数据目录相同';
+  /// 目标路径与 [currentCanonical] 的非法关系描述；合法返回 null。
+  String? _relationAgainst(String currentCanonical, String targetCanonical, String what) {
+    if (p.equals(currentCanonical, targetCanonical)) {
+      return '目标路径与$what相同';
     }
-    if (p.isWithin(target, current)) {
-      return '目标路径包含当前数据目录';
+    if (p.isWithin(targetCanonical, currentCanonical)) {
+      return '目标路径包含$what';
     }
-    if (p.isWithin(current, target)) {
-      return '目标路径在当前数据目录内部';
+    if (p.isWithin(currentCanonical, targetCanonical)) {
+      return '目标路径在$what内部';
     }
     return null;
   }
 
-  /// 校验目标路径：路径关系合法、可写（落临时文件并删除）、目标卷剩余
-  /// 空间 ≥ 现数据根占用。
-  Future<StorageTargetCheck> validate(String targetPath) async {
+  /// 目标路径与当前数据根（及上次写入指针的数据根）的非法关系描述；合法
+  /// 返回 null。
+  ///
+  /// 三种非法关系：target 与 current 相同；target 包含 current（把数据根
+  /// 搬进自己的父树）；target 在 current 内部（复制自嵌套直到写爆磁盘）。
+  /// 比较按真实路径口径（[_canonicalizeSync]）：macOS 大小写不敏感卷上
+  /// `TodayEcho` 与 `TODAYECHO` 是同一目录、符号链接与实体互为别名，词法
+  /// 比较都识别不出；canonicalize 失败（权限等）降级回词法 normalize。
+  String? _pathRelationProblem(String targetPath) {
+    final target = _canonicalizeSync(targetPath) ?? p.normalize(targetPath);
+    final problem = _relationAgainst(_currentCanonical, target, '当前数据目录');
+    if (problem != null) {
+      return problem;
+    }
+    final pointerTarget = _pointerTargetCanonical;
+    if (pointerTarget != null) {
+      return _relationAgainst(pointerTarget, target, '最近一次切换的数据目录');
+    }
+    return null;
+  }
+
+  /// 迁移前预检：一次跑完全部检查，全部通过才允许迁移。
+  ///
+  /// 检查项（任一失败即不迁移，报告完整给出；路径关系与目标形态失败时
+  /// 短路返回，后续检查对非法目标无意义且可能有副作用）：
+  /// 1. 路径关系——与当前根相同 / 包含它 / 在它内部，或与最近一次写入
+  ///    指针的数据根有同样关系（真实路径口径，见 [_pathRelationProblem]）；
+  /// 2. 目标形态——已存在时必须是真实目录（普通文件、符号链接都拒绝；
+  ///    不存在则放行，迁移时创建）；
+  /// 3. 目标为空——已存在的目录必须为空（根级 db 例外，见实现内注释）；
+  /// 4. 目标可写——落探针文件并删除；
+  /// 5. 源数据根——存在且顶层可读；
+  /// 6. 源数据可读——整树遍历求占用（顺带验证全部文件可 stat）；
+  /// 7. 源数据库——db 文件存在且带 SQLite 文件头（损坏的库快照无意义）；
+  /// 8. 目标空间——剩余空间 ≥ 现占用；查不到 / 超时按「不确定」通过
+  ///    （可写已验证，复制中途失败也不破坏旧数据，交由系统兜底）。
+  Future<PreflightReport> preflight(String targetPath) async {
+    final items = <PreflightItem>[];
+
+    // 1. 路径关系（失败短路：对自嵌套目标做其余检查可能有副作用）。
     final problem = _pathRelationProblem(targetPath);
     if (problem != null) {
-      return StorageTargetInvalid(reason: problem);
+      return PreflightReport([
+        PreflightItem.fail('路径关系', PreflightFailureKind.pathRelation, problem),
+      ]);
     }
+    items.add(const PreflightItem.pass('路径关系'));
+
+    // 2. 目标形态：存在则必须是真实目录；失败即短路——探针绝不往被拒
+    //    目标（或被符号链接穿透的其父目录）写。
+    final targetType = FileSystemEntity.typeSync(targetPath, followLinks: false);
+    if (targetType == FileSystemEntityType.link) {
+      return PreflightReport([
+        ...items,
+        const PreflightItem.fail('目标形态', PreflightFailureKind.targetNotDirectory, '目标路径是符号链接'),
+      ]);
+    }
+    if (targetType == FileSystemEntityType.file) {
+      return PreflightReport([
+        ...items,
+        const PreflightItem.fail('目标形态', PreflightFailureKind.targetNotDirectory, '目标路径是普通文件'),
+      ]);
+    }
+    items.add(const PreflightItem.pass('目标形态'));
+
+    // 3. 目标为空：已存在的目录必须为空——迁移后校验按体积对账，目标里
+    //    混入旧物必然校验失败且用户目录被塞进一份副本。根级 db 例外（迁移
+    //    自身会在快照前建出 target/db，失败重试不该被自己的残留挡住）。
+    //    目录不存在放行（迁移时创建）。
+    if (targetType == FileSystemEntityType.directory) {
+      // 豁免只限名为 db 的目录：同名普通文件会让快照建库失败，预检就该拦。
+      final hasForeignEntries = Directory(targetPath)
+          .listSync(followLinks: false)
+          .any((entity) => p.basename(entity.path) != databaseDirName || entity is! Directory);
+      items.add(
+        hasForeignEntries
+            ? const PreflightItem.fail('目标为空', PreflightFailureKind.targetNotEmpty, '目标目录不是空的')
+            : const PreflightItem.pass('目标为空'),
+      );
+    } else {
+      items.add(const PreflightItem.pass('目标为空'));
+    }
+
+    // 4. 目标可写。
     try {
       final probe = File(_probePath(targetPath));
       await probe.parent.create(recursive: true);
       await probe.writeAsString('echo-probe');
       await probe.delete();
+      items.add(const PreflightItem.pass('目标可写'));
     } catch (error) {
-      return StorageTargetNotWritable(error: error);
+      items.add(PreflightItem.fail('目标可写', PreflightFailureKind.notWritable, '$error'));
     }
-    final current = await currentBytes();
-    int free;
+
+    // 5. 源数据根存在。
+    final sourceType = FileSystemEntity.typeSync(_currentRoot.path, followLinks: false);
+    if (sourceType != FileSystemEntityType.directory) {
+      items.add(PreflightItem.fail('源数据根存在', PreflightFailureKind.sourceInvalid, '源数据目录缺失或不是目录'));
+      return PreflightReport(items);
+    }
+    items.add(const PreflightItem.pass('源数据根存在'));
+
+    // 6. 源数据可读（整树求占用，顺带验证全部文件可 stat）。
+    var current = 0;
+    var sourceReadable = true;
+    try {
+      current = await currentBytes();
+    } catch (error) {
+      sourceReadable = false;
+      items.add(PreflightItem.fail('源数据可读', PreflightFailureKind.sourceInvalid, '$error'));
+    }
+    if (sourceReadable) {
+      items.add(const PreflightItem.pass('源数据可读'));
+
+      // 7. 源数据库有效（存在 + SQLite 头）。
+      final dbFile = File(p.join(_currentRoot.path, databaseDirName, databaseFileName));
+      String? dbProblem;
+      if (!dbFile.existsSync()) {
+        dbProblem = '数据库文件缺失';
+      } else {
+        final header = _sqliteHeaderOf(dbFile);
+        if (header == null) {
+          dbProblem = '数据库文件不是合法 SQLite（头不符或读不了）';
+        }
+      }
+      items.add(
+        dbProblem == null
+            ? const PreflightItem.pass('源数据库有效')
+            : PreflightItem.fail('源数据库有效', PreflightFailureKind.sourceInvalid, dbProblem),
+      );
+    }
+
+    // 8. 目标空间。
+    int? free;
     try {
       free = await _freeBytes(targetPath).timeout(_freeBytesTimeout);
     } catch (error) {
       // 剩余空间查不到 / 查询超时（挂死的卷上 df 永不返回）时按「不确定」
-      // 放行：可写已验证，空间由系统兜底（复制中途失败也不会破坏旧数据）。
+      // 通过：可写已验证，空间由系统兜底（复制中途失败也不会破坏旧数据）。
       echoLog('数据', '查询目标卷剩余空间失败，跳过空间校验：$error');
-      return StorageTargetOk(currentBytes: current);
+      items.add(const PreflightItem.pass('目标空间'));
     }
-    if (free < current) {
-      return StorageTargetInsufficientSpace(freeBytes: free, neededBytes: current);
+    if (free != null) {
+      items.add(
+        free >= current
+            ? PreflightItem.pass('目标空间')
+            : PreflightItem.fail(
+                '目标空间',
+                PreflightFailureKind.insufficientSpace,
+                '需要 $current 字节，仅剩 $free 字节',
+              ),
+      );
     }
-    return StorageTargetOk(currentBytes: current);
+    return PreflightReport(items);
   }
 
-  /// 完整迁移：停录音 → `VACUUM INTO` 快照数据库 → 复制其余目录（进度回调：
-  /// 已复制/总字节）→ 校验 → 写指针（含 bookmark）。
+  /// 完整迁移：预检（全过才动磁盘）→ 停录音 → 空间复核 → `VACUUM INTO`
+  /// 快照数据库 → 复制其余目录（进度回调：已复制/总字节）→ 校验 → 写指针
+  /// （含 bookmark）。
   ///
   /// 不关数据库（原因见库头注释）：快照经生产连接的 `VACUUM INTO` 完成，
   /// 一致且含 WAL；复制排除 db 目录。失败抛 [StorageMigrationException]
-  /// （含目标路径非法、快照与写指针失败）；指针只在成功后写，旧数据绝不删。
+  /// （含预检未通过、目标路径非法、快照与写指针失败）；指针只在成功后写，
+  /// 旧数据绝不删。
   Future<void> migrate({
     required String targetPath,
     void Function(int copiedBytes, int totalBytes)? onProgress,
   }) async {
-    // 硬校验路径关系（防御纵深，不依赖 UI 层）：子目录目标会让 _copyTree
-    // 把 target 内容再复制进 target 内部无限递归。
-    final problem = _pathRelationProblem(targetPath);
-    if (problem != null) {
-      throw StorageMigrationException('目标路径非法：$problem');
+    // 预检全过才继续（路径关系非法也在这里拦截，防御纵深不依赖 UI 层）。
+    final report = await preflight(targetPath);
+    if (!report.allPassed) {
+      throw StorageMigrationException('迁移前检查未通过：$report');
     }
-    echoLog('数据', '开始迁移数据到 $targetPath');
+    echoLog('数据', '迁移前检查全部通过（${report.items.length} 项），开始迁移数据到 $targetPath');
     await _stopListening();
+    // 停录音后源数据静止；目标卷空间可能被其他进程吃掉（预检与迁移之间
+    // 的时间窗），快照前复核一次。占用重算一次（源树此刻不变，重复 stat
+    // 成本可忽略）。
+    final needed = await currentBytes();
+    int? free;
+    try {
+      free = await _freeBytes(targetPath).timeout(_freeBytesTimeout);
+    } catch (_) {
+      free = null;
+    }
+    if (free != null && free < needed) {
+      throw StorageMigrationException(
+        '迁移前检查未通过：目标卷剩余空间不足'
+        '（需要 $needed 字节，仅剩 $free 字节）',
+      );
+    }
     try {
       // 先快照数据库（父目录先建好；超时按失败，库只有几十 MB 不会真超）。
       final targetDb = File(p.join(targetPath, 'db', databaseFileName));
@@ -205,20 +379,63 @@ final class StorageLocationService {
 
   /// 仅切换不迁移：只写指针（新根按空数据起跑）。
   ///
-  /// 同样拒绝与当前根的非法路径关系：指向当前根内部会让启动解析出
-  /// 「数据根套在旧数据根里」的结构。
+  /// 同样先过路径关系与目标形态两项预检：指向当前根内部会让启动解析出
+  /// 「数据根套在旧数据根里」的结构；目标是文件 / 符号链接时启动解析会
+  /// 静默回退默认位置（指针等于没写），必须提前拒绝。路径不存在则放行
+  /// （启动时 ensure() 会创建）。
+  ///
+  /// 另有两道仅切换专属防线（迁移路径由完整预检覆盖，这里不能省）：
+  /// - 必须绝对路径——相对路径对启动解析毫无意义（macOS 应用 CWD 为 /，
+  ///   existsSync 相对解析几乎必然落空，指针等于没写）；
+  /// - 目标（不存在时其最近的已存在祖先）必须可写——启动 ensure() 要在
+  ///   其下建数据子目录，指向只读目录或 /Volumes 这类系统目录会让下次
+  ///   启动直接失败，只能手动删 data-root.json。
   Future<void> switchOnly({required String targetPath}) async {
     final problem = _pathRelationProblem(targetPath);
     if (problem != null) {
       throw StorageMigrationException('目标路径非法：$problem');
     }
+    final targetType = FileSystemEntity.typeSync(targetPath, followLinks: false);
+    if (targetType == FileSystemEntityType.link || targetType == FileSystemEntityType.file) {
+      final described = targetType == FileSystemEntityType.link ? '符号链接' : '普通文件';
+      throw StorageMigrationException('目标路径非法：目标不是目录（$described）');
+    }
+    if (!p.isAbsolute(targetPath)) {
+      throw const StorageMigrationException('目标路径非法：必须使用绝对路径（相对路径重启后解析不到）');
+    }
+    if (!_directoryWritable(targetPath)) {
+      throw const StorageMigrationException('目标路径非法：目录不可写，重启后将无法在其中创建数据目录');
+    }
     echoLog('数据', '仅切换数据根到 $targetPath（不迁移，重启后生效）');
     await _writePointer(targetPath);
+  }
+
+  /// 目标（不存在时其最近的已存在祖先）可写：落探针并删除。
+  bool _directoryWritable(String targetPath) {
+    var probeAt = p.normalize(targetPath);
+    while (FileSystemEntity.typeSync(probeAt, followLinks: false) ==
+        FileSystemEntityType.notFound) {
+      final parent = p.dirname(probeAt);
+      if (parent == probeAt) {
+        return false; // 到根都不存在，异常路径按不可写处理。
+      }
+      probeAt = parent;
+    }
+    try {
+      final probe = File(_probePath(probeAt));
+      probe.writeAsStringSync('echo-probe');
+      probe.deleteSync();
+      return true;
+    } catch (_) {
+      return false;
+    }
   }
 
   Future<void> _writePointer(String targetPath) async {
     final bookmark = Platform.isMacOS ? await _createBookmark?.call(targetPath) : null;
     await pointer.write(DataRootPointerEntry(path: targetPath, bookmark: bookmark));
+    // 写成功才记录，供同会话内后续切换的关系校验把关（见字段注释）。
+    _pointerTargetCanonical = _canonicalizeSync(targetPath) ?? p.normalize(targetPath);
   }
 
   /// 在后台 isolate 里递归复制数据根到 [targetPath]，返回总字节数。
@@ -280,15 +497,58 @@ final class StorageLocationService {
     if (!targetDb.existsSync()) {
       throw StorageMigrationException('校验失败：目标 db 缺失');
     }
-    final header = targetDb.openSync().readSync(_sqliteHeaderLength);
-    if (header.length < _sqliteHeader.length ||
-        String.fromCharCodes(header.sublist(0, _sqliteHeader.length)) != _sqliteHeader) {
+    if (_sqliteHeaderOf(targetDb) == null) {
       throw StorageMigrationException('校验失败：目标 db 不是合法 SQLite 文件');
+    }
+  }
+
+  /// 读文件头并校验 SQLite 魔数；合法返回文件头（供进一步判断），否则 null。
+  String? _sqliteHeaderOf(File file) {
+    try {
+      final header = file.openSync().readSync(_sqliteHeaderLength);
+      if (header.length < _sqliteHeader.length) {
+        return null;
+      }
+      final text = String.fromCharCodes(header.sublist(0, _sqliteHeader.length));
+      return text == _sqliteHeader ? text : null;
+    } catch (_) {
+      return null;
     }
   }
 
   /// 校验用临时文件路径。
   String _probePath(String targetPath) => '$targetPath/.echo_write_probe';
+}
+
+/// 真实路径口径：normalize 后找最深的已存在祖先，对其
+/// `resolveSymbolicLinksSync()`（解析符号链接；macOS 大小写不敏感卷上会
+/// 折回磁盘上的真实大小写），再把不存在的剩余段拼回去。已存在的目标直接
+/// 得到同一物理目录的同一字符串——大小写变体、符号链接别名全部折叠。
+/// 任何一步失败（权限、断链等）返回 null，调用方降级回词法 normalize。
+String? _canonicalizeSync(String path) {
+  var current = p.normalize(path);
+  final missingSuffix = <String>[];
+  while (true) {
+    String resolved;
+    try {
+      if (FileSystemEntity.typeSync(current, followLinks: false) == FileSystemEntityType.notFound) {
+        final parent = p.dirname(current);
+        if (parent == current) {
+          return null; // 到根仍无已存在段，异常路径，交给词法降级。
+        }
+        missingSuffix.add(p.basename(current));
+        current = parent;
+        continue;
+      }
+      resolved = Directory(current).resolveSymbolicLinksSync();
+    } catch (_) {
+      return null;
+    }
+    if (missingSuffix.isEmpty) {
+      return resolved;
+    }
+    return '$resolved/${missingSuffix.reversed.join('/')}';
+  }
 }
 
 /// isolate 间「复制完成」哨兵消息。
