@@ -66,9 +66,12 @@ final class _DynamicTranscriber implements Transcriber {
         final secret = _e.loadSecret;
         final apiKey = secret == null ? null : await secret(SecretKeys.asrApiKey);
         echoLog('语音', '转写使用远程 ASR（$baseUrl）');
-        return await RemoteTranscriber(
-          baseUrl: baseUrl,
-          apiKey: apiKey?.isEmpty ?? true ? null : apiKey,
+        return await ChunkedRemoteTranscriber(
+          remote: RemoteTranscriber(
+            baseUrl: baseUrl,
+            apiKey: apiKey?.isEmpty ?? true ? null : apiKey,
+          ),
+          vadModelPath: _e.vadModelPath,
         ).transcribe(wavPath);
       } catch (e) {
         echoLog('语音', '远程转写失败，回退本机模型：$e');
