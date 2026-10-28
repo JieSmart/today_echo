@@ -676,5 +676,6 @@
     "storageTargetNotWritable": "该目录不可写，请换一个位置。",
     "storageTargetNotEnoughSpace": "目标位置剩余空间不足，放不下现有数据。",
     "storageTargetInvalid": "目标路径不能是当前数据目录本身、在其内部，或包含它。",
-    "storageChangeFailed": "更改存储路径失败，请重试。"
+    "storageChangeFailed": "更改存储路径失败，请重试。",
+    "storagePreflightFailed": "存储位置检查未通过，已取消迁移。"
 }

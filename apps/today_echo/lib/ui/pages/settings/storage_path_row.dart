@@ -48,20 +48,24 @@ final class _StoragePathRowState extends ConsumerState<StoragePathRow> {
       if (!mounted || selected == null) {
         return;
       }
-      final check = await service.validate(selected);
+      // 迁移前预检：七项检查全过才进确认对话框（检查细节落日志）。
+      final report = await service.preflight(selected);
       if (!mounted) {
         return;
       }
-      switch (check) {
-        case StorageTargetNotWritable():
-          _showInfoSnackBar(messenger, l10n.storageTargetNotWritable);
-        case StorageTargetInsufficientSpace():
-          _showInfoSnackBar(messenger, l10n.storageTargetNotEnoughSpace);
-        case StorageTargetInvalid():
-          _showInfoSnackBar(messenger, l10n.storageTargetInvalid);
-        case StorageTargetOk():
-          await _confirm(service, selected);
+      if (!report.allPassed) {
+        final failure = report.firstFailure!;
+        echoLog('数据', '存储位置预检未通过：$failure');
+        _showInfoSnackBar(messenger, switch (failure.failure!) {
+          PreflightFailureKind.pathRelation => l10n.storageTargetInvalid,
+          PreflightFailureKind.notWritable => l10n.storageTargetNotWritable,
+          PreflightFailureKind.insufficientSpace => l10n.storageTargetNotEnoughSpace,
+          // 目标形态 / 源数据问题：通用文案，细节在日志。
+          _ => l10n.storagePreflightFailed,
+        });
+        return;
       }
+      await _confirm(service, selected);
     } catch (error, stackTrace) {
       // 选目录插件异常 / 写指针失败等：兜底提示，不让异常悬空。
       echoLogError('后台错误', '更改存储位置失败', error, stackTrace);

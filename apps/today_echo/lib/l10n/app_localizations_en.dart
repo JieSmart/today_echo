@@ -1193,4 +1193,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get storageChangeFailed => 'Changing the storage location failed. Please try again.';
+
+  @override
+  String get storagePreflightFailed => 'Storage checks failed. Migration was cancelled.';
 }

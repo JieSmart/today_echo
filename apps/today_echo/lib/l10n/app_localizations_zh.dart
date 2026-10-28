@@ -1155,4 +1155,7 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get storageChangeFailed => '更改存储路径失败，请重试。';
+
+  @override
+  String get storagePreflightFailed => '存储位置检查未通过，已取消迁移。';
 }

@@ -573,5 +573,6 @@
     "storageTargetNotWritable": "That folder is not writable. Choose another location.",
     "storageTargetNotEnoughSpace": "Not enough free space at the target location for the existing data.",
     "storageTargetInvalid": "The target path cannot be the current data folder itself, inside it, or contain it.",
-    "storageChangeFailed": "Changing the storage location failed. Please try again."
+    "storageChangeFailed": "Changing the storage location failed. Please try again.",
+    "storagePreflightFailed": "Storage checks failed. Migration was cancelled."
 }

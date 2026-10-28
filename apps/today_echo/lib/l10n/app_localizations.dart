@@ -2210,6 +2210,12 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'更改存储路径失败，请重试。'**
   String get storageChangeFailed;
+
+  /// No description provided for @storagePreflightFailed.
+  ///
+  /// In zh, this message translates to:
+  /// **'存储位置检查未通过，已取消迁移。'**
+  String get storagePreflightFailed;
 }
 
 class _AppLocalizationsDelegate extends LocalizationsDelegate<AppLocalizations> {
