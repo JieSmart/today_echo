@@ -1,4 +1,5 @@
-/// 应用数据目录的解析与创建：application support + `AppIdentity.dataDirName`。
+/// 应用数据目录的解析：macOS 为家目录 `~/.today_echo`，Android 为
+/// application support + `AppIdentity.dataDirName`。
 library;
 
 import 'dart:io';
@@ -20,8 +21,19 @@ class EchoPaths {
   /// 用指定根目录构造（测试注入临时目录用）；不自动创建目录。
   EchoPaths(this.root);
 
-  /// 基于平台 application support 目录解析（macOS 沙箱下为容器内路径）。
+  /// 解析默认数据根。
+  ///
+  /// macOS：家目录下的 `~/.today_echo`（用户点名要的位置；沙盒 Release 下
+  /// `$HOME` 是容器家目录，指向随沙盒走，与旧默认的分轨行为一致）。
+  /// Android：application support + `AppIdentity.dataDirName`（点开头目录
+  /// 在 Android 上不可见也无必要）。
   static Future<EchoPaths> resolve() async {
+    if (Platform.isMacOS) {
+      final home = Platform.environment['HOME'];
+      if (home != null && home.isNotEmpty) {
+        return EchoPaths(Directory(p.join(home, '.today_echo')));
+      }
+    }
     final support = await getApplicationSupportDirectory();
     return EchoPaths(Directory(p.join(support.path, AppIdentity.dataDirName)));
   }

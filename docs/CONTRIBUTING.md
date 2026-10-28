@@ -49,7 +49,8 @@
   容错——文件缺失、JSON 损坏、path 为空、指向目录已不存在都返回 null（视为
   「使用默认位置」），绝不让坏指针阻断启动。写入是**原子的**（先写同目录
   `.tmp` 再 rename，断电不再截断正文件）。`app_bootstrap` 的数据根解析优先级：
-  测试注入 override > 指针 > 默认 `EchoPaths.resolve()`。
+  测试注入 override > 指针 > 默认 `EchoPaths.resolve()`（macOS 默认根是家目录
+  `~/.today_echo`，Android 仍是 application support + `AppIdentity.dataDirName`）。
 - **macOS 沙盒授权**：选目录走 `file_selector`（apps/today_echo 新依赖，
   NSOpenPanel / powerbox），`Release.entitlements` 加
   `com.apple.security.files.user-selected.read-write`（Debug 构建不沙箱，无需此
