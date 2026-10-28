@@ -237,9 +237,10 @@ final class StorageLocationService {
     //    自身会在快照前建出 target/db，失败重试不该被自己的残留挡住）。
     //    目录不存在放行（迁移时创建）。
     if (targetType == FileSystemEntityType.directory) {
+      // 豁免只限名为 db 的目录：同名普通文件会让快照建库失败，预检就该拦。
       final hasForeignEntries = Directory(targetPath)
           .listSync(followLinks: false)
-          .any((entity) => p.basename(entity.path) != databaseDirName);
+          .any((entity) => p.basename(entity.path) != databaseDirName || entity is! Directory);
       items.add(
         hasForeignEntries
             ? const PreflightItem.fail('目标为空', PreflightFailureKind.targetNotEmpty, '目标目录不是空的')

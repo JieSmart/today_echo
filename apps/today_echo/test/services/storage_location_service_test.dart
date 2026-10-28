@@ -193,6 +193,13 @@ void main() {
       expect(report.firstFailure!.name, '源数据库有效');
     });
 
+    test('目标根部有名为 db 的普通文件 → 目标为空失败（豁免只限目录）', () async {
+      targetRoot.createSync(recursive: true);
+      File('${targetRoot.path}/db').writeAsStringSync('not a dir');
+      final report = await build().preflight(targetRoot.path);
+      expect(report.firstFailure!.failure, PreflightFailureKind.targetNotEmpty);
+    });
+
     test('剩余空间不足 → 目标空间失败（带字节详情）', () async {
       final report = await build(freeBytes: (_) async => 1024).preflight(targetRoot.path);
       expect(report.firstFailure!.failure, PreflightFailureKind.insufficientSpace);
