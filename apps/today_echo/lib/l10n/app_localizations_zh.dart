@@ -1139,6 +1139,21 @@ class AppLocalizationsZh extends AppLocalizations {
   String get storageMigrateFailed => '迁移未完成，原数据不受影响，仍使用原位置。';
 
   @override
+  String get storagePhasePreflight => '正在检查目标位置…';
+
+  @override
+  String get storagePhaseStopRecording => '正在停止录音…';
+
+  @override
+  String get storagePhaseSnapshot => '正在快照数据库…';
+
+  @override
+  String get storagePhaseVerify => '正在校验迁移结果…';
+
+  @override
+  String get storagePhasePointer => '正在写入位置记录…';
+
+  @override
   String get storageRestartNow => '立即重启';
 
   @override

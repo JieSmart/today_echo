@@ -1175,6 +1175,21 @@ class AppLocalizationsEn extends AppLocalizations {
       'Migration did not finish. Existing data is untouched and the current location is still in use.';
 
   @override
+  String get storagePhasePreflight => 'Checking target location…';
+
+  @override
+  String get storagePhaseStopRecording => 'Stopping recording…';
+
+  @override
+  String get storagePhaseSnapshot => 'Snapshotting database…';
+
+  @override
+  String get storagePhaseVerify => 'Verifying migrated data…';
+
+  @override
+  String get storagePhasePointer => 'Writing location record…';
+
+  @override
   String get storageRestartNow => 'Restart now';
 
   @override
