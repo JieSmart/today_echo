@@ -87,5 +87,63 @@ void main() {
       await nested.write(DataRootPointerEntry(path: temp.path));
       expect(nested.file.existsSync(), isTrue);
     });
+
+    test('覆盖旧指针：读到最新一次写入', () async {
+      final a = Directory('${temp.path}/a')..createSync();
+      final b = Directory('${temp.path}/b')..createSync();
+      await pointer.write(DataRootPointerEntry(path: a.path));
+      await pointer.write(DataRootPointerEntry(path: b.path));
+      expect((await pointer.read())!.path, b.path);
+    });
+  });
+
+  group('read() 更多损坏形态（对抗性）', () {
+    test('指针文件位置实际是个目录 → 返回 null 不抛错', () async {
+      await Directory(pointerFile.path).create();
+      expect(await pointer.read(), isNull);
+    });
+
+    test('文件内容是非法 UTF-8 字节 → 返回 null（容错，不阻断启动）', () async {
+      // 实证：readAsString 把非法字节解码为替换字符，jsonDecode 抛
+      // FormatException 被 read() 捕获归 null。断电截断的多字节路径、
+      // 任意二进制垃圾都到不了「启动崩溃」那一步。
+      await pointerFile.writeAsBytes(<int>[0xFF, 0xFE, 0xC3, 0x28]);
+      expect(await pointer.read(), isNull);
+    });
+
+    test('path 指向普通文件（非目录）→ 返回 null', () async {
+      final asFile = File('${temp.path}/afile')..writeAsStringSync('x');
+      await pointerFile.writeAsString(jsonEncode({'path': asFile.path}));
+      expect(await pointer.read(), isNull);
+    });
+
+    test('path 指向符号链接（链接到存在的目录）→ 返回条目（existsSync 跟随链接）', () async {
+      // 行为固化：用户把自定义数据根换成指向别处的符号链接时，启动会跟随
+      // 链接进入目标目录，而不是回退默认位置。
+      final real = Directory('${temp.path}/real')..createSync();
+      final link = Link('${temp.path}/dir-link');
+      await link.create(real.path);
+      await pointerFile.writeAsString(jsonEncode({'path': link.path}));
+      final entry = await pointer.read();
+      expect(entry!.path, link.path);
+    });
+
+    test('path 不是字符串（数字）→ 返回 null', () async {
+      await pointerFile.writeAsString(jsonEncode({'path': 42}));
+      expect(await pointer.read(), isNull);
+    });
+
+    test('JSON 带未知字段 → 容忍并解析（前向兼容）', () async {
+      final root = Directory('${temp.path}/TodayEcho')..createSync();
+      await pointerFile.writeAsString(jsonEncode({'path': root.path, 'extra': 'x', 'version': 2}));
+      final entry = await pointer.read();
+      expect(entry!.path, root.path);
+    });
+
+    test('bookmark 类型不对（数字）→ 归为 null', () async {
+      final root = Directory('${temp.path}/TodayEcho')..createSync();
+      await pointerFile.writeAsString(jsonEncode({'path': root.path, 'bookmark': 42}));
+      expect((await pointer.read())!.bookmark, isNull);
+    });
   });
 }
