@@ -5,6 +5,7 @@
 /// `ensureSherpaBindings()`（每个 isolate 一次）。
 library;
 
+export 'src/asr/chunked_remote_transcriber.dart';
 export 'src/asr/level_normalizer.dart';
 export 'src/asr/live_transcriber.dart';
 export 'src/asr/remote_transcriber.dart';
