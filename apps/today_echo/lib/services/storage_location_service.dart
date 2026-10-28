@@ -478,14 +478,17 @@ final class StorageLocationService {
   /// 库文件不能直接拷）。进度经 SendPort 每 4 MB 汇报一次（单文件内也有
   /// 进度，模型大文件不再长时间停滞）。复制为同步 I/O 跑在 isolate 里，
   /// 主 isolate 不参与。
+  ///
+  /// 总量统计走 [_treeSizeAsync] 而不是在[本方法里直接 `Isolate.run`]：
+  /// 同一函数作用域里的闭包共享上下文——`port.listen` 捕获了 [onProgress]
+  ///（UI 侧闭包又捕获 ValueNotifier 等不可发送对象），求值闭包会被同一
+  /// 上下文连坐，`Isolate.spawn` 直接抛 unsendable（2026-10-28 真机实录）。
   Future<int> _copyTree(
     String targetPath,
     void Function(int copiedBytes, int totalBytes)? onProgress,
   ) async {
     final sourcePath = _currentRoot.path;
-    final total = await Isolate.run(
-      () => _treeSizeSync(Directory(sourcePath), excludeRootChild: databaseDirName),
-    );
+    final total = await _treeSizeAsync(sourcePath);
     final port = ReceivePort();
     final isolate = await Isolate.spawn(_copyIsolateEntry, <Object?>[
       sourcePath,
@@ -515,15 +518,21 @@ final class StorageLocationService {
     return total;
   }
 
+  /// 在后台 isolate 求目录占用（排除根级 db）。
+  ///
+  /// 独立方法是为了闭包上下文隔离：只捕获字符串参数，绝不与持有 UI 回调
+  /// 的作用域共享上下文（详见 [_copyTree] 注释）。
+  Future<int> _treeSizeAsync(String path) {
+    return Isolate.run(() => _treeSizeSync(Directory(path), excludeRootChild: databaseDirName));
+  }
+
   /// 校验：目标树（排除 db）总字节数与源一致、快照出的 db 是合法 SQLite 文件。
   ///
   /// db 不比大小——`VACUUM INTO` 产物是整理过的单文件（无 WAL、碎片回收），
   /// 体积与源文件天然不同；只验 SQLite 文件头。体积口径两侧都排除根级 db：
   /// 源侧复制时排除，目标侧的 db 是快照产物、不属复制体积。
   Future<void> _verify(String targetPath, int totalBytes) async {
-    final copiedTotal = await Isolate.run(
-      () => _treeSizeSync(Directory(targetPath), excludeRootChild: databaseDirName),
-    );
+    final copiedTotal = await _treeSizeAsync(targetPath);
     if (copiedTotal != totalBytes) {
       throw StorageMigrationException('校验失败：体积不一致（$totalBytes → $copiedTotal）');
     }
