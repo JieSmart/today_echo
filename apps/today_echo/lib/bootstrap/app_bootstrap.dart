@@ -531,6 +531,7 @@ final class AppBootstrap {
       audioPlaybackFactoryProvider.overrideWithValue(JustAudioPlayback.new),
       triageActionsProvider.overrideWithValue(triageActions),
       triageReprocessProvider.overrideWithValue(triageRunner.processCompleted),
+      retranscribeProvider.overrideWithValue(processor.retranscribe),
       storageLocationServiceProvider.overrideWithValue(storageLocationService),
     ];
 

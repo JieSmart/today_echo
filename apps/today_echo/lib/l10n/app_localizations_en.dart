@@ -723,6 +723,17 @@ class AppLocalizationsEn extends AppLocalizations {
   String get recoverClip => 'Recover to To confirm';
 
   @override
+  String get retranscribeClip => 'Re-transcribe';
+
+  @override
+  String get retranscribing => 'Transcribing…';
+
+  @override
+  String retranscribeFailed(String error) {
+    return 'Re-transcribe failed: $error';
+  }
+
+  @override
   String get deleteClipNow => 'Delete forever now';
 
   @override

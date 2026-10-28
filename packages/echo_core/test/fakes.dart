@@ -329,11 +329,20 @@ final class FakeDenoiser implements Denoiser {
 
 /// 转写假件：返回预设句子并记录调用，按需抛错。
 final class FakeTranscriber implements Transcriber {
-  FakeTranscriber({List<Utterance>? utterances, this.error}) : utterances = utterances ?? const [];
+  FakeTranscriber({List<Utterance>? utterances, this.error})
+    : utterances = utterances ?? <Utterance>[];
 
   final List<Utterance> utterances;
   final List<String> calls = [];
   Object? error;
+
+  /// 测试辅助：替换全部转写结果（重转写场景模拟换模型后输出不同文本）。
+  void replaceUtterances(List<Utterance> value) => utterances
+    ..clear()
+    ..addAll(value);
+
+  /// 测试辅助：追加一句转写结果。
+  void addUtterance(Utterance value) => utterances.add(value);
 
   @override
   Future<List<Utterance>> transcribe(String wavPath) async {

@@ -298,6 +298,75 @@ final triageActionsProvider = Provider<TriageActions>(
 /// `SegmentTriageRunner.processCompleted`；演示/测试默认空操作。
 final triageReprocessProvider = Provider<Future<void> Function()>((ref) => () async {});
 
+// ---------------------------------------------------------------------------
+// 单片段重转写 provider。
+// ---------------------------------------------------------------------------
+
+/// 单片段重转写的底层动作：装配层 override 为 `PostProcessor.retranscribe`
+///（用当前模型档位/远程 ASR 设置重跑转写+分离并覆盖文字稿，失败保留旧稿）。
+final retranscribeProvider = Provider<Future<void> Function(String recordingId)>(
+  (ref) => throw UnimplementedError('装配层须 override retranscribeProvider'),
+);
+
+/// 重转写失败的用户可读异常：message 是纯中文句子，卡片直接展示
+///（底层 StateError 的 `Bad state: ` 前缀在这里被剥掉）。
+final class RetranscribeException implements Exception {
+  const RetranscribeException(this.message);
+
+  final String message;
+
+  @override
+  String toString() => message;
+}
+
+/// 面向 UI 的重转写动作：调用 [retranscribeProvider] 并在成功后刷新该片段的
+/// 文字稿缓存（否则卡片仍显示旧转写）；失败把异常转成 [RetranscribeException]
+///（message 为纯中文句子）再抛，由每卡状态接管展示。
+final retranscribeClipProvider = Provider<Future<void> Function(String recordingId)>((ref) {
+  return (recordingId) async {
+    try {
+      await ref.read(retranscribeProvider)(recordingId);
+    } catch (error) {
+      throw RetranscribeException(error is StateError ? error.message : '$error');
+    }
+    ref.invalidate(transcriptProvider(recordingId));
+  };
+});
+
+/// 单张卡片的重转写状态：running（按钮禁用转圈）与 error（卡片内红字）。
+final class ClipRetranscribeState {
+  const ClipRetranscribeState({required this.running, this.error});
+
+  final bool running;
+  final String? error;
+}
+
+/// 每张卡片的重转写状态表：只存活跃条目——成功即移除（回到无状态），
+/// 失败保留 error 文案直到用户重试（start 覆盖旧错误）。
+final class ClipRetranscribeStates extends Notifier<Map<String, ClipRetranscribeState>> {
+  @override
+  Map<String, ClipRetranscribeState> build() => const {};
+
+  /// 某卡开始重转写（覆盖同 id 的旧错误）。
+  void start(String recordingId) =>
+      state = {...state, recordingId: const ClipRetranscribeState(running: true)};
+
+  /// 某卡重转写成功：清掉条目（无 running 也无 error）。
+  void succeed(String recordingId) {
+    final next = {...state}..remove(recordingId);
+    state = next;
+  }
+
+  /// 某卡重转写失败：按钮恢复可点，错误文案展示在卡片上。
+  void fail(String recordingId, String message) =>
+      state = {...state, recordingId: ClipRetranscribeState(running: false, error: message)};
+}
+
+final clipRetranscribeStateProvider =
+    NotifierProvider<ClipRetranscribeStates, Map<String, ClipRetranscribeState>>(
+      ClipRetranscribeStates.new,
+    );
+
 /// 数据存储位置服务：校验 / 迁移 / 写指针（设置页「数据存储路径」行）。
 final storageLocationServiceProvider = Provider<StorageLocationService>(
   (ref) => throw UnimplementedError('装配层须 override storageLocationServiceProvider'),

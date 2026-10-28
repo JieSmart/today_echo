@@ -269,6 +269,240 @@ void main() {
     });
   });
 
+  group('重新转写（retranscribe）', () {
+    test('成功：覆盖旧文字稿，completed 保持，triage/title 不变且 error 被清', () async {
+      final f = _Fixture();
+      final recording = await f.addRecording('r1');
+      // 预置：已完成 + 已确认正事 + 有标题 + 带旧错误附注 + 旧文字稿（老模型产物）。
+      await f.recordings.upsert(
+        recording.copyWith(
+          status: ProcessingStatus.completed,
+          clearError: true,
+          denoisedPath: '/data/denoised/r1.wav',
+          triage: TriageStatus.confirmed,
+          title: '晨会对齐',
+        ),
+      );
+      await f.transcripts.save(
+        const Transcript(
+          recordingId: 'r1',
+          utterances: [Utterance(start: Duration.zero, end: Duration(seconds: 1), text: '检组。')],
+        ),
+      );
+      // 换一批新转写结果（模拟换了模型档位后质量变好）。
+      f.transcriber.replaceUtterances([
+        const Utterance(
+          start: Duration.zero,
+          end: Duration(seconds: 2),
+          speaker: 1,
+          text: '重新识别的完整句子',
+        ),
+      ]);
+
+      final events = <PipelineProgress>[];
+      f.processor.progress.listen(events.add);
+      await f.processor.retranscribe('r1');
+
+      // 文字稿被新结果整篇覆盖（先删后插的 save 语义）。
+      final transcript = await f.transcripts.byRecording('r1');
+      expect(transcript!.utterances.single.text, '重新识别的完整句子');
+      // Recording 保持 completed，triage/title 不动，error 被清。
+      final after = (await f.recordings.byId('r1'))!;
+      expect(after.status, ProcessingStatus.completed);
+      expect(after.triage, TriageStatus.confirmed);
+      expect(after.title, '晨会对齐');
+      expect(after.error, isNull);
+      // 有降噪版时不再降噪，转写与分离用降噪版。
+      expect(f.denoiser.calls, isEmpty);
+      expect(f.transcriber.calls.single, '/data/denoised/r1.wav');
+      // 进度：运行中 pending=1 + 当前 id，结束回 idle。
+      expect(events.first.pending, 1);
+      expect(events.first.currentRecordingId, 'r1');
+      expect(events.last, PipelineProgress.idle);
+    });
+
+    test('失败：异常原样 rethrow，片段保持 completed，旧文字稿原样保留', () async {
+      final f = _Fixture();
+      final recording = await f.addRecording('r1');
+      await f.recordings.upsert(
+        recording.copyWith(
+          status: ProcessingStatus.completed,
+          triage: TriageStatus.confirmed,
+          title: '访谈记录',
+        ),
+      );
+      await f.transcripts.save(
+        const Transcript(
+          recordingId: 'r1',
+          utterances: [Utterance(start: Duration.zero, end: Duration(seconds: 1), text: '旧文字稿')],
+        ),
+      );
+      f.transcriber.error = 'asr crashed';
+
+      await expectLater(f.processor.retranscribe('r1'), throwsA('asr crashed'));
+
+      // 不标 failed：状态、旧文字稿都保持。
+      final after = (await f.recordings.byId('r1'))!;
+      expect(after.status, ProcessingStatus.completed);
+      expect(after.triage, TriageStatus.confirmed);
+      expect(after.error, isNull);
+      final transcript = await f.transcripts.byRecording('r1');
+      expect(transcript!.utterances.single.text, '旧文字稿');
+    });
+
+    test('流水线进行中调用抛 StateError（共用防重入位）', () async {
+      final f = _Fixture();
+      await f.addRecording('r1');
+      final gate = Completer<void>();
+      final unblockedTranscriber = _GatedTranscriber(gate, f.transcriber);
+      final processor = PostProcessor(
+        recordings: f.recordings,
+        transcripts: f.transcripts,
+        denoiser: f.denoiser,
+        transcriber: unblockedTranscriber,
+        diarizer: f.diarizer,
+        dataDir: '/data',
+      );
+
+      final running = processor.runNow();
+      await unblockedTranscriber.started.future; // 流水线已进入转写（busy 中）
+      await expectLater(processor.retranscribe('r1'), throwsStateError);
+      gate.complete();
+      await running;
+    });
+
+    test('音频双空抛 StateError；denoisedPath 缺失时先降噪再回退 rawPath', () async {
+      final f = _Fixture();
+      // 双空：rawPath 与 denoisedPath 都没有。
+      await f.recordings.upsert(
+        Recording(
+          id: 'cleaned',
+          startedAt: testStartedAt,
+          duration: const Duration(seconds: 3),
+          rawPath: '',
+          status: ProcessingStatus.completed,
+        ),
+      );
+      await expectLater(f.processor.retranscribe('cleaned'), throwsStateError);
+
+      // denoisedPath 缺失但有 rawPath：先补降噪，降噪失败回退原始版转写。
+      f.denoiser.error = 'denoise down';
+      await f.addRecording('r1');
+      await expectLater(f.processor.retranscribe('r1'), completes);
+      // 降噪失败未阻断：转写退回原始版，片段保持 completed。
+      expect(f.transcriber.calls.single, '/raw/r1.wav');
+      expect((await f.recordings.byId('r1'))!.status, ProcessingStatus.completed);
+
+      // 降噪恢复后再重转写：走与流水线同款的降噪输出路径，转写用降噪版。
+      f.denoiser.error = null;
+      await f.processor.retranscribe('r1');
+      expect(f.denoiser.calls.single.outputPath, '/data/denoised/r1.wav');
+      expect(f.transcriber.calls, hasLength(2));
+      expect(f.transcriber.calls.last, '/data/denoised/r1.wav');
+
+      // 不存在的片段。
+      await expectLater(f.processor.retranscribe('missing'), throwsStateError);
+    });
+
+    test('转写期间片段被彻底删除：静默丢弃结果，不写文字稿、不复活片段、不抛错', () async {
+      final f = _Fixture();
+      final recording = await f.addRecording('r1');
+      await f.recordings.upsert(
+        recording.copyWith(status: ProcessingStatus.completed, triage: TriageStatus.confirmed),
+      );
+      final gate = Completer<void>();
+      final gated = _GatedTranscriber(gate, f.transcriber);
+      final processor = PostProcessor(
+        recordings: f.recordings,
+        transcripts: f.transcripts,
+        denoiser: f.denoiser,
+        transcriber: gated,
+        diarizer: f.diarizer,
+        dataDir: '/data',
+      );
+
+      final running = processor.retranscribe('r1');
+      await gated.started.future; // 转写进行中（数秒耗时窗口）
+      // 模拟 RecordingTriageActions.deleteNow：不经 _busy 直删行
+      // （真实实现还会删音频文件，这里聚焦行删除对收尾 upsert 的影响）。
+      await f.recordings.delete('r1');
+      gate.complete();
+      // 不抛错：调用方无需为「片段已不存在」做特判。
+      await expectLater(running, completes);
+
+      // 无新写入：片段不被复活成无音频的 confirmed 僵尸，文字稿也不落库。
+      expect(await f.recordings.byId('r1'), isNull);
+      expect(await f.transcripts.byRecording('r1'), isNull);
+    });
+
+    test('转写期间 triage 被改回 pending：完成后保留 pending 与标题，只刷新处理状态', () async {
+      final f = _Fixture();
+      final recording = await f.addRecording('r1');
+      await f.recordings.upsert(
+        recording.copyWith(
+          status: ProcessingStatus.completed,
+          triage: TriageStatus.confirmed,
+          title: '晨会对齐',
+        ),
+      );
+      final gate = Completer<void>();
+      final gated = _GatedTranscriber(gate, f.transcriber);
+      final processor = PostProcessor(
+        recordings: f.recordings,
+        transcripts: f.transcripts,
+        denoiser: f.denoiser,
+        transcriber: gated,
+        diarizer: f.diarizer,
+        dataDir: '/data',
+      );
+
+      final running = processor.retranscribe('r1');
+      await gated.started.future;
+      // 用户在转写期间反悔（归置动作直写仓库，不经 _busy）。
+      final during = (await f.recordings.byId('r1'))!;
+      await f.recordings.upsert(during.copyWith(triage: TriageStatus.pending));
+      gate.complete();
+      await running;
+
+      // 开始时的旧快照（confirmed）没有被写回；只有处理状态被刷新。
+      final after = (await f.recordings.byId('r1'))!;
+      expect(after.triage, TriageStatus.pending);
+      expect(after.status, ProcessingStatus.completed);
+      expect(after.title, '晨会对齐');
+      // 文字稿照常覆盖为新结果。
+      final transcript = await f.transcripts.byRecording('r1');
+      expect(transcript!.utterances.map((u) => u.text), ['你好', '在忙什么']);
+    });
+
+    test('片段已删除且转写失败（deleteNow 极端时序）：异常原样抛出、不复活片段', () async {
+      final f = _Fixture();
+      final recording = await f.addRecording('r1');
+      await f.recordings.upsert(recording.copyWith(status: ProcessingStatus.completed));
+      // deleteNow 已删音频文件 → 转写器读不到文件抛错。
+      f.transcriber.error = 'wav file missing';
+      final gate = Completer<void>();
+      final gated = _GatedTranscriber(gate, f.transcriber);
+      final processor = PostProcessor(
+        recordings: f.recordings,
+        transcripts: f.transcripts,
+        denoiser: f.denoiser,
+        transcriber: gated,
+        diarizer: f.diarizer,
+        dataDir: '/data',
+      );
+
+      final running = processor.retranscribe('r1');
+      await gated.started.future;
+      await f.recordings.delete('r1');
+      gate.complete();
+      // 失败语义照旧：异常原样抛给调用方。
+      await expectLater(running, throwsA('wav file missing'));
+
+      // 失败路径从不 upsert：行不被复活。
+      expect(await f.recordings.byId('r1'), isNull);
+    });
+  });
+
   group('assignSpeakers', () {
     final turns = [
       const SpeakerTurn(start: Duration.zero, end: Duration(seconds: 4), speaker: 1),

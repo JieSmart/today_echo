@@ -11,6 +11,8 @@
 /// 串行执行且防重入：处理进行中时再次调用 [runNow] / [processPending] 是空操作。
 /// 自动触发入口是 [processPending]（受「仅充电时处理」设置限制）；[runNow] 忽略该限制。
 /// 原始音频已被保留策略清理（rawPath 为空）的片段会被跳过，无法再处理。
+/// [retranscribe] 面向用户手动触发：对单个已完成片段用当前设置重跑转写并覆盖文字稿，
+/// 与流水线共用防重入与进度流，失败不改变片段状态。
 library;
 
 import 'dart:async';
@@ -144,15 +146,8 @@ final class PostProcessor implements PipelineController {
         : denoisedPath;
     try {
       final pipelineWatch = Stopwatch()..start();
-      final utterances = await _transcriber.transcribe(asrPath);
-      // 簇 id 重排为连续 1..K：sherpa 快速聚类的 id 非连续（真机实测两人对话
-      // 出现 {1,10,11}，历史库最大到 192），直接落库会以「说话人 38」出现在
-      // 界面与总结请求里（2026-10-19 第 3 轮走查发现）。
-      final turns = renumberSpeakerTurns(await _diarizer.diarize(asrPath));
-      final assigned = assignSpeakers(utterances, turns);
-      await _transcripts.save(
-        Transcript(recordingId: recording.id, utterances: assigned, savedAt: clock.now()),
-      );
+      final utterances = await _transcribeAndAssign(asrPath);
+      await _saveTranscript(recording.id, utterances);
       await _recordings.upsert(
         recording.copyWith(
           status: ProcessingStatus.completed,
@@ -160,7 +155,7 @@ final class PostProcessor implements PipelineController {
           denoisedPath: denoisedPath,
         ),
       );
-      final speakers = assigned.map((u) => u.speaker).whereType<int>().toSet().length;
+      final speakers = utterances.map((u) => u.speaker).whereType<int>().toSet().length;
       echoLog(
         '语音',
         '片段 ${echoShortId(recording.id)} 处理完成'
@@ -179,6 +174,99 @@ final class PostProcessor implements PipelineController {
       );
       echoLog('语音', '片段 ${echoShortId(recording.id)} 处理失败：$error');
     }
+  }
+
+  /// 重新转写：用当前模型档位/远程设置重跑转写+分离并覆盖文字稿；失败不改状态保留旧稿。
+  ///
+  /// 与流水线共用 `_busy` 防重入（忙碌时抛 [StateError]）；进度照常经
+  /// [progress] 流汇报，顶部状态卡能看到忙碌。失败语义与流水线不同：
+  /// 转写/分离/保存抛错时**不**把片段标 failed（否则卡片会隐藏旧文字稿显示
+  /// 错误页），保持 completed 与旧文字稿原样，把异常原样抛给调用方。
+  ///
+  /// 落稿前重读合并：转写耗时数秒，期间用户的归置动作（反悔/判删除/彻底删除）
+  /// 不经 `_busy` 直写仓库——收尾 upsert 若用开始时的旧快照会把 triage 写回
+  /// 原值、甚至复活已删除的片段。因此转写完成后先重读 [RecordingRepository.byId]：
+  /// 片段已删除 → 记日志丢弃结果（不 save 文字稿、不 upsert、不抛错）；
+  /// 还在 → 用新读的快照做收尾 upsert，用户中途改的 triage/title/triageNote
+  /// 全部保留（重读与落库之间的毫秒级残余窗口，对单用户桌面端可接受）。
+  Future<void> retranscribe(String recordingId) async {
+    if (_busy) {
+      throw StateError('后处理进行中，请稍后再试');
+    }
+    _busy = true;
+    try {
+      final recording = await _recordings.byId(recordingId);
+      if (recording == null) {
+        throw StateError('片段不存在');
+      }
+      final hasDenoised = recording.denoisedPath != null && recording.denoisedPath!.isNotEmpty;
+      if (recording.rawPath.isEmpty && !hasDenoised) {
+        throw StateError('音频文件已被清理，无法重新转写');
+      }
+      _emit(pending: 1, currentId: recording.id);
+      echoLog('语音', '重新转写片段 ${echoShortId(recording.id)}');
+      try {
+        // 降噪版缺失时先补一次降噪，失败回退原始版（只记日志，不把片段标失败）。
+        var denoisedPath = recording.denoisedPath;
+        if (!hasDenoised) {
+          final output = '$_dataDir/denoised/${recording.id}.wav';
+          try {
+            await _denoiser.denoise(inputPath: recording.rawPath, outputPath: output);
+            denoisedPath = output;
+          } catch (denoiseError, stackTrace) {
+            _reportError(denoiseError, stackTrace);
+            echoLog('语音', '重新转写降噪失败，回退原始音频：$denoiseError');
+          }
+        }
+        final asrPath = (denoisedPath == null || denoisedPath.isEmpty)
+            ? recording.rawPath
+            : denoisedPath;
+        final utterances = await _transcribeAndAssign(asrPath);
+        // 落稿前重读：转写期间片段可能已被彻底删除（行与音频都没了）。
+        final fresh = await _recordings.byId(recordingId);
+        if (fresh == null) {
+          echoLog('语音', '片段 ${echoShortId(recording.id)} 已删除，丢弃重转写结果');
+          return;
+        }
+        await _saveTranscript(recordingId, utterances);
+        await _recordings.upsert(
+          fresh.copyWith(
+            status: ProcessingStatus.completed,
+            clearError: true,
+            denoisedPath: denoisedPath,
+          ),
+        );
+        echoLog('语音', '片段 ${echoShortId(recording.id)} 重新转写完成（${utterances.length} 句）');
+      } catch (error, stackTrace) {
+        _reportError(error, stackTrace);
+        echoLog('语音', '片段 ${echoShortId(recording.id)} 重新转写失败：$error');
+        rethrow;
+      }
+    } finally {
+      _busy = false;
+      _emit(pending: 0, currentId: null);
+    }
+  }
+
+  /// 转写 → 说话人分离 → 句子归属（不含落库）。
+  ///
+  /// [_processOne] 第 2 步与 [retranscribe] 的公共主体：转写与分离都用
+  /// [asrPath]（降噪版优先）。落库（文字稿与 Recording 状态）与完成日志
+  /// 由调用方各自处理——流水线失败要标 failed，重转写要保留旧稿，语义不同。
+  Future<List<Utterance>> _transcribeAndAssign(String asrPath) async {
+    final utterances = await _transcriber.transcribe(asrPath);
+    // 簇 id 重排为连续 1..K：sherpa 快速聚类的 id 非连续（真机实测两人对话
+    // 出现 {1,10,11}，历史库最大到 192），直接落库会以「说话人 38」出现在
+    // 界面与总结请求里（2026-10-19 第 3 轮走查发现）。
+    final turns = renumberSpeakerTurns(await _diarizer.diarize(asrPath));
+    return assignSpeakers(utterances, turns);
+  }
+
+  /// 归属后的句子整篇覆盖该片段的旧文字稿。
+  Future<void> _saveTranscript(String recordingId, List<Utterance> assigned) async {
+    await _transcripts.save(
+      Transcript(recordingId: recordingId, utterances: assigned, savedAt: clock.now()),
+    );
   }
 
   /// 「仅充电时处理」：设置未开启、未注入设置/电源状态，或正在充电时允许运行。

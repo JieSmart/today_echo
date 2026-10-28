@@ -902,16 +902,19 @@ final class DemoBackend {
     AudioPlaybackFactory? audioFactory,
     SummaryController? summaryController,
     DemoModelManager? models,
+    Future<void> Function(String recordingId)? retranscribe,
   }) : settings = settingsRepository ?? DemoSettingsRepository(initialSettings),
        models = models ?? DemoModelManager(),
        _customAudioFactory = audioFactory,
-       _customSummaryController = summaryController {
+       _customSummaryController = summaryController,
+       _customRetranscribe = retranscribe {
     seedRecordings();
   }
 
   final SettingsRepository settings;
   final AudioPlaybackFactory? _customAudioFactory;
   final SummaryController? _customSummaryController;
+  final Future<void> Function(String recordingId)? _customRetranscribe;
 
   final recorder = DemoRecorderController();
   final pipeline = DemoPipelineController();
@@ -1116,5 +1119,13 @@ final class DemoBackend {
     permissionGatewayProvider.overrideWithValue(permissions),
     audioPlaybackFactoryProvider.overrideWithValue(playbackFactory),
     triageActionsProvider.overrideWithValue(triageActions),
+    // 演示用重转写：默认模拟 600ms 的重新转写耗时后成功（文字稿不变，成功后
+    // retranscribeClipProvider 会照常刷新文字稿缓存）；测试可注入可控 fake。
+    retranscribeProvider.overrideWithValue(
+      _customRetranscribe ??
+          (recordingId) async {
+            await Future<void>.delayed(const Duration(milliseconds: 600));
+          },
+    ),
   ];
 }
