@@ -92,7 +92,11 @@ final class ChunkedRemoteTranscriber implements Transcriber {
       }
       return buildUtterances(spans);
     } finally {
-      await tempDir.delete(recursive: true);
+      try {
+        await tempDir.delete(recursive: true);
+      } catch (_) {
+        // 清理失败不掩盖业务异常；残留目录在系统临时区，无害。
+      }
     }
   }
 
