@@ -171,6 +171,23 @@ void main() {
       debugDefaultTargetPlatformOverride = null;
     });
 
+    testWidgets('选中非空目录 → snackbar 提示选空目录，指针未写', (tester) async {
+      // 第八项预检：目标已存在且非空（含 .DS_Store 这类隐藏物）直接拦截。
+      Directory('${targetRoot.path}/other').createSync(recursive: true);
+      mockDirectoryPicker(targetRoot.path);
+      await pumpSettings(tester, TargetPlatform.macOS);
+
+      await tester.tap(find.byKey(const Key('storage-path-change')));
+      await waitForFinder(tester, find.textContaining('目标目录不是空的'), '非空目标提示出现', settle: false);
+      await tester.pumpAndSettle();
+
+      expect(find.textContaining('目标目录不是空的'), findsOneWidget);
+      expect(find.text('更改数据存储位置'), findsNothing);
+      expect(pointerFile.existsSync(), isFalse);
+      // foundation 不变量检查在 tearDown 之前跑，平台覆盖必须在测试体内复位。
+      debugDefaultTargetPlatformOverride = null;
+    });
+
     testWidgets('选中合法目标 → 确认对话框出现；取消则指针不写、无残留对话框', (tester) async {
       mockDirectoryPicker(targetRoot.path);
       await pumpSettings(tester, TargetPlatform.macOS);

@@ -58,6 +58,7 @@ final class _StoragePathRowState extends ConsumerState<StoragePathRow> {
         echoLog('数据', '存储位置预检未通过：$failure');
         _showInfoSnackBar(messenger, switch (failure.failure!) {
           PreflightFailureKind.pathRelation => l10n.storageTargetInvalid,
+          PreflightFailureKind.targetNotEmpty => l10n.storageTargetNotEmpty,
           PreflightFailureKind.notWritable => l10n.storageTargetNotWritable,
           PreflightFailureKind.insufficientSpace => l10n.storageTargetNotEnoughSpace,
           // 目标形态 / 源数据问题：通用文案，细节在日志。

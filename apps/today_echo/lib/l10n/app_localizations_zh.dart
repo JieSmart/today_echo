@@ -1154,6 +1154,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get storageTargetInvalid => '目标路径不能是当前数据目录本身、在其内部，或包含它。';
 
   @override
+  String get storageTargetNotEmpty => '目标目录不是空的，请选择一个空目录。';
+
+  @override
   String get storageChangeFailed => '更改存储路径失败，请重试。';
 
   @override

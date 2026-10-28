@@ -83,19 +83,35 @@ void main() {
   }
 
   group('preflight', () {
-    test('健康目标 → 七项全过，条目齐全', () async {
+    test('健康目标 → 八项全过，条目齐全', () async {
       final report = await build().preflight(targetRoot.path);
       expect(report.allPassed, isTrue, reason: report.toString());
-      expect(report.items, hasLength(7));
+      expect(report.items, hasLength(8));
       expect(report.items.map((i) => i.name), [
         '路径关系',
         '目标形态',
+        '目标为空',
         '目标可写',
         '源数据根存在',
         '源数据可读',
         '源数据库有效',
         '目标空间',
       ]);
+    });
+
+    test('目标是不存在的深层路径 → 目标为空放行（迁移时创建）', () async {
+      final report = await build().preflight('${temp.path}/brand/new/deep');
+      expect(report.allPassed, isTrue, reason: report.toString());
+    });
+
+    test('目标含隐藏文件（.DS_Store）→ 目标为空失败，且探针不落进被拒目标', () async {
+      final dirty = Directory('${temp.path}/dirty-target')..createSync();
+      File('${dirty.path}/.DS_Store').writeAsStringSync('x');
+      final report = await build().preflight(dirty.path);
+      expect(report.firstFailure!.failure, PreflightFailureKind.targetNotEmpty);
+      expect(report.firstFailure!.name, '目标为空');
+      // 该项失败仍有副作用风险，探针不能已经落进去（短路无关，顺序在先）。
+      expect(File('${dirty.path}/.echo_write_probe').existsSync(), isFalse);
     });
 
     test('目标是当前根的子目录 → 路径关系失败且短路（不写探针文件）', () async {
@@ -123,10 +139,12 @@ void main() {
       );
     });
 
-    test('目标是已存在的普通文件 → 目标形态失败', () async {
+    test('目标是已存在的普通文件 → 目标形态失败并短路（探针绝不写进其父目录）', () async {
       final asFile = File('${temp.path}/target-file')..writeAsStringSync('x');
       final report = await build().preflight(asFile.path);
       expect(report.firstFailure!.failure, PreflightFailureKind.targetNotDirectory);
+      expect(report.items, hasLength(2)); // 路径关系 + 目标形态，即返
+      expect(File('${temp.path}/.echo_write_probe').existsSync(), isFalse);
     });
 
     test('目标是符号链接 → 目标形态失败（即使指向真实目录）', () async {
@@ -136,6 +154,8 @@ void main() {
       await link.create(realDir.path);
       final report = await build().preflight(link.path);
       expect(report.firstFailure!.failure, PreflightFailureKind.targetNotDirectory);
+      // 短路：探针绝不穿过符号链接写进真实目录。
+      expect(File('${realDir.path}/.echo_write_probe').existsSync(), isFalse);
     });
 
     test('目标不存在 → 目标形态通过（可写探测会把它建出来，迁移也幂等）', () async {
@@ -392,68 +412,61 @@ void main() {
   });
 
   group('对抗性场景：目标目录与时间窗', () {
-    test('目标目录已含无关数据 → 复制完成后校验失败、指针未写，但目标已被混入源数据副本（缺陷现状）', () async {
-      // 预检没有「目标非空」检查：复制跑完才在校验环节发现体积不符。
-      // 破坏性有限（指针未写、旧数据不动），但用户目录被塞进一份完整副本，
-      // 且报错「体积不一致」让用户摸不着头脑。
+    test('目标目录已含无关数据 → 预检「目标为空」即拒，未动磁盘、未污染目标', () async {
+      // 曾经的缺陷：预检不查目标非空，复制跑完才在校验环节发现体积不符，
+      // 用户目录被塞进一份完整副本。现在第八项预检直接拦截。
       Directory('${targetRoot.path}/other').createSync(recursive: true);
       File('${targetRoot.path}/other/leftover.bin').writeAsBytesSync(List.filled(4096, 9));
 
       await expectLater(
         build().migrate(targetPath: targetRoot.path),
         throwsA(
-          isA<StorageMigrationException>().having((e) => e.reason, 'reason', contains('体积不一致')),
+          isA<StorageMigrationException>().having((e) => e.reason, 'reason', contains('目标目录不是空的')),
         ),
       );
       expect(pointerFile.existsSync(), isFalse);
-      // 目标被混入：用户原有文件与源数据副本并存。
+      expect(stopCount, 0); // 预检不过：连录音都没停。
+      expect(snapshotPaths, isEmpty);
+      // 目标未被污染：只有用户原有文件，没有源数据副本。
       expect(File('${targetRoot.path}/other/leftover.bin').existsSync(), isTrue);
-      expect(File('${targetRoot.path}/raw/a.wav').existsSync(), isTrue);
+      expect(File('${targetRoot.path}/raw/a.wav').existsSync(), isFalse);
       // 源数据完好。
       expect(File('${sourceRoot.path}/db/echo.sqlite').existsSync(), isTrue);
       expect(File('${sourceRoot.path}/raw/a.wav').lengthSync(), 1024);
     });
 
-    test('大小写不敏感卷上，父目录的大小写变体路径绕过关系校验 → 数据倒进父目录后校验失败（缺陷现状）', () async {
+    test('大小写不敏感卷上，父目录的大小写变体路径 → 真实路径关系校验拒绝', () async {
       // macOS 默认 APFS 大小写不敏感：`${temp}/SOURCE` 与 `${temp}/source`
-      // 是同一个物理目录，但词法路径关系校验识别不出 → 预检放行。迁移把
-      // 数据树的全部内容复制进数据根的父目录（用户目录被污染），随后校验
-      // 环节才因「目标树里多了 TodayEcho/db」而体积不符失败。实机 5.1GB
-      // 就是一次徒劳的整盘复制 + 一地狼藉（数据本身未损，指针未写）。
-      // 修复方向：关系校验按真实路径（realpath / 大小写归一）比较。
+      // 是同一个物理目录。曾经的缺陷：词法关系校验识别不出，迁移把整棵
+      // 数据树倒进父目录后才在校验环节失败（用户目录被污染）。现在关系
+      // 校验按真实路径口径（resolveSymbolicLinksSync 折回真实大小写），
+      // 预检直接拒绝。
       Directory('${temp.path}/CaseProbe').createSync();
       if (!Directory('${temp.path}/caseprobe').existsSync()) {
-        // 大小写敏感文件系统：两路径互不相干，此缺陷不可复现，跳过。
+        // 大小写敏感文件系统：两路径互不相干，此场景不成立，跳过。
         return;
       }
       final parentVariant = '${temp.path}/SOURCE'; // 物理上 = source 父目录
 
-      // 缺陷点 1：预检放行。
       final report = await build().preflight(parentVariant);
-      expect(report.allPassed, isTrue, reason: report.toString());
+      expect(report.firstFailure!.failure, PreflightFailureKind.pathRelation);
 
       await expectLater(
         build().migrate(targetPath: parentVariant),
-        throwsA(
-          isA<StorageMigrationException>().having((e) => e.reason, 'reason', contains('体积不一致')),
-        ),
+        throwsA(isA<StorageMigrationException>()),
       );
       expect(pointerFile.existsSync(), isFalse);
-      // 源数据完好（缺陷点 2 的破坏性在实机被 VACUUM INTO 的「目标不得已存在」挡住，
-      // 见下一条测试；这里只发生污染）。
+      // 源数据完好，父目录也没有被倒进任何东西。
       expect(File('${sourceRoot.path}/raw/a.wav').lengthSync(), 1024);
-      // 但父目录已被倒进一份数据树副本 + 快照 db。
-      expect(File('${temp.path}/source/raw/a.wav').existsSync(), isTrue);
-      expect(File('${temp.path}/source/db/$databaseFileName').existsSync(), isTrue);
+      expect(File('${temp.path}/source/raw').existsSync(), isFalse);
+      expect(File('${temp.path}/source/db').existsSync(), isFalse);
     });
 
-    test('大小写不敏感卷上，当前根自身的大小写变体 → 同文件复制把源数据清零（已知缺陷，待修）', () async {
-      // 复制目标与源是同一个 inode：_copyFileSync 先截断再从同一文件读 →
-      // 源文件清零。生产环境里 VACUUM INTO 要求目标文件不存在，快照到源
-      // db 的同一文件会先失败、复制不会发生——真机被这层挡住；但这个
-      // 「同一文件无防护」的破坏原语真实存在（本测试以假快照复现；硬链接
-      // 等场景同理）。修复方向：复制前拒绝物理上相同 / 互相包含的目录，
-      // 或 _copyFileSync 检测同一 inode。
+    test('大小写不敏感卷上，当前根自身的大小写变体 → 真实路径关系校验拒绝，源数据完好', () async {
+      // 同一物理目录的另一拼法（同一 inode）：曾经的缺陷是复制目标与源为
+      // 同一文件、_copyFileSync 先截断再读会把源清零（实机被 VACUUM INTO
+      // 的「目标不得已存在」挡在快照一步）。现在关系校验按真实路径口径，
+      // 预检直接拒绝。
       Directory('${temp.path}/CaseProbe').createSync();
       if (!Directory('${temp.path}/caseprobe').existsSync()) {
         return;
@@ -461,16 +474,16 @@ void main() {
       final selfVariant = '${temp.path}/source/TODAYECHO'; // 物理上 = 当前根
 
       final report = await build().preflight(selfVariant);
-      expect(report.allPassed, isTrue, reason: report.toString());
+      expect(report.firstFailure!.failure, PreflightFailureKind.pathRelation);
 
       await expectLater(
         build().migrate(targetPath: selfVariant),
         throwsA(isA<StorageMigrationException>()),
       );
       expect(pointerFile.existsSync(), isFalse);
-      // 现状（破坏性）：源文件已被清零。修复后应改为预检拒绝且文件完好。
-      expect(File('${sourceRoot.path}/raw/a.wav').lengthSync(), 0);
-      expect(File('${sourceRoot.path}/state.json').lengthSync(), 0);
+      // 源文件完好无损。
+      expect(File('${sourceRoot.path}/raw/a.wav').lengthSync(), 1024);
+      expect(File('${sourceRoot.path}/state.json').lengthSync(), 2);
     });
 
     test('复制期间源文件被追加（收尾中的片段仍在写）→ 校验失败、指针未写、源文件完好', () async {
@@ -506,13 +519,22 @@ void main() {
       expect(big.lengthSync(), 64 * 1024 * 1024 + 100);
     });
 
-    test('复制中途目标子目录不可写（盘满 / 权限变化）→ 复制失败上报、指针未写、源完好', () async {
-      await build().preflight(targetRoot.path); // 目标根由预检建出
-      final locked = Directory('${targetRoot.path}/models')..createSync();
-      Process.runSync('chmod', ['555', locked.path]);
+    test('复制中途目标变不可写（盘满 / 权限变化）→ 复制失败上报、指针未写、源完好', () async {
+      // 在假快照回调里 chmod 目标根：复制必然发生在快照之后，「中途」是
+      // 确定的（预检时目标仍为空，不与「目标为空」预检冲突）。
+      final service = StorageLocationService(
+        currentRoot: sourceRoot,
+        pointer: DataRootPointer(pointerFile),
+        stopListening: () async {},
+        snapshotDatabase: (targetDbPath) async {
+          File(targetDbPath).writeAsBytesSync('$sqliteHeader\x00'.codeUnits);
+          Process.runSync('chmod', ['555', targetRoot.path]);
+        },
+        freeBytes: (_) async => 1 << 40,
+      );
       try {
         await expectLater(
-          build().migrate(targetPath: targetRoot.path),
+          service.migrate(targetPath: targetRoot.path),
           throwsA(
             isA<StorageMigrationException>().having((e) => e.reason, 'reason', contains('复制失败')),
           ),
@@ -520,7 +542,7 @@ void main() {
         expect(pointerFile.existsSync(), isFalse);
         expect(File('${sourceRoot.path}/raw/a.wav').lengthSync(), 1024);
       } finally {
-        Process.runSync('chmod', ['755', locked.path]);
+        Process.runSync('chmod', ['755', targetRoot.path]);
       }
     });
 
@@ -597,16 +619,31 @@ void main() {
       expect(File('${targetRoot.path}/.echo_write_probe').existsSync(), isFalse);
     });
 
-    test('switchOnly 到不可写的已存在目录 → 指针照写（已知缺陷：下次启动在只读根上建目录/建库会失败）', () async {
-      // 迁移路径有完整预检挡住这种目标，仅切换只查路径关系与目标形态。
-      // 指针一旦指向只读目录，重启后 ensure() 建子目录即抛错，应用起不来，
-      // 只能手动删 data-root.json。修复方向：switchOnly 补可写性预检。
+    test('switchOnly 到不可写的已存在目录 → 拒绝（启动 ensure() 要在其下建目录）', () async {
       final readonly = Directory('${temp.path}/readonly-target')..createSync();
       Process.runSync('chmod', ['555', readonly.path]);
       try {
-        await build().switchOnly(targetPath: readonly.path);
-        final entry = await DataRootPointer(pointerFile).read();
-        expect(entry!.path, readonly.path); // 现状：照写。
+        await expectLater(
+          build().switchOnly(targetPath: readonly.path),
+          throwsA(
+            isA<StorageMigrationException>().having((e) => e.reason, 'reason', contains('目录不可写')),
+          ),
+        );
+        expect(pointerFile.existsSync(), isFalse);
+      } finally {
+        Process.runSync('chmod', ['755', readonly.path]);
+      }
+    });
+
+    test('switchOnly 到不存在但祖先只读的路径 → 拒绝（探最近的已存在祖先）', () async {
+      final readonly = Directory('${temp.path}/readonly-parent')..createSync();
+      Process.runSync('chmod', ['555', readonly.path]);
+      try {
+        await expectLater(
+          build().switchOnly(targetPath: '${readonly.path}/sub'),
+          throwsA(isA<StorageMigrationException>()),
+        );
+        expect(pointerFile.existsSync(), isFalse);
       } finally {
         Process.runSync('chmod', ['755', readonly.path]);
       }
@@ -620,33 +657,57 @@ void main() {
       expect(pointerFile.existsSync(), isFalse);
     });
 
-    test('switchOnly 到不含当前根的系统目录（/Volumes）→ 指针照写（已知缺陷：无危险路径防护）', () async {
-      // 关系校验只挡「包含当前根」的路径；/Volumes、/usr 等系统目录不含
-      // 临时数据根，照样放行。指针一旦指向它们，重启后 ensure() 在系统
-      // 目录下建数据子目录，沙盒下必失败 → 应用起不来，只能手动删
-      // data-root.json。修复方向：switchOnly 补可写性预检。
-      await build().switchOnly(targetPath: '/Volumes');
-      final entry = await DataRootPointer(pointerFile).read();
-      expect(entry!.path, '/Volumes'); // 现状：照写。
+    test('switchOnly 到系统目录（/Volumes）→ 拒绝（探针写不进）', () async {
+      // /Volumes 不含临时数据根，词法关系校验放行；但可写性探针写不进
+      // root 属主的系统目录 → 拒绝。指针指向这类目录曾让重启后 ensure()
+      // 失败、应用起不来。
+      await expectLater(
+        build().switchOnly(targetPath: '/Volumes'),
+        throwsA(
+          isA<StorageMigrationException>().having((e) => e.reason, 'reason', contains('目录不可写')),
+        ),
+      );
+      expect(pointerFile.existsSync(), isFalse);
     });
 
-    test('switchOnly 到相对路径 → 关系校验放行，指针写入相对路径（缺陷文档）', () async {
-      // 相对路径对词法关系校验天然免疫；写入后启动解析 existsSync 相对
-      // 进程 CWD（macOS 应用为 /）几乎必然落空 → 静默回退默认位置。
-      await build().switchOnly(targetPath: 'somewhere/else');
-      final json = await pointerFile.readAsString();
-      expect(json, contains('"path": "somewhere/else"'));
+    test('switchOnly 到相对路径 → 拒绝（启动解析相对进程 CWD，指针等于没写）', () async {
+      await expectLater(
+        build().switchOnly(targetPath: 'somewhere/else'),
+        throwsA(
+          isA<StorageMigrationException>().having((e) => e.reason, 'reason', contains('绝对路径')),
+        ),
+      );
+      expect(pointerFile.existsSync(), isFalse);
     });
 
-    test('switchOnly 到新根内部子路径（同会话二次切换）不设防：指针可指向未来数据根的内部', () async {
-      // 关系校验只对照「启动时」的 currentRoot。先迁移到 B，同会话内再
-      // switchOnly 到 B 的子目录：词法上与 A 无关，校验放行 → 重启后数据根
-      // 套在真正数据根的子目录里，用户界面「数据全丢了」（数据未删）。
+    test('switchOnly 到最近一次切换的新根内部 → 拒绝（指针目标二次把关）', () async {
+      // 关系校验除对照启动时的 currentRoot，还对照本会话最近一次写入指针
+      // 的数据根：先迁移到 B，再切到 B 的子目录曾让重启后数据根套在真正
+      // 数据根的子目录里，用户界面「数据全丢了」（数据未删）。
       final newRoot = Directory('${temp.path}/new-root')..createSync();
-      await build().migrate(targetPath: newRoot.path);
-      await build().switchOnly(targetPath: '${newRoot.path}/raw');
+      final service = build(); // 同一实例：指针目标记录在本会话的实例上。
+      await service.migrate(targetPath: newRoot.path);
+      await expectLater(
+        service.switchOnly(targetPath: '${newRoot.path}/raw'),
+        throwsA(
+          isA<StorageMigrationException>().having(
+            (e) => e.reason,
+            'reason',
+            contains('最近一次切换的数据目录'),
+          ),
+        ),
+      );
+      // 指针保持指向 newRoot。
       final entry = await DataRootPointer(pointerFile).read();
-      expect(entry!.path, '${newRoot.path}/raw'); // 现状：照写。
+      expect(entry!.path, newRoot.path);
+    });
+
+    test('switchOnly 连续两次到不同合法目录 → 指针为最新一次', () async {
+      final a = Directory('${temp.path}/switch-a')..createSync();
+      final b = Directory('${temp.path}/switch-b')..createSync();
+      await build().switchOnly(targetPath: a.path);
+      await build().switchOnly(targetPath: b.path);
+      expect((await DataRootPointer(pointerFile).read())!.path, b.path);
     });
   });
 

@@ -2205,6 +2205,12 @@ abstract class AppLocalizations {
   /// **'目标路径不能是当前数据目录本身、在其内部，或包含它。'**
   String get storageTargetInvalid;
 
+  /// No description provided for @storageTargetNotEmpty.
+  ///
+  /// In zh, this message translates to:
+  /// **'目标目录不是空的，请选择一个空目录。'**
+  String get storageTargetNotEmpty;
+
   /// No description provided for @storageChangeFailed.
   ///
   /// In zh, this message translates to:
