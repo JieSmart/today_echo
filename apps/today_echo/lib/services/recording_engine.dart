@@ -48,7 +48,11 @@ final class RecordingEngine {
 /// - [recordings] 为片段仓储（Android 服务 isolate 内传空实现，由主 isolate
 ///   对账补录，见 startup_repair.dart）；
 /// - [liveAsrModelRoot] 为实时字幕模型（streaming-zipformer）所在目录；
-///   四个文件齐全才装配实时转写器，否则录制没有实时字幕（不阻塞录音）；
+///   本地档（[liveAsrSource] == 'local'）下四个文件齐全才装配实时转写器，
+///   否则录制没有实时字幕（不阻塞录音）；
+/// - [liveAsrSource] 为实时字幕识别来源：'local'（默认，本机模型）或
+///   'remote'（经 WebSocket 流式推送到 [asrBaseUrl] 的自部署服务，本地实时
+///   模型缺失与否不再影响实时字幕）；remote 且 [asrBaseUrl] 为空时回落本机档；
 /// - [sourceOverride] 供测试 / 集成验收注入 WAV 文件源。
 RecordingEngine buildRecordingEngine({
   required String dataRoot,
@@ -58,13 +62,19 @@ RecordingEngine buildRecordingEngine({
   required RecordingRepository recordings,
   required DiskSpace diskSpace,
   String? liveAsrModelRoot,
+  String liveAsrSource = 'local',
+  String? asrBaseUrl,
   AudioFrameSource? sourceOverride,
   void Function(Object error, StackTrace stackTrace)? onError,
 }) {
   final source = sourceOverride ?? MicFrameSource();
   final vad = SileroVoiceDetector(modelPath: vadModelPath);
-  // 模型不齐全（老安装未补全 / 下载中断）时静默降级为纯录制，不给用户报错。
-  final live = _liveTranscriberIfReady(liveAsrModelRoot, onError);
+  final live = _liveTranscriberOf(
+    liveAsrSource: liveAsrSource,
+    asrBaseUrl: asrBaseUrl,
+    liveAsrModelRoot: liveAsrModelRoot,
+    onError: onError,
+  );
   final recorder = AutoRecorder(
     source: source,
     vad: vad,
@@ -80,6 +90,33 @@ RecordingEngine buildRecordingEngine({
     onError: onError,
   );
   return RecordingEngine(recorder: recorder, source: source, vad: vad, live: live);
+}
+
+/// 按实时字幕来源装配转写器：remote 档走流式 WebSocket（不依赖本地模型），
+/// local 档（及 remote 配置缺失时的回落）沿用本机模型检查。
+LiveTranscriber? _liveTranscriberOf({
+  required String liveAsrSource,
+  required String? asrBaseUrl,
+  required String? liveAsrModelRoot,
+  required void Function(Object error, StackTrace stackTrace)? onError,
+}) {
+  final remoteUrl = asrBaseUrl?.trim() ?? '';
+  if (liveAsrSource == 'remote' && remoteUrl.isNotEmpty) {
+    try {
+      final live = RemoteLiveTranscriber(baseUrl: remoteUrl);
+      echoLog('语音', '实时字幕使用远程流式识别（$remoteUrl）');
+      return live;
+    } catch (error, stackTrace) {
+      // 装配失败（地址非法等）：降级纯录制，不让录音不可用。
+      onError?.call(error, stackTrace);
+      echoLog('语音', '远程实时字幕装配失败，降级纯录制：$error');
+      return null;
+    }
+  }
+  if (liveAsrSource == 'remote') {
+    echoLog('语音', '实时字幕为远程档但未配置服务地址，回落本机模型');
+  }
+  return _liveTranscriberIfReady(liveAsrModelRoot, onError);
 }
 
 /// 实时字幕模型四个文件齐全时返回转写器，否则返回 null。

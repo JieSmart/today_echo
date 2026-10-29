@@ -274,6 +274,19 @@ class AppLocalizationsZh extends AppLocalizations {
   String get asrBaseUrlDesc => 'Qwen3-ASR 服务根地址，转写接口为 服务地址 + /v1/asr';
 
   @override
+  String get liveAsrSource => '实时字幕引擎';
+
+  @override
+  String get liveAsrSourceDesc =>
+      '录制中字幕的识别来源：本地识别（本机模型，默认）或远程识别（边录边把音频流式推送到下面的服务地址，断线自动重连，稳定出字晚 1~2 秒属正常）。';
+
+  @override
+  String get liveAsrLocal => '本地识别';
+
+  @override
+  String get liveAsrRemote => '远程识别';
+
+  @override
   String get save => '保存';
 
   @override

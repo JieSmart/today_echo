@@ -22,6 +22,8 @@ final class AndroidRecorderConfig {
     required this.dataRoot,
     required this.vadModelPath,
     this.liveAsrModelRoot,
+    this.liveAsrSource = 'local',
+    this.asrBaseUrl,
     required this.silenceTimeoutMinutes,
     required this.minFreeBytes,
   });
@@ -29,9 +31,15 @@ final class AndroidRecorderConfig {
   final String dataRoot;
   final String vadModelPath;
 
-  /// 实时字幕模型根目录（模型在其中的 asr/streaming-zipformer/ 下）；为 null
-  /// 或文件不齐全时服务侧引擎不装实时转写器。
+  /// 实时字幕模型根目录（模型在其中的 asr/streaming-zipformer/ 下）；本地档
+  /// 且文件不齐全时服务侧引擎不装实时转写器（远程档不看这里）。
   final String? liveAsrModelRoot;
+
+  /// 实时字幕识别来源（'local' | 'remote'）与远程服务根地址，见
+  /// buildRecordingEngine 同名参数。
+  final String liveAsrSource;
+  final String? asrBaseUrl;
+
   final int silenceTimeoutMinutes;
   final int minFreeBytes;
 
@@ -40,6 +48,8 @@ final class AndroidRecorderConfig {
     'dataRoot': dataRoot,
     'vadModelPath': vadModelPath,
     'liveAsrModelRoot': liveAsrModelRoot,
+    'liveAsrSource': liveAsrSource,
+    'asrBaseUrl': asrBaseUrl,
     'silenceTimeoutMinutes': silenceTimeoutMinutes,
     'minFreeBytes': minFreeBytes,
   };

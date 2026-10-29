@@ -258,6 +258,8 @@ final class AppBootstrap {
       dataRoot: paths.root.path,
       vadModelPath: vadModelPath,
       liveAsrModelRoot: liveAsrModelRoot,
+      liveAsrSource: settings.liveAsrSource,
+      asrBaseUrl: settings.asrBaseUrl,
       silenceTimeoutMinutes: settings.silenceTimeoutMinutes,
       minFreeBytes: settings.minFreeSpaceMb * 1024 * 1024,
     );
@@ -271,6 +273,8 @@ final class AppBootstrap {
           dataRoot: paths.root.path,
           vadModelPath: vadModelPath,
           liveAsrModelRoot: liveAsrModelRoot,
+          liveAsrSource: settings.liveAsrSource,
+          asrBaseUrl: settings.asrBaseUrl,
           silenceTimeoutMinutes: settings.silenceTimeoutMinutes,
           minFreeBytes: settings.minFreeSpaceMb * 1024 * 1024,
           recordings: recordings,
@@ -457,7 +461,9 @@ final class AppBootstrap {
     settingsRepo.watch().listen((next) {
       final engineParamsChanged =
           next.silenceTimeoutMinutes != settings.silenceTimeoutMinutes ||
-          next.minFreeSpaceMb != settings.minFreeSpaceMb;
+          next.minFreeSpaceMb != settings.minFreeSpaceMb ||
+          next.liveAsrSource != settings.liveAsrSource ||
+          next.asrBaseUrl != settings.asrBaseUrl;
       settings = next;
       if (engineParamsChanged) {
         echoLog('配置', '录音引擎参数变化，重建录音引擎');
