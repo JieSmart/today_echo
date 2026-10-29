@@ -354,6 +354,100 @@ final class _ThemeVariantButton extends StatelessWidget {
   }
 }
 
+/// 实时字幕档位选择：分段控件（与主色调选择同形态，原型 .seg），两档——
+/// 本地识别（本机模型，默认）/ 远程识别（流式上传）。颜色是状态不是装饰，
+/// 这里没有主色调选择那样的色点。
+final class _LiveAsrSourcePicker extends StatelessWidget {
+  const _LiveAsrSourcePicker({required this.value, required this.onChanged});
+
+  final String value;
+  final ValueChanged<String> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context)!;
+    final scheme = Theme.of(context).colorScheme;
+    final palette = context.echo;
+    return Container(
+      decoration: BoxDecoration(
+        border: Border.all(color: palette.isDark ? palette.line : scheme.outlineVariant),
+        borderRadius: BorderRadius.circular(10),
+      ),
+      clipBehavior: Clip.antiAlias,
+      // 窄宽度 / textScaler 2.0 下两档并排放不下：FittedBox 整体等比收缩
+      // （子级是自然宽的 Row，不会被定宽约束恒缩），保持单行分段外观不右溢出。
+      child: FittedBox(
+        fit: BoxFit.scaleDown,
+        alignment: Alignment.centerLeft,
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            _LiveAsrSourceButton(
+              key: const Key('live-asr-local'),
+              label: l10n.liveAsrLocal,
+              selected: value != 'remote',
+              showDivider: true,
+              onTap: () => onChanged('local'),
+            ),
+            _LiveAsrSourceButton(
+              key: const Key('live-asr-remote'),
+              label: l10n.liveAsrRemote,
+              selected: value == 'remote',
+              showDivider: false,
+              onTap: () => onChanged('remote'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+final class _LiveAsrSourceButton extends StatelessWidget {
+  const _LiveAsrSourceButton({
+    super.key,
+    required this.label,
+    required this.selected,
+    required this.showDivider,
+    required this.onTap,
+  });
+
+  final String label;
+  final bool selected;
+  final bool showDivider;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final palette = context.echo;
+    return Material(
+      color: selected ? palette.surface : Colors.transparent,
+      child: InkWell(
+        onTap: onTap,
+        child: Semantics(
+          button: true,
+          selected: selected,
+          child: Container(
+            constraints: const BoxConstraints(minHeight: 44),
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+            decoration: BoxDecoration(
+              border: showDivider ? Border(right: BorderSide(color: palette.hairline)) : null,
+            ),
+            child: Text(
+              label,
+              style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                color: selected ? scheme.onSurface : scheme.onSurfaceVariant,
+                fontWeight: selected ? FontWeight.w600 : FontWeight.w400,
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 /// 宽屏下两组并排的行：把子分组放进左右两列。
 final class _SettingsColumns extends StatelessWidget {
   const _SettingsColumns({required this.left, required this.right});
@@ -524,6 +618,16 @@ final class _SettingsFormState extends ConsumerState<_SettingsForm> {
             switchKey: const Key('asr-remote-enabled'),
             value: settings.asrRemoteEnabled,
             onChanged: (v) => _saveAndNotify((s) => s.copyWith(asrRemoteEnabled: v)),
+          ),
+        ),
+        // 实时字幕档位：本地（本机模型，默认） / 远程（流式上传自部署服务）。
+        _SettingsRow(
+          key: const Key('live-asr-source'),
+          title: l10n.liveAsrSource,
+          desc: l10n.liveAsrSourceDesc,
+          trailing: _LiveAsrSourcePicker(
+            value: settings.liveAsrSource,
+            onChanged: (v) => _saveAndNotify((s) => s.copyWith(liveAsrSource: v)),
           ),
         ),
         _SettingsRow(

@@ -585,6 +585,30 @@ abstract class AppLocalizations {
   /// **'Qwen3-ASR 服务根地址，转写接口为 服务地址 + /v1/asr'**
   String get asrBaseUrlDesc;
 
+  /// No description provided for @liveAsrSource.
+  ///
+  /// In zh, this message translates to:
+  /// **'实时字幕引擎'**
+  String get liveAsrSource;
+
+  /// No description provided for @liveAsrSourceDesc.
+  ///
+  /// In zh, this message translates to:
+  /// **'录制中字幕的识别来源：本地识别（本机模型，默认）或远程识别（边录边把音频流式推送到下面的服务地址，断线自动重连，稳定出字晚 1~2 秒属正常）。'**
+  String get liveAsrSourceDesc;
+
+  /// No description provided for @liveAsrLocal.
+  ///
+  /// In zh, this message translates to:
+  /// **'本地识别'**
+  String get liveAsrLocal;
+
+  /// No description provided for @liveAsrRemote.
+  ///
+  /// In zh, this message translates to:
+  /// **'远程识别'**
+  String get liveAsrRemote;
+
   /// No description provided for @save.
   ///
   /// In zh, this message translates to:

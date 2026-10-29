@@ -278,6 +278,19 @@ class AppLocalizationsEn extends AppLocalizations {
   String get asrBaseUrlDesc => 'Root URL of your Qwen3-ASR service (endpoint: base URL + /v1/asr)';
 
   @override
+  String get liveAsrSource => 'Live caption engine';
+
+  @override
+  String get liveAsrSourceDesc =>
+      'Where live captions come from while recording: local (on-device model, default) or remote (streams audio to the service address below as you speak, reconnecting automatically; stable text may lag 1-2s).';
+
+  @override
+  String get liveAsrLocal => 'Local';
+
+  @override
+  String get liveAsrRemote => 'Remote';
+
+  @override
   String get save => 'Save';
 
   @override

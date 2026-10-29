@@ -34,6 +34,7 @@ final class AppSettings {
     this.llmModel = 'glm-4.7',
     this.asrRemoteEnabled = true,
     this.asrBaseUrl = 'https://asr.example.com',
+    this.liveAsrSource = 'local',
     this.feishuEnabled = false,
     this.feishuAppId = '',
     this.feishuReceiveId = '',
@@ -79,6 +80,11 @@ final class AppSettings {
 
   /// 远程 ASR 服务的根地址（请求发到 `{baseUrl}/v1/asr`）；API key 存 SecretStore。
   final String asrBaseUrl;
+
+  /// 录制中实时字幕的识别来源：`local`（本机 streaming-zipformer 模型，默认）
+  /// 或 `remote`（经 WebSocket 流式推送到 [asrBaseUrl] 指向的自部署服务）。
+  /// 未知值按 `local` 口径处理（引擎侧只认 `remote`）。
+  final String liveAsrSource;
 
   /// 是否把每日总结推送到飞书（App Secret 存 SecretStore）。
   final bool feishuEnabled;
@@ -129,6 +135,7 @@ final class AppSettings {
     String? llmModel,
     bool? asrRemoteEnabled,
     String? asrBaseUrl,
+    String? liveAsrSource,
     bool? feishuEnabled,
     String? feishuAppId,
     String? feishuReceiveId,
@@ -152,6 +159,7 @@ final class AppSettings {
     llmModel: llmModel ?? this.llmModel,
     asrRemoteEnabled: asrRemoteEnabled ?? this.asrRemoteEnabled,
     asrBaseUrl: asrBaseUrl ?? this.asrBaseUrl,
+    liveAsrSource: liveAsrSource ?? this.liveAsrSource,
     feishuEnabled: feishuEnabled ?? this.feishuEnabled,
     feishuAppId: feishuAppId ?? this.feishuAppId,
     feishuReceiveId: feishuReceiveId ?? this.feishuReceiveId,
@@ -186,6 +194,7 @@ final class AppSettings {
       llmModel: pick('llmModel', d.llmModel),
       asrRemoteEnabled: pick('asrRemoteEnabled', d.asrRemoteEnabled),
       asrBaseUrl: pick('asrBaseUrl', d.asrBaseUrl),
+      liveAsrSource: pick('liveAsrSource', d.liveAsrSource),
       feishuEnabled: pick('feishuEnabled', d.feishuEnabled),
       feishuAppId: pick('feishuAppId', d.feishuAppId),
       feishuReceiveId: pick('feishuReceiveId', d.feishuReceiveId),
@@ -212,6 +221,7 @@ final class AppSettings {
     'llmModel': llmModel,
     'asrRemoteEnabled': asrRemoteEnabled,
     'asrBaseUrl': asrBaseUrl,
+    'liveAsrSource': liveAsrSource,
     'feishuEnabled': feishuEnabled,
     'feishuAppId': feishuAppId,
     'feishuReceiveId': feishuReceiveId,
@@ -238,6 +248,7 @@ final class AppSettings {
       other.llmModel == llmModel &&
       other.asrRemoteEnabled == asrRemoteEnabled &&
       other.asrBaseUrl == asrBaseUrl &&
+      other.liveAsrSource == liveAsrSource &&
       other.feishuEnabled == feishuEnabled &&
       other.feishuAppId == feishuAppId &&
       other.feishuReceiveId == feishuReceiveId &&
@@ -264,6 +275,7 @@ final class AppSettings {
     llmModel,
     asrRemoteEnabled,
     asrBaseUrl,
+    liveAsrSource,
     feishuEnabled,
     feishuAppId,
     feishuReceiveId,

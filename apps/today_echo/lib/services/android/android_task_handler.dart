@@ -96,6 +96,8 @@ final class EchoRecorderTaskHandler extends TaskHandler {
     'dataRoot': data['dataRoot'],
     'vadModelPath': data['vadModelPath'],
     'liveAsrModelRoot': data['liveAsrModelRoot'],
+    'liveAsrSource': data['liveAsrSource'],
+    'asrBaseUrl': data['asrBaseUrl'],
     'silenceTimeoutMinutes': data['silenceTimeoutMinutes'],
     'minFreeBytes': data['minFreeBytes'],
   };
@@ -111,6 +113,8 @@ final class EchoRecorderTaskHandler extends TaskHandler {
         dataRoot: config['dataRoot'] as String,
         vadModelPath: config['vadModelPath'] as String,
         liveAsrModelRoot: config['liveAsrModelRoot'] as String?,
+        liveAsrSource: config['liveAsrSource'] as String? ?? 'local',
+        asrBaseUrl: config['asrBaseUrl'] as String?,
         silenceTimeoutMinutes: config['silenceTimeoutMinutes'] as int,
         minFreeBytes: config['minFreeBytes'] as int,
         recordings: const NoopRecordingRepository(),
