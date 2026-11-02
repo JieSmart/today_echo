@@ -19,11 +19,7 @@ final class SummaryInputSegment {
 /// baseUrl 与 model 均由调用方从用户设置传入（baseUrl 需带 `/v1`），默认值为空、
 /// 不预填任何厂商端点；生产装配见 app 端 summary_assembly.dart。
 final class LlmConfig {
-  const LlmConfig({
-    this.baseUrl = '',
-    this.model = '',
-    required this.apiKey,
-  });
+  const LlmConfig({this.baseUrl = '', this.model = '', required this.apiKey});
 
   final String baseUrl;
   final String model;
