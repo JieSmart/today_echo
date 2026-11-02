@@ -253,7 +253,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get llmBaseUrl => 'Base URL';
 
   @override
-  String get llmBaseUrlDesc => 'Anthropic Messages protocol-compatible endpoint';
+  String get llmBaseUrlDesc => 'Anthropic Messages protocol-compatible endpoint (must include /v1)';
 
   @override
   String get llmModel => 'Model';
@@ -966,7 +966,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get llmKeyMissingBody =>
-      'Classifying clips and writing summaries both need your own model endpoint. Just enter an API key — address and model are pre-filled.';
+      'Classifying clips and writing summaries both need your own model endpoint. Enter the base URL (including /v1), model name, and API key in Settings first.';
 
   @override
   String get llmGoConfigure => 'Configure';

@@ -540,7 +540,7 @@ abstract class AppLocalizations {
   /// No description provided for @llmBaseUrlDesc.
   ///
   /// In zh, this message translates to:
-  /// **'Anthropic Messages 协议兼容端点'**
+  /// **'Anthropic Messages 协议兼容端点，地址需带 /v1'**
   String get llmBaseUrlDesc;
 
   /// No description provided for @llmModel.
@@ -1818,7 +1818,7 @@ abstract class AppLocalizations {
   /// No description provided for @llmKeyMissingBody.
   ///
   /// In zh, this message translates to:
-  /// **'判定每段是否正事、生成总结都需要你自己配置的大模型接口。只需填一个 API Key，地址与模型名已预填好。'**
+  /// **'判定每段是否正事、生成总结都需要你自己配置的大模型接口。请先在设置里填入端点地址（需带 /v1）、模型名与 API Key。'**
   String get llmKeyMissingBody;
 
   /// No description provided for @llmGoConfigure.

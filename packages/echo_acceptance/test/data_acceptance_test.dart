@@ -169,7 +169,9 @@ void main() {
           ),
         );
 
-        final settings = AppSettings(glossary: ['TodayEcho', 'Flutter']);
+        // llmModel 显式给出：默认值已改为空（公开版不预填厂商模型名），
+        // 这里继续验证「设置里的模型名流入请求体与总结记录」这一行为。
+        final settings = AppSettings(glossary: ['TodayEcho', 'Flutter'], llmModel: 'glm-4.7');
         final service = app.newSummaryService(
           server: server,
           settings: settings,

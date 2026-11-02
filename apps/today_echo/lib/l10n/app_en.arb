@@ -136,7 +136,7 @@
     "addTerm": "Add term",
     "delete": "Delete",
     "llmBaseUrl": "Base URL",
-    "llmBaseUrlDesc": "Anthropic Messages protocol-compatible endpoint",
+    "llmBaseUrlDesc": "Anthropic Messages protocol-compatible endpoint (must include /v1)",
     "llmModel": "Model",
     "llmApiKey": "API Key",
     "sectionAsrRemote": "Remote Transcription",
@@ -476,7 +476,7 @@
     "pausedBannerTitle": "Listening paused",
     "recheckMicSettings": "Open System Settings",
     "llmKeyMissingTitle": "No model configured yet",
-    "llmKeyMissingBody": "Classifying clips and writing summaries both need your own model endpoint. Just enter an API key — address and model are pre-filled.",
+    "llmKeyMissingBody": "Classifying clips and writing summaries both need your own model endpoint. Enter the base URL (including /v1), model name, and API key in Settings first.",
     "llmGoConfigure": "Configure",
     "sumPendingClipsTitle": "{count} clips still need a decision",
     "@sumPendingClipsTitle": {

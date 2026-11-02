@@ -30,10 +30,10 @@ final class AppSettings {
     this.summaryHour = 22,
     this.summaryMinute = 0,
     this.glossary = const [],
-    this.llmBaseUrl = 'https://api.example.com/v1',
-    this.llmModel = 'glm-4.7',
-    this.asrRemoteEnabled = true,
-    this.asrBaseUrl = 'https://asr.example.com',
+    this.llmBaseUrl = '',
+    this.llmModel = '',
+    this.asrRemoteEnabled = false,
+    this.asrBaseUrl = '',
     this.liveAsrSource = 'local',
     this.feishuEnabled = false,
     this.feishuAppId = '',
@@ -67,15 +67,16 @@ final class AppSettings {
   /// 术语表：纠正转写中的专有名词拼写，随文字稿一起发给大模型。
   final List<String> glossary;
 
-  /// 大模型（Claude 协议 / Anthropic Messages API 兼容接口）的 baseUrl 与模型名；API key 存 SecretStore。
+  /// 大模型（Claude 协议 / Anthropic Messages API 兼容接口）的 baseUrl 与模型名；
+  /// 均由用户自行填入（baseUrl 需带 `/v1`），不预填任何厂商端点；API key 存 SecretStore。
   final String llmBaseUrl;
 
   final String llmModel;
 
   /// 录音片段的正式转写是否优先走远程 ASR 服务（用户自部署的 Qwen3-ASR）。
   ///
-  /// 默认开启：音频会上传到 [asrBaseUrl] 指向的用户自有端点；请求失败自动
-  /// 回退本机模型。关闭后完全本机转写，音频不出设备。
+  /// 默认关闭（不预填端点，音频不出设备是默认事实）。开启且 [asrBaseUrl] 非空时，
+  /// 音频会上传到用户自有端点，请求失败自动回退本机模型；关闭后完全本机转写。
   final bool asrRemoteEnabled;
 
   /// 远程 ASR 服务的根地址（请求发到 `{baseUrl}/v1/asr`）；API key 存 SecretStore。

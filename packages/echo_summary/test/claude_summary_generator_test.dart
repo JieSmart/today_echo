@@ -72,7 +72,7 @@ http.Response sseMessage(List<String> textChunks) => http.Response(
 SummaryInputSegment segment(List<String> lines) =>
     SummaryInputSegment(startedAt: DateTime(2026, 10, 12, 9), lines: lines);
 
-LlmConfig config([String baseUrl = 'https://api.example.com/v1']) =>
+LlmConfig config([String baseUrl = 'https://llm.example.com/v1']) =>
     LlmConfig(baseUrl: baseUrl, model: 'glm-4.7', apiKey: 'test-key');
 
 void main() {
@@ -114,7 +114,7 @@ void main() {
       expect(result, '好的总结');
       expect(requests, hasLength(1));
       final request = requests.single;
-      expect(request.url.toString(), 'https://api.example.com/v1/messages');
+      expect(request.url.toString(), 'https://llm.example.com/v1/messages');
       expect(request.headers['x-api-key'], 'test-key');
       expect(request.headers['authorization'], 'Bearer test-key');
       expect(request.headers['anthropic-version'], '2023-06-01');
@@ -140,7 +140,7 @@ void main() {
         return message('ok');
       });
       final generator = ClaudeSummaryGenerator(
-        config: config('https://api.example.com/v1/'),
+        config: config('https://llm.example.com/v1/'),
         dio: _dioOver(client),
         delayFn: (_) async {},
       );
@@ -150,7 +150,7 @@ void main() {
           segment(['hi']),
         ],
       );
-      expect(requests.single.url.toString(), 'https://api.example.com/v1/messages');
+      expect(requests.single.url.toString(), 'https://llm.example.com/v1/messages');
     });
 
     test('baseUrl 已以 /v1 结尾时不再重复 /v1', () async {
@@ -166,7 +166,7 @@ void main() {
           segment(['hi']),
         ],
       );
-      expect(requests.single.url.toString(), 'https://api.example.com/v1/messages');
+      expect(requests.single.url.toString(), 'https://llm.example.com/v1/messages');
     });
 
     test('content 多个 text 块按序拼接', () async {

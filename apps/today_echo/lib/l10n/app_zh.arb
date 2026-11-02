@@ -137,7 +137,7 @@
     "addTerm": "添加术语",
     "delete": "删除",
     "llmBaseUrl": "服务地址",
-    "llmBaseUrlDesc": "Anthropic Messages 协议兼容端点",
+    "llmBaseUrlDesc": "Anthropic Messages 协议兼容端点，地址需带 /v1",
     "llmModel": "模型名",
     "llmApiKey": "API Key",
     "sectionAsrRemote": "远程转写",
@@ -580,7 +580,7 @@
     "pausedBannerTitle": "监听已暂停",
     "recheckMicSettings": "去系统设置",
     "llmKeyMissingTitle": "还没有配置大模型",
-    "llmKeyMissingBody": "判定每段是否正事、生成总结都需要你自己配置的大模型接口。只需填一个 API Key，地址与模型名已预填好。",
+    "llmKeyMissingBody": "判定每段是否正事、生成总结都需要你自己配置的大模型接口。请先在设置里填入端点地址（需带 /v1）、模型名与 API Key。",
     "llmGoConfigure": "去配置",
     "sumPendingClipsTitle": "有 {count} 段还没确认",
     "@sumPendingClipsTitle": {

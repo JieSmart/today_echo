@@ -250,7 +250,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get llmBaseUrl => '服务地址';
 
   @override
-  String get llmBaseUrlDesc => 'Anthropic Messages 协议兼容端点';
+  String get llmBaseUrlDesc => 'Anthropic Messages 协议兼容端点，地址需带 /v1';
 
   @override
   String get llmModel => '模型名';
@@ -949,7 +949,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get llmKeyMissingTitle => '还没有配置大模型';
 
   @override
-  String get llmKeyMissingBody => '判定每段是否正事、生成总结都需要你自己配置的大模型接口。只需填一个 API Key，地址与模型名已预填好。';
+  String get llmKeyMissingBody => '判定每段是否正事、生成总结都需要你自己配置的大模型接口。请先在设置里填入端点地址（需带 /v1）、模型名与 API Key。';
 
   @override
   String get llmGoConfigure => '去配置';
