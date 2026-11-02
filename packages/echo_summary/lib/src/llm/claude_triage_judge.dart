@@ -277,7 +277,7 @@ class ClaudeTriageJudge {
       if (trimmed.startsWith('<')) {
         throw SummaryResponseFormatException(
           '大模型返回了网页而不是 JSON，baseUrl 可能配置错误'
-          '（应指向 Claude 协议 API 根地址，如 https://api.example.com/v1）',
+          '（应指向 Claude 协议 API 根地址，需带 /v1）',
           trimmed.length > 200 ? trimmed.substring(0, 200) : trimmed,
         );
       }

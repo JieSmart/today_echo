@@ -141,7 +141,7 @@ void main() {
     // 大模型接口分组：标题去掉「仅总结时使用」限定，说明改为「判定与总结共用」。
     expect(find.text('大模型接口'), findsOneWidget);
     expect(find.text('判定与总结共用，只发送文字'), findsOneWidget);
-    expect(find.text('Anthropic Messages 协议兼容端点'), findsOneWidget);
+    expect(find.text('Anthropic Messages 协议兼容端点，地址需带 /v1'), findsOneWidget);
   });
 
   testWidgets('宽屏隐私流向图横排整行展示：三节点完整落在页面内，不横向滚动', (tester) async {

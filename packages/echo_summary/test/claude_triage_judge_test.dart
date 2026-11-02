@@ -13,7 +13,7 @@ class _MockDio extends Mock implements Dio {}
 
 void main() {
   const config = LlmConfig(
-    baseUrl: 'https://api.example.com/v1',
+    baseUrl: 'https://llm.example.com/v1',
     model: 'glm-4.7',
     apiKey: 'sk-test',
   );

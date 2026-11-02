@@ -48,7 +48,7 @@ void main() {
   });
 
   test('echoLogOrigin：只保留 scheme + host，不落路径与 query', () {
-    expect(echoLogOrigin('https://api.example.com/v1/messages'), 'https://api.example.com');
+    expect(echoLogOrigin('https://llm.example.com/v1/messages'), 'https://llm.example.com');
     expect(echoLogOrigin('http://localhost:8080/v1/'), 'http://localhost');
     expect(echoLogOrigin('not a url'), '（无法解析的地址）');
   });

@@ -26,7 +26,7 @@
 不再引入新的小文件或系统安全存储依赖（唯一例外是数据根指针 `data-root.json`——
 它是装配期引导信息而非应用配置，必须放在数据根之外才能在被换掉后仍可读，
 见下方「数据存储位置备注」）。设置表单（`AppSettings`）含远程转写字段：
-`asrRemoteEnabled`（默认开）、`asrBaseUrl`（默认 `https://asr.example.com`）与
+`asrRemoteEnabled`（默认关）、`asrBaseUrl`（默认空，由用户自行填入）与
 `liveAsrSource`（录制中实时字幕的识别来源 `local` / `remote`，默认 `local`，
 未知值按 `local` 口径处理）；远程 ASR 的可选鉴权 key 不进设置 JSON，走
 `SecretKeys.asrApiKey`（库内键 `secret.asr.api_key`）。
@@ -39,7 +39,7 @@
 - 根目录执行：`flutter pub get`、`dart analyze`（零告警）、`dart format .`、各包 `flutter test` / `dart test`。
 - **新功能开发与问题修复一律在 git worktree 里进行**（详见根目录 `AGENTS.md` 的标准流程）：`git worktree add ../today_echo_wt_<主题> -b feat|fix|restyle/<主题>`；主仓 main 只做验收合并与 WIP 清理。子 agent 完成后在 worktree 分支 commit，不自行合并回 main，由主 agent 统一验收（merge → 全量验证）；合并后删除 worktree 与已合并分支。只改自己负责的目录；需要改 `echo_core` 契约时在汇报里说明，由主分支统一合并。例外：纯文档改动、单行级 trivial 修正可直接在 main 上做。
 - 根 `pubspec.lock` 由主分支合并时重新生成，合并冲突时以 `flutter pub get` 结果为准。
-- 本机工具链（2026-10-19 主开发机复核）：stable `Flutter` 3.47.7 在 PATH（version-fox 管理）；windowing 构建轨道用 `~/development/flutter_main`（见「多窗口备注」）；`Xcode.app` 与 CocoaPods 1.16.2 已安装；`pubspec.yaml` 的 `dependency_overrides` 指向的 `~/development/patches/nativeapi` 本机存在。`pub get` / `analyze` / `test` / `build macos` 均可本机直接执行。
+- 本机工具链（2026-10-19 主开发机复核）：stable `Flutter` 3.47.7 在 PATH（version-fox 管理）；windowing 构建轨道用 `~/development/flutter_main`（见「多窗口备注」）；`Xcode.app` 与 CocoaPods 1.16.2 已安装；`pubspec.yaml` 里注释保留的 `dependency_overrides`（windowing 轨道用）指向的 `~/development/patches/nativeapi` 本机存在。`pub get` / `analyze` / `test` / `build macos` 均可本机直接执行。
 - 不提交模型文件、录音文件和生成目录。
 - 项目文档在 `docs/`：PRODUCT.md（产品事实）、DESIGN.md（视觉设计）、CONTRIBUTING.md（本文件，开发约定）；面向 AI agent 的流程铁律与陷阱清单在根目录 `AGENTS.md`，常用子 agent 定义在 `.zcode/agents/`。
 
@@ -96,7 +96,7 @@
 
 ### 语音链路备注（电平归一化与高档识别）
 
-- **正式转写远程优先（`feat/remote-asr`）**：app 层 `TieredSpeechEngines` 装配的 `Transcriber` 在本机档位模型之前先尝试远程 ASR——`asrRemoteEnabled` 开且 `asrBaseUrl` 非空才走；可选 key 读 `SecretKeys.asrApiKey`（服务端当前不校验，预留收紧用）。echo_speech 的 `RemoteTranscriber` 把降噪后的 WAV multipart 上传到 `{baseUrl}/v1/asr`，任何失败（文件缺失 / 网络 / 非 200 / 响应体不合约定）抛 `RemoteAsrException`，调用方记日志后回退本机三档，不阻塞后处理。app 层经 `ChunkedRemoteTranscriber` 包装：与本地转写同用「电平归一化 + Silero VAD」把整段切成语音片段后逐段上传，按段起点还原多句带真实时间的 Utterance——整片直传会拼出一条覆盖全片的句子，说话人按最大时间重叠塌缩成整段一人（2026-10-28 远程上线后暴露）；分段准备失败（VAD 模型缺失、非 16 kHz）退回整片直传保持旧行为，任一段上传失败整体抛 `RemoteAsrException` 走本机回退。只影响录音结束后的正式转写：说话人分离始终本机；录制中实时字幕有独立的本地/远程档位（见「实时字幕（录制中流式转写）备注」），不受该开关影响。
+- **正式转写远程优先（`feat/remote-asr`）**：app 层 `TieredSpeechEngines` 装配的 `Transcriber` 在本机档位模型之前先尝试远程 ASR——`asrRemoteEnabled` 开且 `asrBaseUrl` 非空才走；可选 key 读 `SecretKeys.asrApiKey`（服务端鉴权由部署方决定）。echo_speech 的 `RemoteTranscriber` 把降噪后的 WAV multipart 上传到 `{baseUrl}/v1/asr`，任何失败（文件缺失 / 网络 / 非 200 / 响应体不合约定）抛 `RemoteAsrException`，调用方记日志后回退本机三档，不阻塞后处理。app 层经 `ChunkedRemoteTranscriber` 包装：与本地转写同用「电平归一化 + Silero VAD」把整段切成语音片段后逐段上传，按段起点还原多句带真实时间的 Utterance——整片直传会拼出一条覆盖全片的句子，说话人按最大时间重叠塌缩成整段一人（2026-10-28 远程上线后暴露）；分段准备失败（VAD 模型缺失、非 16 kHz）退回整片直传保持旧行为，任一段上传失败整体抛 `RemoteAsrException` 走本机回退。只影响录音结束后的正式转写：说话人分离始终本机；录制中实时字幕有独立的本地/远程档位（见「实时字幕（录制中流式转写）备注」），不受该开关影响。
 
 - **降噪会压低电平**：GTCRN 对 16 kHz 输入整体衰减明显（实测同一段录音 RMS 0.0098 → 0.0039、0.0275 → 0.0063，约 −8 ~ −13 dB），而降噪版正是转写、说话人分离与回放的输入。
 - **转写/声纹前必须归一化**：`TieredTranscriber._transcribeSync` 与 `SherpaDiarizer._diarizeSync` 在切段 / 提取声纹前调用 `normalizeLevel`（`lib/src/asr/level_normalizer.dart`：按 20 ms 帧能量估底噪、取明显高于底噪的帧的中位数当典型语音响度，把它拉到 0.08（约 −22 dBFS）；增益上限 30 dB、只放大不衰减、孤立爆音靠逐样本削顶处理）。**不要改回按绝对峰值取增益**——实测降噪后文件的峰值比典型语音高 12–23 dB，一个爆音就能把增益锁死、整段仍轻十几 dB。实测同一段录音，未归一化时最高档输出大量错字短句（`检组。/幸福的。/我是谁？`），归一化后恢复为语义通顺的长句，VAD 语音覆盖率 60.5% → 72.5%。新增任何「读 WAV → 识别/声纹」的入口都要走这一步，否则会重演最高档识别劣化。
@@ -114,7 +114,7 @@
 ### 实时字幕（录制中流式转写）备注
 
 - 链路：`AutoRecorder`（echo_core）持有 `LiveTranscriber`（契约在 `contracts/audio.dart`），只喂**已成功写盘**的帧（含预录，字幕与落盘内容一致），行流转发到 `RecorderController.liveTranscript`；新片段开始 reset、片段结束补发空表清屏。实现按 `AppSettings.liveAsrSource` 档位二选一（`buildRecordingEngine` 装配时分发，两档同实现契约、可互换）：local 档（默认）是 echo_speech 的 `SherpaLiveTranscriber`（sherpa OnlineRecognizer，int8 中英双语 streaming-zipformer，token 级清洗 + 繁转简）；remote 档是 `RemoteLiveTranscriber`（见下一条）。
-- 远程流式档（`RemoteLiveTranscriber`，`feat/ws-live-asr`）：float 采样转 16-bit LE PCM、攒约 160ms 一包，经 WebSocket 推到由 `asrBaseUrl` 推导的 `wss(s)://主机/v1/asr/ws?lang=…`（https→wss、http→ws、无 scheme 按 https；`SecretKeys.asrApiKey` 非空时带 Bearer 头，服务端当前不校验）。服务端是 Qwen3-ASR 伪流式（每轮把当前窗口整段重编码，LocalAgreement-2 连续两轮一致才出稿）：帧为 `{"type":"partial"|"final","committed":"…","pending":"…"}`——committed 只增不改、按句末标点切 final 行，pending 每次整段替换、作末尾一条 partial 行。断线按退避重连（1s 起、15s 封顶），重连成功把整个会话缓冲（上限 64MB、超限丢最旧）从头重发让服务端按新波形重算，显示侧按已确认字数去重续接。契约要求 `push` 永不抛错：连接失败只让实时字幕空缺，绝不影响录音。`reset`（新片段）先同步把当前文本定稿为 final 行，再异步收口：旧连接发 `flush`、限时 3s 等 `final`、补上的尾部字并入 final 行重发一次、最后发空表并关闭——一条连接一条波形，片段边界即连接边界。稳定出字晚 1~2 秒属服务端正常行为；remote 档不检查本地实时字幕模型，`asrBaseUrl` 为空时回落本机档。
+- 远程流式档（`RemoteLiveTranscriber`，`feat/ws-live-asr`）：float 采样转 16-bit LE PCM、攒约 160ms 一包，经 WebSocket 推到由 `asrBaseUrl` 推导的 `wss(s)://主机/v1/asr/ws?lang=…`（https→wss、http→ws、无 scheme 按 https；`SecretKeys.asrApiKey` 非空时带 Bearer 头，服务端鉴权由部署方决定）。服务端是 Qwen3-ASR 伪流式（每轮把当前窗口整段重编码，LocalAgreement-2 连续两轮一致才出稿）：帧为 `{"type":"partial"|"final","committed":"…","pending":"…"}`——committed 只增不改、按句末标点切 final 行，pending 每次整段替换、作末尾一条 partial 行。断线按退避重连（1s 起、15s 封顶），重连成功把整个会话缓冲（上限 64MB、超限丢最旧）从头重发让服务端按新波形重算，显示侧按已确认字数去重续接。契约要求 `push` 永不抛错：连接失败只让实时字幕空缺，绝不影响录音。`reset`（新片段）先同步把当前文本定稿为 final 行，再异步收口：旧连接发 `flush`、限时 3s 等 `final`、补上的尾部字并入 final 行重发一次、最后发空表并关闭——一条连接一条波形，片段边界即连接边界。稳定出字晚 1~2 秒属服务端正常行为；remote 档不检查本地实时字幕模型，`asrBaseUrl` 为空时回落本机档。
 - 模型清单：liveAsr 四文件（`asr/streaming-zipformer/`，约 198 MB）**三档共用**、随档位一起下载，但**不参与档位完整性判定**（`SherpaModelManager._filesPresent` 排除 liveAsr）——老安装缺它时档位仍算已装、后处理照常，模型页 `_LiveAsrRow` 单独补全（install 跳过已就绪文件，只补缺）；这组文件只有 local 档用到。
 - 装配时机：`buildRecordingEngine` 在装配时按档位分发并各查一次——local 档四文件齐全才挂实时转写器（缺则静默纯录制、不报错），remote 档直接挂 `RemoteLiveTranscriber`；装配结果固化到引擎生命周期，监听中补全的模型要引擎重建（重开监听 / 改设置）才生效，改档位或服务地址由设置监听触发引擎重建（监听中会收尾当前片段再以新配置继续；桌面 `rebuildEngine` / Android `reconfigure` 同口径）。
 - 跨 isolate：Android 前台服务 isolate 的实时字幕行经 `recorder_status_codec.dart` 的 `encodeLiveUtterances` / `decodeLiveUtterances` 以 `{'evt': 'live', 'lines': [...]}` 转发到主 isolate；该文件是录音状态与实时转写行跨 isolate 协议的唯一编解码处（纯函数，可独立测试）。
@@ -130,7 +130,7 @@
 HUD 独立小窗使用 Flutter 官方实验性 windowing API（flutter/flutter#30701）。这是一条**独立于 stable 的构建轨道**，合并与构建前必读：
 
 - **SDK 要求**：只能用 main channel SDK + `flutter config --enable-windowing` 构建。本机 main SDK 已固化在 `~/development/flutter_main`（`source tool/use-flutter-main.sh` 切换，新开终端即回到 stable）。stable 3.47.7 上该特性被 gate 挡死（`isWindowingEnabled` 恒 false，且无法用 `--dart-define` 绕过）。
-- **nativeapi 本地补丁**：tray_manager 的传递依赖 nativeapi-0.5.2 用了 Dart 3.15 已移除的快照 isolate API，上游（截至 0.5.3）未修。根 pubspec.yaml 的 `dependency_overrides` 指向 `~/development/patches/nativeapi`（0.5.2+local.1，`runNativeApp` 改为运行时抛错——Flutter app 不调用它）。上游发兼容版后移除该 override。
+- **nativeapi 本地补丁**：tray_manager 的传递依赖 nativeapi-0.5.2 用了 Dart 3.15 已移除的快照 isolate API，上游（截至 0.5.7，2026-11 复核仍用 `Isolate.create`）未修。根 pubspec.yaml 的 `dependency_overrides` 指向 `~/development/patches/nativeapi`（0.5.2+local.1，`runNativeApp` 改为运行时抛错——Flutter app 不调用它）；**公开仓库里该 override 整段以注释保留**（不携带个人路径，stable SDK 下 hosted 版可正常解析），走 windowing 轨道前需自行打补丁、取消注释并把 path 指向本地补丁目录。上游发兼容版后移除该 override。
 - **macOS 壳已改造**：`MainFlutterWindow.swift` 与 xib 主窗声明已删（保留会崩 `Multiview can only be enabled before adding any view controllers.`），引擎改由 `AppDelegate.applicationDidFinishLaunching` 手动启动，主窗由 Dart `WindowController` 自建（`lib/ui/hud_window_root.dart`，经 `main.dart` 注入——该文件不被任何测试编译）。**用 stable SDK 构建这个分支的 macOS app 会得到没有窗口的空应用**。
 - **测试口径（2026-10-15 环境固化后）**：stable `flutter test` 与 main SDK `flutter test` 全绿（2026-10-19 复验：app 套件 261 项、全仓九包全绿，nativeapi 补丁解除了 main SDK 的编译失败）；macOS 真机冒烟 `flutter test integration_test/app_smoke_test.dart -d macos`（main SDK）通过。main SDK 已能构建并运行 macOS 真机包（Debug 实测：主窗「今日回响」正常出现，HUD 在开始监听后弹出）。`hud_window_root.dart` 被 analyze 排除且不被测试编译，改它必须跑一次 main SDK `flutter build macos` 做编译验证。
 - **macOS 壳与插件（真机跑通的三处关键）**：① `AppDelegate` 手动启动引擎后必须 `RegisterGeneratedPlugins(registry: engine!)`（旧 MainFlutterWindow 里那行随壳改造删除会致全部插件 MissingPluginException）；② windowing 模式下**禁用 window_manager 路径**（其插件假设模板 MainFlutterWindow 存在，强解包 nil 崩溃）——bootstrap 经 `openMainWindow` 注入点分流，主窗关闭拦截用 `WindowControllerDelegate.onWindowCloseRequested`（2026-10-20 起为「关窗驻留托盘」：FFI `orderOut:` 隐藏窗口 + echo_platform `setDockVisible` 切 accessory 撤出 Dock，恢复走 `activateMainWindow`；早先「最小化到 Dock」的 v1 取舍已废弃）；③ 多窗口挂载必须用 `WindowManager` + `WindowRegistry`（Stack 混多 View 的 RenderObject 会断言失败），HUD 动态 register/unregister。

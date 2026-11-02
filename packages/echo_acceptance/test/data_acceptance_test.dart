@@ -169,7 +169,9 @@ void main() {
           ),
         );
 
-        final settings = AppSettings(glossary: ['TodayEcho', 'Flutter']);
+        // llmModel 显式给出：默认值已改为空（公开版不预填厂商模型名），
+        // 这里继续验证「设置里的模型名流入请求体与总结记录」这一行为。
+        final settings = AppSettings(glossary: ['TodayEcho', 'Flutter'], llmModel: 'glm-4.7');
         final service = app.newSummaryService(
           server: server,
           settings: settings,
@@ -190,11 +192,7 @@ void main() {
         final userContent = server.userContentOfLast();
         expect(userContent, contains('[09:30:15] 说话人 1：今天我们讨论了版本升级的计划。'));
         expect(userContent, contains('[09:30:20] 说话人 2：好的，TodayEcho 的待办我来跟进。'));
-        expect(
-          userContent.contains('这段待确认的对话不应进入总结。'),
-          isFalse,
-          reason: '待确认（pending）片段不应参与总结',
-        );
+        expect(userContent.contains('这段待确认的对话不应进入总结。'), isFalse, reason: '待确认（pending）片段不应参与总结');
         expect(body['model'], 'glm-4.7');
 
         // markdown 写到 summaries/YYYY-MM-DD.md；DB 有总结。

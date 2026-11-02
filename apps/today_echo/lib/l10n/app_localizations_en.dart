@@ -253,7 +253,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get llmBaseUrl => 'Base URL';
 
   @override
-  String get llmBaseUrlDesc => 'Anthropic Messages protocol-compatible endpoint';
+  String get llmBaseUrlDesc => 'Anthropic Messages protocol-compatible endpoint (must include /v1)';
 
   @override
   String get llmModel => 'Model';
@@ -349,7 +349,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get privacyNote =>
-      'Recordings stay on this device. Final transcription goes to your self-hosted service by default (toggle in Settings); classification and summary send text only.';
+      'Recordings stay on this device. Final transcription runs on this device by default (you can switch it to your self-hosted service in Settings); classification and summary send text only.';
 
   @override
   String get settingsSaved => 'Saved';
@@ -394,7 +394,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get onboardingModelBody =>
-      'Voice detection, live captions, speaker separation and denoising all run offline on this device; final transcription prefers your self-hosted service and falls back to on-device models. Model packages are downloaded on first use.';
+      'Voice detection, live captions, speaker separation, denoising and final transcription all run offline on this device (final transcription can also be switched to your self-hosted service in Settings). Model packages are downloaded on first use.';
 
   @override
   String get onboardingModelReady => 'Models ready';
@@ -966,7 +966,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get llmKeyMissingBody =>
-      'Classifying clips and writing summaries both need your own model endpoint. Just enter an API key — address and model are pre-filled.';
+      'Classifying clips and writing summaries both need your own model endpoint. Enter the base URL (including /v1), model name, and API key in Settings first.';
 
   @override
   String get llmGoConfigure => 'Configure';
@@ -1024,11 +1024,11 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get privacyFlowLocalDesc =>
-      'Denoise → live transcription → speaker separation, all on this device (denoising runs after each clip ends). Final transcription goes to your self-hosted service by default and falls back to on-device models; audio is kept on this device and expires automatically; classification and summary send text only.';
+      'Denoise → live transcription → speaker separation, all on this device (denoising runs after each clip ends). Final transcription also runs on this device by default and can be switched to your self-hosted service in Settings; audio is kept on this device and expires automatically; classification and summary send text only.';
 
   @override
   String get privacyFlowLocalDescCompact =>
-      'Denoise, live-transcribe and separate speakers on this device; final transcription goes to your self-hosted service; classification and summary send text only';
+      'Denoise, live-transcribe and separate speakers on this device; final transcription is on-device by default (self-hosted optional); classification and summary send text only';
 
   @override
   String get privacyFlowOnlyText => 'Text only';
@@ -1072,7 +1072,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get sidebarPrivacyNote =>
-      'Denoising and speaker separation happen on this device; final transcription goes to your self-hosted service — never a third party.';
+      'Denoising and speaker separation happen on this device; final transcription is on-device by default, with an optional self-hosted service — never a third party.';
 
   @override
   String get searchTryLabel => 'Try:';

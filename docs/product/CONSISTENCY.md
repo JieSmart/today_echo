@@ -93,7 +93,7 @@
 | 总结只收「肯定+已确认」；空态不调用模型 | daily_summary_service.dart:131（只取 confirmed）、:63-64（空态直接生成「今天没有录到对话」） |
 | maxTokens 给足 | claude_summary_generator.dart:71 `defaultMaxTokens = 128000`（:74 拒绝时降级 8192） |
 | 磁盘：开始监听与开新片段前检查；恢复续听需连续两次 | auto_recorder.dart:10、:154-159、:486-495；pipeline_orchestrator.dart:160 |
-| 大模型默认端点 `https://api.example.com/v1` · `glm-4.7` | app_settings.dart:12-13（引导卡文案「地址与模型名已预填好」与之呼应） |
+| 大模型端点与模型名由用户自填、默认留空 | app_settings.dart:12-13（公开仓库脱敏后不再预填厂商端点，引导卡文案引导用户自行填入） |
 | FTS5 trigram ≥3 字、短词 LIKE | echo_data/src/db/search.dart:9、:29 |
 | 搜索建议词 | app_zh.arb:620（含「合同、晋中、妙搭」） |
 | 引导 3 步（隐私→授权→模型） | onboarding_page.dart:53、:55-89 |

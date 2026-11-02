@@ -38,7 +38,7 @@ String echoShortId(String id) {
   return id;
 }
 
-/// URL 的日志形：只保留 scheme + host（如 `https://api.example.com`）。
+/// URL 的日志形：只保留 scheme + host（如 `https://llm.example.com`）。
 ///
 /// 给大模型 baseUrl 之类的地址打日志用：不落路径与 query，杜绝误打凭据。
 String echoLogOrigin(String url) {

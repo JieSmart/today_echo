@@ -45,7 +45,7 @@ function Root() {
   const [form, setForm] = React.useState(() => (window.innerWidth < 1080 ? "phone" : "mac"));
   const [settings, setSettingsRaw] = React.useState({
     tier: "mid",
-    llm: { endpoint: "https://api.example.com/v1", model: "glm-4.7" },
+    llm: { endpoint: "https://llm.example.com/v1", model: "your-model" },
     feishuOn: true,
     glossary: DATA.GLOSSARY0.map((g) => ({ ...g })),
     retention: { raw: 30, denoised: 90, trash: 30 },
