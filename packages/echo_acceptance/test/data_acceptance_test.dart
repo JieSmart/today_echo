@@ -192,11 +192,7 @@ void main() {
         final userContent = server.userContentOfLast();
         expect(userContent, contains('[09:30:15] 说话人 1：今天我们讨论了版本升级的计划。'));
         expect(userContent, contains('[09:30:20] 说话人 2：好的，TodayEcho 的待办我来跟进。'));
-        expect(
-          userContent.contains('这段待确认的对话不应进入总结。'),
-          isFalse,
-          reason: '待确认（pending）片段不应参与总结',
-        );
+        expect(userContent.contains('这段待确认的对话不应进入总结。'), isFalse, reason: '待确认（pending）片段不应参与总结');
         expect(body['model'], 'glm-4.7');
 
         // markdown 写到 summaries/YYYY-MM-DD.md；DB 有总结。

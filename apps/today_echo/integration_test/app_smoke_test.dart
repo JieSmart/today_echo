@@ -24,9 +24,7 @@ import 'package:today_echo/ui/providers/providers.dart';
 /// `packages/echo_speech/.models/`（主仓与 worktree 检出目录结构同构，
 /// 运行目录为 `apps/today_echo`，向上三级即检出根），找不到直接失败。
 String _resolveModelsDir() {
-  final candidates = [
-    '${Directory.current.path}/../../../packages/echo_speech/.models',
-  ];
+  final candidates = ['${Directory.current.path}/../../../packages/echo_speech/.models'];
   for (final dir in candidates) {
     if (Directory(dir).existsSync()) return dir;
   }
