@@ -91,9 +91,11 @@ jobs:
           keyAlias=${{ secrets.ANDROID_KEY_ALIAS }}
           keyPassword=${{ secrets.ANDROID_KEY_PASSWORD }}
           EOF
+          "$HOME/development/flutter_main/bin/flutter" build apk --release --split-per-abi
           "$HOME/development/flutter_main/bin/flutter" build apk --release
           mkdir -p dist
-          cp build/app/outputs/flutter-apk/app-release.apk "dist/today_echo-$VERSION-android.apk"
+          cp build/app/outputs/flutter-apk/app-arm64-v8a-release.apk "dist/today_echo-$VERSION-android-arm64.apk"
+          cp build/app/outputs/flutter-apk/app-release.apk "dist/today_echo-$VERSION-android-universal.apk"
 
       # ---- macOS：main-channel SDK、windowing 开 ----
 
@@ -123,8 +125,10 @@ jobs:
           BASE="https://git.jiedev.cn/api/v1/repos/jiedev/today_echo"
           # 发版说明先落 markdown，{VERSION} 占位；JSON 组包交给 python3，反引号与换行都不经 shell。
           cat > /tmp/release_body.md <<'EOF'
-          ### Android（today_echo-{VERSION}-android.apk）
+          ### Android（二选一）
 
+          - **today_echo-{VERSION}-android-arm64.apk**：现代手机（近十年的主流机型）选这个，体积小。
+          - **today_echo-{VERSION}-android-universal.apk**：不确定设备架构或模拟器用这个。
           - 下载后打开安装；系统提示「未知来源」时，需在设置中允许安装未知来源应用后重试。
 
           ### macOS（today_echo-{VERSION}-macos.zip）
@@ -147,19 +151,29 @@ jobs:
           payload = {'tag_name': tag, 'name': tag, 'body': body}
           print(json.dumps(payload, ensure_ascii=False))
           PY
-          HTTP_CODE=$(curl -sS -o /tmp/release_resp.json -w '%{http_code}' -X POST \
+          # 幂等：同 tag 的 release 已存在则复用（重跑场景），不存在才创建。
+          EXIST_CODE=$(curl -sS -o /tmp/release_resp.json -w '%{http_code}' \
             -H "Authorization: token ${{ secrets.GITEA_TOKEN }}" \
-            -H 'Content-Type: application/json' \
-            --data-binary @/tmp/release_payload.json \
-            "$BASE/releases")
-          if [ "$HTTP_CODE" != '201' ]; then
-            echo "创建 Release 失败（HTTP $HTTP_CODE）："
-            cat /tmp/release_resp.json
-            exit 1
+            "$BASE/releases/tags/$TAG")
+          if [ "$EXIST_CODE" = '200' ]; then
+            RELEASE_ID=$(python3 -c "import json; print(json.load(open('/tmp/release_resp.json'))['id'])")
+            echo "Release 已存在（id=$RELEASE_ID），复用并补传产物。"
+          else
+            HTTP_CODE=$(curl -sS -o /tmp/release_resp.json -w '%{http_code}' -X POST \
+              -H "Authorization: token ${{ secrets.GITEA_TOKEN }}" \
+              -H 'Content-Type: application/json' \
+              --data-binary @/tmp/release_payload.json \
+              "$BASE/releases")
+            if [ "$HTTP_CODE" != '201' ]; then
+              echo "创建 Release 失败（HTTP $HTTP_CODE）："
+              cat /tmp/release_resp.json
+              exit 1
+            fi
+            RELEASE_ID=$(python3 -c "import json; print(json.load(open('/tmp/release_resp.json'))['id'])")
+            echo "Release 已创建（id=$RELEASE_ID），开始上传产物。"
           fi
-          RELEASE_ID=$(python3 -c "import json; print(json.load(open('/tmp/release_resp.json'))['id'])")
-          echo "Release 已创建（id=$RELEASE_ID），开始上传产物。"
-          for file in "today_echo-$VERSION-android.apk" "today_echo-$VERSION-macos.zip"; do
+          for file in today_echo-"$VERSION"-*; do
+            [ -f "$file" ] || { echo "产物缺失：$file"; exit 1; }
             HTTP_CODE=$(curl -sS -o /tmp/upload_resp.json -w '%{http_code}' -X POST \
               -H "Authorization: token ${{ secrets.GITEA_TOKEN }}" \
               -F "attachment=@$file" \
