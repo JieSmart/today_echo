@@ -14,5 +14,8 @@ packages/*/.models/
 *.onnx
 # 视觉评审产物（截图 / mock）
 .impeccable/
-# 本地密钥（git.example.com 访问令牌等），绝不入库
+# 本地密钥（私有 git 服务访问令牌等），绝不入库
 .env
+# 本地会话配置与计划文件不入库（.zcode/agents/ 的四个子 agent 定义是有意入库的，勿忽略整个 .zcode/）
+.zcode/config.json
+.zcode/plans/
