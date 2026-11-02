@@ -54,7 +54,7 @@ function SummaryScreen({ platform }) {
                 发送文字至你配置的大模型
                 {sum.step === 1 && (
                   <div className="sub mono">
-                    {DATA.MISC.wordsSent.toLocaleString()} 字 → glm-4.7 @ api.example.com · 超长将按字符预算自动分块
+                    {DATA.MISC.wordsSent.toLocaleString()} 字 → your-model @ llm.example.com · 超长将按字符预算自动分块
                   </div>
                 )}
               </div>
@@ -152,7 +152,7 @@ function SummaryScreen({ platform }) {
               <li><span className="no">✕</span> 文件路径或其他本地信息</li>
             </ul>
             <div style={{ marginTop: 10, color: "var(--ink2)", fontSize: 11.5, lineHeight: 1.7 }}>
-              目标接口：<span className="mono">glm-4.7 @ api.example.com</span>（你的配置）· 总结生成后会通知你，平时保持安静。
+              目标接口：<span className="mono">your-model @ llm.example.com</span>（你的配置）· 总结生成后会通知你，平时保持安静。
             </div>
           </div>
         </div>
