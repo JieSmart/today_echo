@@ -2,8 +2,14 @@
 # ci/debug 分支推送与手动触发只构建不发布，末步打印产物 sha256 清单，用于构建演练。
 #
 # runner 是自托管 macOS host 模式（label: macos），机器约定（详见 docs/CONTRIBUTING.md「CI 与发版」）：
-#   - Android SDK：$HOME/AndroidSdk；stable Flutter：$HOME/.version-fox/sdks/flutter（Android 轨道）
-#   - windowing 轨道 main-channel Flutter：$HOME/development/flutter_main（macOS 轨道，需 --enable-windowing）
+#   - Android SDK：$HOME/AndroidSdk（经 ANDROID_HOME 导出；JDK 由 flutter config 的 jdk-dir 提供）
+#   - 两条构建轨道都用 main-channel Flutter（$HOME/development/flutter_main）：main.dart 静态
+#     引入 ui/hud_window_root.dart，其 windowing 类名只在 main SDK 存在（stable 3.47 的
+#     _window.dart 类名不同），stable 编译不了当前仓库的 app——Android 也只能走 main SDK。
+#   - windowing 特性开关（flutter config --enable-windowing，机器级配置）按轨道切换：
+#     Android 构建必须关（isWindowingEnabled 是编译期 dart-define 且 flutter_tools 不分平台
+#     注入，Android 上 windowing 未支持，开了会走 runWidget 路径）；macOS 构建必须开。
+#     每个轨道构建前显式置位，末步 always() 恢复为开（默认态）。
 #   - CocoaPods 在 /opt/homebrew/bin/pod：host 模式 runner 由 launchd 拉起，不继承登录 shell
 #     的 PATH，所有步骤先把 /opt/homebrew/bin 前置进 PATH，flutter 一律绝对路径调用。
 #   - 本工作流不使用任何 JS 动作（actions/*），检出用 shell git clone——launchd 默认 PATH
@@ -56,13 +62,17 @@ jobs:
           echo "VERSION=$VERSION" >> "$GITHUB_ENV"
           echo "本次产物版本：$VERSION"
 
-      # ---- Android：stable Flutter 轨道 ----
+      # ---- Android：main-channel SDK、windowing 关 ----
 
-      - name: Android 依赖解析（stable Flutter）
+      - name: Android 依赖解析（windowing 关）
         run: |
           export PATH="/opt/homebrew/bin:$PATH"
           export ANDROID_HOME="$HOME/AndroidSdk"
-          "$HOME/.version-fox/sdks/flutter/bin/flutter" pub get
+          # Android 包必须走模板 runApp 路径：isWindowingEnabled 是编译期 dart-define
+          # （flutter_tools 注入时不分目标平台、也禁止手动 --dart-define 覆盖），开关又是
+          # 机器级 flutter config，所以构建前显式置关。
+          "$HOME/development/flutter_main/bin/flutter" config --no-enable-windowing
+          "$HOME/development/flutter_main/bin/flutter" pub get
 
       - name: Android 签名注入与构建
         working-directory: apps/today_echo
@@ -81,13 +91,13 @@ jobs:
           keyAlias=${{ secrets.ANDROID_KEY_ALIAS }}
           keyPassword=${{ secrets.ANDROID_KEY_PASSWORD }}
           EOF
-          "$HOME/.version-fox/sdks/flutter/bin/flutter" build apk --release
+          "$HOME/development/flutter_main/bin/flutter" build apk --release
           mkdir -p dist
           cp build/app/outputs/flutter-apk/app-release.apk "dist/today_echo-$VERSION-android.apk"
 
-      # ---- macOS：windowing 轨道 main-channel Flutter ----
+      # ---- macOS：main-channel SDK、windowing 开 ----
 
-      - name: macOS 依赖解析（main-channel Flutter）
+      - name: macOS 依赖解析（windowing 开）
         run: |
           export PATH="/opt/homebrew/bin:$PATH"
           # windowing 是实验特性，须在（机器级共享的）flutter config 里显式开启；重复执行无副作用。
@@ -171,3 +181,11 @@ jobs:
         run: |
           ls -lh today_echo-*.apk today_echo-*.zip
           shasum -a 256 today_echo-*.apk today_echo-*.zip
+
+      # ---- 收尾：windowing 开关是机器级配置，构建机若兼作开发机，跑完恢复默认开 ----
+
+      - name: 收尾（恢复 windowing 开关）
+        if: always()
+        run: |
+          export PATH="/opt/homebrew/bin:$PATH"
+          "$HOME/development/flutter_main/bin/flutter" config --enable-windowing
