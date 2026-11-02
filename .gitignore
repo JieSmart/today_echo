@@ -21,6 +21,8 @@ packages/*/.models/
 apps/today_echo/android/key.properties
 *.jks
 *.keystore
+# CI 发版产物目录（APK / macOS zip 复制改名后落这里）
+apps/today_echo/dist/
 # 本地会话配置与计划文件不入库（.zcode/agents/ 的四个子 agent 定义是有意入库的，勿忽略整个 .zcode/）
 .zcode/config.json
 .zcode/plans/
