@@ -16,6 +16,13 @@ packages/*/.models/
 .impeccable/
 # 本地密钥（私有 git 服务访问令牌等），绝不入库
 .env
+# Android release 签名材料绝不入库：key.properties 含密码明文，keystore 文件本体
+# 由 CI 经 Gitea secrets（ANDROID_KEYSTORE_B64）注入后落在 android/app/ 下
+apps/today_echo/android/key.properties
+*.jks
+*.keystore
+# CI 发版产物目录（APK / macOS zip 复制改名后落这里）
+apps/today_echo/dist/
 # 本地会话配置与计划文件不入库（.zcode/agents/ 的四个子 agent 定义是有意入库的，勿忽略整个 .zcode/）
 .zcode/config.json
 .zcode/plans/

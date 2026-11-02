@@ -17,15 +17,16 @@ workspace:
   - packages/echo_platform/example
   - packages/echo_acceptance
 
-# dependency_overrides:
-#   # Dart 3.15（main channel SDK）移除快照 isolate API，nativeapi-0.5.2 编译失败。
-#   # 本地补丁版：runNativeApp 改为运行时抛错（Flutter app 不调用它）。
-#   # 上游发布兼容版后移除本段。详见 docs/CONTRIBUTING.md「多窗口备注」。
-#   # 注意：公开仓库不携带本机路径。macOS windowing 构建轨道（main channel SDK）
-#   # 需要此补丁，克隆者请自行获取 nativeapi 0.5.2 打本地补丁后，把下面两行
-#   # 取消注释并把 path 指向自己的补丁目录（原开发机为 ~/development/patches/nativeapi）：
-#   # nativeapi:
-#   #   path: ~/development/patches/nativeapi
+dependency_overrides:
+  # nativeapi 是 tray_manager 的传递依赖。上游 0.5.2 起（截至 0.5.7）在
+  # main-channel SDK（Dart 3.15+）编不过——它用了已移除的快照 isolate API；
+  # stable SDK 下 hosted 版可解析，但 macOS windowing 构建轨道必须用补丁版。
+  # third_party/nativeapi 是 0.5.2 的本地补丁版（MIT 许可，与上游的差异只有
+  # lib/src/run_native_app.dart：runNativeApp 改为运行时抛错——Flutter app
+  # 不调用它），详见 docs/CONTRIBUTING.md「多窗口备注」与「CI 与发版」。
+  # 上游发布兼容版后：删掉本段与 third_party/nativeapi 目录，切回 hosted。
+  nativeapi:
+    path: third_party/nativeapi
 
 dev_dependencies:
   flutter_lints: ^6.0.0
