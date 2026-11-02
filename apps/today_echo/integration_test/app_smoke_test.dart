@@ -20,12 +20,12 @@ import 'package:today_echo/run_app.dart';
 import 'package:today_echo/ui/hud_window_root.dart';
 import 'package:today_echo/ui/providers/providers.dart';
 
-/// 语音模型目录（模型文件不进库）：优先取当前检出（主仓在 IdeaProjects，
-/// worktree 检出相对解析），回退主仓绝对路径。
+/// 语音模型目录（模型文件不进库）：从当前工作目录相对推导检出根下的
+/// `packages/echo_speech/.models/`（主仓与 worktree 检出目录结构同构，
+/// 运行目录为 `apps/today_echo`，向上三级即检出根），找不到直接失败。
 String _resolveModelsDir() {
   final candidates = [
     '${Directory.current.path}/../../../packages/echo_speech/.models',
-    '~/IdeaProjects/today_echo/packages/echo_speech/.models',
   ];
   for (final dir in candidates) {
     if (Directory(dir).existsSync()) return dir;
