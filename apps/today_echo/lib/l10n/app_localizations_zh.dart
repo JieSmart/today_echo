@@ -343,7 +343,7 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
-  String get privacyNote => '录音保存在本机；正式转写默认发给你自部署的识别服务（可在设置关闭），判定与总结只发送文字。';
+  String get privacyNote => '录音保存在本机；正式转写默认在本机完成（可在设置改为发给你自部署的识别服务），判定与总结只发送文字。';
 
   @override
   String get settingsSaved => '已保存';
@@ -386,7 +386,7 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get onboardingModelBody =>
-      '人声检测、实时字幕、说话人分离与降噪都在本机离线完成；正式转写优先使用你自部署的远程服务，失败自动回退本机。首次使用需要下载模型包。';
+      '人声检测、实时字幕、说话人分离、降噪与正式转写都在本机离线完成（正式转写也可在设置改用你自部署的远程服务）。首次使用需要下载模型包。';
 
   @override
   String get onboardingModelReady => '模型已就绪';
@@ -1002,10 +1002,10 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get privacyFlowLocalDesc =>
-      '降噪 → 实时转写 → 区分说话人，全部在本机完成（降噪在片段录完后进行）。正式转写默认发送到你自部署的识别服务、失败回退本机模型；音频文件保存在本机、到期自动清理；判定与总结只发送文字。';
+      '降噪 → 实时转写 → 区分说话人，全部在本机完成（降噪在片段录完后进行）。正式转写默认也走本机模型，可在设置改发你自部署的识别服务；音频文件保存在本机、到期自动清理；判定与总结只发送文字。';
 
   @override
-  String get privacyFlowLocalDescCompact => '降噪 · 实时转写 · 区分说话人在本机完成；正式转写发你的自部署服务，判定与总结只发送文字';
+  String get privacyFlowLocalDescCompact => '降噪 · 实时转写 · 区分说话人在本机完成；正式转写默认本机、可选自部署服务，判定与总结只发送文字';
 
   @override
   String get privacyFlowOnlyText => '仅文字';
@@ -1046,7 +1046,7 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
-  String get sidebarPrivacyNote => '降噪与说话人分离在本机完成；正式转写默认发你自部署的服务，不出第三方。';
+  String get sidebarPrivacyNote => '降噪与说话人分离在本机完成；正式转写默认本机，可选发你自部署的服务，不出第三方。';
 
   @override
   String get searchTryLabel => '试一试：';

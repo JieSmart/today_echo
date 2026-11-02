@@ -174,7 +174,7 @@
             }
         }
     },
-    "privacyNote": "录音保存在本机；正式转写默认发给你自部署的识别服务（可在设置关闭），判定与总结只发送文字。",
+    "privacyNote": "录音保存在本机；正式转写默认在本机完成（可在设置改为发给你自部署的识别服务），判定与总结只发送文字。",
     "settingsSaved": "已保存",
     "onboardingWelcome": "欢迎使用",
     "onboardingNext": "下一步",
@@ -188,7 +188,7 @@
     "onboardingRequestMic": "授权麦克风",
     "onboardingNotificationGranted": "通知已开启",
     "onboardingModelTitle": "下载模型",
-    "onboardingModelBody": "人声检测、实时字幕、说话人分离与降噪都在本机离线完成；正式转写优先使用你自部署的远程服务，失败自动回退本机。首次使用需要下载模型包。",
+    "onboardingModelBody": "人声检测、实时字幕、说话人分离、降噪与正式转写都在本机离线完成（正式转写也可在设置改用你自部署的远程服务）。首次使用需要下载模型包。",
     "onboardingModelReady": "模型已就绪",
     "onboardingStart": "开始使用",
     "close": "关闭",
@@ -610,8 +610,8 @@
     "privacyFlowMicDesc": "监听环境音，检测到人声才开始录，触发前 5 秒已预录",
     "privacyFlowLocalTitle": "本机",
     "privacyFlowAudioOnlyHere": "音频不出第三方",
-    "privacyFlowLocalDesc": "降噪 → 实时转写 → 区分说话人，全部在本机完成（降噪在片段录完后进行）。正式转写默认发送到你自部署的识别服务、失败回退本机模型；音频文件保存在本机、到期自动清理；判定与总结只发送文字。",
-    "privacyFlowLocalDescCompact": "降噪 · 实时转写 · 区分说话人在本机完成；正式转写发你的自部署服务，判定与总结只发送文字",
+    "privacyFlowLocalDesc": "降噪 → 实时转写 → 区分说话人，全部在本机完成（降噪在片段录完后进行）。正式转写默认也走本机模型，可在设置改发你自部署的识别服务；音频文件保存在本机、到期自动清理；判定与总结只发送文字。",
+    "privacyFlowLocalDescCompact": "降噪 · 实时转写 · 区分说话人在本机完成；正式转写默认本机、可选自部署服务，判定与总结只发送文字",
     "privacyFlowOnlyText": "仅文字",
     "privacyFlowWhenSummary": "判定每段自动 · 总结在你点击时",
     "privacyFlowRemoteTitle": "你配置的大模型",
@@ -640,7 +640,7 @@
             }
         }
     },
-    "sidebarPrivacyNote": "降噪与说话人分离在本机完成；正式转写默认发你自部署的服务，不出第三方。",
+    "sidebarPrivacyNote": "降噪与说话人分离在本机完成；正式转写默认本机，可选发你自部署的服务，不出第三方。",
     "searchTryLabel": "试一试：",
     "searchSuggestions": "合同、晋中、妙搭、数字人、爬山、肖像授权",
     "unitMB": "{n} MB",
