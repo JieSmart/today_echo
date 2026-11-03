@@ -112,9 +112,17 @@ jobs:
           export PATH="/opt/homebrew/bin:$PATH"
           "$HOME/development/flutter_main/bin/flutter" build macos --release
           mkdir -p dist
+          # 组装安装视图：app + Applications 替身 + 预写 .DS_Store（660x400 窗口、
+          # 128px 图标、app 与 Applications 并排——模板由 Finder 实机写入后提取，
+          # 见 macos/dmg/DS_Store；hdiutil 打包时不写视图元数据，headless 下无法
+          # 用 AppleScript 现场生成，故走模板）。
+          rm -rf dmg-staging && mkdir dmg-staging
+          cp -R build/macos/Build/Products/Release/today_echo.app dmg-staging/
+          ln -s /Applications dmg-staging/Applications
+          cp macos/dmg/DS_Store dmg-staging/.DS_Store
           # UDZO 压缩 dmg（系统自带 hdiutil，无第三方依赖）；volname 用 ASCII 避免 Finder 兼容性问题。
           hdiutil create -volname today_echo -format UDZO \
-            -srcfolder build/macos/Build/Products/Release/today_echo.app \
+            -srcfolder dmg-staging \
             "dist/today_echo-$VERSION-macos.dmg"
 
       # ---- 发布（仅 tag 触发）----
