@@ -185,7 +185,9 @@ jobs:
           fi
           for file in today_echo-"$VERSION"-*; do
             [ -f "$file" ] || { echo "产物缺失：$file"; exit 1; }
+            # --retry：反代与 Gitea 之间偶发 5xx 抖动（v0.1.0 发版实测撞过一次 502）
             HTTP_CODE=$(curl -sS -o /tmp/upload_resp.json -w '%{http_code}' -X POST \
+              --retry 3 --retry-delay 10 --retry-all-errors \
               -H "Authorization: token ${{ secrets.GITEA_TOKEN }}" \
               -F "attachment=@$file" \
               "$BASE/releases/$RELEASE_ID/assets?name=$file")
