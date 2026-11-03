@@ -28,6 +28,15 @@ android {
         isCoreLibraryDesugaringEnabled = true
     }
 
+    packaging {
+        jniLibs {
+            // so 压缩存储：下载体积约省一半（安装后磁盘多占解压副本）。
+            // 默认 false（不压缩、直接 mmap）是省内存取向；本应用原生库大
+            // （onnxruntime 21MB/ABI），直链分发优先下载体积。
+            useLegacyPackaging = true
+        }
+    }
+
     defaultConfig {
         // TODO: Specify your own unique Application ID (https://developer.android.com/studio/build/application-id.html).
         applicationId = "cn.jiedev.today_echo"
