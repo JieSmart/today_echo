@@ -112,7 +112,10 @@ jobs:
           export PATH="/opt/homebrew/bin:$PATH"
           "$HOME/development/flutter_main/bin/flutter" build macos --release
           mkdir -p dist
-          ditto -c -k --keepParent build/macos/Build/Products/Release/today_echo.app "dist/today_echo-$VERSION-macos.zip"
+          # UDZO 压缩 dmg（系统自带 hdiutil，无第三方依赖）；volname 用 ASCII 避免 Finder 兼容性问题。
+          hdiutil create -volname today_echo -format UDZO \
+            -srcfolder build/macos/Build/Products/Release/today_echo.app \
+            "dist/today_echo-$VERSION-macos.dmg"
 
       # ---- 发布（仅 tag 触发）----
 
@@ -131,9 +134,9 @@ jobs:
           - **today_echo-{VERSION}-android-universal.apk**：不确定设备架构或模拟器用这个。
           - 下载后打开安装；系统提示「未知来源」时，需在设置中允许安装未知来源应用后重试。
 
-          ### macOS（today_echo-{VERSION}-macos.zip）
+          ### macOS（today_echo-{VERSION}-macos.dmg）
 
-          - 解压后把 today_echo.app 拖入「应用程序」。
+          - 打开 dmg，把 today_echo.app 拖入「应用程序」。
           - 未做开发者证书签名：首次打开若被 Gatekeeper 拦截，在「终端」执行
             `xattr -cr /Applications/today_echo.app` 后再打开。
 
@@ -193,8 +196,8 @@ jobs:
         if: ${{ !startsWith(github.ref, 'refs/tags/') }}
         working-directory: apps/today_echo/dist
         run: |
-          ls -lh today_echo-*.apk today_echo-*.zip
-          shasum -a 256 today_echo-*.apk today_echo-*.zip
+          ls -lh today_echo-*.apk today_echo-*.dmg
+          shasum -a 256 today_echo-*.apk today_echo-*.dmg
 
       # ---- 收尾：windowing 开关是机器级配置，构建机若兼作开发机，跑完恢复默认开 ----
 
