@@ -1,591 +1,601 @@
 {
-    "@@locale": "en",
-    "tabToday": "Today",
-    "tabSummary": "Summary",
-    "tabSearch": "Search",
-    "tabSettings": "Settings",
-    "recorderStopped": "Stopped",
-    "recorderListening": "Listening",
-    "recorderRecording": "Recording",
-    "recorderPaused": "Paused",
-    "pauseReason": "Reason: {reason}",
-    "@pauseReason": {
-        "placeholders": {
-            "reason": {
-                "type": "String"
-            }
-        }
-    },
-    "startListening": "Start listening",
-    "stopListening": "Stop listening",
-    "finishSegment": "Finish segment",
-    "pendingSegments": "{count} segments pending",
-    "@pendingSegments": {
-        "placeholders": {
-            "count": {
-                "type": "int"
-            }
-        }
-    },
-    "processNow": "Process now",
-    "elapsed": "Recorded {duration}",
-    "@elapsed": {
-        "placeholders": {
-            "duration": {
-                "type": "String"
-            }
-        }
-    },
-    "prevDay": "Previous day",
-    "nextDay": "Next day",
-    "pickDate": "Pick a date",
-    "prevMonth": "Previous month",
-    "nextMonth": "Next month",
-    "openMainWindow": "Open main window",
-    "hudTranscriptPlaceholder": "Recording starts on speech; live captions appear while recording",
-    "emptyDay": "No recordings on this day",
-    "statusRecorded": "Pending",
-    "statusDenoised": "Denoised",
-    "statusTranscribed": "Transcribed",
-    "statusFailed": "Failed",
-    "segmentDetail": "Segment detail",
-    "play": "Play",
-    "pause": "Pause",
-    "originalAudio": "Original",
-    "denoisedAudio": "Denoised",
-    "playbackSpeed": "Speed",
-    "noTranscript": "No transcript yet",
-    "playThisLine": "Play this line",
-    "speaker": "Speaker {n}",
-    "@speaker": {
-        "placeholders": {
-            "n": {
-                "type": "int"
-            }
-        }
-    },
-    "speakerCount": "{n} people",
-    "@speakerCount": {
-        "placeholders": {
-            "n": {
-                "type": "int"
-            }
-        }
-    },
-    "noAudioFile": "Audio file not found",
-    "regenerate": "Regenerate",
-    "generateNow": "Generate now",
-    "openFeishu": "View on Feishu",
-    "emptySummaryTitle": "No summary yet",
-    "emptySummaryHint": "Configure an LLM in Settings, then generate a daily summary here.",
-    "generating": "Generating summary…",
-    "generateFailed": "Generation failed: {error}",
-    "@generateFailed": {
-        "placeholders": {
-            "error": {
-                "type": "String"
-            }
-        }
-    },
-    "searchHint": "Search transcripts…",
-    "searchEmpty": "No results",
-    "searchTooShort": "Enter at least 1 character",
-    "searchHitCount": "{count} matches",
-    "@searchHitCount": {
-        "placeholders": {
-            "count": {
-                "type": "int"
-            }
-        }
-    },
-    "searchExpandHits": "Show all {count} matches",
-    "@searchExpandHits": {
-        "placeholders": {
-            "count": {
-                "type": "int"
-            }
-        }
-    },
-    "searchCollapseHits": "Collapse",
-    "searchLoadMore": "Load more",
-    "searchNoMore": "No more results",
-    "searchIncludeTrashed": "Include recently deleted",
-    "sectionRecording": "Recording",
-    "sectionSummary": "Summary",
-    "sectionGlossary": "Glossary",
-    "sectionLlm": "LLM Endpoint",
-    "llmSectionDesc": "Used for triage and summaries; only text is sent",
-    "llmApiKeyDesc": "Kept in the local database on this device",
-    "sectionFeishu": "Feishu",
-    "sectionStorage": "Storage",
-    "sectionModel": "Models",
-    "sectionLanguage": "Language",
-    "sectionPrivacy": "Privacy",
-    "silenceTimeout": "Silence stop duration",
-    "minutes": "{n} min",
-    "@minutes": {
-        "placeholders": {
-            "n": {
-                "type": "int"
-            }
-        }
-    },
-    "summaryOnClickTitle": "Generated only when you tap",
-    "summaryOnClickDesc": "Nothing is generated on a timer, and no text leaves your device unless you ask.",
-    "glossaryHint": "Type a term and press enter",
-    "addTerm": "Add term",
-    "delete": "Delete",
-    "llmBaseUrl": "Base URL",
-    "llmBaseUrlDesc": "Anthropic Messages protocol-compatible endpoint (must include /v1)",
-    "llmModel": "Model",
-    "llmApiKey": "API Key",
-    "sectionAsrRemote": "Remote Transcription",
-    "asrRemoteEnabled": "Enable remote transcription",
-    "asrRemoteDesc": "Finished recordings are transcribed by your self-hosted Qwen3-ASR service first, falling back to on-device models on failure; audio is uploaded to the address below while enabled.",
-    "asrBaseUrl": "Base URL",
-    "asrBaseUrlDesc": "Root URL of your Qwen3-ASR service (endpoint: base URL + /v1/asr)",
-    "liveAsrSource": "Live caption engine",
-    "liveAsrSourceDesc": "Where live captions come from while recording: local (on-device model, default) or remote (streams audio to the service address below as you speak, reconnecting automatically; stable text may lag 1-2s).",
-    "liveAsrLocal": "Local",
-    "liveAsrRemote": "Remote",
-    "save": "Save",
-    "feishuEnabled": "Enable Feishu push",
-    "feishuAppId": "App ID",
-    "feishuAppSecret": "App Secret",
-    "feishuReceiveId": "Receive ID",
-    "feishuReceiveIdType": "Receive ID type",
-    "keepOriginalDays": "Keep original (days)",
-    "keepDenoisedDays": "Keep denoised (days)",
-    "minFreeSpace": "Minimum free space (MB)",
-    "chargeOnly": "Process only when charging",
-    "launchAtStartup": "Launch at startup",
-    "ignoreBatteryOptimization": "Ignore battery optimization (needed for reliable background listening on some Android ROMs)",
-    "ignoreBatteryOptimizationAction": "Open settings",
-    "followSystemLocale": "Follow system language",
-    "modelReady": "Models ready",
-    "modelMissing": "Models not downloaded",
-    "downloadModels": "Download models",
-    "downloadingModel": "Downloading {model}…",
-    "@downloadingModel": {
-        "placeholders": {
-            "model": {
-                "type": "String"
-            }
-        }
-    },
-    "privacyNote": "Recordings stay on this device. Final transcription runs on this device by default (you can switch it to your self-hosted service in Settings); classification and summary send text only.",
-    "onboardingWelcome": "Welcome",
-    "onboardingNext": "Next",
-    "onboardingBack": "Back",
-    "onboardingDone": "Done",
-    "onboardingPrivacyTitle": "Privacy",
-    "onboardingPrivacyBody": "All recordings stay on your device. When classifying clips and generating the daily summary, only transcribed text is sent to the LLM you configured.",
-    "onboardingMicTitle": "Microphone permission",
-    "onboardingMicBody": "Automatic recording needs microphone access. Please allow it in the system dialog.",
-    "onboardingMicGranted": "Microphone granted",
-    "onboardingRequestMic": "Grant microphone",
-    "onboardingNotificationGranted": "Notifications enabled",
-    "onboardingModelTitle": "Download models",
-    "onboardingModelBody": "Voice detection, live captions, speaker separation, denoising and final transcription all run offline on this device (final transcription can also be switched to your self-hosted service in Settings). Model packages are downloaded on first use.",
-    "onboardingModelReady": "Models ready",
-    "onboardingStart": "Get started",
-    "close": "Close",
-    "cancel": "Cancel",
-    "ok": "OK",
-    "copyLink": "Copy link",
-    "copied": "Copied to clipboard",
-    "summaryLinkTitle": "Feishu document link",
-    "languageChinese": "中文",
-    "languageEnglish": "English",
-    "languageManual": "Choose language manually",
-    "loading": "Loading…",
-    "loadFailed": "Failed to load",
-    "retry": "Retry",
-    "processFailed": "Processing failed: {reason}",
-    "@processFailed": {
-        "placeholders": {
-            "reason": {
-                "type": "String"
-            }
-        }
-    },
-    "unknownError": "unknown reason",
-    "purgeConfirmTitle": "Delete permanently?",
-    "purgeConfirmBody": "This clip's transcript and audio will be gone for good.",
-    "modelsTitle": "On-device speech models",
-    "tierLow": "Low",
-    "tierMedium": "Medium",
-    "tierHigh": "High",
-    "tierLowFull": "Low · Paraformer small",
-    "tierMediumFull": "Mid · SenseVoice",
-    "tierHighFull": "High · Qwen3-ASR 0.6B",
-    "tierLowPoint1": "Smallest footprint, fast even on modest phones",
-    "tierLowPoint2": "Punctuation added by a separate model",
-    "tierLowPoint3": "For devices with tight storage",
-    "tierMediumPoint1": "Accurate and fast, with built-in punctuation",
-    "tierMediumPoint2": "Handles mixed Chinese and English (per upstream)",
-    "tierMediumPoint3": "A balanced pick for transcription and triage",
-    "tierHighPoint1": "Most accurate, supports glossary hotwords",
-    "tierHighPoint2": "Slower to transcribe",
-    "tierHighPoint3": "Needs more memory and space",
-    "tierRecommended": "Recommended",
-    "tierInstalled": "Installed",
-    "envChecking": "Checking…",
-    "envRecheck": "Check again",
-    "envUnknown": "Unknown",
-    "envNetworkDown": "Neither download source is reachable. Check your connection.",
-    "envMemChipOk": "Memory {size} · plenty",
-    "@envMemChipOk": {
-        "placeholders": {
-            "size": {
-                "type": "String"
-            }
-        }
-    },
-    "envMemChipLow": "Memory {size} · low",
-    "@envMemChipLow": {
-        "placeholders": {
-            "size": {
-                "type": "String"
-            }
-        }
-    },
-    "envDiskChipOk": "Free space {size} · enough for any tier",
-    "@envDiskChipOk": {
-        "placeholders": {
-            "size": {
-                "type": "String"
-            }
-        }
-    },
-    "envDiskChipLow": "Free space {size} · low",
-    "@envDiskChipLow": {
-        "placeholders": {
-            "size": {
-                "type": "String"
-            }
-        }
-    },
-    "envDiskBlocked": "Not enough space: needs {need}, only {free} free",
-    "@envDiskBlocked": {
-        "placeholders": {
-            "need": {
-                "type": "String"
-            },
-            "free": {
-                "type": "String"
-            }
-        }
-    },
-    "envSourceChip": "Download source picked automatically: {source}",
-    "@envSourceChip": {
-        "placeholders": {
-            "source": {
-                "type": "String"
-            }
-        }
-    },
-    "sourceGithub": "GitHub",
-    "sourceHfMirror": "China mirror",
-    "ringDownloading": "Downloading",
-    "ringVerifying": "Verifying files",
-    "ringPaused": "Paused",
-    "ringFailed": "Download incomplete",
-    "dlDownloading": "Downloading {tier} (resumable)",
-    "@dlDownloading": {
-        "placeholders": {
-            "tier": {
-                "type": "String"
-            }
-        }
-    },
-    "dlDone": "Download complete · sha256 verified",
-    "ringBytes": "{received} / {total}",
-    "@ringBytes": {
-        "placeholders": {
-            "received": {
-                "type": "String"
-            },
-            "total": {
-                "type": "String"
-            }
-        }
-    },
-    "ringSpeed": "{speed} · {eta} left",
-    "@ringSpeed": {
-        "placeholders": {
-            "speed": {
-                "type": "String"
-            },
-            "eta": {
-                "type": "String"
-            }
-        }
-    },
-    "ringEtaUnknown": "Estimating time left",
-    "manifestTitle": "Download contents",
-    "kindVad": "Voice detection",
-    "kindAsr": "Speech recognition",
-    "kindPunctuation": "Punctuation",
-    "kindSegmentation": "Speaker segmentation",
-    "kindSpeaker": "Voiceprint",
-    "kindDenoise": "Noise reduction",
-    "kindLiveAsr": "Live captions",
-    "fileStateWaiting": "Pending",
-    "fileStateDownloading": "Downloading",
-    "fileStateVerifying": "Verifying",
-    "fileStateDone": "Done",
-    "fileResumed": "{received} of {total} received",
-    "@fileResumed": {
-        "placeholders": {
-            "received": {
-                "type": "String"
-            },
-            "total": {
-                "type": "String"
-            }
-        }
-    },
-    "startDownload": "Download {size}",
-    "@startDownload": {
-        "placeholders": {
-            "size": {
-                "type": "String"
-            }
-        }
-    },
-    "switchTier": "Switch to {tier} · {size}",
-    "@switchTier": {
-        "placeholders": {
-            "tier": {
-                "type": "String"
-            },
-            "size": {
-                "type": "String"
-            }
-        }
-    },
-    "pauseDownload": "Pause",
-    "resumeDownload": "Resume",
-    "retryDownload": "Retry",
-    "switchNote": "The old tier is removed after the new one finishes. Transcription keeps using it until then.",
-    "liveAsrMissingTitle": "Live caption model not installed",
-    "liveAsrMissingBody": "Live captions while recording need the streaming model (about {size}, shared by all tiers). Recording and processing are unaffected.",
-    "@liveAsrMissingBody": {
-        "placeholders": {
-            "size": {
-                "type": "String"
-            }
-        }
-    },
-    "liveAsrInstall": "Download live caption model",
-    "liveTranscriptUnavailable": "Live captions are off: model not installed. Complete it in Settings → Speech models.",
-    "modelsManage": "Manage",
-    "modelsCurrent": "Current: {tier}",
-    "@modelsCurrent": {
-        "placeholders": {
-            "tier": {
-                "type": "String"
-            }
-        }
-    },
-    "modelsNone": "Not downloaded",
-    "tabSort": "Sort",
-    "statusLive": "Recording · live transcript",
-    "statusProcessing": "Processing",
-    "statusPending": "To confirm",
-    "statusConfirmed": "Confirmed · work",
-    "statusTrashed": "Recently deleted",
-    "statusRetrying": "Retrying",
-    "statusRetryPaused": "Retry paused",
-    "sortSubtitle": "Every clip is automatically classified as work or not (text only): non-work goes to Recently Deleted, maybes wait for your confirmation, definite work joins the summary.",
-    "sortTabPending": "To confirm",
-    "sortTabTrash": "Recently deleted",
-    "sortPendingEmpty": "Nothing waiting for confirmation",
-    "sortPendingEmptySuffix": " · {count} work clips ready for today's summary",
-    "sortTrashEmpty": "Recently Deleted is empty",
-    "sortPendingNote": "Unconfirmed clips never join the summary · classification requests send text only, never audio",
-    "sortTrashNote": "Purged after expiry · recovered clips return to To confirm",
-    "confirmClip": "It's work, join summary",
-    "rejectClip": "Not work",
-    "recoverClip": "Recover to To confirm",
-    "retranscribeClip": "Re-transcribe",
-    "retranscribing": "Transcribing…",
-    "retranscribeFailed": "Re-transcribe failed: {error}",
-    "deleteClipNow": "Delete forever now",
-    "viewTranscript": "View transcript",
-    "hideTranscript": "Hide transcript",
-    "recoverClipDone": "Recovered",
-    "recoverClipDoneBody": "The clip is back in To confirm, awaiting your call",
-    "confirmClipDone": "Confirmed as work",
-    "confirmClipDoneBody": "This conversation will join today's summary",
-    "rejectClipDone": "Moved to Recently Deleted",
-    "rejectClipDoneBody": "Recoverable for {days} days, then purged",
-    "deleteClipDone": "Deleted forever",
-    "deleteClipDoneBody": "Both text and audio of this clip are gone",
-    "daysLeftToPurge": "Text and audio purged in {days} days",
-    "todayFilterAll": "All",
-    "todayFilterOk": "Work",
-    "todayFilterPending": "To confirm",
-    "todayFilterTrash": "Recently deleted",
-    "todayOrderLatest": "Latest first",
-    "todayOrderEarliest": "Earliest first",
-    "todaySummaryButton": "Summarize today ({count})",
-    "todaySummaryButtonNoCount": "Summarize today",
-    "viewDaySummary": "View this day's summary",
-    "todayHeadDate": "{month}/{day}",
-    "todaySubConfirmed": "{confirmed} work clips confirmed · {pending} awaiting you · tap a card to expand",
-    "todayFilterEmpty": "No clips in this filter yet",
-    "sumEmptyTitle": "No conversations recorded today",
-    "sumEmptyBody": "No transcript to summarize; the model was not called.",
-    "sumBackToToday": "Back to Today",
-    "sumWillSend": "The transcripts of the following {count} confirmed work clips will be sent to",
-    "sumYourLlmSuffix": " the LLM you configured:",
-    "sumGenerate": "Generate today's summary",
-    "sumGenerateForDay": "Generate this day's summary",
-    "sumRegenerateConfirmTitle": "Regenerating replaces the current summary",
-    "sumRegenerateConfirmBody": "The previous version won't be kept. Regenerate anyway?",
-    "sumSavedDbOnly": "Local file write failed; content is kept in the database only",
-    "sumOnlyTrashedTitle": "All clips from this day are in Recently Deleted",
-    "sumOnlyTrashedBody": "Nothing to summarize. Restore the clips you need from Sort.",
-    "sumGlossaryNote": "Your glossary travels with the transcripts to fix proper nouns",
-    "sumStepAssemble": "Assembling today's transcripts ({count} clips, in order)",
-    "sumStepSend": "Sending text to your configured LLM",
-    "sumStepSave": "Generating the Markdown summary and saving locally",
-    "sumGenerating": "Generating today's summary…",
-    "sumPrivacyTitle": "What this request sends",
-    "sumPrivacyYesText": "{count} transcripts (about {words} characters)",
-    "sumPrivacyYesGlossary": "Glossary of {count} terms",
-    "sumPrivacyNoAudio": "Audio files (not a single byte)",
-    "sumPrivacyNoPath": "File paths or any other local info",
-    "sumPrivacyOnce": "The summary is generated once, only when you tap Summarize; it never runs automatically that day.",
-    "sumTargetLlm": "Target: {model} @ {host} (yours) · You'll be notified when it's done; otherwise it stays quiet.",
-    "sumSavedAt": "Saved locally · {path}",
-    "sumRegenerate": "Regenerate",
-    "denoisePreparing": "Denoise engine warming up",
-    "denoiseBannerTitle": "Denoising runs on-device after each clip",
-    "denoiseBannerBody": "This version denoises each clip after it ends, then transcribes and separates speakers; recording itself is unaffected.",
-    "diskBannerTitle": "Low disk space, listening paused",
-    "diskBannerBody": "Recorded content is untouched; transcripts and audio are intact. Listening resumes automatically after you free space or lower the threshold.",
-    "goAdjustThreshold": "Adjust threshold",
-    "micPausedTitle": "Microphone not allowed, listening not started",
-    "micPausedBody": "Allow microphone access in System Settings, then tap Retry.",
-    "modelPausedTitle": "On-device speech model not ready",
-    "modelPausedBody": "Recording needs a complete model. Finish the download in Speech models, then retry.",
-    "goModels": "Go to models",
-    "pausedBannerTitle": "Listening paused",
-    "recheckMicSettings": "Open System Settings",
-    "llmKeyMissingTitle": "No model configured yet",
-    "llmKeyMissingBody": "Classifying clips and writing summaries both need your own model endpoint. Enter the base URL (including /v1), model name, and API key in Settings first.",
-    "llmGoConfigure": "Configure",
-    "sumPendingClipsTitle": "{count} clips still need a decision",
-    "@sumPendingClipsTitle": {
-        "placeholders": {
-            "count": {
-                "type": "int"
-            }
-        }
-    },
-    "sumPendingClipsBody": "These clips haven't been sorted yet. Only clips you confirm will be included in this day's summary.",
-    "liveTranscribing": "Live transcript · auto-ends after 3 quiet minutes, trailing silence trimmed",
-    "processingNote": "Transcription done (live + full-pass), separating speakers on-device…",
-    "processingNote2": "Then it classifies the clip automatically; failed checks retry, undecided clips stay as maybe.",
-    "trashRetention": "Keep Recently Deleted",
-    "trashDaysUnit": "{n} days",
-    "keepTrashDays": "Recently Deleted retention (days)",
-    "diskThreshold": "Pause-listening threshold (GB)",
-    "currentFreeSpace": "Free now",
-    "privacyFlowMic": "Microphone",
-    "privacyFlowMicDesc": "Listens for voice; recording starts on speech, with the previous 5 seconds pre-recorded",
-    "privacyFlowLocalTitle": "On this device",
-    "privacyFlowAudioOnlyHere": "No third-party audio",
-    "privacyFlowLocalDesc": "Denoise → live transcription → speaker separation, all on this device (denoising runs after each clip ends). Final transcription also runs on this device by default and can be switched to your self-hosted service in Settings; audio is kept on this device and expires automatically; classification and summary send text only.",
-    "privacyFlowLocalDescCompact": "Denoise, live-transcribe and separate speakers on this device; final transcription is on-device by default (self-hosted optional); classification and summary send text only",
-    "privacyFlowOnlyText": "Text only",
-    "privacyFlowWhenSummary": "Classification per clip · summary on your tap",
-    "privacyFlowRemoteTitle": "Your LLM",
-    "privacyFlowRemoteDesc": "Receives only transcripts and the glossary — no audio, no file paths",
-    "privacyDenoisedAudio": "Denoised audio",
-    "onboardLead": "A day of sound, echoed into words at night. It listens quietly and keeps only the work.",
-    "onboardTrashNote": "Clips judged not-work don't vanish — they land in Recently Deleted, recoverable for 30 days by default (1–90 in Settings). Transcripts and summaries are kept forever; audio expires per your policy.",
-    "onboardMinutes": "Takes about 2 minutes",
-    "settingsSaved": "Saved",
-    "recoverClipAction": "Recover",
-    "speakerLabel": "Speaker {n}",
-    "speakerLine": "Speaker {n}: {text}",
-    "@speakerLabel": {
-        "placeholders": {
-            "n": {
-                "type": "int"
-            }
-        }
-    },
-    "@speakerLine": {
-        "placeholders": {
-            "n": {
-                "type": "int"
-            },
-            "text": {
-                "type": "String"
-            }
-        }
-    },
-    "sidebarPrivacyNote": "Denoising and speaker separation happen on this device; final transcription is on-device by default, with an optional self-hosted service — never a third party.",
-    "searchTryLabel": "Try:",
-    "searchSuggestions": "contract,Jinzhong,miaoda,digital human,hiking,portrait license",
-    "unitMB": "{n} MB",
-    "@unitMB": {
-        "placeholders": {
-            "n": {
-                "type": "int"
-            }
-        }
-    },
-    "playRecording": "Play back",
-    "sectionPrivacyFull": "Privacy · always in front of you",
-    "privacyReplayOnboarding": "Replay the intro privacy walkthrough",
-    "privacyJudgementNote": "Work-judgement also sends text only.",
-    "onboardingAppTagline": "A day of sound, echoed into words at night. It listens quietly and keeps only what matters for you.",
-    "onboardingTrashNote": "Clips judged \"not work\" don't vanish — they go to Recently Deleted first, reversible within 30 days by default (1–90 in Settings). Transcripts and summaries are kept; audio is cleaned up per your retention policy.",
-    "onboardingPermIntro": "Only the permissions we need; revoke any of them in system settings at any time.",
-    "onboardingPermMicDesc": "For listening for voices. Recording starts only when speech is detected; the 5 seconds before are included",
-    "onboardingPermNotifDesc": "Notifies only when a summary is ready, permission is needed, or disk space is low",
-    "onboardingPermNotifButton": "Enable notifications",
-    "onboardingWindowNote": "Closing the main window only hides it to the menu bar; recording continues. Only system idle sleep is prevented while recording — the screen can still turn off.",
-    "onboardingIKnow": "Got it, continue",
-    "onboardingTimeHint": "About 2 minutes ahead",
-    "onboardingStepPrivacy": "Privacy",
-    "onboardingStepAuth": "Permissions",
-    "onboardingStepModel": "Model download",
-    "onboardingModelHeadline": "Download the transcription model",
-    "onboardingModelLead": "Transcription happens on this device — the model needs to be downloaded first.",
-    "sectionAppearance": "Appearance",
-    "themeVariant": "Accent theme",
-    "themeVariantDesc": "Changes the accent, not the layout; light/dark still follows the system",
-    "themeLamp": "Lamplight",
-    "themeMoon": "Moonlit Indigo",
-    "settingsStoragePath": "Data location",
-    "settingsStoragePathChange": "Change…",
-    "storageMigrateTitle": "Change data location",
-    "storageMigrateQuestion": "Migrate existing data now? (recordings, transcripts, summaries and models — models can be several GB)",
-    "storageMigrateAndSwitch": "Migrate & switch",
-    "storageSwitchOnly": "Switch without migrating",
-    "storageMigrateProgress": "Migrating data…",
-    "storageMigrateDoneTitle": "Migration complete",
-    "storageMigrateDone": "Migration complete. Restart the app to apply it. Nothing was deleted from the old location.",
-    "storageMigrateFailedTitle": "Migration failed",
-    "storageMigrateFailed": "Migration did not finish. Existing data is untouched and the current location is still in use.",
-    "storagePhasePreflight": "Checking target location…",
-    "storagePhaseStopRecording": "Stopping recording…",
-    "storagePhaseSnapshot": "Snapshotting database…",
-    "storagePhaseVerify": "Verifying migrated data…",
-    "storagePhasePointer": "Writing location record…",
-    "storageRestartNow": "Restart now",
-    "storageRestartManually": "Automatic restart failed. Please quit and reopen the app.",
-    "storageTargetNotWritable": "That folder is not writable. Choose another location.",
-    "storageTargetNotEnoughSpace": "Not enough free space at the target location for the existing data.",
-    "storageTargetInvalid": "The target path cannot be the current data folder itself, inside it, or contain it.",
-    "storageTargetNotEmpty": "The target directory is not empty. Choose an empty directory.",
-    "storageChangeFailed": "Changing the storage location failed. Please try again.",
-    "storagePreflightFailed": "Storage checks failed. Migration was cancelled."
+  "@@locale": "en",
+  "tabToday": "Today",
+  "tabSummary": "Summary",
+  "tabSearch": "Search",
+  "tabSettings": "Settings",
+  "recorderStopped": "Stopped",
+  "recorderListening": "Listening",
+  "recorderRecording": "Recording",
+  "recorderPaused": "Paused",
+  "pauseReason": "Reason: {reason}",
+  "@pauseReason": {
+    "placeholders": {
+      "reason": {
+        "type": "String"
+      }
+    }
+  },
+  "startListening": "Start listening",
+  "stopListening": "Stop listening",
+  "finishSegment": "Finish segment",
+  "pendingSegments": "{count} segments pending",
+  "@pendingSegments": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "processNow": "Process now",
+  "elapsed": "Recorded {duration}",
+  "@elapsed": {
+    "placeholders": {
+      "duration": {
+        "type": "String"
+      }
+    }
+  },
+  "prevDay": "Previous day",
+  "nextDay": "Next day",
+  "pickDate": "Pick a date",
+  "prevMonth": "Previous month",
+  "nextMonth": "Next month",
+  "openMainWindow": "Open main window",
+  "hudTranscriptPlaceholder": "Recording starts on speech; live captions appear while recording",
+  "emptyDay": "No recordings on this day",
+  "statusRecorded": "Pending",
+  "statusDenoised": "Denoised",
+  "statusTranscribed": "Transcribed",
+  "statusFailed": "Failed",
+  "segmentDetail": "Segment detail",
+  "play": "Play",
+  "pause": "Pause",
+  "originalAudio": "Original",
+  "denoisedAudio": "Denoised",
+  "playbackSpeed": "Speed",
+  "noTranscript": "No transcript yet",
+  "playThisLine": "Play this line",
+  "speaker": "Speaker {n}",
+  "@speaker": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "speakerCount": "{n} people",
+  "@speakerCount": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "noAudioFile": "Audio file not found",
+  "regenerate": "Regenerate",
+  "generateNow": "Generate now",
+  "openFeishu": "View on Feishu",
+  "emptySummaryTitle": "No summary yet",
+  "emptySummaryHint": "Configure an LLM in Settings, then generate a daily summary here.",
+  "generating": "Generating summary…",
+  "generateFailed": "Generation failed: {error}",
+  "@generateFailed": {
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+  "searchHint": "Search transcripts…",
+  "searchEmpty": "No results",
+  "searchTooShort": "Enter at least 1 character",
+  "searchHitCount": "{count} matches",
+  "@searchHitCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "searchExpandHits": "Show all {count} matches",
+  "@searchExpandHits": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "searchCollapseHits": "Collapse",
+  "searchLoadMore": "Load more",
+  "searchNoMore": "No more results",
+  "searchIncludeTrashed": "Include recently deleted",
+  "sectionRecording": "Recording",
+  "sectionSummary": "Summary",
+  "sectionGlossary": "Glossary",
+  "sectionLlm": "LLM Endpoint",
+  "llmSectionDesc": "Used for triage and summaries; only text is sent",
+  "llmApiKeyDesc": "Kept in the local database on this device",
+  "sectionFeishu": "Feishu",
+  "sectionStorage": "Storage",
+  "sectionModel": "Models",
+  "sectionLanguage": "Language",
+  "sectionPrivacy": "Privacy",
+  "silenceTimeout": "Silence stop duration",
+  "minutes": "{n} min",
+  "@minutes": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "summaryOnClickTitle": "Generated only when you tap",
+  "summaryOnClickDesc": "Nothing is generated on a timer, and no text leaves your device unless you ask.",
+  "glossaryHint": "Type a term and press enter",
+  "addTerm": "Add term",
+  "delete": "Delete",
+  "llmBaseUrl": "Base URL",
+  "llmBaseUrlDesc": "Anthropic Messages protocol-compatible endpoint (must include /v1)",
+  "llmModel": "Model",
+  "llmApiKey": "API Key",
+  "sectionAsrRemote": "Remote Transcription",
+  "asrRemoteEnabled": "Enable remote transcription",
+  "asrRemoteDesc": "Finished recordings are transcribed by your self-hosted Qwen3-ASR service first, falling back to on-device models on failure; audio is uploaded to the address below while enabled.",
+  "asrBaseUrl": "Base URL",
+  "asrBaseUrlDesc": "Root URL of your Qwen3-ASR service (endpoint: base URL + /v1/asr)",
+  "liveAsrSource": "Live caption engine",
+  "liveAsrSourceDesc": "Where live captions come from while recording: local (on-device model, default) or remote (streams audio to the service address below as you speak, reconnecting automatically; stable text may lag 1-2s).",
+  "liveAsrLocal": "Local",
+  "liveAsrRemote": "Remote",
+  "save": "Save",
+  "feishuEnabled": "Enable Feishu push",
+  "feishuAppId": "App ID",
+  "feishuAppSecret": "App Secret",
+  "feishuReceiveId": "Receive ID",
+  "feishuReceiveIdType": "Receive ID type",
+  "keepOriginalDays": "Keep original (days)",
+  "keepDenoisedDays": "Keep denoised (days)",
+  "minFreeSpace": "Minimum free space (MB)",
+  "chargeOnly": "Process only when charging",
+  "launchAtStartup": "Launch at startup",
+  "ignoreBatteryOptimization": "Ignore battery optimization (needed for reliable background listening on some Android ROMs)",
+  "ignoreBatteryOptimizationAction": "Open settings",
+  "followSystemLocale": "Follow system language",
+  "modelReady": "Models ready",
+  "modelMissing": "Models not downloaded",
+  "downloadModels": "Download models",
+  "downloadingModel": "Downloading {model}…",
+  "@downloadingModel": {
+    "placeholders": {
+      "model": {
+        "type": "String"
+      }
+    }
+  },
+  "privacyNote": "Recordings stay on this device. Final transcription runs on this device by default (you can switch it to your self-hosted service in Settings); classification and summary send text only.",
+  "onboardingWelcome": "Welcome",
+  "onboardingNext": "Next",
+  "onboardingBack": "Back",
+  "onboardingDone": "Done",
+  "onboardingPrivacyTitle": "Privacy",
+  "onboardingPrivacyBody": "All recordings stay on your device. When classifying clips and generating the daily summary, only transcribed text is sent to the LLM you configured.",
+  "onboardingMicTitle": "Microphone permission",
+  "onboardingMicBody": "Automatic recording needs microphone access. Please allow it in the system dialog.",
+  "onboardingMicGranted": "Microphone granted",
+  "onboardingRequestMic": "Grant microphone",
+  "onboardingNotificationGranted": "Notifications enabled",
+  "onboardingModelTitle": "Download models",
+  "onboardingModelBody": "Voice detection, live captions, speaker separation, denoising and final transcription all run offline on this device (final transcription can also be switched to your self-hosted service in Settings). Model packages are downloaded on first use.",
+  "onboardingModelReady": "Models ready",
+  "onboardingStart": "Get started",
+  "close": "Close",
+  "cancel": "Cancel",
+  "ok": "OK",
+  "copyLink": "Copy link",
+  "copied": "Copied to clipboard",
+  "summaryLinkTitle": "Feishu document link",
+  "languageChinese": "中文",
+  "languageEnglish": "English",
+  "languageManual": "Choose language manually",
+  "loading": "Loading…",
+  "loadFailed": "Failed to load",
+  "retry": "Retry",
+  "processFailed": "Processing failed: {reason}",
+  "@processFailed": {
+    "placeholders": {
+      "reason": {
+        "type": "String"
+      }
+    }
+  },
+  "unknownError": "unknown reason",
+  "purgeConfirmTitle": "Delete permanently?",
+  "purgeConfirmBody": "This clip's transcript and audio will be gone for good.",
+  "modelsTitle": "On-device speech models",
+  "tierLow": "Low",
+  "tierMedium": "Medium",
+  "tierHigh": "High",
+  "tierLowFull": "Low · Paraformer small",
+  "tierMediumFull": "Mid · SenseVoice",
+  "tierHighFull": "High · Qwen3-ASR 0.6B",
+  "tierLowPoint1": "Smallest footprint, fast even on modest phones",
+  "tierLowPoint2": "Punctuation added by a separate model",
+  "tierLowPoint3": "For devices with tight storage",
+  "tierMediumPoint1": "Accurate and fast, with built-in punctuation",
+  "tierMediumPoint2": "Handles mixed Chinese and English (per upstream)",
+  "tierMediumPoint3": "A balanced pick for transcription and triage",
+  "tierHighPoint1": "Most accurate, supports glossary hotwords",
+  "tierHighPoint2": "Slower to transcribe",
+  "tierHighPoint3": "Needs more memory and space",
+  "tierRecommended": "Recommended",
+  "tierInstalled": "Installed",
+  "envChecking": "Checking…",
+  "envRecheck": "Check again",
+  "envUnknown": "Unknown",
+  "envNetworkDown": "Neither download source is reachable. Check your connection.",
+  "envMemChipOk": "Memory {size} · plenty",
+  "@envMemChipOk": {
+    "placeholders": {
+      "size": {
+        "type": "String"
+      }
+    }
+  },
+  "envMemChipLow": "Memory {size} · low",
+  "@envMemChipLow": {
+    "placeholders": {
+      "size": {
+        "type": "String"
+      }
+    }
+  },
+  "envDiskChipOk": "Free space {size} · enough for any tier",
+  "@envDiskChipOk": {
+    "placeholders": {
+      "size": {
+        "type": "String"
+      }
+    }
+  },
+  "envDiskChipLow": "Free space {size} · low",
+  "@envDiskChipLow": {
+    "placeholders": {
+      "size": {
+        "type": "String"
+      }
+    }
+  },
+  "envDiskBlocked": "Not enough space: needs {need}, only {free} free",
+  "@envDiskBlocked": {
+    "placeholders": {
+      "need": {
+        "type": "String"
+      },
+      "free": {
+        "type": "String"
+      }
+    }
+  },
+  "envSourceChip": "Download source picked automatically: {source}",
+  "@envSourceChip": {
+    "placeholders": {
+      "source": {
+        "type": "String"
+      }
+    }
+  },
+  "sourceGithub": "GitHub",
+  "sourceHfMirror": "China mirror",
+  "ringDownloading": "Downloading",
+  "ringVerifying": "Verifying files",
+  "ringPaused": "Paused",
+  "ringFailed": "Download incomplete",
+  "dlDownloading": "Downloading {tier} (resumable)",
+  "@dlDownloading": {
+    "placeholders": {
+      "tier": {
+        "type": "String"
+      }
+    }
+  },
+  "dlDone": "Download complete · sha256 verified",
+  "ringBytes": "{received} / {total}",
+  "@ringBytes": {
+    "placeholders": {
+      "received": {
+        "type": "String"
+      },
+      "total": {
+        "type": "String"
+      }
+    }
+  },
+  "ringSpeed": "{speed} · {eta} left",
+  "@ringSpeed": {
+    "placeholders": {
+      "speed": {
+        "type": "String"
+      },
+      "eta": {
+        "type": "String"
+      }
+    }
+  },
+  "ringEtaUnknown": "Estimating time left",
+  "manifestTitle": "Download contents",
+  "kindVad": "Voice detection",
+  "kindAsr": "Speech recognition",
+  "kindPunctuation": "Punctuation",
+  "kindSegmentation": "Speaker segmentation",
+  "kindSpeaker": "Voiceprint",
+  "kindDenoise": "Noise reduction",
+  "kindLiveAsr": "Live captions",
+  "fileStateWaiting": "Pending",
+  "fileStateDownloading": "Downloading",
+  "fileStateVerifying": "Verifying",
+  "fileStateDone": "Done",
+  "fileResumed": "{received} of {total} received",
+  "@fileResumed": {
+    "placeholders": {
+      "received": {
+        "type": "String"
+      },
+      "total": {
+        "type": "String"
+      }
+    }
+  },
+  "startDownload": "Download {size}",
+  "@startDownload": {
+    "placeholders": {
+      "size": {
+        "type": "String"
+      }
+    }
+  },
+  "switchTier": "Switch to {tier} · {size}",
+  "@switchTier": {
+    "placeholders": {
+      "tier": {
+        "type": "String"
+      },
+      "size": {
+        "type": "String"
+      }
+    }
+  },
+  "pauseDownload": "Pause",
+  "resumeDownload": "Resume",
+  "retryDownload": "Retry",
+  "switchNote": "The old tier is removed after the new one finishes. Transcription keeps using it until then.",
+  "@liveAsrMissingBody": {
+    "placeholders": {
+      "size": {
+        "type": "String"
+      }
+    }
+  },
+  "liveAsrInstall": "Download live caption model",
+  "liveTranscriptUnavailable": "Live captions are off: model not installed. Complete it in Settings → Speech models.",
+  "modelsManage": "Manage",
+  "modelsCurrent": "Current: {tier}",
+  "@modelsCurrent": {
+    "placeholders": {
+      "tier": {
+        "type": "String"
+      }
+    }
+  },
+  "modelsNone": "Not downloaded",
+  "tabSort": "Sort",
+  "statusLive": "Recording · live transcript",
+  "statusProcessing": "Processing",
+  "statusPending": "To confirm",
+  "statusConfirmed": "Confirmed · work",
+  "statusTrashed": "Recently deleted",
+  "statusRetrying": "Retrying",
+  "statusRetryPaused": "Retry paused",
+  "sortSubtitle": "Every clip is automatically classified as work or not (text only): non-work goes to Recently Deleted, maybes wait for your confirmation, definite work joins the summary.",
+  "sortTabPending": "To confirm",
+  "sortTabTrash": "Recently deleted",
+  "sortPendingEmpty": "Nothing waiting for confirmation",
+  "sortPendingEmptySuffix": " · {count} work clips ready for today's summary",
+  "sortTrashEmpty": "Recently Deleted is empty",
+  "sortPendingNote": "Unconfirmed clips never join the summary · classification requests send text only, never audio",
+  "sortTrashNote": "Purged after expiry · recovered clips return to To confirm",
+  "confirmClip": "It's work, join summary",
+  "rejectClip": "Not work",
+  "recoverClip": "Recover to To confirm",
+  "retranscribeClip": "Re-transcribe",
+  "retranscribing": "Transcribing…",
+  "retranscribeFailed": "Re-transcribe failed: {error}",
+  "deleteClipNow": "Delete forever now",
+  "viewTranscript": "View transcript",
+  "hideTranscript": "Hide transcript",
+  "recoverClipDone": "Recovered",
+  "recoverClipDoneBody": "The clip is back in To confirm, awaiting your call",
+  "confirmClipDone": "Confirmed as work",
+  "confirmClipDoneBody": "This conversation will join today's summary",
+  "rejectClipDone": "Moved to Recently Deleted",
+  "rejectClipDoneBody": "Recoverable for {days} days, then purged",
+  "deleteClipDone": "Deleted forever",
+  "deleteClipDoneBody": "Both text and audio of this clip are gone",
+  "daysLeftToPurge": "Text and audio purged in {days} days",
+  "todayFilterAll": "All",
+  "todayFilterOk": "Work",
+  "todayFilterPending": "To confirm",
+  "todayFilterTrash": "Recently deleted",
+  "todayOrderLatest": "Latest first",
+  "todayOrderEarliest": "Earliest first",
+  "todaySummaryButton": "Summarize today ({count})",
+  "todaySummaryButtonNoCount": "Summarize today",
+  "viewDaySummary": "View this day's summary",
+  "todayHeadDate": "{month}/{day}",
+  "todaySubConfirmed": "{confirmed} work clips confirmed · {pending} awaiting you · tap a card to expand",
+  "todayFilterEmpty": "No clips in this filter yet",
+  "sumEmptyTitle": "No conversations recorded today",
+  "sumEmptyBody": "No transcript to summarize; the model was not called.",
+  "sumBackToToday": "Back to Today",
+  "sumWillSend": "The transcripts of the following {count} confirmed work clips will be sent to",
+  "sumYourLlmSuffix": " the LLM you configured:",
+  "sumGenerate": "Generate today's summary",
+  "sumGenerateForDay": "Generate this day's summary",
+  "sumRegenerateConfirmTitle": "Regenerating replaces the current summary",
+  "sumRegenerateConfirmBody": "The previous version won't be kept. Regenerate anyway?",
+  "sumSavedDbOnly": "Local file write failed; content is kept in the database only",
+  "sumOnlyTrashedTitle": "All clips from this day are in Recently Deleted",
+  "sumOnlyTrashedBody": "Nothing to summarize. Restore the clips you need from Sort.",
+  "sumGlossaryNote": "Your glossary travels with the transcripts to fix proper nouns",
+  "sumStepAssemble": "Assembling today's transcripts ({count} clips, in order)",
+  "sumStepSend": "Sending text to your configured LLM",
+  "sumStepSave": "Generating the Markdown summary and saving locally",
+  "sumGenerating": "Generating today's summary…",
+  "sumPrivacyTitle": "What this request sends",
+  "sumPrivacyYesText": "{count} transcripts (about {words} characters)",
+  "sumPrivacyYesGlossary": "Glossary of {count} terms",
+  "sumPrivacyNoAudio": "Audio files (not a single byte)",
+  "sumPrivacyNoPath": "File paths or any other local info",
+  "sumPrivacyOnce": "The summary is generated once, only when you tap Summarize; it never runs automatically that day.",
+  "sumTargetLlm": "Target: {model} @ {host} (yours) · You'll be notified when it's done; otherwise it stays quiet.",
+  "sumSavedAt": "Saved locally · {path}",
+  "sumRegenerate": "Regenerate",
+  "denoisePreparing": "Denoise engine warming up",
+  "denoiseBannerTitle": "Denoising runs on-device after each clip",
+  "denoiseBannerBody": "This version denoises each clip after it ends, then transcribes and separates speakers; recording itself is unaffected.",
+  "diskBannerTitle": "Low disk space, listening paused",
+  "diskBannerBody": "Recorded content is untouched; transcripts and audio are intact. Listening resumes automatically after you free space or lower the threshold.",
+  "goAdjustThreshold": "Adjust threshold",
+  "micPausedTitle": "Microphone not allowed, listening not started",
+  "micPausedBody": "Allow microphone access in System Settings, then tap Retry.",
+  "modelPausedTitle": "On-device speech model not ready",
+  "modelPausedBody": "Recording needs a complete model. Finish the download in Speech models, then retry.",
+  "goModels": "Go to models",
+  "pausedBannerTitle": "Listening paused",
+  "recheckMicSettings": "Open System Settings",
+  "llmKeyMissingTitle": "No model configured yet",
+  "llmKeyMissingBody": "Classifying clips and writing summaries both need your own model endpoint. Enter the base URL (including /v1), model name, and API key in Settings first.",
+  "llmGoConfigure": "Configure",
+  "sumPendingClipsTitle": "{count} clips still need a decision",
+  "@sumPendingClipsTitle": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "sumPendingClipsBody": "These clips haven't been sorted yet. Only clips you confirm will be included in this day's summary.",
+  "liveTranscribing": "Live transcript · auto-ends after 3 quiet minutes, trailing silence trimmed",
+  "processingNote": "Transcription done (live + full-pass), separating speakers on-device…",
+  "processingNote2": "Then it classifies the clip automatically; failed checks retry, undecided clips stay as maybe.",
+  "trashRetention": "Keep Recently Deleted",
+  "trashDaysUnit": "{n} days",
+  "keepTrashDays": "Recently Deleted retention (days)",
+  "diskThreshold": "Pause-listening threshold (GB)",
+  "currentFreeSpace": "Free now",
+  "privacyFlowMic": "Microphone",
+  "privacyFlowMicDesc": "Listens for voice; recording starts on speech, with the previous 5 seconds pre-recorded",
+  "privacyFlowLocalTitle": "On this device",
+  "privacyFlowAudioOnlyHere": "No third-party audio",
+  "privacyFlowLocalDesc": "Denoise → live transcription → speaker separation, all on this device (denoising runs after each clip ends). Final transcription also runs on this device by default and can be switched to your self-hosted service in Settings; audio is kept on this device and expires automatically; classification and summary send text only.",
+  "privacyFlowLocalDescCompact": "Denoise, live-transcribe and separate speakers on this device; final transcription is on-device by default (self-hosted optional); classification and summary send text only",
+  "privacyFlowOnlyText": "Text only",
+  "privacyFlowWhenSummary": "Classification per clip · summary on your tap",
+  "privacyFlowRemoteTitle": "Your LLM",
+  "privacyFlowRemoteDesc": "Receives only transcripts and the glossary — no audio, no file paths",
+  "privacyDenoisedAudio": "Denoised audio",
+  "onboardLead": "A day of sound, echoed into words at night. It listens quietly and keeps only the work.",
+  "onboardTrashNote": "Clips judged not-work don't vanish — they land in Recently Deleted, recoverable for 30 days by default (1–90 in Settings). Transcripts and summaries are kept forever; audio expires per your policy.",
+  "onboardMinutes": "Takes about 2 minutes",
+  "settingsSaved": "Saved",
+  "recoverClipAction": "Recover",
+  "speakerLabel": "Speaker {n}",
+  "speakerLine": "Speaker {n}: {text}",
+  "@speakerLabel": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "@speakerLine": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      },
+      "text": {
+        "type": "String"
+      }
+    }
+  },
+  "sidebarPrivacyNote": "Denoising and speaker separation happen on this device; final transcription is on-device by default, with an optional self-hosted service — never a third party.",
+  "searchTryLabel": "Try:",
+  "searchSuggestions": "contract,Jinzhong,miaoda,digital human,hiking,portrait license",
+  "unitMB": "{n} MB",
+  "@unitMB": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "playRecording": "Play back",
+  "sectionPrivacyFull": "Privacy · always in front of you",
+  "privacyReplayOnboarding": "Replay the intro privacy walkthrough",
+  "privacyJudgementNote": "Work-judgement also sends text only.",
+  "onboardingAppTagline": "A day of sound, echoed into words at night. It listens quietly and keeps only what matters for you.",
+  "onboardingTrashNote": "Clips judged \"not work\" don't vanish — they go to Recently Deleted first, reversible within 30 days by default (1–90 in Settings). Transcripts and summaries are kept; audio is cleaned up per your retention policy.",
+  "onboardingPermIntro": "Only the permissions we need; revoke any of them in system settings at any time.",
+  "onboardingPermMicDesc": "For listening for voices. Recording starts only when speech is detected; the 5 seconds before are included",
+  "onboardingPermNotifDesc": "Notifies only when a summary is ready, permission is needed, or disk space is low",
+  "onboardingPermNotifButton": "Enable notifications",
+  "onboardingWindowNote": "Closing the main window only hides it to the menu bar; recording continues. Only system idle sleep is prevented while recording — the screen can still turn off.",
+  "onboardingIKnow": "Got it, continue",
+  "onboardingTimeHint": "About 2 minutes ahead",
+  "onboardingStepPrivacy": "Privacy",
+  "onboardingStepAuth": "Permissions",
+  "onboardingStepModel": "Model download",
+  "onboardingModelHeadline": "Download the transcription model",
+  "onboardingModelLead": "Transcription happens on this device — the model needs to be downloaded first.",
+  "sectionAppearance": "Appearance",
+  "themeVariant": "Accent theme",
+  "themeVariantDesc": "Changes the accent, not the layout; light/dark still follows the system",
+  "themeLamp": "Lamplight",
+  "themeMoon": "Moonlit Indigo",
+  "settingsStoragePath": "Data location",
+  "settingsStoragePathChange": "Change…",
+  "storageMigrateTitle": "Change data location",
+  "storageMigrateQuestion": "Migrate existing data now? (recordings, transcripts, summaries and models — models can be several GB)",
+  "storageMigrateAndSwitch": "Migrate & switch",
+  "storageSwitchOnly": "Switch without migrating",
+  "storageMigrateProgress": "Migrating data…",
+  "storageMigrateDoneTitle": "Migration complete",
+  "storageMigrateDone": "Migration complete. Restart the app to apply it. Nothing was deleted from the old location.",
+  "storageMigrateFailedTitle": "Migration failed",
+  "storageMigrateFailed": "Migration did not finish. Existing data is untouched and the current location is still in use.",
+  "storagePhasePreflight": "Checking target location…",
+  "storagePhaseStopRecording": "Stopping recording…",
+  "storagePhaseSnapshot": "Snapshotting database…",
+  "storagePhaseVerify": "Verifying migrated data…",
+  "storagePhasePointer": "Writing location record…",
+  "storageRestartNow": "Restart now",
+  "storageRestartManually": "Automatic restart failed. Please quit and reopen the app.",
+  "storageTargetNotWritable": "That folder is not writable. Choose another location.",
+  "storageTargetNotEnoughSpace": "Not enough free space at the target location for the existing data.",
+  "storageTargetInvalid": "The target path cannot be the current data folder itself, inside it, or contain it.",
+  "storageTargetNotEmpty": "The target directory is not empty. Choose an empty directory.",
+  "storageChangeFailed": "Changing the storage location failed. Please try again.",
+  "storagePreflightFailed": "Storage checks failed. Migration was cancelled.",
+  "liveAsrSectionTitle": "Live captions model",
+  "liveAsrSectionBody": "For on-screen captions while recording. Not bundled with tiers — install one and restart listening to apply.",
+  "liveAsrOptZipformerXlargeName": "Chinese flagship",
+  "liveAsrOptZipformerXlargeDesc": "Newest Chinese model, most accurate; large, recommended on desktop.",
+  "liveAsrOptZipformerLargeName": "Chinese light",
+  "liveAsrOptZipformerLargeDesc": "Lighter sibling of the flagship, fastest; recommended on mobile.",
+  "liveAsrOptParaformerName": "Chinese-English",
+  "liveAsrOptParaformerDesc": "Bilingual; choose this if you need English.",
+  "liveAsrInUse": "In use",
+  "liveAsrSetUse": "Use this",
+  "liveAsrDelete": "Delete",
+  "liveAsrDownload": "Download · {size}"
 }

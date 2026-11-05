@@ -45,6 +45,11 @@ final class ModelSetupPanel extends ConsumerWidget {
         _ManifestList(state: state),
         _DownloadBlock(state: state),
         _Actions(state: state, controller: controller, leading: leading, footer: footer),
+        // 实时字幕模型目录：不随档位内置，用户自选一款下载（见 PRODUCT）。
+        if (state.installed != null && state.phase != SetupPhase.downloading) ...[
+          const SizedBox(height: 16),
+          const _LiveAsrSection(),
+        ],
       ],
     );
   }
@@ -779,12 +784,6 @@ final class _Actions extends StatelessWidget {
           const SizedBox(height: 12),
           _ActionRow(leading: leading, trailing: trailing),
         ],
-        // 已装档位但缺实时字幕模型（老安装）：提示 + 单独补全按钮
-        //（install 会跳过已就绪文件，只下载缺的部分）。
-        if (state.liveAsrMissing && state.phase != SetupPhase.downloading) ...[
-          const SizedBox(height: 16),
-          _LiveAsrRow(state: state, controller: controller),
-        ],
         if (state.error != null) ...[
           const SizedBox(height: 12),
           Text(
@@ -850,66 +849,206 @@ final class _ActionRow extends StatelessWidget {
 }
 
 /// 实时字幕模型补全行：档位已装但流式识别模型缺文件时提示（体积 + 下载按钮）。
-final class _LiveAsrRow extends StatelessWidget {
-  const _LiveAsrRow({required this.state, required this.controller});
-
-  final ModelSetupState state;
-  final ModelSetupController controller;
+/// 实时字幕模型小节：目录里逐型号一行（体积 / 状态 / 动作），不随档位内置。
+final class _LiveAsrSection extends ConsumerWidget {
+  const _LiveAsrSection();
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    final live = ref.watch(liveAsrSetupProvider);
+    final controller = ref.read(liveAsrSetupProvider.notifier);
     final l10n = AppLocalizations.of(context)!;
     final scheme = Theme.of(context).colorScheme;
     final textTheme = Theme.of(context).textTheme;
     final dark = Theme.of(context).brightness == Brightness.dark;
     final jade = dark ? EchoColors.jade : EchoColors.jadeDeep;
-    final selected = state.selected;
-    final bytes = selected == null ? null : state.infoOf(selected)?.liveAsrBytes;
     return Container(
-      key: const Key('live-asr-row'),
+      key: const Key('live-asr-section'),
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
         color: scheme.surfaceContainerHigh,
         borderRadius: BorderRadius.circular(16),
         border: Border.all(color: scheme.outlineVariant),
       ),
-      child: Row(
+      child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Icon(LucideIcons.captions, size: 20, color: jade),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  l10n.liveAsrMissingTitle,
+          Row(
+            children: [
+              Icon(LucideIcons.captions, size: 20, color: jade),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Text(
+                  l10n.liveAsrSectionTitle,
                   style: textTheme.titleSmall?.copyWith(
                     color: scheme.onSurface,
                     fontWeight: FontWeight.w600,
                   ),
                 ),
-                const SizedBox(height: 4),
-                Text(
-                  l10n.liveAsrMissingBody(bytes == null ? '' : formatBytes(bytes)),
-                  style: textTheme.bodySmall?.copyWith(
-                    color: scheme.onSurfaceVariant,
-                    fontSize: 12,
-                    height: 1.5,
-                  ),
-                ),
-                const SizedBox(height: 10),
-                OutlinedButton.icon(
-                  key: const Key('live-asr-install'),
-                  onPressed: state.canStart ? controller.start : null,
-                  icon: const Icon(LucideIcons.download, size: 18),
-                  label: Text(l10n.liveAsrInstall),
-                ),
-              ],
+              ),
+            ],
+          ),
+          const SizedBox(height: 4),
+          Text(
+            l10n.liveAsrSectionBody,
+            style: textTheme.bodySmall?.copyWith(
+              color: scheme.onSurfaceVariant,
+              fontSize: 12,
+              height: 1.5,
             ),
           ),
+          const SizedBox(height: 12),
+          for (final option in live.options)
+            _LiveAsrOptionRow(option: option, live: live, controller: controller),
+          if (live.error != null) ...[
+            const SizedBox(height: 8),
+            Text(
+              live.error!,
+              style: textTheme.bodySmall?.copyWith(color: scheme.error, fontSize: 12),
+            ),
+          ],
         ],
       ),
     );
   }
+}
+
+/// 目录里一个型号行：左名称与说明，右状态与动作（SplitRow 左右分置）。
+final class _LiveAsrOptionRow extends ConsumerWidget {
+  const _LiveAsrOptionRow({required this.option, required this.live, required this.controller});
+
+  final LiveAsrOptionInfo option;
+  final LiveAsrSetupState live;
+  final LiveAsrSetupController controller;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final l10n = AppLocalizations.of(context)!;
+    final scheme = Theme.of(context).colorScheme;
+    final textTheme = Theme.of(context).textTheme;
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    final jade = dark ? EchoColors.jade : EchoColors.jadeDeep;
+    final installing = live.downloadingId == option.id;
+    final selected = live.selectedId == option.id && !installing;
+    final installed = live.installedIds.contains(option.id);
+    final progress = installing ? live.progress : null;
+
+    final Widget action;
+    if (installing) {
+      action = IconButton(
+        key: Key('live-asr-pause-${option.id}'),
+        tooltip: l10n.pauseDownload,
+        onPressed: controller.pause,
+        icon: const Icon(LucideIcons.pause, size: 18),
+      );
+    } else if (selected) {
+      action = Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(
+            l10n.liveAsrInUse,
+            style: textTheme.labelMedium?.copyWith(color: jade, fontWeight: FontWeight.w600),
+          ),
+          IconButton(
+            key: Key('live-asr-delete-${option.id}'),
+            tooltip: l10n.liveAsrDelete,
+            onPressed: () => controller.remove(option.id),
+            icon: const Icon(LucideIcons.trash2, size: 16),
+            color: scheme.onSurfaceVariant,
+          ),
+        ],
+      );
+    } else if (installed) {
+      action = Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          OutlinedButton(
+            key: Key('live-asr-select-${option.id}'),
+            onPressed: () => controller.select(option.id),
+            child: Text(l10n.liveAsrSetUse),
+          ),
+          IconButton(
+            key: Key('live-asr-delete-${option.id}'),
+            tooltip: l10n.liveAsrDelete,
+            onPressed: () => controller.remove(option.id),
+            icon: const Icon(LucideIcons.trash2, size: 16),
+            color: scheme.onSurfaceVariant,
+          ),
+        ],
+      );
+    } else {
+      action = OutlinedButton.icon(
+        key: Key('live-asr-install-${option.id}'),
+        onPressed: live.downloadingId == null ? () => controller.install(option.id) : null,
+        icon: const Icon(LucideIcons.download, size: 18),
+        label: Text(l10n.liveAsrDownload(formatBytes(option.downloadBytes))),
+      );
+    }
+
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 6),
+      child: SplitRow(
+        leading: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              _optionName(option.id, l10n),
+              style: textTheme.bodyMedium?.copyWith(
+                color: scheme.onSurface,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+            Text(
+              _optionDesc(option.id, l10n),
+              style: textTheme.bodySmall?.copyWith(
+                color: scheme.onSurfaceVariant,
+                fontSize: 12,
+                height: 1.4,
+              ),
+            ),
+            if (progress != null) ...[
+              const SizedBox(height: 6),
+              SizedBox(
+                width: 220,
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(4),
+                  child: LinearProgressIndicator(
+                    value: progress.fraction.clamp(0.0, 1.0),
+                    minHeight: 4,
+                    color: jade,
+                    backgroundColor: scheme.surfaceContainerHighest,
+                  ),
+                ),
+              ),
+              const SizedBox(height: 4),
+              Text(
+                '${(progress.fraction * 100).toStringAsFixed(0)}% · '
+                '${formatBytes(progress.receivedBytes)} / ${formatBytes(progress.totalBytes)}',
+                style: textTheme.bodySmall?.copyWith(
+                  color: scheme.onSurfaceVariant,
+                  fontSize: 11,
+                  fontFeatures: const [FontFeature.tabularFigures()],
+                ),
+              ),
+            ],
+          ],
+        ),
+        trailing: action,
+      ),
+    );
+  }
+
+  String _optionName(String id, AppLocalizations l10n) => switch (id) {
+    'zipformer-xlarge' => l10n.liveAsrOptZipformerXlargeName,
+    'zipformer-large' => l10n.liveAsrOptZipformerLargeName,
+    'paraformer' => l10n.liveAsrOptParaformerName,
+    _ => id,
+  };
+
+  String _optionDesc(String id, AppLocalizations l10n) => switch (id) {
+    'zipformer-xlarge' => l10n.liveAsrOptZipformerXlargeDesc,
+    'zipformer-large' => l10n.liveAsrOptZipformerLargeDesc,
+    'paraformer' => l10n.liveAsrOptParaformerDesc,
+    _ => '',
+  };
 }

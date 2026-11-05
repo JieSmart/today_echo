@@ -29,7 +29,7 @@ final class DesktopRecorderController implements RecorderController {
     this.stallTickInterval = const Duration(seconds: 1),
   });
 
-  final RecordingEngine Function() _engineFactory;
+  final Future<RecordingEngine> Function() _engineFactory;
   final void Function(Object error, StackTrace stackTrace)? _onError;
 
   /// 判定音源停滞的无帧时长（正常帧流下电平事件约 10 Hz，余量充足）。
@@ -126,7 +126,7 @@ final class DesktopRecorderController implements RecorderController {
     }
     final RecordingEngine engine;
     try {
-      engine = _engineFactory();
+      engine = await _engineFactory();
     } catch (error, stackTrace) {
       _onError?.call(error, stackTrace);
       _current = RecorderStatus(phase: RecorderPhase.paused, pauseReason: '无法装配录音引擎：$error');

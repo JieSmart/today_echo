@@ -97,6 +97,9 @@ abstract final class ConfigKeys {
   /// 已安装的模型档位，值为 `low` / `medium` / `high`。
   static const modelTier = 'model.tier';
 
+  /// 选用的实时字幕型号 id（模型目录键，见 LiveAsrOptionInfo）；未选择时无此键。
+  static const liveAsrModel = 'model.live_asr';
+
   /// 上次退出时是否在监听，值为 `'true'` / `'false'`。
   static const listening = 'state.listening';
 

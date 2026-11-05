@@ -96,12 +96,8 @@ final class SherpaModelManager implements ModelManager {
     return any;
   }
 
-  /// 清单中的实时字幕模型文件（三档共用同一组路径，取并集）。
-  Set<ModelFile> get _liveAsrFiles => {
-    for (final list in _tierFiles.values)
-      for (final f in list)
-        if (f.kind == SpeechModelKind.liveAsr) f,
-  };
+  /// 实时字幕选用标记的回退文件（未注入 ConfigStore 时用）。
+  File get _liveAsrMarker => File(p.join(modelsRoot, 'live_asr.txt'));
 
   @override
   Future<ModelTier?> installedTier() async {
@@ -126,11 +122,117 @@ final class SherpaModelManager implements ModelManager {
   Future<bool> isReady() async => await installedTier() != null;
 
   @override
+  List<LiveAsrOptionInfo> liveAsrCatalog() => [
+    for (final o in kLiveAsrOptions) LiveAsrOptionInfo(id: o.id, downloadBytes: o.downloadBytes),
+  ];
+
+  @override
+  Future<String?> liveAsrSelected() async {
+    final config = this.config;
+    final recorded = config != null
+        ? await config.read(ConfigKeys.liveAsrModel)
+        : (_liveAsrMarker.existsSync() ? _liveAsrMarker.readAsStringSync().trim() : null);
+    final id = recorded?.trim();
+    if (id == null || id.isEmpty) return null;
+    // 目录里不存在的 id（版本变化 / 配置残留）按未选择处理。
+    return liveAsrOptionById(id) == null ? null : id;
+  }
+
+  Future<void> _writeLiveAsrSelection(String optionId) async {
+    final config = this.config;
+    if (config != null) {
+      await config.write(ConfigKeys.liveAsrModel, optionId);
+      if (_liveAsrMarker.existsSync()) _liveAsrMarker.deleteSync();
+      return;
+    }
+    _liveAsrMarker.writeAsStringSync(optionId);
+  }
+
+  Future<void> _clearLiveAsrSelection(String optionId) async {
+    final config = this.config;
+    if (config != null) {
+      final recorded = await config.read(ConfigKeys.liveAsrModel);
+      if (recorded != null && recorded.trim() == optionId) {
+        await config.write(ConfigKeys.liveAsrModel, null);
+      }
+      return;
+    }
+    if (_liveAsrMarker.existsSync() && _liveAsrMarker.readAsStringSync().trim() == optionId) {
+      _liveAsrMarker.deleteSync();
+    }
+  }
+
+  @override
+  Future<bool> liveAsrInstalled(String optionId) async {
+    final option = liveAsrOptionById(optionId);
+    if (option == null) return false;
+    return option.files.every(_isDone);
+  }
+
+  @override
   Future<bool> liveAsrReady() async {
-    final files = _liveAsrFiles;
-    // 注入的清单（测试）不含实时字幕模型时视为就绪，避免界面误报待补全。
-    if (files.isEmpty) return true;
-    return files.every(_isDone);
+    final id = await liveAsrSelected();
+    if (id == null) return false;
+    return liveAsrInstalled(id);
+  }
+
+  @override
+  List<FileProgress> manifestForLiveAsr(String optionId) {
+    final option = liveAsrOptionById(optionId);
+    if (option == null) return const [];
+    return List.unmodifiable([
+      for (final f in option.files)
+        FileProgress(
+          kind: f.kind,
+          name: f.name,
+          totalBytes: f.bytes,
+          receivedBytes: _isDone(f) ? f.bytes : _partBytes(f),
+          state: _isDone(f) ? FileState.done : FileState.waiting,
+        ),
+    ]);
+  }
+
+  @override
+  Stream<ModelDownloadSnapshot> installLiveAsr(String optionId, {DownloadSource? source}) async* {
+    final option = liveAsrOptionById(optionId);
+    if (option == null) {
+      throw SpeechModelException('未知的实时字幕型号：$optionId');
+    }
+    _pauseRequested = false;
+    final files = option.files;
+    final chosen = source ?? (await _probeAll()).firstOrNull?.source ?? DownloadSource.github;
+    echoLog(_logTag, '开始安装实时字幕模型 $optionId（${files.length} 个文件，来源 ${chosen.name}）');
+    final state = manifestForLiveAsr(optionId).toList();
+    final speed = _SpeedMeter(_speedWindow);
+    final snapshotTier = await installedTier() ?? ModelTier.medium;
+    ModelDownloadSnapshot snap(DownloadSource s) => ModelDownloadSnapshot(
+      // 快照的 tier 对实时字幕安装无意义，只保证进度展示可复用。
+      tier: snapshotTier,
+      source: s,
+      files: List.unmodifiable(state),
+      bytesPerSecond: speed.rate,
+    );
+
+    yield snap(chosen);
+    yield* _downloadAll(files: files, state: state, snap: snap, chosen: chosen, speed: speed);
+    await _writeLiveAsrSelection(optionId);
+    echoLog(_logTag, '实时字幕模型 $optionId 安装完成（共 ${files.length} 个文件），已设为选用');
+    speed.reset();
+    yield snap(chosen);
+  }
+
+  @override
+  Future<void> removeLiveAsr(String optionId) async {
+    final option = liveAsrOptionById(optionId);
+    if (option == null) return;
+    for (final f in option.files) {
+      for (final path in [_abs(f), '${_abs(f)}.part']) {
+        final file = File(path);
+        if (file.existsSync()) file.deleteSync();
+      }
+    }
+    await _clearLiveAsrSelection(optionId);
+    _pruneEmptyDirs(Directory(modelsRoot));
   }
 
   @override
@@ -141,10 +243,6 @@ final class SherpaModelManager implements ModelManager {
         downloadBytes: _sum(_files(t)),
         diskBytes: _sum(_files(t)),
         supportsGlossary: t == ModelTier.high,
-        liveAsrBytes: _sum([
-          for (final f in _files(t))
-            if (f.kind == SpeechModelKind.liveAsr) f,
-        ]),
       ),
   ];
 
@@ -260,10 +358,26 @@ final class SherpaModelManager implements ModelManager {
     );
 
     yield snap(chosen);
+    yield* _downloadAll(files: files, state: state, snap: snap, chosen: chosen, speed: speed);
+    await _writeTier(tier);
+    await _removeOthers(tier);
+    echoLog(_logTag, '模型安装完成（${tier.name} 档，共 ${files.length} 个文件）');
+    speed.reset();
+    yield snap(chosen);
+  }
+
+  /// 逐文件下载循环：档位安装与实时字幕安装共用。已完成（大小相符）的文件
+  /// 跳过；当前来源失败换另一来源重试一次；全部来源失败抛出最后一个错误。
+  Stream<ModelDownloadSnapshot> _downloadAll({
+    required List<ModelFile> files,
+    required List<FileProgress> state,
+    required ModelDownloadSnapshot Function(DownloadSource) snap,
+    required DownloadSource chosen,
+    required _SpeedMeter speed,
+  }) async* {
     for (var i = 0; i < files.length; i++) {
       final f = files[i];
       if (state[i].state == FileState.done) continue;
-      // 当前来源失败时换另一个来源重试一次。
       final order = [chosen, ...DownloadSource.values.where((s) => s != chosen)];
       Object? lastError;
       for (final s in order) {
@@ -300,11 +414,6 @@ final class SherpaModelManager implements ModelManager {
         throw lastError;
       }
     }
-    await _writeTier(tier);
-    await _removeOthers(tier);
-    echoLog(_logTag, '模型安装完成（${tier.name} 档，共 ${files.length} 个文件）');
-    speed.reset();
-    yield snap(chosen);
   }
 
   bool _isDone(ModelFile f) {

@@ -133,9 +133,6 @@ final class MemoryRecordings implements RecordingRepository {
   Future<List<Recording>> all() async => const [];
 
   @override
-  Future<Set<DateTime>> recordedDaysOfMonth(int year, int month) async => const {};
-
-  @override
   Future<List<Recording>> byTriage(Set<TriageStatus> statuses) async => const [];
 
   @override
@@ -193,7 +190,7 @@ void main() {
   late FakeDiskSpace disk;
   late int factoryCalls;
 
-  RecordingEngine engineFactory() {
+  Future<RecordingEngine> engineFactory() async {
     factoryCalls++;
     return RecordingEngine(
       recorder: AutoRecorder(
@@ -269,7 +266,7 @@ void main() {
   test('引擎装配失败：进入 paused 并给出原因，不崩溃', () async {
     await withClock(Clock.fixed(DateTime(2026, 10, 12, 9)), () async {
       final errors = <Object>[];
-      RecordingEngine throwingFactory() {
+      Future<RecordingEngine> throwingFactory() async {
         factoryCalls++;
         throw StateError('VAD 模型文件缺失');
       }
@@ -290,7 +287,7 @@ void main() {
 
   test('引擎装配失败后 stopListening 仍可正常停止', () async {
     await withClock(Clock.fixed(DateTime(2026, 10, 12, 9)), () async {
-      RecordingEngine throwingFactory() {
+      Future<RecordingEngine> throwingFactory() async {
         throw StateError('boom');
       }
 
@@ -305,7 +302,7 @@ void main() {
   test('实时转写行经控制器转发；释放引擎时转写器随之释放并清屏', () async {
     await withClock(Clock.fixed(DateTime(2026, 10, 12, 9)), () async {
       final live = FakeLive();
-      RecordingEngine liveEngineFactory() {
+      Future<RecordingEngine> liveEngineFactory() async {
         factoryCalls++;
         return RecordingEngine(
           recorder: AutoRecorder(
@@ -357,7 +354,7 @@ void main() {
   test('音源断流：监听中超过阈值无帧 → 重建引擎并保持监听', () async {
     await withClock(Clock.fixed(DateTime(2026, 10, 12, 9)), () async {
       final sources = <PumpFrameSource>[];
-      RecordingEngine factory() {
+      Future<RecordingEngine> factory() async {
         factoryCalls++;
         final source = PumpFrameSource();
         sources.add(source);
@@ -399,7 +396,7 @@ void main() {
     await withClock(Clock.fixed(DateTime(2026, 10, 12, 9)), () async {
       final sources = <PumpFrameSource>[];
       final writer = RecordingWriter();
-      RecordingEngine factory() {
+      Future<RecordingEngine> factory() async {
         factoryCalls++;
         final source = PumpFrameSource();
         sources.add(source);
@@ -457,7 +454,7 @@ void main() {
 
   test('音频源启动失败暂停：看门狗按退避自动重试', () async {
     await withClock(Clock.fixed(DateTime(2026, 10, 12, 9)), () async {
-      RecordingEngine throwingSourceFactory() {
+      Future<RecordingEngine> throwingSourceFactory() async {
         factoryCalls++;
         final source = ThrowingStartSource();
         return RecordingEngine(
@@ -494,7 +491,7 @@ void main() {
   test('帧恢复后退避归零：再次断流仍按基础阈值重建', () async {
     await withClock(Clock.fixed(DateTime(2026, 10, 12, 9)), () async {
       final sources = <PumpFrameSource>[];
-      RecordingEngine factory() {
+      Future<RecordingEngine> factory() async {
         factoryCalls++;
         final source = PumpFrameSource();
         sources.add(source);

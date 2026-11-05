@@ -30,8 +30,29 @@ abstract interface class ModelManager {
   /// 是否已有可用的档位。
   Future<bool> isReady();
 
-  /// 实时字幕模型（流式识别，三档共用）是否已就绪；未就绪时录制没有实时字幕。
+  /// 实时字幕模型目录（可选型号与体积，不联网，来自内置清单）。
+  List<LiveAsrOptionInfo> liveAsrCatalog();
+
+  /// 当前选用的实时字幕型号 id；未选择时 null（录制没有实时字幕）。
+  Future<String?> liveAsrSelected();
+
+  /// 某个实时字幕型号是否已完整下载。
+  Future<bool> liveAsrInstalled(String optionId);
+
+  /// 选中的实时字幕型号是否已就绪；未就绪时录制没有实时字幕。
   Future<bool> liveAsrReady();
+
+  /// 选用的实时字幕型号将下载的文件清单（不联网，按磁盘现状标注）。
+  List<FileProgress> manifestForLiveAsr(String optionId);
+
+  /// 下载实时字幕型号 [optionId]，完成后自动设为选用。
+  ///
+  /// 快照的 [ModelDownloadSnapshot.tier] 无意义（填当前安装档位或缺省档），
+  /// 进度展示用 files/fraction/bytesPerSecond。
+  Stream<ModelDownloadSnapshot> installLiveAsr(String optionId, {DownloadSource? source});
+
+  /// 删除已下载的实时字幕型号；若它是当前选用，一并清除选用标记。
+  Future<void> removeLiveAsr(String optionId);
 
   /// 各档的下载与占用体积（不联网，来自内置清单）。
   List<ModelTierInfo> tiers();

@@ -24,6 +24,7 @@ final class AndroidRecorderConfig {
     this.liveAsrModelRoot,
     this.liveAsrSource = 'local',
     this.asrBaseUrl,
+    this.liveAsrOptionId,
     required this.silenceTimeoutMinutes,
     required this.minFreeBytes,
   });
@@ -31,8 +32,8 @@ final class AndroidRecorderConfig {
   final String dataRoot;
   final String vadModelPath;
 
-  /// 实时字幕模型根目录（模型在其中的 asr/streaming-zipformer/ 下）；本地档
-  /// 且文件不齐全时服务侧引擎不装实时转写器（远程档不看这里）。
+  /// 实时字幕模型根目录；本地档下选用型号文件不齐全时服务侧引擎不装实时
+  /// 转写器（远程档不看这里）。
   final String? liveAsrModelRoot;
 
   /// 实时字幕识别来源（'local' | 'remote'）与远程服务根地址，见
@@ -40,6 +41,8 @@ final class AndroidRecorderConfig {
   final String liveAsrSource;
   final String? asrBaseUrl;
 
+  /// 选用的实时字幕型号 id（见 echo_speech 的 kLiveAsrOptions）。
+  final String? liveAsrOptionId;
   final int silenceTimeoutMinutes;
   final int minFreeBytes;
 
@@ -50,6 +53,7 @@ final class AndroidRecorderConfig {
     'liveAsrModelRoot': liveAsrModelRoot,
     'liveAsrSource': liveAsrSource,
     'asrBaseUrl': asrBaseUrl,
+    'liveAsrOptionId': liveAsrOptionId,
     'silenceTimeoutMinutes': silenceTimeoutMinutes,
     'minFreeBytes': minFreeBytes,
   };
@@ -59,7 +63,7 @@ final class AndroidRecorderConfig {
 final class AndroidForegroundRecorderProxy implements RecorderController {
   AndroidForegroundRecorderProxy({required this._configProvider});
 
-  final AndroidRecorderConfig Function() _configProvider;
+  final Future<AndroidRecorderConfig> Function() _configProvider;
 
   final _statusController = StreamController<RecorderStatus>.broadcast();
   final _levelController = StreamController<double>.broadcast();
@@ -160,7 +164,12 @@ final class AndroidForegroundRecorderProxy implements RecorderController {
     if (!_listenRequested) {
       return;
     }
-    _sendData(_configProvider().buildCommand('reinit'));
+    unawaited(_sendConfig('reinit'));
+  }
+
+  /// 组装配置并发送；配置组装可能要读 SQLite（实时字幕选用型号）。
+  Future<void> _sendConfig(String cmd) async {
+    _sendData((await _configProvider()).buildCommand(cmd));
   }
 
   Future<void> _ensureService() async {
@@ -187,7 +196,7 @@ final class AndroidForegroundRecorderProxy implements RecorderController {
   }
 
   void _sendStart() {
-    _sendData(_configProvider().buildCommand('startListening'));
+    unawaited(_sendConfig('startListening'));
   }
 
   void _sendData(Object data) {

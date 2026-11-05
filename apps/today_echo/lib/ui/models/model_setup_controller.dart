@@ -40,7 +40,6 @@ final class ModelSetupState {
     this.snapshot,
     this.manifest,
     this.error,
-    this.liveAsrMissing = false,
   });
 
   static const initial = ModelSetupState(phase: SetupPhase.checking, tiers: []);
@@ -61,9 +60,6 @@ final class ModelSetupState {
 
   final String? error;
 
-  /// 已装档位缺实时字幕模型（老安装未补全）：模型页提示单独补全。
-  final bool liveAsrMissing;
-
   ModelTier? get installed => report?.installed;
 
   ModelTierInfo? infoOf(ModelTier tier) {
@@ -74,21 +70,18 @@ final class ModelSetupState {
   }
 
   /// 选中档位的磁盘检查结论。
-  ///
-  /// 补全实时字幕（selected == installed）时只按缺的那部分体积检查。
   CheckLevel? get diskLevel {
     final r = report;
     final s = selected;
     final info = s == null ? null : infoOf(s);
     if (r == null || info == null) return null;
-    final need = s == installed && liveAsrMissing ? info.liveAsrBytes : info.downloadBytes;
-    return r.diskFor(need);
+    return r.diskFor(info.downloadBytes);
   }
 
-  /// 是否可以开始下载选中的档位（含：已装档位缺实时字幕时的补全）。
+  /// 是否可以开始下载选中的档位。
   bool get canStart =>
       selected != null &&
-      (selected != installed || liveAsrMissing) &&
+      selected != installed &&
       report?.network != CheckLevel.blocked &&
       diskLevel != CheckLevel.blocked &&
       (phase == SetupPhase.ready ||
@@ -104,7 +97,6 @@ final class ModelSetupState {
     ModelDownloadSnapshot? snapshot,
     List<FileProgress>? manifest,
     String? error,
-    bool? liveAsrMissing,
     bool clearError = false,
     bool clearSnapshot = false,
     bool clearManifest = false,
@@ -116,7 +108,6 @@ final class ModelSetupState {
     snapshot: clearSnapshot ? null : (snapshot ?? this.snapshot),
     manifest: clearManifest ? null : (manifest ?? this.manifest),
     error: clearError ? null : (error ?? this.error),
-    liveAsrMissing: liveAsrMissing ?? this.liveAsrMissing,
   );
 }
 
@@ -147,16 +138,12 @@ final class ModelSetupController extends Notifier<ModelSetupState> {
     state = state.copyWith(phase: SetupPhase.checking, clearError: true);
     try {
       final report = await _manager.checkEnvironment();
-      final liveAsrMissing = report.installed != null && !await _manager.liveAsrReady();
       final selected = state.selected ?? report.installed ?? report.recommended;
-      // 注意：已装档位缺实时字幕时 phase 仍为 done（档位本体完整），补全入口
-      // 由模型页的实时字幕行单独承担，不走主下载按钮。
       state = state.copyWith(
         phase: report.installed == selected ? SetupPhase.done : SetupPhase.ready,
         report: report,
         selected: selected,
         manifest: _manifestOf(selected),
-        liveAsrMissing: liveAsrMissing,
       );
     } catch (e) {
       state = state.copyWith(phase: SetupPhase.failed, error: '环境检查失败：$e');
@@ -191,7 +178,6 @@ final class ModelSetupController extends Notifier<ModelSetupState> {
           onDone: () async {
             if (state.phase != SetupPhase.downloading) return;
             final installed = await _manager.installedTier();
-            final liveAsrMissing = installed != null && !await _manager.liveAsrReady();
             final report = state.report;
             final selected = state.selected;
             state = state.copyWith(
@@ -210,7 +196,6 @@ final class ModelSetupController extends Notifier<ModelSetupState> {
               // 全部 done 时界面会隐藏整节。
               manifest: _manifestOf(selected),
               clearManifest: selected == null,
-              liveAsrMissing: liveAsrMissing,
             );
             ref.invalidate(modelReadyProvider);
             ref.invalidate(liveAsrReadyProvider);
@@ -227,4 +212,153 @@ final class ModelSetupController extends Notifier<ModelSetupState> {
 
 final modelSetupProvider = NotifierProvider<ModelSetupController, ModelSetupState>(
   ModelSetupController.new,
+);
+
+/// 实时字幕模型的目录状态与下载/选用操作（与档位安装互相独立）。
+final class LiveAsrSetupState {
+  const LiveAsrSetupState({
+    required this.options,
+    this.selectedId,
+    this.installedIds = const {},
+    this.downloadingId,
+    this.progress,
+    this.error,
+  });
+
+  static const initial = LiveAsrSetupState(options: []);
+
+  /// 目录（型号 id + 体积）。
+  final List<LiveAsrOptionInfo> options;
+
+  /// 当前选用的型号；未选择时为 null（录制没有实时字幕）。
+  final String? selectedId;
+
+  /// 已完整下载的型号。
+  final Set<String> installedIds;
+
+  /// 正在下载的型号（同一时刻只允许一个）。
+  final String? downloadingId;
+
+  /// 下载进度快照（[downloadingId] 的）。
+  final ModelDownloadSnapshot? progress;
+
+  final String? error;
+
+  LiveAsrSetupState copyWith({
+    List<LiveAsrOptionInfo>? options,
+    String? selectedId,
+    bool clearSelectedId = false,
+    Set<String>? installedIds,
+    String? downloadingId,
+    bool clearDownloadingId = false,
+    ModelDownloadSnapshot? progress,
+    bool clearProgress = false,
+    String? error,
+    bool clearError = false,
+  }) => LiveAsrSetupState(
+    options: options ?? this.options,
+    selectedId: clearSelectedId ? null : (selectedId ?? this.selectedId),
+    installedIds: installedIds ?? this.installedIds,
+    downloadingId: clearDownloadingId ? null : (downloadingId ?? this.downloadingId),
+    progress: clearProgress ? null : (progress ?? this.progress),
+    error: clearError ? null : (error ?? this.error),
+  );
+}
+
+final class LiveAsrSetupController extends Notifier<LiveAsrSetupState> {
+  StreamSubscription<ModelDownloadSnapshot>? _sub;
+  var _disposed = false;
+
+  ModelManager get _manager => ref.read(modelManagerProvider);
+
+  @override
+  LiveAsrSetupState build() {
+    _disposed = false;
+    ref.onDispose(() {
+      _disposed = true;
+      unawaited(_sub?.cancel());
+    });
+    unawaited(Future.microtask(refresh));
+    return LiveAsrSetupState.initial.copyWith(
+      options: ref.read(modelManagerProvider).liveAsrCatalog(),
+    );
+  }
+
+  /// 重读选用与安装状态（下载完成 / 删除后调用）。
+  Future<void> refresh() async {
+    final selected = await _manager.liveAsrSelected();
+    final installed = <String>{
+      for (final o in state.options)
+        if (await _manager.liveAsrInstalled(o.id)) o.id,
+    };
+    if (_disposed) {
+      return;
+    }
+    state = state.copyWith(
+      selectedId: selected,
+      clearSelectedId: selected == null,
+      installedIds: installed,
+    );
+  }
+
+  /// 下载 [optionId]，完成后自动设为选用；进行中重复点击是空操作。
+  void install(String optionId) {
+    if (state.downloadingId != null || (state.installedIds.contains(optionId))) {
+      return;
+    }
+    unawaited(_sub?.cancel());
+    state = state.copyWith(downloadingId: optionId, error: null, progress: null, clearError: true);
+    _sub = _manager
+        .installLiveAsr(optionId)
+        .listen(
+          (snap) => state = state.copyWith(progress: snap),
+          onError: (Object e) {
+            state = e is ModelDownloadPaused
+                ? state.copyWith(clearDownloadingId: true, clearProgress: true)
+                : state.copyWith(
+                    clearDownloadingId: true,
+                    clearProgress: true,
+                    error: e.toString(),
+                  );
+          },
+          onDone: () async {
+            await refresh();
+            state = state.copyWith(
+              clearDownloadingId: true,
+              clearProgress: true,
+              selectedId: optionId,
+            );
+            ref.invalidate(liveAsrReadyProvider);
+          },
+          cancelOnError: true,
+        );
+  }
+
+  /// 把已安装的 [optionId] 设为选用；重开监听后生效。
+  Future<void> select(String optionId) async {
+    if (!state.installedIds.contains(optionId)) return;
+    // 复用 manager 的写入路径：install 幂等跳过已完成文件后只写选用标记。
+    await for (final _ in _manager.installLiveAsr(optionId)) {}
+    await refresh();
+    state = state.copyWith(selectedId: optionId);
+    ref.invalidate(liveAsrReadyProvider);
+  }
+
+  /// 删除已下载的 [optionId]；若它是选用型号，选用一并清除。
+  Future<void> remove(String optionId) async {
+    if (state.downloadingId != null) return;
+    await _manager.removeLiveAsr(optionId);
+    await refresh();
+    ref.invalidate(liveAsrReadyProvider);
+  }
+
+  /// 暂停当前下载（已下载部分保留，续传接着下）。
+  void pause() {
+    if (state.downloadingId == null) return;
+    _manager.pause();
+  }
+}
+
+final liveAsrSetupProvider = NotifierProvider<LiveAsrSetupController, LiveAsrSetupState>(
+  LiveAsrSetupController.new,
 );

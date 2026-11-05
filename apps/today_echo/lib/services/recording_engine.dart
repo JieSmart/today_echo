@@ -47,9 +47,9 @@ final class RecordingEngine {
 /// - [silenceTimeoutMinutes] 覆盖连续无人声结束片段的时长；
 /// - [recordings] 为片段仓储（Android 服务 isolate 内传空实现，由主 isolate
 ///   对账补录，见 startup_repair.dart）；
-/// - [liveAsrModelRoot] 为实时字幕模型（streaming-zipformer）所在目录；
-///   本地档（[liveAsrSource] == 'local'）下四个文件齐全才装配实时转写器，
-///   否则录制没有实时字幕（不阻塞录音）；
+/// - [liveAsrModelRoot] 为模型根目录；本地档（[liveAsrSource] == 'local'）下
+///   [liveAsrOptionId] 选用的实时字幕型号（见 echo_speech 的 kLiveAsrOptions）
+///   文件齐全才装配实时转写器，否则录制没有实时字幕（不阻塞录音）；
 /// - [liveAsrSource] 为实时字幕识别来源：'local'（默认，本机模型）或
 ///   'remote'（经 WebSocket 流式推送到 [asrBaseUrl] 的自部署服务，本地实时
 ///   模型缺失与否不再影响实时字幕）；remote 且 [asrBaseUrl] 为空时回落本机档；
@@ -64,6 +64,7 @@ RecordingEngine buildRecordingEngine({
   String? liveAsrModelRoot,
   String liveAsrSource = 'local',
   String? asrBaseUrl,
+  String? liveAsrOptionId,
   AudioFrameSource? sourceOverride,
   void Function(Object error, StackTrace stackTrace)? onError,
 }) {
@@ -73,6 +74,7 @@ RecordingEngine buildRecordingEngine({
     liveAsrSource: liveAsrSource,
     asrBaseUrl: asrBaseUrl,
     liveAsrModelRoot: liveAsrModelRoot,
+    liveAsrOptionId: liveAsrOptionId,
     onError: onError,
   );
   final recorder = AutoRecorder(
@@ -93,11 +95,12 @@ RecordingEngine buildRecordingEngine({
 }
 
 /// 按实时字幕来源装配转写器：remote 档走流式 WebSocket（不依赖本地模型），
-/// local 档（及 remote 配置缺失时的回落）沿用本机模型检查。
+/// local 档（及 remote 配置缺失时的回落）按选用的实时字幕型号检查本地文件。
 LiveTranscriber? _liveTranscriberOf({
   required String liveAsrSource,
   required String? asrBaseUrl,
   required String? liveAsrModelRoot,
+  required String? liveAsrOptionId,
   required void Function(Object error, StackTrace stackTrace)? onError,
 }) {
   final remoteUrl = asrBaseUrl?.trim() ?? '';
@@ -116,28 +119,31 @@ LiveTranscriber? _liveTranscriberOf({
   if (liveAsrSource == 'remote') {
     echoLog('语音', '实时字幕为远程档但未配置服务地址，回落本机模型');
   }
-  return _liveTranscriberIfReady(liveAsrModelRoot, onError);
+  return _liveTranscriberIfReady(liveAsrModelRoot, liveAsrOptionId, onError);
 }
 
-/// 实时字幕模型四个文件齐全时返回转写器，否则返回 null。
+/// 选用的实时字幕型号文件齐全时按型号构造转写器，否则返回 null。
 LiveTranscriber? _liveTranscriberIfReady(
   String? modelRoot,
+  String? optionId,
   void Function(Object error, StackTrace stackTrace)? onError,
 ) {
-  if (modelRoot == null) {
+  if (modelRoot == null || optionId == null) {
     return null;
   }
-  final paths = SpeechModelPaths(modelRoot, ModelTier.medium);
-  if (!paths.liveAsrPresent) {
-    echoLog('语音', '实时字幕模型未齐全，本次装配为纯录制');
+  final option = liveAsrOptionById(optionId);
+  if (option == null) {
+    echoLog('语音', '实时字幕型号未知（$optionId），本次装配为纯录制');
+    return null;
+  }
+  if (!liveAsrFilesPresent(modelRoot, option)) {
+    echoLog('语音', '实时字幕模型（${option.id}）未齐全，本次装配为纯录制');
     return null;
   }
   try {
-    return SherpaLiveTranscriber(
-      encoderPath: p.join(paths.liveAsrDir, 'encoder-epoch-99-avg-1.int8.onnx'),
-      decoderPath: p.join(paths.liveAsrDir, 'decoder-epoch-99-avg-1.int8.onnx'),
-      joinerPath: p.join(paths.liveAsrDir, 'joiner-epoch-99-avg-1.int8.onnx'),
-      tokensPath: p.join(paths.liveAsrDir, 'tokens.txt'),
+    return SherpaLiveTranscriber.forOption(
+      option: option,
+      dir: p.join(modelRoot, p.dirname(option.files.first.path)),
     );
   } catch (error, stackTrace) {
     // 模型文件存在但加载失败（损坏 / 版本不符）：降级为纯录制，不让录音不可用。

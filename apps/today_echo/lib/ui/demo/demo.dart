@@ -5,6 +5,7 @@ library;
 import 'dart:async';
 
 import 'package:echo_core/echo_core.dart';
+import 'package:echo_speech/echo_speech.dart' show kLiveAsrOptions, liveAsrOptionById;
 // Riverpod 3 把 Override 类型放在 misc.dart 里。
 import 'package:flutter_riverpod/misc.dart' show Override;
 
@@ -522,46 +523,26 @@ final class DemoSecretStore implements SecretStore {
 base class DemoModelManager implements ModelManager {
   DemoModelManager({
     this.ready = false,
-    this.liveAsrInstalled = true,
+    this.selectedLiveAsr,
+    List<String> installedLiveAsr = const [],
     this.tickDelay = const Duration(milliseconds: 10),
-  });
+  }) : _installedLive = {...installedLiveAsr};
 
   bool ready;
 
-  /// 实时字幕模型是否已落盘（演示内存态；install 随档位一并下载后置 true）。
-  bool liveAsrInstalled;
+  /// 选用的实时字幕型号 id；null 为未选择（录制没有实时字幕）。
+  String? selectedLiveAsr;
+
+  /// 已完整下载的实时字幕型号。
+  final Set<String> _installedLive;
 
   ModelTier? _tier;
   bool _paused = false;
   final Duration tickDelay;
 
   static const _sizes = {
-    ModelTier.low: [
-      2313101,
-      535638,
-      5992913,
-      28281138,
-      81828675,
-      75352,
-      75519198,
-      4207480,
-      181895032,
-      13091040,
-      3228404,
-      56317,
-    ],
-    ModelTier.medium: [
-      2313101,
-      535638,
-      5992913,
-      28281138,
-      239233841,
-      315894,
-      181895032,
-      13091040,
-      3228404,
-      56317,
-    ],
+    ModelTier.low: [2313101, 535638, 5992913, 28281138, 81828675, 75352, 75519198, 4207480],
+    ModelTier.medium: [2313101, 535638, 5992913, 28281138, 239233841, 315894],
     ModelTier.high: [
       2313101,
       535638,
@@ -573,10 +554,6 @@ base class DemoModelManager implements ModelManager {
       1671853,
       12487,
       2776833,
-      181895032,
-      13091040,
-      3228404,
-      56317,
     ],
   };
 
@@ -590,10 +567,6 @@ base class DemoModelManager implements ModelManager {
       SpeechModelKind.asr,
       SpeechModelKind.punctuation,
       SpeechModelKind.punctuation,
-      SpeechModelKind.liveAsr,
-      SpeechModelKind.liveAsr,
-      SpeechModelKind.liveAsr,
-      SpeechModelKind.liveAsr,
     ],
     ModelTier.medium: [
       SpeechModelKind.vad,
@@ -602,10 +575,6 @@ base class DemoModelManager implements ModelManager {
       SpeechModelKind.speakerEmbedding,
       SpeechModelKind.asr,
       SpeechModelKind.asr,
-      SpeechModelKind.liveAsr,
-      SpeechModelKind.liveAsr,
-      SpeechModelKind.liveAsr,
-      SpeechModelKind.liveAsr,
     ],
     ModelTier.high: [
       SpeechModelKind.vad,
@@ -618,10 +587,6 @@ base class DemoModelManager implements ModelManager {
       SpeechModelKind.asr,
       SpeechModelKind.asr,
       SpeechModelKind.asr,
-      SpeechModelKind.liveAsr,
-      SpeechModelKind.liveAsr,
-      SpeechModelKind.liveAsr,
-      SpeechModelKind.liveAsr,
     ],
   };
 
@@ -635,10 +600,6 @@ base class DemoModelManager implements ModelManager {
       'tokens.txt',
       'model.int8.onnx',
       'tokens.json',
-      'encoder-epoch-99-avg-1.int8.onnx',
-      'decoder-epoch-99-avg-1.int8.onnx',
-      'joiner-epoch-99-avg-1.int8.onnx',
-      'tokens.txt',
     ],
     ModelTier.medium: [
       'silero_vad_v5.onnx',
@@ -646,10 +607,6 @@ base class DemoModelManager implements ModelManager {
       'pyannote-3.0.onnx',
       'campplus_zh-cn.onnx',
       'model.int8.onnx',
-      'tokens.txt',
-      'encoder-epoch-99-avg-1.int8.onnx',
-      'decoder-epoch-99-avg-1.int8.onnx',
-      'joiner-epoch-99-avg-1.int8.onnx',
       'tokens.txt',
     ],
     ModelTier.high: [
@@ -663,10 +620,6 @@ base class DemoModelManager implements ModelManager {
       'merges.txt',
       'tokenizer_config.json',
       'vocab.json',
-      'encoder-epoch-99-avg-1.int8.onnx',
-      'decoder-epoch-99-avg-1.int8.onnx',
-      'joiner-epoch-99-avg-1.int8.onnx',
-      'tokens.txt',
     ],
   };
 
@@ -676,13 +629,85 @@ base class DemoModelManager implements ModelManager {
   @override
   Future<bool> isReady() async => ready;
 
-  /// 演示里实时字幕由脚本模拟（DemoRecorderController），默认随档位就绪；
-  /// [liveAsrInstalled] 为 false 时模拟「老安装缺实时字幕」的补全场景。
+  /// 演示口径：选用型号已下载即就绪；脚本字幕（DemoRecorderController）照常。
   @override
-  Future<bool> liveAsrReady() async => ready && liveAsrInstalled;
+  Future<bool> liveAsrReady() async {
+    final id = await liveAsrSelected();
+    return id != null && _installedLive.contains(id);
+  }
 
-  /// 选中档位的下载清单：已装档位的非实时字幕文件标 done，
-  /// 其余（含缺的实时字幕文件）waiting，与真实实现的磁盘口径一致。
+  @override
+  List<LiveAsrOptionInfo> liveAsrCatalog() => [
+    for (final o in kLiveAsrOptions) LiveAsrOptionInfo(id: o.id, downloadBytes: o.downloadBytes),
+  ];
+
+  @override
+  Future<String?> liveAsrSelected() async => selectedLiveAsr;
+
+  @override
+  Future<bool> liveAsrInstalled(String optionId) async => _installedLive.contains(optionId);
+
+  @override
+  List<FileProgress> manifestForLiveAsr(String optionId) {
+    final option = liveAsrOptionById(optionId);
+    if (option == null) return const [];
+    final done = _installedLive.contains(optionId);
+    return List.unmodifiable([
+      for (final f in option.files)
+        FileProgress(
+          kind: f.kind,
+          name: f.name,
+          totalBytes: f.bytes,
+          receivedBytes: done ? f.bytes : 0,
+          state: done ? FileState.done : FileState.waiting,
+        ),
+    ]);
+  }
+
+  @override
+  Stream<ModelDownloadSnapshot> installLiveAsr(String optionId, {DownloadSource? source}) async* {
+    final option = liveAsrOptionById(optionId)!;
+    _paused = false;
+    final files = option.files;
+    final received = List<int>.filled(files.length, 0);
+    ModelDownloadSnapshot snap(int current, FileState currentState) => ModelDownloadSnapshot(
+      // 实时字幕安装与档位无关，快照的 tier 仅供进度展示复用。
+      tier: ready ? (_tier ?? ModelTier.medium) : ModelTier.medium,
+      source: source ?? DownloadSource.github,
+      bytesPerSecond: 2400000,
+      files: [
+        for (var i = 0; i < files.length; i++)
+          FileProgress(
+            kind: files[i].kind,
+            name: files[i].name,
+            totalBytes: files[i].bytes,
+            receivedBytes: received[i],
+            state: i < current ? FileState.done : (i == current ? currentState : FileState.waiting),
+          ),
+      ],
+    );
+    for (var i = 0; i < files.length; i++) {
+      if (_installedLive.contains(optionId)) break;
+      for (var step = 1; step <= 4; step++) {
+        if (_paused) throw const ModelDownloadPaused();
+        received[i] = files[i].bytes * step ~/ 4;
+        yield snap(i, FileState.downloading);
+        await Future<void>.delayed(tickDelay);
+      }
+    }
+    _installedLive.add(optionId);
+    selectedLiveAsr = optionId;
+    yield snap(files.length, FileState.done);
+  }
+
+  @override
+  Future<void> removeLiveAsr(String optionId) async {
+    _installedLive.remove(optionId);
+    if (selectedLiveAsr == optionId) selectedLiveAsr = null;
+  }
+
+  /// 选中档位的下载清单：已装档位的文件标 done，其余 waiting，
+  /// 与真实实现的磁盘口径一致。
   @override
   List<FileProgress> manifestFor(ModelTier tier) {
     final installed = ready ? (_tier ?? ModelTier.medium) : null;
@@ -695,15 +720,11 @@ base class DemoModelManager implements ModelManager {
           kind: kinds[i],
           name: names[i],
           totalBytes: sizes[i],
-          receivedBytes: _demoDone(tier, installed, kinds[i]) ? sizes[i] : 0,
-          state: _demoDone(tier, installed, kinds[i]) ? FileState.done : FileState.waiting,
+          receivedBytes: installed == tier ? sizes[i] : 0,
+          state: installed == tier ? FileState.done : FileState.waiting,
         ),
     ]);
   }
-
-  /// 演示口径：文件属于已装档位即视为落盘；实时字幕文件还要求 [liveAsrInstalled]。
-  bool _demoDone(ModelTier tier, ModelTier? installed, SpeechModelKind kind) =>
-      installed == tier && (kind != SpeechModelKind.liveAsr || liveAsrInstalled);
 
   @override
   List<ModelTierInfo> tiers() => [
@@ -713,7 +734,6 @@ base class DemoModelManager implements ModelManager {
         downloadBytes: _sizes[t]!.fold(0, (a, b) => a + b),
         diskBytes: _sizes[t]!.fold(0, (a, b) => a + b),
         supportsGlossary: t == ModelTier.high,
-        liveAsrBytes: 198270793, // 四个流式识别文件之和，与真实清单一致。
       ),
   ];
 
@@ -763,8 +783,6 @@ base class DemoModelManager implements ModelManager {
     }
     ready = true;
     _tier = tier;
-    // 档位文件与随附的实时字幕模型一并落盘。
-    liveAsrInstalled = true;
     yield snap(sizes.length, FileState.done);
   }
 
@@ -905,7 +923,6 @@ final class DemoBackend {
     AudioPlaybackFactory? audioFactory,
     SummaryController? summaryController,
     DemoModelManager? models,
-    Future<void> Function(String recordingId)? retranscribe,
   }) : settings = settingsRepository ?? DemoSettingsRepository(initialSettings),
        models = models ?? DemoModelManager(),
        _customAudioFactory = audioFactory,
@@ -1122,13 +1139,5 @@ final class DemoBackend {
     permissionGatewayProvider.overrideWithValue(permissions),
     audioPlaybackFactoryProvider.overrideWithValue(playbackFactory),
     triageActionsProvider.overrideWithValue(triageActions),
-    // 演示用重转写：默认模拟 600ms 的重新转写耗时后成功（文字稿不变，成功后
-    // retranscribeClipProvider 会照常刷新文字稿缓存）；测试可注入可控 fake。
-    retranscribeProvider.overrideWithValue(
-      _customRetranscribe ??
-          (recordingId) async {
-            await Future<void>.delayed(const Duration(milliseconds: 600));
-          },
-    ),
   ];
 }

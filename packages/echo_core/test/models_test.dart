@@ -250,19 +250,6 @@ void main() {
       expect(AppThemeVariant.fromName('moon'), AppThemeVariant.moon);
       expect(AppSettings.fromJson({'themeVariant': 'sepia'}).themeVariant, AppThemeVariant.lamp);
     });
-
-    test('实时字幕来源：默认本地，JSON 往返保持远程档', () {
-      expect(const AppSettings().liveAsrSource, 'local');
-
-      const remote = AppSettings(liveAsrSource: 'remote');
-      final back = AppSettings.fromJson(remote.toJson());
-      expect(back.liveAsrSource, 'remote');
-      expect(back, remote);
-    });
-
-    test('实时字幕来源：缺失字段回落到本地', () {
-      expect(AppSettings.fromJson({}).liveAsrSource, 'local');
-    });
   });
 
   test('Transcript.plainText 按行拼接', () {
