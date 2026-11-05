@@ -18,6 +18,7 @@ export 'src/asr/utterance_builder.dart';
 export 'src/denoise/chunking.dart';
 export 'src/denoise/sherpa_denoiser.dart';
 export 'src/diarization/sherpa_diarizer.dart';
+export 'src/diarization/speaker_reverify.dart';
 export 'src/model_downloader.dart';
 export 'src/model_manifest.dart';
 export 'src/native_init.dart';
