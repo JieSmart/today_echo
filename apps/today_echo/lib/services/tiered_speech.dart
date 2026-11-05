@@ -1,7 +1,7 @@
 /// 按「当前已安装的模型档位」动态选择语音引擎：每次降噪 / 转写 / 分离时都重新读取档位，
 /// 因此用户在设置里切换档位、新档下载完成后，后处理立即改用新模型，无需重启。
 ///
-/// 术语表只对高档生效（作为热词），每次转写时从设置读取最新值。
+/// 术语表只对高档与 max 档生效（作为热词），每次转写时从设置读取最新值。
 library;
 
 import 'package:echo_core/echo_core.dart';
@@ -47,7 +47,8 @@ final class _DynamicDenoiser implements Denoiser {
 
   @override
   Future<void> denoise({required String inputPath, required String outputPath}) async =>
-      GtcrnDenoiser(paths: await _e._paths()).denoise(inputPath: inputPath, outputPath: outputPath);
+      GtcrnDenoiser(paths: await _e._paths())
+          .denoise(inputPath: inputPath, outputPath: outputPath);
 }
 
 final class _DynamicTranscriber implements Transcriber {
@@ -80,7 +81,8 @@ final class _DynamicTranscriber implements Transcriber {
 
     final paths = await _e._paths();
     echoLog('语音', '转写使用 ${paths.tier.name} 档模型');
-    final glossary = paths.tier == ModelTier.high
+    // 术语表（热词）只有 Qwen3 系识别模型支持：高档 0.6B 与 max 档 1.7B。
+    final glossary = paths.tier == ModelTier.high || paths.tier == ModelTier.max
         ? (await _e.loadSettings()).glossary
         : const <String>[];
     return TieredTranscriber(paths: paths, glossary: glossary).transcribe(wavPath);

@@ -26,6 +26,10 @@ enum ModelTier {
 
   /// 高：最准，支持术语表；体积约 1GB、速度较慢。Qwen3-ASR 0.6B。
   high,
+
+  /// max：桌面推荐的最优精度档，支持术语表；Qwen3-ASR 1.7B int8 官方导出，
+  /// 体积约 2.4GB。中英混说与方言之外场景精度最优，不进自动推荐、仅手工可选。
+  max,
 }
 
 /// 某档的体积说明（字节）。
@@ -70,6 +74,9 @@ enum DownloadSource {
 
   /// hf-mirror.com（Hugging Face 国内镜像）。
   hfMirror,
+
+  /// ModelScope（魔搭社区；部分官方导出模型只在这里提供单文件直链）。
+  modelScope,
 }
 
 /// 一个下载源的连通性探测结果。

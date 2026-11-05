@@ -555,6 +555,19 @@ base class DemoModelManager implements ModelManager {
       12487,
       2776833,
     ],
+    // max 档演示口径（与真实清单一致：VAD/DPDFNet8/reverb/ERes2NetV2 + Qwen3-1.7B）。
+    ModelTier.max: [
+      2313101,
+      14623619,
+      99133046,
+      71441526,
+      48080441,
+      314222162,
+      2037458645,
+      1671853,
+      12487,
+      2776833,
+    ],
   };
 
   static const _kinds = {
@@ -577,6 +590,18 @@ base class DemoModelManager implements ModelManager {
       SpeechModelKind.asr,
     ],
     ModelTier.high: [
+      SpeechModelKind.vad,
+      SpeechModelKind.denoise,
+      SpeechModelKind.diarizationSegmentation,
+      SpeechModelKind.speakerEmbedding,
+      SpeechModelKind.asr,
+      SpeechModelKind.asr,
+      SpeechModelKind.asr,
+      SpeechModelKind.asr,
+      SpeechModelKind.asr,
+      SpeechModelKind.asr,
+    ],
+    ModelTier.max: [
       SpeechModelKind.vad,
       SpeechModelKind.denoise,
       SpeechModelKind.diarizationSegmentation,
@@ -613,6 +638,18 @@ base class DemoModelManager implements ModelManager {
       'silero_vad_v5.onnx',
       'gtcrn_simple.onnx',
       'pyannote-3.0.onnx',
+      'eres2netv2_zh-cn.onnx',
+      'conv_frontend.onnx',
+      'encoder.int8.onnx',
+      'decoder.int8.onnx',
+      'merges.txt',
+      'tokenizer_config.json',
+      'vocab.json',
+    ],
+    ModelTier.max: [
+      'silero_vad_v5.onnx',
+      'dpdfnet8.onnx',
+      'model.int8.onnx',
       'eres2netv2_zh-cn.onnx',
       'conv_frontend.onnx',
       'encoder.int8.onnx',
@@ -733,7 +770,7 @@ base class DemoModelManager implements ModelManager {
         tier: t,
         downloadBytes: _sizes[t]!.fold(0, (a, b) => a + b),
         diskBytes: _sizes[t]!.fold(0, (a, b) => a + b),
-        supportsGlossary: t == ModelTier.high,
+        supportsGlossary: t == ModelTier.high || t == ModelTier.max,
       ),
   ];
 

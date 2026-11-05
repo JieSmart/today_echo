@@ -125,7 +125,15 @@ void main() {
       await pumpModels(tester, ScriptedModelManager());
       await tester.tap(find.byKey(const Key('tier-high')));
       await tester.pumpAndSettle();
-      expect(find.textContaining('支持术语表'), findsOneWidget);
+      // 卖点断言限定在高档卡内：max 档桥接期复用同一组高档文案（UI 层落地
+      // tierMax 系 l10n 键后会区分），全页找会命中两张卡。
+      expect(
+        find.descendant(
+          of: find.byKey(const Key('tier-high')),
+          matching: find.textContaining('支持术语表'),
+        ),
+        findsOneWidget,
+      );
       expect(find.text('开始下载 1.07 GB'), findsOneWidget);
     });
 
@@ -528,7 +536,11 @@ void main() {
   testWidgets('实时字幕目录：切换选用与删除', (tester) async {
     await pumpModels(
       tester,
-      DemoModelManager(ready: true, selectedLiveAsr: 'paraformer', installedLiveAsr: ['paraformer']),
+      DemoModelManager(
+        ready: true,
+        selectedLiveAsr: 'paraformer',
+        installedLiveAsr: ['paraformer'],
+      ),
     );
     // paraformer 使用中；旗舰未下载。
     expect(find.text('使用中'), findsOneWidget);
