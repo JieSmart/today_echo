@@ -15,7 +15,6 @@ import 'dart:typed_data';
 import 'package:echo_core/echo_core.dart';
 import 'package:echo_speech/echo_speech.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:path/path.dart' as p;
 import 'package:sherpa_onnx/sherpa_onnx.dart' as sherpa;
 
 const modelsRoot = '.models';
@@ -99,10 +98,7 @@ void main() {
     // 实时字幕型号：目录里已在盘的只补缺（盘上没有的型号会真实下载，量大）。
     for (final option in kLiveAsrOptions) {
       if (!liveAsrFilesPresent(modelsRoot, option)) continue;
-      final manager = SherpaModelManager(
-        modelsRoot: modelsRoot,
-        device: _HostDevice(),
-      );
+      final manager = SherpaModelManager(modelsRoot: modelsRoot, device: _HostDevice());
       await manager.installLiveAsr(option.id).drain<void>();
     }
     // ignore: avoid_print
@@ -347,7 +343,10 @@ void main() {
       );
 
       final xl = liveAsrOptionById('zipformer-xlarge')!;
-      final t = SherpaLiveTranscriber.forOption(dir: paths.liveAsrDirFor('zipformer-xlarge'), option: xl);
+      final t = SherpaLiveTranscriber.forOption(
+        dir: paths.liveAsrDirFor('zipformer-xlarge'),
+        option: xl,
+      );
       try {
         final events = <List<LiveUtterance>>[];
         t.lines.listen(events.add);

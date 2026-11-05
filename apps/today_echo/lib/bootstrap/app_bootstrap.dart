@@ -252,14 +252,19 @@ final class AppBootstrap {
     // ------------------------------------------------------------------
     final vadModelPath = speech.vadModelPath;
     // 实时字幕模型根目录：引擎装配时检查四个文件是否齐全，齐全才启用实时字幕。
+    // 实时字幕模型根目录：引擎装配时按选用型号检查文件是否齐全，齐全才启用
+    // 实时字幕。选用型号存 SQLite（model.live_asr），引擎重建时现读——
+    // 模型页改选后重开监听 / 改设置即生效。
     final liveAsrModelRoot = paths.models.path;
+    Future<String?> liveAsrOptionIdOf() => configStore.read(ConfigKeys.liveAsrModel);
 
-    AndroidRecorderConfig androidConfigOf() => AndroidRecorderConfig(
+    Future<AndroidRecorderConfig> androidConfigOf() async => AndroidRecorderConfig(
       dataRoot: paths.root.path,
       vadModelPath: vadModelPath,
       liveAsrModelRoot: liveAsrModelRoot,
       liveAsrSource: settings.liveAsrSource,
       asrBaseUrl: settings.asrBaseUrl,
+      liveAsrOptionId: await liveAsrOptionIdOf(),
       silenceTimeoutMinutes: settings.silenceTimeoutMinutes,
       minFreeBytes: settings.minFreeSpaceMb * 1024 * 1024,
     );
@@ -269,12 +274,13 @@ final class AppBootstrap {
       recorder = AndroidForegroundRecorderProxy(configProvider: androidConfigOf)..init();
     } else {
       recorder = DesktopRecorderController(
-        engineFactory: () => buildRecordingEngine(
+        engineFactory: () async => buildRecordingEngine(
           dataRoot: paths.root.path,
           vadModelPath: vadModelPath,
           liveAsrModelRoot: liveAsrModelRoot,
           liveAsrSource: settings.liveAsrSource,
           asrBaseUrl: settings.asrBaseUrl,
+          liveAsrOptionId: await liveAsrOptionIdOf(),
           silenceTimeoutMinutes: settings.silenceTimeoutMinutes,
           minFreeBytes: settings.minFreeSpaceMb * 1024 * 1024,
           recordings: recordings,
