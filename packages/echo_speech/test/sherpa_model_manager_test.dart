@@ -15,6 +15,7 @@ import 'package:path/path.dart' as p;
 
 const gh = 'https://github.com/k2-fsa/sherpa-onnx/releases/download';
 const hf = 'https://hf-mirror.com';
+const ms = 'https://www.modelscope.cn';
 
 /// 可编程的假下载器：按 URL 返回内容；可模拟续传、失败、连通性与暂停。
 final class FakeDownloader implements ModelDownloader {
@@ -26,6 +27,7 @@ final class FakeDownloader implements ModelDownloader {
   final Set<String> reachableSources;
 
   final downloads = <String>[];
+  final probed = <String>[];
   final resumedFrom = <String, int>{};
   final failUrls = <String>{};
 
@@ -62,6 +64,7 @@ final class FakeDownloader implements ModelDownloader {
 
   @override
   Future<Duration> probe(String url, {Duration timeout = Duration.zero}) async {
+    probed.add(url);
     for (final prefix in reachableSources) {
       if (url.startsWith(prefix)) return const Duration(milliseconds: 50);
     }
@@ -92,13 +95,21 @@ final class FakeDevice implements DeviceProbe {
 }
 
 /// 测试文件：路径 + 内容；体积与 sha256 由内容算出。
+/// [onModelScope] 为 true 时该文件只在 ModelScope 提供单文件（hf/github 为 null）。
 final class Fixture {
-  Fixture(this.path, this.content, {this.kind = SpeechModelKind.asr, this.onGithub = true});
+  Fixture(
+    this.path,
+    this.content, {
+    this.kind = SpeechModelKind.asr,
+    this.onGithub = true,
+    this.onModelScope = false,
+  });
 
   final String path;
   final String content;
   final SpeechModelKind kind;
   final bool onGithub;
+  final bool onModelScope;
 
   List<int> get bytes => utf8.encode(content);
 
@@ -107,8 +118,9 @@ final class Fixture {
     path: path,
     bytes: bytes.length,
     sha256: sha256.convert(bytes).toString(),
-    hf: 'fake/$path',
-    github: onGithub ? 'fake/$path' : null,
+    hf: onModelScope ? null : 'fake/$path',
+    github: onGithub && !onModelScope ? 'fake/$path' : null,
+    modelscope: onModelScope ? 'fake/repo/resolve/master/$path' : null,
   );
 }
 
@@ -149,6 +161,7 @@ void main() {
     for (final f in all) ...{
       f.file.urlFor(DownloadSource.github): f.bytes,
       f.file.urlFor(DownloadSource.hfMirror): f.bytes,
+      f.file.urlFor(DownloadSource.modelScope): f.bytes,
     },
   };
 
@@ -172,7 +185,11 @@ void main() {
   group('环境检查', () {
     test('可达来源排在前面，第一个可达的作为推荐来源', () async {
       final report = await manager().checkEnvironment();
-      expect(report.probes.map((p) => p.source), [DownloadSource.github, DownloadSource.hfMirror]);
+      expect(report.probes.map((p) => p.source), [
+        DownloadSource.github,
+        DownloadSource.hfMirror,
+        DownloadSource.modelScope,
+      ]);
       expect(report.bestSource!.source, DownloadSource.github);
       expect(report.network, CheckLevel.ok);
       expect(report.platformLabel, 'macOS 测试机');
@@ -187,6 +204,15 @@ void main() {
       expect(report.bestSource, isNull);
       expect(report.network, CheckLevel.blocked);
       expect(report.probes.every((p) => p.error != null), isTrue);
+    });
+
+    test('ModelScope 源被探测，且探测 URL 是 Qwen3-1.7B tokenizer 小文件', () async {
+      downloader = FakeDownloader(contents(), reachableSources: {gh, hf, ms});
+      final report = await manager().checkEnvironment();
+      expect(report.probes.map((p) => p.source), contains(DownloadSource.modelScope));
+      expect(downloader.probed.where((u) => u.startsWith(ms)).toList(), [
+        kModelScopeProbeFile.urlFor(DownloadSource.modelScope),
+      ]);
     });
 
     test('默认推荐中档；内存或空间不足时推荐低档；从不自动推荐高档', () {
@@ -221,6 +247,8 @@ void main() {
       final infos = manager().tiers();
       expect(infos.map((i) => i.tier), ModelTier.values);
       expect(infos.firstWhere((i) => i.tier == ModelTier.high).supportsGlossary, isTrue);
+      // max 档同为 Qwen3 系，支持术语表。
+      expect(infos.firstWhere((i) => i.tier == ModelTier.max).supportsGlossary, isTrue);
       expect(
         infos.firstWhere((i) => i.tier == ModelTier.low).downloadBytes,
         shared.bytes.length + low.bytes.length,
@@ -272,6 +300,52 @@ void main() {
       await manager().install(ModelTier.medium).drain<void>();
       expect(downloader.downloads, contains('$gh/fake/${shared.path}'));
       expect(downloader.downloads, contains('$hf/fake/${midHfOnly.path}'));
+    });
+
+    test('只在 ModelScope 提供单文件的文件：任何来源都直接下 ModelScope，不重复尝试', () async {
+      final msOnly = Fixture('asr/ms-only/model.onnx', 'ms-only-content', onModelScope: true);
+      downloader = FakeDownloader(
+        {
+          shared.file.urlFor(DownloadSource.github): shared.bytes,
+          shared.file.urlFor(DownloadSource.hfMirror): shared.bytes,
+          msOnly.file.urlFor(DownloadSource.modelScope): msOnly.bytes,
+        },
+        reachableSources: {gh, hf, ms},
+      );
+      final m = SherpaModelManager(
+        modelsRoot: root.path,
+        device: FakeDevice(),
+        tierFiles: {
+          ModelTier.max: [shared.file, msOnly.file],
+        },
+        downloader: downloader,
+        probeFile: shared.file,
+      );
+      await m.install(ModelTier.max, source: DownloadSource.github).drain<void>();
+      // github / hfMirror 对该文件的 urlFor 回落到同一 ModelScope 地址，
+      // 去重后只发一次下载请求。
+      expect(downloader.downloads.where((u) => u.contains('ms-only')), hasLength(1));
+      expect(downloader.downloads.singleWhere((u) => u.contains('ms-only')), startsWith(ms));
+      expect(await m.installedTier(), ModelTier.max);
+    });
+
+    test('installedTier：marker 缺失时也能扫出已装齐的 max 档', () async {
+      final msOnly = Fixture('asr/ms-only/model.onnx', 'ms-only-content', onModelScope: true);
+      final m = SherpaModelManager(
+        modelsRoot: root.path,
+        device: FakeDevice(),
+        tierFiles: {
+          ModelTier.max: [shared.file, msOnly.file],
+        },
+        downloader: downloader,
+        probeFile: shared.file,
+      );
+      for (final f in [shared, msOnly]) {
+        onDisk(f)
+          ..createSync(recursive: true)
+          ..writeAsBytesSync(f.bytes);
+      }
+      expect(await m.installedTier(), ModelTier.max);
     });
 
     test('已存在且大小正确的文件跳过', () async {
