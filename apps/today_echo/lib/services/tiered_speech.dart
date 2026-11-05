@@ -47,7 +47,7 @@ final class _DynamicDenoiser implements Denoiser {
 
   @override
   Future<void> denoise({required String inputPath, required String outputPath}) async =>
-      GtcrnDenoiser(paths: await _e._paths())
+      SherpaDenoiser(paths: await _e._paths())
           .denoise(inputPath: inputPath, outputPath: outputPath);
 }
 

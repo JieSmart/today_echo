@@ -35,7 +35,8 @@ abstract final class AcceptanceHarness {
   /// 模型根目录：包目录下的 `.models` 软链接（指向主仓库模型缓存）。
   static const String modelsRoot = '.models';
 
-  /// 验收使用的模型档位：默认中档（产品默认推荐），可用环境变量 `ECHO_TIER=low|high` 切换。
+  /// 验收使用的模型档位：默认中档（产品默认推荐），可用环境变量 `ECHO_TIER=low|high|max` 切换
+  /// （max 档需先备好 Qwen3-1.7B 模型文件，约 2.4GB）。
   static final ModelTier tier = ModelTier.values.firstWhere(
     (t) => t.name == Platform.environment['ECHO_TIER'],
     orElse: () => ModelTier.medium,
@@ -62,8 +63,8 @@ abstract final class AcceptanceHarness {
   /// 真实 Silero VAD。
   static SileroVoiceDetector newVad() => SileroVoiceDetector(modelPath: paths.vadModel);
 
-  /// 真实 GTCRN 降噪器。
-  static GtcrnDenoiser newDenoiser() => GtcrnDenoiser(paths: paths);
+  /// 真实降噪器（按档位选型：max 用 DPDFNet8，其余 GTCRN）。
+  static SherpaDenoiser newDenoiser() => SherpaDenoiser(paths: paths);
 
   /// 真实转写器（按 [tier] 选择识别模型）。
   static TieredTranscriber newTranscriber() => TieredTranscriber(paths: paths);
@@ -113,7 +114,7 @@ final class AcceptanceApp {
   ///
   /// 与 app 层装配一致，先创建标准子目录（对应 EchoPaths.ensure()）：
   /// PostProcessor 与 DailySummaryService 都假定 `<dataDir>/denoised`、
-  /// `<dataDir>/summaries` 已存在（GtcrnDenoiser 的 sherpa writeWave 不会自建目录）。
+  /// `<dataDir>/summaries` 已存在（SherpaDenoiser 的 sherpa writeWave 不会自建目录）。
   AcceptanceApp(this.dataDir) : db = EchoDatabase(NativeDatabase.memory()) {
     for (final sub in ['raw', 'denoised', 'summaries', 'models', 'db']) {
       Directory('${dataDir.path}/$sub').createSync(recursive: true);

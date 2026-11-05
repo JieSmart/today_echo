@@ -87,7 +87,8 @@ void main() {
     fixtures.createSync(recursive: true);
     final sw = Stopwatch()..start();
     // 依次确保三档文件齐全（安装某档会删除其他档的独有文件，所以这里只补缺不安装）。
-    for (final tier in ModelTier.values) {
+    // max 档（约 2.4GB，Qwen3-1.7B）不随集成测试自动下载，需要验证时手工放盘。
+    for (final tier in const [ModelTier.low, ModelTier.medium, ModelTier.high]) {
       final manager = SherpaModelManager(
         modelsRoot: modelsRoot,
         device: _HostDevice(),
@@ -154,7 +155,8 @@ void main() {
       );
     });
 
-    for (final tier in ModelTier.values) {
+    // 三档核心口径循环（max 档 2.4GB 不进集成测试，需要时手工放盘后仿照补测）。
+    for (final tier in const [ModelTier.low, ModelTier.medium, ModelTier.high]) {
       test('$tier：zh.wav 内容正确、带标点、简体、时间戳单调', () async {
         final transcriber = TieredTranscriber(paths: SpeechModelPaths(modelsRoot, tier));
         final sw = Stopwatch()..start();
@@ -291,7 +293,7 @@ void main() {
     }, timeout: Timeout(Duration(minutes: 5)));
   });
 
-  group('GtcrnDenoiser（真实模型）', () {
+  group('SherpaDenoiser（真实模型）', () {
     test('降噪：输出长度一致、噪声能量显著下降、耗时记录', () async {
       final speech = synthesizeSpeech(voice: 'Tingting', text: '这是一段用来验证降噪效果的测试语音。');
       // 前置 1 s 纯噪声段，用于衡量降噪量。
@@ -307,7 +309,7 @@ void main() {
       final outputWav = '${fixtures.path}/denoised.wav';
       writeSamples(inputWav, noisy);
 
-      final denoiser = GtcrnDenoiser(paths: paths);
+      final denoiser = SherpaDenoiser(paths: paths);
       final sw = Stopwatch()..start();
       await denoiser.denoise(inputPath: inputWav, outputPath: outputWav);
       sw.stop();

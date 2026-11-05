@@ -16,7 +16,7 @@ export 'src/asr/tiered_transcriber.dart';
 export 'src/asr/traditional_to_simplified.dart';
 export 'src/asr/utterance_builder.dart';
 export 'src/denoise/chunking.dart';
-export 'src/denoise/gtcrn_denoiser.dart';
+export 'src/denoise/sherpa_denoiser.dart';
 export 'src/diarization/sherpa_diarizer.dart';
 export 'src/model_downloader.dart';
 export 'src/model_manifest.dart';
