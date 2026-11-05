@@ -37,12 +37,12 @@ void main() {
     expect(find.text('剩余空间 60.2 GB · 足够安装任意档位'), findsOneWidget);
     expect(find.text('已自动选择下载源 GitHub'), findsOneWidget);
     expect(find.text('推荐'), findsOneWidget);
-    expect(find.text('开始下载 475 MB'), findsOneWidget);
+    expect(find.text('开始下载 277 MB'), findsOneWidget);
     expect(find.byKey(const Key('onboarding-finish')), findsNothing);
 
     // 清单出现：中档 10 个文件全部待下载。
     expect(find.text('下载内容'), findsOneWidget);
-    expect(find.text('待下载'), findsNWidgets(10));
+    expect(find.text('待下载'), findsNWidgets(6));
     expect(find.byKey(const Key('model-file-0')), findsOneWidget);
 
     // 下载内容清单较长，开始按钮可能要滚动后才能点到。

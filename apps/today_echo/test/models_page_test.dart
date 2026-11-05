@@ -59,10 +59,10 @@ final class ScriptedModelManager extends DemoModelManager {
   }
 }
 
-/// 已装档位但实时字幕模型缺失的管理器：liveAsrInstalled 初始为 false，
-/// install 完成后由基类置 true，模拟补全成功。
-final class MissingLiveAsrManager extends DemoModelManager {
-  MissingLiveAsrManager() : super(ready: true, liveAsrInstalled: false);
+/// 已装档位但未选择实时字幕型号的管理器：目录里全部未下载，
+/// installLiveAsr 完成后由基类设为选用，模拟下载并启用成功。
+final class NoLiveAsrManager extends DemoModelManager {
+  NoLiveAsrManager() : super(ready: true);
 }
 
 /// 按脚本逐个发快照的模型管理器：每项 = (快照, 发出后等待的时长)。
@@ -109,8 +109,8 @@ void main() {
       expect(find.text('中档 · SenseVoice'), findsOneWidget);
       expect(find.text('准确、快，自带标点'), findsOneWidget);
       // 卡片上的等宽体积（demo 中档下载总量）。
-      expect(find.text('475 MB'), findsOneWidget);
-      expect(find.text('开始下载 475 MB'), findsOneWidget);
+      expect(find.text('277 MB'), findsOneWidget);
+      expect(find.text('开始下载 277 MB'), findsOneWidget);
       expect(find.text('已自动选择下载源 GitHub'), findsOneWidget);
     });
 
@@ -118,15 +118,15 @@ void main() {
       await pumpModels(tester, ScriptedModelManager());
       await tester.tap(find.byKey(const Key('tier-low')));
       await tester.pumpAndSettle();
-      expect(find.text('开始下载 397 MB'), findsOneWidget);
+      expect(find.text('开始下载 199 MB'), findsOneWidget);
     });
 
-    testWidgets('切换到高档显示术语表卖点与 1.27 GB', (tester) async {
+    testWidgets('切换到高档显示术语表卖点与 1.07 GB', (tester) async {
       await pumpModels(tester, ScriptedModelManager());
       await tester.tap(find.byKey(const Key('tier-high')));
       await tester.pumpAndSettle();
       expect(find.textContaining('支持术语表'), findsOneWidget);
-      expect(find.text('开始下载 1.27 GB'), findsOneWidget);
+      expect(find.text('开始下载 1.07 GB'), findsOneWidget);
     });
 
     testWidgets('空间不足：chip 给出需求量与剩余，开始按钮禁用', (tester) async {
@@ -134,7 +134,7 @@ void main() {
       expect(find.textContaining('空间不够'), findsOneWidget);
       await tapVisible(tester, find.byKey(const Key('model-start')));
       await tester.pumpAndSettle();
-      expect(find.text('开始下载 475 MB'), findsOneWidget, reason: '禁用的按钮不应开始下载');
+      expect(find.text('开始下载 277 MB'), findsOneWidget, reason: '禁用的按钮不应开始下载');
     });
 
     testWidgets('两个下载源都不可达：提示检查网络，开始按钮禁用', (tester) async {
@@ -142,7 +142,7 @@ void main() {
       expect(find.text('两个下载源都连不上，请检查网络'), findsOneWidget);
       await tapVisible(tester, find.byKey(const Key('model-start')));
       await tester.pumpAndSettle();
-      expect(find.text('开始下载 475 MB'), findsOneWidget, reason: '禁用的按钮不应开始下载');
+      expect(find.text('开始下载 277 MB'), findsOneWidget, reason: '禁用的按钮不应开始下载');
     });
 
     testWidgets('下载中显示进度行与暂停；暂停后可继续直到完成', (tester) async {
@@ -153,7 +153,7 @@ void main() {
       // 「正在下载」同时出现在进度块标题与清单的当前文件行。
       expect(find.textContaining('正在下载'), findsAtLeastNWidgets(1));
       expect(find.textContaining('支持断点续传'), findsOneWidget);
-      expect(find.textContaining('/ 475 MB'), findsOneWidget);
+      expect(find.textContaining('/ 277 MB'), findsOneWidget);
       await tapVisible(tester, find.byKey(const Key('model-pause')));
       await tester.pumpAndSettle();
       expect(find.text('已暂停'), findsOneWidget);
@@ -166,11 +166,11 @@ void main() {
       await pumpModels(tester, ScriptedModelManager());
       await tapVisible(tester, find.byKey(const Key('model-start')));
       // 推进若干 tick（每 5ms 一个、每文件 4 tick），处于中间进度；总量含
-      // 实时字幕模型后需推进 12 tick（约 8.8 MB / 475 MB）百分比才过 1%。
+      // 实时字幕模型后需推进 12 tick（约 8.8 MB / 277 MB）百分比才过 1%。
       await tester.pump(const Duration(milliseconds: 60));
 
-      // 进度信息行：「x MB / 475 MB」形态。
-      expect(find.textContaining('/ 475 MB'), findsOneWidget);
+      // 进度信息行：「x MB / 277 MB」形态。
+      expect(find.textContaining('/ 277 MB'), findsOneWidget);
       // 百分比文本存在且合理（0 < p <= 100）。
       final percentTexts = find
           .textContaining(RegExp(r'^\d+(\.\d+)?%$'))
@@ -197,7 +197,7 @@ void main() {
       await tester.tap(find.byKey(const Key('env-recheck')));
       await tester.pumpAndSettle();
       // 重新检查后回到就绪（环境结果重新渲染）。
-      expect(find.text('开始下载 475 MB'), findsOneWidget);
+      expect(find.text('开始下载 277 MB'), findsOneWidget);
       expect(find.byKey(const Key('env-recheck')), findsOneWidget);
     });
 
@@ -219,7 +219,7 @@ void main() {
       expect(find.byKey(const Key('model-start')), findsNothing);
       await tester.tap(find.byKey(const Key('tier-high')));
       await tester.pumpAndSettle();
-      expect(find.text('切换到「高」· 下载 1.27 GB'), findsOneWidget);
+      expect(find.text('切换到「高」· 下载 1.07 GB'), findsOneWidget);
       expect(find.textContaining('旧档文件会自动删除'), findsOneWidget);
     });
 
@@ -243,23 +243,22 @@ void main() {
 
     testWidgets('下载内容清单：选档后出现且全部待下载，切换档位随之更新', (tester) async {
       await pumpModels(tester, ScriptedModelManager());
-      // 默认选中中档：10 个文件全部待下载，标题与模型种类名可见。
+      // 默认选中中档：6 个文件全部待下载，标题与模型种类名可见。
       expect(find.text('下载内容'), findsOneWidget);
-      expect(find.text('待下载'), findsNWidgets(10));
+      expect(find.text('待下载'), findsNWidgets(6));
       expect(find.text('语音识别'), findsNWidgets(2));
-      expect(find.text('实时字幕'), findsNWidgets(4));
       expect(find.text('已完成'), findsNothing);
 
-      // 切到低档：12 个文件，且低档才有独立标点模型。
+      // 切到低档：8 个文件，且低档才有独立标点模型。
       await tester.tap(find.byKey(const Key('tier-low')));
       await tester.pumpAndSettle();
-      expect(find.text('待下载'), findsNWidgets(12));
+      expect(find.text('待下载'), findsNWidgets(8));
       expect(find.text('标点'), findsNWidgets(2));
 
-      // 切回中档：回到 10 个。
+      // 切回中档：回到 6 个。
       await tester.tap(find.byKey(const Key('tier-medium')));
       await tester.pumpAndSettle();
-      expect(find.text('待下载'), findsNWidgets(10));
+      expect(find.text('待下载'), findsNWidgets(6));
     });
 
     testWidgets('下载内容清单：每行左右分置，状态与体积贴行右缘（不随内容居中）', (tester) async {
@@ -288,7 +287,7 @@ void main() {
       await tester.tap(find.byKey(const Key('tier-high')));
       await tester.pumpAndSettle();
       expect(find.text('下载内容'), findsOneWidget);
-      expect(find.text('待下载'), findsNWidgets(14));
+      expect(find.text('待下载'), findsNWidgets(10));
     });
 
     testWidgets('下载中清单逐文件实时变化：已完成 / 正在下载 / 待下载 → 校验中 → 隐藏', (tester) async {
@@ -467,12 +466,12 @@ void main() {
       // 未安装时定档推荐的中档：清单 = 中档 10 个文件，全部待下载。
       var state = container.read(modelSetupProvider);
       expect(state.selected, ModelTier.medium);
-      expect(state.manifest, hasLength(10));
+      expect(state.manifest, hasLength(6));
       expect(state.manifest!.every((f) => f.state == FileState.waiting), isTrue);
 
       ctl.select(ModelTier.high);
       state = container.read(modelSetupProvider);
-      expect(state.manifest, hasLength(14));
+      expect(state.manifest, hasLength(10));
       // 切档后快照清空，清单接管显示。
       expect(state.snapshot, isNull);
     });
@@ -507,26 +506,48 @@ void main() {
     });
   });
 
-  testWidgets('已安装档位但缺实时字幕模型：显示补全行，补全后消失', (tester) async {
-    await pumpModels(tester, MissingLiveAsrManager());
-    // 档位本体已就绪（卡片带「已安装」tag），但实时字幕行提示缺模型。
+  testWidgets('实时字幕目录：未下载显示下载按钮，下载完成变「使用中」', (tester) async {
+    await pumpModels(tester, NoLiveAsrManager());
+    // 已装档位（卡片带「已安装」tag）；实时字幕小节列出目录三款，均未下载。
     expect(find.text('已安装'), findsOneWidget);
-    expect(find.byKey(const Key('live-asr-row')), findsOneWidget);
-    expect(find.text('实时字幕模型未安装'), findsOneWidget);
-    expect(find.textContaining('198 MB'), findsOneWidget);
+    expect(find.byKey(const Key('live-asr-section')), findsOneWidget);
+    expect(find.text('中文旗舰'), findsOneWidget);
+    expect(find.text('中文轻快'), findsOneWidget);
+    expect(find.text('中英双语'), findsOneWidget);
+    expect(find.textContaining('771 MB'), findsOneWidget);
+    expect(find.byKey(const Key('live-asr-install-zipformer-xlarge')), findsOneWidget);
+    expect(find.byKey(const Key('live-asr-install-paraformer')), findsOneWidget);
 
-    // 清单里只有实时字幕的四个文件待下载，其余已完成。
-    expect(find.byKey(const Key('model-file-0')), findsOneWidget);
-    expect(find.text('待下载'), findsNWidgets(4));
-    expect(find.text('已完成'), findsNWidgets(6));
-    expect(find.text('实时字幕'), findsNWidgets(4));
-
-    // 点补全：走 install（demo 逐 tick 模拟），完成后 liveAsrReady 变 true，
-    // 补全行与清单（全部已完成）一起消失。
-    await tapVisible(tester, find.byKey(const Key('live-asr-install')));
+    // 点旗舰下载（demo 逐 tick 模拟），完成后自动设为选用（「使用中」+删除）。
+    await tapVisible(tester, find.byKey(const Key('live-asr-install-zipformer-xlarge')));
     await tester.pumpAndSettle(const Duration(seconds: 5));
-    expect(find.text('下载完成 · sha256 校验通过'), findsOneWidget);
-    expect(find.byKey(const Key('live-asr-row')), findsNothing);
-    expect(find.byKey(const Key('model-file-0')), findsNothing);
+    expect(find.text('使用中'), findsOneWidget);
+    expect(find.byKey(const Key('live-asr-delete-zipformer-xlarge')), findsOneWidget);
+  });
+
+  testWidgets('实时字幕目录：切换选用与删除', (tester) async {
+    await pumpModels(
+      tester,
+      DemoModelManager(ready: true, selectedLiveAsr: 'paraformer', installedLiveAsr: ['paraformer']),
+    );
+    // paraformer 使用中；旗舰未下载。
+    expect(find.text('使用中'), findsOneWidget);
+    expect(find.byKey(const Key('live-asr-install-zipformer-xlarge')), findsOneWidget);
+
+    // 下载旗舰 → 自动改为选用旗舰；paraformer 仍已装，出现「设为使用」。
+    await tapVisible(tester, find.byKey(const Key('live-asr-install-zipformer-xlarge')));
+    await tester.pumpAndSettle(const Duration(seconds: 5));
+    await tapVisible(tester, find.byKey(const Key('live-asr-select-paraformer')));
+    await tester.pumpAndSettle();
+    expect(find.text('使用中'), findsOneWidget);
+    expect(find.byKey(const Key('live-asr-delete-paraformer')), findsOneWidget);
+
+    // 删除 paraformer（删除的是选用型号）：选用清空，无「使用中」，
+    // 旗舰与 paraformer 都回到「设为使用」。
+    await tapVisible(tester, find.byKey(const Key('live-asr-delete-paraformer')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('live-asr-install-paraformer')), findsOneWidget);
+    expect(find.text('使用中'), findsNothing);
+    expect(find.byKey(const Key('live-asr-select-zipformer-xlarge')), findsOneWidget);
   });
 }

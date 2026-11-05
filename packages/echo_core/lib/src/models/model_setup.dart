@@ -35,7 +35,6 @@ final class ModelTierInfo {
     required this.downloadBytes,
     required this.diskBytes,
     required this.supportsGlossary,
-    this.liveAsrBytes = 0,
   });
 
   final ModelTier tier;
@@ -48,10 +47,20 @@ final class ModelTierInfo {
 
   /// 转写时能否直接使用术语表（热词）。
   final bool supportsGlossary;
+}
 
-  /// 附带的实时字幕模型（流式识别，三档共用）体积；已含在 [downloadBytes]
-  /// 中。已装档位缺它时只需再下载这部分。
-  final int liveAsrBytes;
+/// 实时字幕模型的可选型号（目录项，供模型页展示）。
+///
+/// 实时字幕不随档位内置：模型页列出目录，用户自选一款下载；文件清单与
+/// 下载地址在 echo_speech 的模型清单里，这里只带展示信息。
+final class LiveAsrOptionInfo {
+  const LiveAsrOptionInfo({required this.id, required this.downloadBytes});
+
+  /// 型号标识（如 `zipformer-xlarge`），同时是配置存储与模型目录键。
+  final String id;
+
+  /// 从零下载需要的总字节数。
+  final int downloadBytes;
 }
 
 /// 下载源。

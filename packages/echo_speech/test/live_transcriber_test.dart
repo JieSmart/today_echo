@@ -31,4 +31,41 @@ void main() {
       expect(cleanLiveTokens(['', '▁']), '');
     });
   });
+
+  group('cleanLiveTokens：paraformer @@ 续片风格', () {
+    test('@@ 续片无缝拼成完整英文词', () {
+      expect(cleanLiveTokens(['and@@', 'roid']), 'android');
+      expect(cleanLiveTokens(['inter@@', 'natio@@', 'nal']), 'international');
+    });
+
+    test('完整词之间留空格，词中续片不留', () {
+      expect(cleanLiveTokens(['hel@@', 'lo', 'wor@@', 'ld']), 'hello world');
+    });
+
+    test('中英混说：中文紧贴，英文词前补空格', () {
+      expect(cleanLiveTokens(['今', '天', '讨论', 'Flu@@', 'tter', '升', '级']), '今天讨论 Flutter升级');
+      // 模型偶尔在英文前后带空格 token：空白 token 原样保留、不当词边界。
+      expect(cleanLiveTokens(['好', '的', ' ', 'OK']), '好的 OK');
+    });
+
+    test('流里出现 ▁ 即整流按 BPE 处理，@@ 只被剥离', () {
+      expect(cleanLiveTokens(['▁an', 'other@@', 'day']), 'anotherday');
+    });
+
+    group('字节回退 token（<0xXX>）', () {
+      test('连续字节攒齐后按 UTF-8 解码', () {
+        // 「荐」= E8 8D 92
+        expect(cleanLiveTokens(['谁能推', '<0xE8>', '<0x8D>', '<0x90>']), '谁能推荐');
+      });
+
+      test('字节段夹在正常 token 之间也正确解码', () {
+        expect(cleanLiveTokens(['再', '<0xE8>', '<0x81>', '<0x98>', '一', '个']), '再聘一个');
+      });
+
+      test('不完整的字节残片直接丢弃（被切句切碎的生僻字）', () {
+        expect(cleanLiveTokens(['<0xE8>', '<0x8D>']), '');
+        expect(cleanLiveTokens(['推', '<0xE8>', '<0x8D>']), '推');
+      });
+    });
+  });
 }

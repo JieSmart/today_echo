@@ -652,14 +652,6 @@ class AppLocalizationsEn extends AppLocalizations {
       'The old tier is removed after the new one finishes. Transcription keeps using it until then.';
 
   @override
-  String get liveAsrMissingTitle => 'Live caption model not installed';
-
-  @override
-  String liveAsrMissingBody(String size) {
-    return 'Live captions while recording need the streaming model (about $size, shared by all tiers). Recording and processing are unaffected.';
-  }
-
-  @override
   String get liveAsrInstall => 'Download live caption model';
 
   @override
@@ -1239,4 +1231,45 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get storagePreflightFailed => 'Storage checks failed. Migration was cancelled.';
+
+  @override
+  String get liveAsrSectionTitle => 'Live captions model';
+
+  @override
+  String get liveAsrSectionBody =>
+      'For on-screen captions while recording. Not bundled with tiers — install one and restart listening to apply.';
+
+  @override
+  String get liveAsrOptZipformerXlargeName => 'Chinese flagship';
+
+  @override
+  String get liveAsrOptZipformerXlargeDesc =>
+      'Newest Chinese model, most accurate; large, recommended on desktop.';
+
+  @override
+  String get liveAsrOptZipformerLargeName => 'Chinese light';
+
+  @override
+  String get liveAsrOptZipformerLargeDesc =>
+      'Lighter sibling of the flagship, fastest; recommended on mobile.';
+
+  @override
+  String get liveAsrOptParaformerName => 'Chinese-English';
+
+  @override
+  String get liveAsrOptParaformerDesc => 'Bilingual; choose this if you need English.';
+
+  @override
+  String get liveAsrInUse => 'In use';
+
+  @override
+  String get liveAsrSetUse => 'Use this';
+
+  @override
+  String get liveAsrDelete => 'Delete';
+
+  @override
+  String liveAsrDownload(Object size) {
+    return 'Download · $size';
+  }
 }

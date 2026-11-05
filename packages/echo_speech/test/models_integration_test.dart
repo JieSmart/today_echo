@@ -15,7 +15,6 @@ import 'dart:typed_data';
 import 'package:echo_core/echo_core.dart';
 import 'package:echo_speech/echo_speech.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:path/path.dart' as p;
 import 'package:sherpa_onnx/sherpa_onnx.dart' as sherpa;
 
 const modelsRoot = '.models';
@@ -95,6 +94,12 @@ void main() {
         tierFiles: {tier: kTierFiles[tier]!},
       );
       await manager.install(tier).drain<void>();
+    }
+    // 实时字幕型号：目录里已在盘的只补缺（盘上没有的型号会真实下载，量大）。
+    for (final option in kLiveAsrOptions) {
+      if (!liveAsrFilesPresent(modelsRoot, option)) continue;
+      final manager = SherpaModelManager(modelsRoot: modelsRoot, device: _HostDevice());
+      await manager.installLiveAsr(option.id).drain<void>();
     }
     // ignore: avoid_print
     print('模型下载/校验（含缓存跳过）耗时 ${sw.elapsed}');
@@ -330,14 +335,17 @@ void main() {
 
   group('SherpaLiveTranscriber（真实模型）', () {
     test('逐帧喂入：partial 行逐字增长，静音后 endpoint 定稿，reset 清空', () {
-      // 三档模型齐全后流式识别文件也应齐全（setUpAll 已按清单下载）。
-      expect(paths.liveAsrPresent, isTrue, reason: '实时字幕模型四个文件应已安装');
+      // 实时字幕型号随 setUpAll 安装（zipformer-xlarge）。
+      expect(
+        liveAsrFilesPresent(modelsRoot, liveAsrOptionById('zipformer-xlarge')!),
+        isTrue,
+        reason: '实时字幕模型全部文件应已安装',
+      );
 
-      final t = SherpaLiveTranscriber(
-        encoderPath: p.join(paths.liveAsrDir, 'encoder-epoch-99-avg-1.int8.onnx'),
-        decoderPath: p.join(paths.liveAsrDir, 'decoder-epoch-99-avg-1.int8.onnx'),
-        joinerPath: p.join(paths.liveAsrDir, 'joiner-epoch-99-avg-1.int8.onnx'),
-        tokensPath: p.join(paths.liveAsrDir, 'tokens.txt'),
+      final xl = liveAsrOptionById('zipformer-xlarge')!;
+      final t = SherpaLiveTranscriber.forOption(
+        dir: paths.liveAsrDirFor('zipformer-xlarge'),
+        option: xl,
       );
       try {
         final events = <List<LiveUtterance>>[];

@@ -202,56 +202,160 @@ const _qwen3 = [
   ),
 ];
 
-/// 实时字幕模型：流式双语 zipformer（中英），录制中逐字识别。
-/// 三档共用同一组文件（kind 为 liveAsr，不参与档位完整性判定，见
-/// sherpa_model_manager 的 _filesPresent）；GitHub 只有 tar.bz2 打包，
-/// 单文件地址只在镜像提供。体积与 sha256 为 2026-10 实测。
-const _streamingZipformerRepo =
-    'csukuangfj/sherpa-onnx-streaming-zipformer-bilingual-zh-en-2023-02-20/resolve/main';
-const kLiveAsrFiles = [
-  ModelFile(
-    kind: SpeechModelKind.liveAsr,
-    path: 'asr/streaming-zipformer/encoder-epoch-99-avg-1.int8.onnx',
-    bytes: 181895032,
-    sha256: '8fa764187a261844f859d7143ebaa563af5d10adfece4c18a8f414c88cba2a9b',
-    hf: '$_streamingZipformerRepo/encoder-epoch-99-avg-1.int8.onnx',
+/// 实时字幕模型目录：三款可选型号，用户在模型页自选一款下载，不随档位
+/// 内置（2026-10 起改为独立选择）。各款文件路径互不重叠，可在盘上共存。
+///
+/// - `zipformer-xlarge`：流式中文 zipformer xlarge（multi_zh-hans 大语料，
+///   2025-06-30 新一代 checkpoint），当前流式中文最强；771 MB，桌面推荐。
+/// - `zipformer-large`：同代 large 版，160 MB，速度最快，随身推荐。
+/// - `paraformer`：流式双语 paraformer（中英），237 MB，需要英文时的折衷。
+///
+/// 体积与 sha256 为 2026-10 实测；单文件地址只在镜像提供。
+const _zipformerXlRepo =
+    'csukuangfj/sherpa-onnx-streaming-zipformer-zh-xlarge-int8-2025-06-30/resolve/main';
+const _zipformerLgRepo =
+    'csukuangfj/sherpa-onnx-streaming-zipformer-zh-int8-2025-06-30/resolve/main';
+const _streamingParaformerRepo =
+    'csukuangfj/sherpa-onnx-streaming-paraformer-bilingual-zh-en/resolve/main';
+
+/// 实时字幕的可选型号：id 与文件清单。转写器按 [LiveAsrOptionDef.engine]
+/// 选择 sherpa 配置（zipformer 走 transducer，paraformer 走 paraformer）。
+enum LiveAsrEngine { zipformer, paraformer }
+
+final class LiveAsrOptionDef {
+  const LiveAsrOptionDef({required this.id, required this.engine, required this.files});
+
+  /// 型号标识（配置存储与模型页共用）。
+  final String id;
+
+  /// sherpa 配置形态。
+  final LiveAsrEngine engine;
+
+  /// 该型号的全部文件（kind 均为 liveAsr）。
+  final List<ModelFile> files;
+
+  /// 从零下载需要的总字节数。
+  int get downloadBytes => files.fold(0, (s, f) => s + f.bytes);
+}
+
+const kLiveAsrOptions = <LiveAsrOptionDef>[
+  LiveAsrOptionDef(
+    id: 'zipformer-xlarge',
+    engine: LiveAsrEngine.zipformer,
+    files: [
+      ModelFile(
+        kind: SpeechModelKind.liveAsr,
+        path: 'asr/streaming-zipformer-xlarge/encoder.int8.onnx',
+        bytes: 761133737,
+        sha256: 'f2c543a0330e1ed0bd09c82e4ae7d3f1cbee10a15feca638fcc4f88083a36b8a',
+        hf: '$_zipformerXlRepo/encoder.int8.onnx',
+      ),
+      ModelFile(
+        kind: SpeechModelKind.liveAsr,
+        path: 'asr/streaming-zipformer-xlarge/decoder.onnx',
+        bytes: 8533022,
+        sha256: '8f9c903da2818f207304a3f30b9eeb30028e30398f333c1e95e12c97704173e6',
+        hf: '$_zipformerXlRepo/decoder.onnx',
+      ),
+      ModelFile(
+        kind: SpeechModelKind.liveAsr,
+        path: 'asr/streaming-zipformer-xlarge/joiner.int8.onnx',
+        bytes: 1545417,
+        sha256: 'f76ffce14b6ef80098cfdbce8846896ff68133970abc314eafab632f910df0d7',
+        hf: '$_zipformerXlRepo/joiner.int8.onnx',
+      ),
+      ModelFile(
+        kind: SpeechModelKind.liveAsr,
+        path: 'asr/streaming-zipformer-xlarge/tokens.txt',
+        bytes: 18626,
+        sha256: '6722bd1585f46f84456b29c3550a343a3cc375b971645773c02ed8e0b4e2405c',
+        hf: '$_zipformerXlRepo/tokens.txt',
+      ),
+    ],
   ),
-  ModelFile(
-    kind: SpeechModelKind.liveAsr,
-    path: 'asr/streaming-zipformer/decoder-epoch-99-avg-1.int8.onnx',
-    bytes: 13091040,
-    sha256: '1a70c593d71e53f023f5f55b0b4cfff5055abb786ee3992e5f63dc2e273cc4fa',
-    hf: '$_streamingZipformerRepo/decoder-epoch-99-avg-1.int8.onnx',
+  LiveAsrOptionDef(
+    id: 'zipformer-large',
+    engine: LiveAsrEngine.zipformer,
+    files: [
+      ModelFile(
+        kind: SpeechModelKind.liveAsr,
+        path: 'asr/streaming-zipformer-large/encoder.int8.onnx',
+        bytes: 161141793,
+        sha256: '5ac51e27981bb4dab01bb9be4958453ba50c3b61c063ddda0eab23fd3671aa4f',
+        hf: '$_zipformerLgRepo/encoder.int8.onnx',
+      ),
+      ModelFile(
+        kind: SpeechModelKind.liveAsr,
+        path: 'asr/streaming-zipformer-large/decoder.onnx',
+        bytes: 5165083,
+        sha256: '06522ad63cec0fdf6809f4e1db9bb4f7d710c34582e3b35db62ac60eccafac7e',
+        hf: '$_zipformerLgRepo/decoder.onnx',
+      ),
+      ModelFile(
+        kind: SpeechModelKind.liveAsr,
+        path: 'asr/streaming-zipformer-large/joiner.int8.onnx',
+        bytes: 1033416,
+        sha256: 'b34584dc6f561089e1d747fedebb3765f2caa72c927ef54d7ca55e5ae40a814b',
+        hf: '$_zipformerLgRepo/joiner.int8.onnx',
+      ),
+      ModelFile(
+        kind: SpeechModelKind.liveAsr,
+        path: 'asr/streaming-zipformer-large/tokens.txt',
+        bytes: 20628,
+        sha256: '6193c7ea1c96d0d9a1e9652789b40d13a8a913b434a5451e93158f5a09fd6652',
+        hf: '$_zipformerLgRepo/tokens.txt',
+      ),
+    ],
   ),
-  ModelFile(
-    kind: SpeechModelKind.liveAsr,
-    path: 'asr/streaming-zipformer/joiner-epoch-99-avg-1.int8.onnx',
-    bytes: 3228404,
-    sha256: '1ed689c5ed19dbaa725d9d191bb4822b5f4855a39e1ffd28cbc1f340d25b2ee0',
-    hf: '$_streamingZipformerRepo/joiner-epoch-99-avg-1.int8.onnx',
-  ),
-  ModelFile(
-    kind: SpeechModelKind.liveAsr,
-    path: 'asr/streaming-zipformer/tokens.txt',
-    bytes: 56317,
-    sha256: 'a8e0e4ec53810e433789b54a5c0134a7eaa2ffca595a6334d54c00da858841d3',
-    hf: '$_streamingZipformerRepo/tokens.txt',
+  LiveAsrOptionDef(
+    id: 'paraformer',
+    engine: LiveAsrEngine.paraformer,
+    files: [
+      ModelFile(
+        kind: SpeechModelKind.liveAsr,
+        path: 'asr/streaming-paraformer/encoder.int8.onnx',
+        bytes: 165462184,
+        sha256: '81a70226a8934e6ed92aa1d4fc486b428b5398e2f2619ed4897b7294cab90e9a',
+        hf: '$_streamingParaformerRepo/encoder.int8.onnx',
+      ),
+      ModelFile(
+        kind: SpeechModelKind.liveAsr,
+        path: 'asr/streaming-paraformer/decoder.int8.onnx',
+        bytes: 71664561,
+        sha256: 'f3cca9f77bb9d93c8fcbfb63ae617b6b1ee96818df3aa3b151c40658fe38594f',
+        hf: '$_streamingParaformerRepo/decoder.int8.onnx',
+      ),
+      ModelFile(
+        kind: SpeechModelKind.liveAsr,
+        path: 'asr/streaming-paraformer/tokens.txt',
+        bytes: 75756,
+        sha256: '59aba8873a2ed1e122c25fee421e25f283b63290efbde85c1f01a853d83cb6e6',
+        hf: '$_streamingParaformerRepo/tokens.txt',
+      ),
+    ],
   ),
 ];
 
-/// 三档各需的文件（实时字幕模型三档共用，随档位一起下载）。
+/// 按 id 查目录项；未知 id（配置残留 / 版本变化）返回 null。
+LiveAsrOptionDef? liveAsrOptionById(String id) =>
+    kLiveAsrOptions.where((o) => o.id == id).firstOrNull;
+
+/// 某型号的全部文件是否都在 [root] 下完整落盘（按清单字节数粗判）。
+bool liveAsrFilesPresent(String root, LiveAsrOptionDef option) {
+  for (final f in option.files) {
+    final file = File(p.join(root, f.path));
+    if (!file.existsSync() || file.lengthSync() != f.bytes) {
+      return false;
+    }
+  }
+  return true;
+}
+
+/// 三档各需的文件（实时字幕模型不随档位内置，见 kLiveAsrOptions）。
 final Map<ModelTier, List<ModelFile>> kTierFiles = {
-  ModelTier.low: [
-    _vadV5,
-    _gtcrn,
-    _pyannote,
-    _campplus,
-    ..._paraformer,
-    ..._punct,
-    ...kLiveAsrFiles,
-  ],
-  ModelTier.medium: [_vadV5, _gtcrn, _pyannote, _campplus, ..._senseVoice, ...kLiveAsrFiles],
-  ModelTier.high: [_vadV5, _gtcrn, _pyannote, _eres2netv2, ..._qwen3, ...kLiveAsrFiles],
+  ModelTier.low: [_vadV5, _gtcrn, _pyannote, _campplus, ..._paraformer, ..._punct],
+  ModelTier.medium: [_vadV5, _gtcrn, _pyannote, _campplus, ..._senseVoice],
+  ModelTier.high: [_vadV5, _gtcrn, _pyannote, _eres2netv2, ..._qwen3],
 };
 
 /// 连通性探测用的文件：两个来源都有单文件版本。
@@ -284,15 +388,18 @@ final class SpeechModelPaths {
   /// 低档的独立标点模型目录。
   String get punctuationDir => _at('punct/ct-transformer');
 
-  /// 实时字幕模型目录（三档共用）；四个文件齐全时实时字幕可用。
-  String get liveAsrDir => _at('asr/streaming-zipformer');
-
-  /// 实时字幕模型是否四个文件都在（按清单的字节数粗判，供引擎装配前检查）。
-  bool get liveAsrPresent {
-    for (final f in kLiveAsrFiles) {
-      final file = File(_at(f.path));
-      if (!file.existsSync() || file.lengthSync() != f.bytes) return false;
+  /// 实时字幕型号 [optionId] 的模型目录（三档共用同一份下载）。
+  String liveAsrDirFor(String optionId) {
+    final option = liveAsrOptionById(optionId);
+    if (option == null) {
+      throw ArgumentError.value(optionId, 'optionId', '未知实时字幕型号');
     }
-    return true;
+    return _at(p.dirname(option.files.first.path));
+  }
+
+  /// 实时字幕型号 [optionId] 是否全部文件都在（按清单字节数粗判）。
+  bool liveAsrPresent(String optionId) {
+    final option = liveAsrOptionById(optionId);
+    return option != null && liveAsrFilesPresent(root, option);
   }
 }

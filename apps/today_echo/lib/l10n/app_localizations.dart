@@ -1263,18 +1263,6 @@ abstract class AppLocalizations {
   /// **'新档下载完成后，旧档文件会自动删除；下载期间仍用旧档转写。'**
   String get switchNote;
 
-  /// No description provided for @liveAsrMissingTitle.
-  ///
-  /// In zh, this message translates to:
-  /// **'实时字幕模型未安装'**
-  String get liveAsrMissingTitle;
-
-  /// No description provided for @liveAsrMissingBody.
-  ///
-  /// In zh, this message translates to:
-  /// **'录制中的实时字幕需要流式识别模型（约 {size}，三档共用）。录音与后处理不受影响。'**
-  String liveAsrMissingBody(String size);
-
   /// No description provided for @liveAsrInstall.
   ///
   /// In zh, this message translates to:
@@ -2294,6 +2282,78 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'存储位置检查未通过，已取消迁移。'**
   String get storagePreflightFailed;
+
+  /// No description provided for @liveAsrSectionTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'实时字幕模型'**
+  String get liveAsrSectionTitle;
+
+  /// No description provided for @liveAsrSectionBody.
+  ///
+  /// In zh, this message translates to:
+  /// **'录制中的实时字幕用，不随档位内置：选一款下载即自动启用，重开监听后生效。'**
+  String get liveAsrSectionBody;
+
+  /// No description provided for @liveAsrOptZipformerXlargeName.
+  ///
+  /// In zh, this message translates to:
+  /// **'中文旗舰'**
+  String get liveAsrOptZipformerXlargeName;
+
+  /// No description provided for @liveAsrOptZipformerXlargeDesc.
+  ///
+  /// In zh, this message translates to:
+  /// **'新一代中文大模型，识别最准；体积大，桌面推荐。'**
+  String get liveAsrOptZipformerXlargeDesc;
+
+  /// No description provided for @liveAsrOptZipformerLargeName.
+  ///
+  /// In zh, this message translates to:
+  /// **'中文轻快'**
+  String get liveAsrOptZipformerLargeName;
+
+  /// No description provided for @liveAsrOptZipformerLargeDesc.
+  ///
+  /// In zh, this message translates to:
+  /// **'同代中文模型的轻量版，速度最快，随身推荐。'**
+  String get liveAsrOptZipformerLargeDesc;
+
+  /// No description provided for @liveAsrOptParaformerName.
+  ///
+  /// In zh, this message translates to:
+  /// **'中英双语'**
+  String get liveAsrOptParaformerName;
+
+  /// No description provided for @liveAsrOptParaformerDesc.
+  ///
+  /// In zh, this message translates to:
+  /// **'中英混说友好，需要英文时选它。'**
+  String get liveAsrOptParaformerDesc;
+
+  /// No description provided for @liveAsrInUse.
+  ///
+  /// In zh, this message translates to:
+  /// **'使用中'**
+  String get liveAsrInUse;
+
+  /// No description provided for @liveAsrSetUse.
+  ///
+  /// In zh, this message translates to:
+  /// **'设为使用'**
+  String get liveAsrSetUse;
+
+  /// No description provided for @liveAsrDelete.
+  ///
+  /// In zh, this message translates to:
+  /// **'删除'**
+  String get liveAsrDelete;
+
+  /// No description provided for @liveAsrDownload.
+  ///
+  /// In zh, this message translates to:
+  /// **'下载 · {size}'**
+  String liveAsrDownload(Object size);
 }
 
 class _AppLocalizationsDelegate extends LocalizationsDelegate<AppLocalizations> {

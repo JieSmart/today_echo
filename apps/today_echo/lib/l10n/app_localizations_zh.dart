@@ -643,14 +643,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String get switchNote => '新档下载完成后，旧档文件会自动删除；下载期间仍用旧档转写。';
 
   @override
-  String get liveAsrMissingTitle => '实时字幕模型未安装';
-
-  @override
-  String liveAsrMissingBody(String size) {
-    return '录制中的实时字幕需要流式识别模型（约 $size，三档共用）。录音与后处理不受影响。';
-  }
-
-  @override
   String get liveAsrInstall => '下载实时字幕模型';
 
   @override
@@ -1200,4 +1192,42 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get storagePreflightFailed => '存储位置检查未通过，已取消迁移。';
+
+  @override
+  String get liveAsrSectionTitle => '实时字幕模型';
+
+  @override
+  String get liveAsrSectionBody => '录制中的实时字幕用，不随档位内置：选一款下载即自动启用，重开监听后生效。';
+
+  @override
+  String get liveAsrOptZipformerXlargeName => '中文旗舰';
+
+  @override
+  String get liveAsrOptZipformerXlargeDesc => '新一代中文大模型，识别最准；体积大，桌面推荐。';
+
+  @override
+  String get liveAsrOptZipformerLargeName => '中文轻快';
+
+  @override
+  String get liveAsrOptZipformerLargeDesc => '同代中文模型的轻量版，速度最快，随身推荐。';
+
+  @override
+  String get liveAsrOptParaformerName => '中英双语';
+
+  @override
+  String get liveAsrOptParaformerDesc => '中英混说友好，需要英文时选它。';
+
+  @override
+  String get liveAsrInUse => '使用中';
+
+  @override
+  String get liveAsrSetUse => '设为使用';
+
+  @override
+  String get liveAsrDelete => '删除';
+
+  @override
+  String liveAsrDownload(Object size) {
+    return '下载 · $size';
+  }
 }

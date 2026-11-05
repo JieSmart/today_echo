@@ -8,7 +8,7 @@ import 'package:today_echo/services/android/android_recorder_proxy.dart';
 import 'package:today_echo/services/recorder_status_codec.dart';
 
 void main() {
-  AndroidRecorderConfig configOf() => AndroidRecorderConfig(
+  Future<AndroidRecorderConfig> configOf() async => AndroidRecorderConfig(
     dataRoot: '/data',
     vadModelPath: '/models/vad/silero_vad.onnx',
     silenceTimeoutMinutes: 5,
@@ -49,8 +49,8 @@ void main() {
     proxy.dispose();
   });
 
-  test('AndroidRecorderConfig 命令 map 携带全部引擎配置', () {
-    final map = configOf().buildCommand('startListening');
+  test('AndroidRecorderConfig 命令 map 携带全部引擎配置', () async {
+    final map = (await configOf()).buildCommand('startListening');
     expect(map['cmd'], 'startListening');
     expect(map['dataRoot'], '/data');
     expect(map['vadModelPath'], '/models/vad/silero_vad.onnx');
