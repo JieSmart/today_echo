@@ -1,41 +1,45 @@
 /// 伪流式实时字幕：整句说完才出字（语音段结束后送离线识别，段末出定稿行）。
 ///
 /// 与 SherpaLiveTranscriber（真流式，token 逐个出现）实现同一 LiveTranscriber
-/// 契约、按装配需要互换。链路：
+/// 契约、按装配需要互换。识别模型**复用当前已装档位的离线识别模型**（目录项
+/// `offline-pseudo`，无需额外下载），四档都可用。链路：
 /// - push 缓冲采样并用 Silero VAD 流式断句（见 LiveSegmenter；超长段由 VAD
 ///   强制切），喂入前做流式电平归一化；
 /// - 一个语音段结束后送**常驻**的后台识别 isolate：OfflineRecognizer 只构造
 ///   一次、跨段不解绑模型（Qwen3-ASR 模型加载数秒，不能每段重载），识别串行
-///   排队，不阻塞 push；识别配置与 TieredTranscriber 的 max/high 分支共用同一
-///   构造（qwen3AsrModelConfig）；
+///   排队，不阻塞 push；识别配置与离线转写共用同一分派（recognizerModelConfig：
+///   低 = Paraformer、中 = SenseVoice、高/max = Qwen3-ASR）；
 /// - lines 契约为「当前片段全部行（已定稿 + 末尾 partial）」：伪流式只有定稿
 ///   行（每段一句）、partial 恒空；识别在后台完成，结果回主线程按段顺序追加；
 /// - reset（新片段开始）清空缓冲与行；上一片段尚在识别的结果按「代数」丢弃，
 ///   绝不串进新片段；dispose 释放识别 isolate 与 VAD。
 ///
-/// 文本后处理与高档 / max 档离线转写同口径：trim + 繁转简。
+/// 文本后处理与离线转写同口径（postProcessText）：低档补标点、高档与 max 档
+/// 繁转简，都在识别 isolate 内完成后才回主线程。
 library;
 
 import 'dart:async';
 import 'dart:isolate';
 import 'dart:typed_data';
 
-import 'package:echo_core/echo_core.dart' show LiveTranscriber, LiveUtterance, echoLog;
+import 'package:echo_core/echo_core.dart' show LiveTranscriber, LiveUtterance, ModelTier, echoLog;
+import 'package:path/path.dart' as p;
 import 'package:sherpa_onnx/sherpa_onnx.dart' as sherpa;
 
 import '../model_manifest.dart';
 import '../native_init.dart';
 import '../vad/silero_voice_detector.dart' show SileroVoiceDetector;
 import 'live_segmenter.dart';
-import 'tiered_transcriber.dart' show offlineResultText, qwen3AsrModelConfig;
-import 'traditional_to_simplified.dart';
+import 'tiered_transcriber.dart' show offlineResultText, postProcessText, recognizerModelConfig;
 
 /// 单段离线识别端口：把一段采样送识别、返回定稿文本。
 ///
 /// 抽象成接口是为了让 PseudoLiveTranscriber 的行流时序可测（测试注入 fake）；
 /// 真实现 [_IsolateSegmentRecognizer] 走常驻 isolate 的 OfflineRecognizer。
 abstract interface class SegmentRecognizer {
-  /// 识别一段 16 kHz 采样，返回定稿文本（未后处理的原始识别文本）。
+  /// 识别一段 16 kHz 采样，返回定稿文本——已按档位做完与离线转写一致的
+  /// 后处理（低档补标点、高档与 max 繁转简；[PseudoLiveTranscriber] 只再
+  /// trim 与丢空行）。
   Future<String> recognize(Float32List samples);
 
   /// 释放底层资源（识别 isolate 与其中的原生模型）。
@@ -51,7 +55,7 @@ final class _IsolateSegmentRecognizer implements SegmentRecognizer {
     required List<String> glossary,
     required int numThreads,
   }) {
-    _ready = _spawn(paths.asrDir, glossary, numThreads);
+    _ready = _spawn(paths, glossary, numThreads);
   }
 
   late final Future<void> _ready;
@@ -61,13 +65,13 @@ final class _IsolateSegmentRecognizer implements SegmentRecognizer {
   final _replies = <int, Completer<String>>{};
   var _nextId = 0;
 
-  Future<void> _spawn(String asrDir, List<String> glossary, int numThreads) async {
+  Future<void> _spawn(SpeechModelPaths paths, List<String> glossary, int numThreads) async {
     final readyPort = ReceivePort();
     final isolate = await Isolate.spawn(
       _workerMain,
       _WorkerSetup(
         ready: readyPort.sendPort,
-        asrDir: asrDir,
+        paths: paths,
         glossary: glossary,
         numThreads: numThreads,
       ),
@@ -137,13 +141,15 @@ final class _IsolateSegmentRecognizer implements SegmentRecognizer {
 final class _WorkerSetup {
   const _WorkerSetup({
     required this.ready,
-    required this.asrDir,
+    required this.paths,
     required this.glossary,
     required this.numThreads,
   });
 
   final SendPort ready;
-  final String asrDir;
+
+  /// 档位模型路径（识别模型按 [SpeechModelPaths.tier] 分派）。
+  final SpeechModelPaths paths;
   final List<String> glossary;
   final int numThreads;
 }
@@ -176,29 +182,51 @@ final class _RecognitionError {
 
 /// 常驻识别 isolate 的入口：启动时构造一次 OfflineRecognizer（跨段不解绑），
 /// 之后对收到的段串行识别（单线程事件循环天然串行）。
+///
+/// 识别模型与后处理都与离线转写同口径：模型配置走 [recognizerModelConfig]
+/// 全档分派（低 = Paraformer、中 = SenseVoice、高/max = Qwen3-ASR），文本走
+/// [postProcessText]（低档补挂独立标点模型、高档与 max 繁转简）。
 void _workerMain(_WorkerSetup setup) {
   ensureSherpaBindings();
   sherpa.OfflineRecognizer recognizer;
+  sherpa.OfflinePunctuation? punctuation;
   try {
     recognizer = sherpa.OfflineRecognizer(
       sherpa.OfflineRecognizerConfig(
-        // 与 TieredTranscriber 的 max/high 分支共用同一模型配置构造。
-        model: qwen3AsrModelConfig(
-          dir: setup.asrDir,
-          glossary: setup.glossary,
-          numThreads: setup.numThreads,
-        ),
+        // 与 TieredTranscriber 共用同一全档模型配置构造。
+        model: recognizerModelConfig(setup.paths, setup.glossary, setup.numThreads),
       ),
     );
+    // 低档 Paraformer 自带输出无标点：与离线转写同口径，补挂独立标点模型。
+    if (setup.paths.tier == ModelTier.low) {
+      punctuation = sherpa.OfflinePunctuation(
+        config: sherpa.OfflinePunctuationConfig(
+          model: sherpa.OfflinePunctuationModelConfig(
+            ctTransformer: p.join(setup.paths.punctuationDir, 'model.int8.onnx'),
+            numThreads: 1,
+            debug: false,
+          ),
+        ),
+      );
+    }
   } catch (error) {
     setup.ready.send(_WorkerFailed(error));
     return;
   }
   final port = ReceivePort();
   setup.ready.send(_WorkerStarted(port.sendPort));
+  // 主 isolate 的回包端口（握手）：_WorkerStarted 发出后的第一条消息。
+  // 识别结果必须走它——ready 端口在主侧 `readyPort.first` 消费后即不再
+  // 监听，继续往它发消息会被静默丢弃。
+  SendPort? reply;
   port.listen((message) {
+    if (message is SendPort) {
+      reply = message;
+      return;
+    }
     if (message == 'dispose') {
       recognizer.free();
+      punctuation?.free();
       port.close();
       return;
     }
@@ -208,12 +236,17 @@ void _workerMain(_WorkerSetup setup) {
       try {
         stream.acceptWaveform(samples: samples, sampleRate: SileroVoiceDetector.kSampleRate);
         recognizer.decode(stream);
-        setup.ready.send(_RecognitionOk(id, offlineResultText(recognizer, stream)));
+        final text = postProcessText(
+          offlineResultText(recognizer, stream),
+          setup.paths.tier,
+          punctuation?.addPunct,
+        );
+        reply?.send(_RecognitionOk(id, text));
       } finally {
         stream.free();
       }
     } catch (error) {
-      setup.ready.send(_RecognitionError(id, error));
+      reply?.send(_RecognitionError(id, error));
     }
   });
 }
@@ -234,10 +267,12 @@ final class PseudoLiveTranscriber implements LiveTranscriber {
            segmenter ??
            SherpaLiveSegmenter(vadModelPath: paths.vadModel, maxSpeechDuration: maxSpeechDuration);
 
-  /// 模型路径（识别模型取 [SpeechModelPaths.asrDir]，VAD 三档共用）。
+  /// 模型路径（识别模型按 [SpeechModelPaths.tier] 分派，与离线转写同源；
+  /// VAD 四档共用）。
   final SpeechModelPaths paths;
 
-  /// 术语表（作为热词，与高档 / max 档离线转写同语义）。
+  /// 术语表（作为热词；只有 Qwen3 系识别模型支持，与高档 / max 档离线转写
+  /// 同语义，其他档位忽略）。
   final List<String> glossary;
 
   final int numThreads;
@@ -284,9 +319,10 @@ final class PseudoLiveTranscriber implements LiveTranscriber {
     _queue = _queue.then<void>((_) async {
       if (_disposed || generation != _generation) return;
       try {
+        // 识别 isolate 已按档位做完后处理（标点 / 繁转简），这里只 trim 与丢空。
         final text = await _recognizer.recognize(span.samples);
         if (_disposed || generation != _generation) return;
-        final clean = toSimplified(text.trim());
+        final clean = text.trim();
         if (clean.isEmpty) return;
         _finalLines = [..._finalLines, LiveUtterance(speaker: 1, text: clean, start: start)];
         _emit();

@@ -136,7 +136,7 @@ void main() {
     expect(line.speaker, 1);
   });
 
-  test('识别文本 trim 后为空不出行；繁体统一转简体', () async {
+  test('识别文本 trim 后为空不出行；识别器返回的文本只 trim 直接上屏', () async {
     final segmenter = FakeSegmenter();
     final recognizer = FakeRecognizer();
     final transcriber = build(segmenter, recognizer);
@@ -153,9 +153,11 @@ void main() {
     segmenter.emit(32000, 16000);
     transcriber.push(Float32List(512));
     await pumpEventQueue();
-    recognizer.complete(1, '爲什麼'); // 模型偶尔输出繁体。
+    // 分档后处理（低档补标点、高档/max 繁转简）在识别 isolate 内完成
+    // （SegmentRecognizer 契约），行流只负责 trim 与丢空行。
+    recognizer.complete(1, ' 爲什麼 ');
     await pumpEventQueue();
-    expect(emissions.last.single.text, '为什么');
+    expect(emissions.last.single.text, '爲什麼');
   });
 
   test('reset 清空行并转发空表；旧片段在途识别结果按代数丢弃', () async {
