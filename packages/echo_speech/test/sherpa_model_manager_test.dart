@@ -597,6 +597,51 @@ void main() {
     });
   });
 
+  group('实时字幕目录：伪流式 offline-pseudo', () {
+    // 目录来自内置清单（kLiveAsrOptions），与测试注入的 tierFiles 无关；
+    // 伪流式无文件清单，全部断言不需要任何落盘文件。
+    SherpaModelManager pseudoManager(FakeConfigStore? config) => SherpaModelManager(
+      modelsRoot: root.path,
+      device: FakeDevice(),
+      tierFiles: tiers,
+      downloader: downloader,
+      probeFile: shared.file,
+      config: config,
+    );
+
+    test('目录含伪流式项：体积 0，且未落盘任何文件即视为已安装', () async {
+      final m = pseudoManager(null);
+      final catalog = m.liveAsrCatalog();
+      expect(catalog.map((o) => o.id), contains(kPseudoLiveAsrOptionId));
+      expect(catalog.firstWhere((o) => o.id == kPseudoLiveAsrOptionId).downloadBytes, 0);
+      expect(await m.liveAsrInstalled(kPseudoLiveAsrOptionId), isTrue);
+      expect(await m.liveAsrReady(), isFalse, reason: '未选用时不算就绪');
+    });
+
+    test('installLiveAsr 不触发任何下载，只写选用标记并就绪', () async {
+      final config = FakeConfigStore();
+      final m = pseudoManager(config);
+      final snaps = await m.installLiveAsr(kPseudoLiveAsrOptionId).toList();
+      expect(downloader.downloads, isEmpty, reason: '伪流式无需下载任何文件');
+      expect(config.values[ConfigKeys.liveAsrModel], kPseudoLiveAsrOptionId);
+      expect(await m.liveAsrSelected(), kPseudoLiveAsrOptionId);
+      expect(await m.liveAsrReady(), isTrue);
+      // 快照空表：总量 0、已完成。
+      expect(snaps.last.files, isEmpty);
+      expect(snaps.last.isDone, isTrue);
+    });
+
+    test('manifestForLiveAsr 为空表，removeLiveAsr 清除选用', () async {
+      final config = FakeConfigStore();
+      final m = pseudoManager(config);
+      await m.installLiveAsr(kPseudoLiveAsrOptionId).drain<void>();
+      expect(m.manifestForLiveAsr(kPseudoLiveAsrOptionId), isEmpty);
+      await m.removeLiveAsr(kPseudoLiveAsrOptionId);
+      expect(config.values.containsKey(ConfigKeys.liveAsrModel), isFalse);
+      expect(await m.liveAsrSelected(), isNull);
+    });
+  });
+
   group('ModelDownloadSnapshot', () {
     const files = [
       FileProgress(

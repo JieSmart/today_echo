@@ -55,8 +55,12 @@ final class ModelTierInfo {
 
 /// 实时字幕模型的可选型号（目录项，供模型页展示）。
 ///
-/// 实时字幕不随档位内置：模型页列出目录，用户自选一款下载；文件清单与
-/// 下载地址在 echo_speech 的模型清单里，这里只带展示信息。
+/// 实时字幕不随档位内置：模型页列出目录，用户自选一款；文件清单与下载地址
+/// 在 echo_speech 的模型清单里，这里只带展示信息。
+///
+/// 除可下载的流式型号外，目录里有且仅有一个免下载的伪流式选项
+/// （id `offline-pseudo`，常量在 echo_speech 的模型清单里）：它复用当前
+/// 已装档位的离线识别模型，[downloadBytes] 恒 0、「已安装」恒 true。
 final class LiveAsrOptionInfo {
   const LiveAsrOptionInfo({required this.id, required this.downloadBytes});
 

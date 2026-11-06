@@ -296,15 +296,19 @@ const _qwen317 = [
   _qwen317Vocab,
 ];
 
-/// 实时字幕模型目录：三款可选型号，用户在模型页自选一款下载，不随档位
-/// 内置（2026-10 起改为独立选择）。各款文件路径互不重叠，可在盘上共存。
+/// 实时字幕模型目录：三款可下载型号 + 一个免下载的伪流式选项，用户在模型页
+/// 自选一款，不随档位内置（2026-10 起改为独立选择）。可下载型号的文件路径
+/// 互不重叠，可在盘上共存。
 ///
 /// - `zipformer-xlarge`：流式中文 zipformer xlarge（multi_zh-hans 大语料，
 ///   2025-06-30 新一代 checkpoint），当前流式中文最强；771 MB，桌面推荐。
 /// - `zipformer-large`：同代 large 版，160 MB，速度最快，随身推荐。
 /// - `paraformer`：流式双语 paraformer（中英），237 MB，需要英文时的折衷。
+/// - `offline-pseudo`：伪流式（[kPseudoLiveAsrOptionId]），无文件清单、
+///   无需下载——复用当前已装档位的离线识别模型（PseudoLiveTranscriber），
+///   字幕精度与识别档一致，段末才出字。
 ///
-/// 体积与 sha256 为 2026-10 实测；单文件地址只在镜像提供。
+/// 可下载型号的体积与 sha256 为 2026-10 实测；单文件地址只在镜像提供。
 const _zipformerXlRepo =
     'csukuangfj/sherpa-onnx-streaming-zipformer-zh-xlarge-int8-2025-06-30/resolve/main';
 const _zipformerLgRepo =
@@ -313,8 +317,9 @@ const _streamingParaformerRepo =
     'csukuangfj/sherpa-onnx-streaming-paraformer-bilingual-zh-en/resolve/main';
 
 /// 实时字幕的可选型号：id 与文件清单。转写器按 [LiveAsrOptionDef.engine]
-/// 选择 sherpa 配置（zipformer 走 transducer，paraformer 走 paraformer）。
-enum LiveAsrEngine { zipformer, paraformer }
+/// 选择实现（zipformer 走 transducer、paraformer 走 paraformer 的 sherpa
+/// 流式配置，pseudo 走复用档位离线识别模型的 PseudoLiveTranscriber）。
+enum LiveAsrEngine { zipformer, paraformer, pseudo }
 
 final class LiveAsrOptionDef {
   const LiveAsrOptionDef({required this.id, required this.engine, required this.files});
@@ -322,15 +327,28 @@ final class LiveAsrOptionDef {
   /// 型号标识（配置存储与模型页共用）。
   final String id;
 
-  /// sherpa 配置形态。
+  /// 转写器实现形态（pseudo 无 sherpa 流式配置）。
   final LiveAsrEngine engine;
 
-  /// 该型号的全部文件（kind 均为 liveAsr）。
+  /// 该型号的全部文件（kind 均为 liveAsr）；伪流式为空。
   final List<ModelFile> files;
 
-  /// 从零下载需要的总字节数。
+  /// 从零下载需要的总字节数（伪流式恒 0）。
   int get downloadBytes => files.fold(0, (s, f) => s + f.bytes);
 }
+
+/// 伪流式实时字幕的目录项 id：复用当前已装档位的离线识别模型，无文件清单、
+/// 无需下载（present 恒真、无独立模型目录，见 [SpeechModelPaths.liveAsrPresent]
+/// 与 [SpeechModelPaths.liveAsrDirFor] 的特判）。
+const String kPseudoLiveAsrOptionId = 'offline-pseudo';
+
+/// 伪流式目录项：文件清单为空，因此「已完整落盘」恒真、下载体积恒 0，
+/// 下载 / 删除 / 选用的常规路径对它天然退化为「只写选用标记」。
+const LiveAsrOptionDef kPseudoLiveAsrOption = LiveAsrOptionDef(
+  id: kPseudoLiveAsrOptionId,
+  engine: LiveAsrEngine.pseudo,
+  files: [],
+);
 
 const kLiveAsrOptions = <LiveAsrOptionDef>[
   LiveAsrOptionDef(
@@ -428,6 +446,7 @@ const kLiveAsrOptions = <LiveAsrOptionDef>[
       ),
     ],
   ),
+  kPseudoLiveAsrOption,
 ];
 
 /// 按 id 查目录项；未知 id（配置残留 / 版本变化）返回 null。
@@ -435,6 +454,7 @@ LiveAsrOptionDef? liveAsrOptionById(String id) =>
     kLiveAsrOptions.where((o) => o.id == id).firstOrNull;
 
 /// 某型号的全部文件是否都在 [root] 下完整落盘（按清单字节数粗判）。
+/// 文件清单为空（伪流式 offline-pseudo）时恒 true——无需下载即就绪。
 bool liveAsrFilesPresent(String root, LiveAsrOptionDef option) {
   for (final f in option.files) {
     final file = File(p.join(root, f.path));
@@ -504,8 +524,14 @@ final class SpeechModelPaths {
   /// 低档的独立标点模型目录。
   String get punctuationDir => _at('punct/ct-transformer');
 
-  /// 实时字幕型号 [optionId] 的模型目录（三档共用同一份下载）。
+  /// 实时字幕型号 [optionId] 的模型目录（可下载型号三档共用同一份下载）。
+  ///
+  /// 伪流式（[kPseudoLiveAsrOptionId]）没有独立模型目录——它复用当前档位的
+  /// 离线识别模型，调用方应直接用 [SpeechModelPaths] 本身，这里显式抛错防误用。
   String liveAsrDirFor(String optionId) {
+    if (optionId == kPseudoLiveAsrOptionId) {
+      throw ArgumentError.value(optionId, 'optionId', '伪流式实时字幕无独立模型目录');
+    }
     final option = liveAsrOptionById(optionId);
     if (option == null) {
       throw ArgumentError.value(optionId, 'optionId', '未知实时字幕型号');
@@ -514,7 +540,9 @@ final class SpeechModelPaths {
   }
 
   /// 实时字幕型号 [optionId] 是否全部文件都在（按清单字节数粗判）。
+  /// 伪流式无文件清单，恒为 true（无需下载）。
   bool liveAsrPresent(String optionId) {
+    if (optionId == kPseudoLiveAsrOptionId) return true;
     final option = liveAsrOptionById(optionId);
     return option != null && liveAsrFilesPresent(root, option);
   }

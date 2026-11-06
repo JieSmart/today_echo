@@ -5,7 +5,8 @@ library;
 import 'dart:async';
 
 import 'package:echo_core/echo_core.dart';
-import 'package:echo_speech/echo_speech.dart' show kLiveAsrOptions, liveAsrOptionById;
+import 'package:echo_speech/echo_speech.dart'
+    show kLiveAsrOptions, kPseudoLiveAsrOptionId, liveAsrOptionById;
 // Riverpod 3 把 Override 类型放在 misc.dart 里。
 import 'package:flutter_riverpod/misc.dart' show Override;
 
@@ -666,11 +667,12 @@ base class DemoModelManager implements ModelManager {
   @override
   Future<bool> isReady() async => ready;
 
-  /// 演示口径：选用型号已下载即就绪；脚本字幕（DemoRecorderController）照常。
+  /// 演示口径：选用型号已下载即就绪（伪流式免下载、恒就绪）；
+  /// 脚本字幕（DemoRecorderController）照常。
   @override
   Future<bool> liveAsrReady() async {
     final id = await liveAsrSelected();
-    return id != null && _installedLive.contains(id);
+    return id != null && await liveAsrInstalled(id);
   }
 
   @override
@@ -681,8 +683,10 @@ base class DemoModelManager implements ModelManager {
   @override
   Future<String?> liveAsrSelected() async => selectedLiveAsr;
 
+  /// 伪流式与真实管理器同口径：无文件清单，恒视为已安装。
   @override
-  Future<bool> liveAsrInstalled(String optionId) async => _installedLive.contains(optionId);
+  Future<bool> liveAsrInstalled(String optionId) async =>
+      optionId == kPseudoLiveAsrOptionId || _installedLive.contains(optionId);
 
   @override
   List<FileProgress> manifestForLiveAsr(String optionId) {

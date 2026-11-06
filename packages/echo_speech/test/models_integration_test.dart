@@ -97,7 +97,9 @@ void main() {
       await manager.install(tier).drain<void>();
     }
     // 实时字幕型号：目录里已在盘的只补缺（盘上没有的型号会真实下载，量大）。
+    // 伪流式（offline-pseudo）没有文件清单，无可补缺，跳过。
     for (final option in kLiveAsrOptions) {
+      if (option.files.isEmpty) continue;
       if (!liveAsrFilesPresent(modelsRoot, option)) continue;
       final manager = SherpaModelManager(modelsRoot: modelsRoot, device: _HostDevice());
       await manager.installLiveAsr(option.id).drain<void>();

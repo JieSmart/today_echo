@@ -146,6 +146,39 @@ void main() {
     });
   });
 
+  group('kLiveAsrOptions', () {
+    test('目录 = 三款可下载流式型号 + 一个免下载的伪流式选项', () {
+      expect(kLiveAsrOptions.map((o) => o.id), [
+        'zipformer-xlarge',
+        'zipformer-large',
+        'paraformer',
+        kPseudoLiveAsrOptionId,
+      ]);
+      final pseudo = liveAsrOptionById(kPseudoLiveAsrOptionId)!;
+      expect(pseudo.engine, LiveAsrEngine.pseudo);
+      expect(pseudo.files, isEmpty, reason: '伪流式无文件清单：复用已装档位的离线识别模型');
+      expect(pseudo.downloadBytes, 0);
+      // 可下载型号体积为正。
+      for (final o in kLiveAsrOptions.take(3)) {
+        expect(o.downloadBytes, greaterThan(0), reason: o.id);
+      }
+    });
+
+    test('伪流式 present 恒真、无独立模型目录', () {
+      const paths = SpeechModelPaths('/m', ModelTier.medium);
+      expect(paths.liveAsrPresent(kPseudoLiveAsrOptionId), isTrue, reason: '无需下载即就绪');
+      expect(
+        liveAsrFilesPresent('/nonexistent-root', liveAsrOptionById(kPseudoLiveAsrOptionId)!),
+        isTrue,
+      );
+      expect(
+        () => paths.liveAsrDirFor(kPseudoLiveAsrOptionId),
+        throwsArgumentError,
+        reason: '伪流式复用档位识别模型，没有独立目录',
+      );
+    });
+  });
+
   group('SpeechModelPaths', () {
     test('各档识别模型目录不同，共用件路径相同', () {
       const low = SpeechModelPaths('/m', ModelTier.low);
