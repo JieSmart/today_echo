@@ -465,6 +465,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get tierHigh => 'High';
 
   @override
+  String get tierMax => 'Max';
+
+  @override
   String get tierLowFull => 'Low · Paraformer small';
 
   @override
@@ -472,6 +475,9 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get tierHighFull => 'High · Qwen3-ASR 0.6B';
+
+  @override
+  String get tierMaxFull => 'Max · Qwen3-ASR 1.7B';
 
   @override
   String get tierLowPoint1 => 'Smallest footprint, fast even on modest phones';
@@ -499,6 +505,18 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get tierHighPoint3 => 'Needs more memory and space';
+
+  @override
+  String get tierMaxPoint1 => 'The most accurate 1.7B recognizer';
+
+  @override
+  String get tierMaxPoint2 => 'Keeps glossary hotwords';
+
+  @override
+  String get tierMaxPoint3 => 'Upgraded denoiser and speaker separation';
+
+  @override
+  String get tierMaxDetail => 'Best on desktop · Slower transcription, needs more memory';
 
   @override
   String get tierRecommended => 'Recommended';
@@ -553,6 +571,9 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get sourceHfMirror => 'China mirror';
+
+  @override
+  String get sourceModelScope => 'ModelScope';
 
   @override
   String get ringDownloading => 'Downloading';
@@ -1237,7 +1258,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get liveAsrSectionBody =>
-      'For on-screen captions while recording. Not bundled with tiers — install one and restart listening to apply.';
+      'For on-screen captions while recording. Not bundled with tiers — install one and restart listening to apply. Pseudo-live reuses the installed tier model, no download.';
 
   @override
   String get liveAsrOptZipformerXlargeName => 'Chinese flagship';
@@ -1258,6 +1279,13 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get liveAsrOptParaformerDesc => 'Bilingual; choose this if you need English.';
+
+  @override
+  String get liveAsrOptPseudoName => 'Pseudo-live · reuse tier model';
+
+  @override
+  String get liveAsrOptPseudoDesc =>
+      'One sentence at a time, after you finish speaking; accuracy matches the installed tier. No extra download.';
 
   @override
   String get liveAsrInUse => 'In use';
