@@ -1,4 +1,10 @@
-/// GTCRN 降噪实现：读入 WAV，分块送 OfflineSpeechDenoiser，输出 16 kHz WAV。
+/// sherpa-onnx OfflineSpeechDenoiser 降噪实现：读入 WAV，分块送降噪器，输出
+/// 16 kHz WAV。模型按档位选型：max 档用 DPDFNet8，其余档位用 GTCRN。
+///
+/// DPDFNet8 对电平的影响与 GTCRN 可能不同（GTCRN 实测整体压低 8–13 dB，
+/// DPDFNet8 尚未实测）——降噪版仍是转写、说话人分离与回放的输入，下游
+/// normalizeLevel 电平拉回逻辑保留：若 DPDFNet8 压得更少，归一化增益自然
+/// 落在 1.0 附近、无需改链路；待实测后在注释校准结论。
 ///
 /// 分块原因：sherpa_onnx 的 `run()` 按整段处理，60 分钟 16 kHz float 约
 /// 230 MB；按默认 30 秒一块处理，单块原生缓冲峰值仅约 1.9 MB，避免整段
@@ -18,14 +24,15 @@ import '../model_manifest.dart';
 import '../native_init.dart';
 import 'chunking.dart';
 
-/// 基于 sherpa-onnx OfflineSpeechDenoiser + gtcrn_simple 的降噪器。
-final class GtcrnDenoiser implements Denoiser {
-  GtcrnDenoiser({required this.paths, this.chunkSeconds = 30.0, this.numThreads = 1});
+/// 基于 sherpa-onnx OfflineSpeechDenoiser 的降噪器：按 [SpeechModelPaths]
+/// 的档位选模型（max → DPDFNet8，其余 → GTCRN），契约 [Denoiser] 不变。
+final class SherpaDenoiser implements Denoiser {
+  SherpaDenoiser({required this.paths, this.chunkSeconds = 30.0, this.numThreads = 1});
 
-  /// 模型路径。
+  /// 模型路径（含档位信息，降噪模型形态见 [SpeechModelPaths.denoiserKind]）。
   final SpeechModelPaths paths;
 
-  /// 每块时长（秒）。GTCRN 只支持 16 kHz 输入。
+  /// 每块时长（秒）。降噪模型只支持 16 kHz 输入。
   final double chunkSeconds;
 
   final int numThreads;
@@ -40,21 +47,31 @@ final class GtcrnDenoiser implements Denoiser {
     final wave = sherpa.readWave(inputPath);
     const targetRate = 16000;
     if (wave.sampleRate != targetRate) {
-      throw ArgumentError('GTCRN 只支持 $targetRate Hz 输入，实际 ${wave.sampleRate} Hz：$inputPath');
+      throw ArgumentError('降噪模型只支持 $targetRate Hz 输入，实际 ${wave.sampleRate} Hz：$inputPath');
     }
     final denoiser = sherpa.OfflineSpeechDenoiser(
       sherpa.OfflineSpeechDenoiserConfig(
-        model: sherpa.OfflineSpeechDenoiserModelConfig(
-          gtcrn: sherpa.OfflineSpeechDenoiserGtcrnModelConfig(model: paths.denoiserModel),
-          numThreads: numThreads,
-          debug: false,
-        ),
+        model: switch (paths.denoiserKind) {
+          DenoiserModelKind.gtcrn => sherpa.OfflineSpeechDenoiserModelConfig(
+            gtcrn: sherpa.OfflineSpeechDenoiserGtcrnModelConfig(model: paths.denoiserModel),
+            numThreads: numThreads,
+            debug: false,
+          ),
+          DenoiserModelKind.dpdfnet => sherpa.OfflineSpeechDenoiserModelConfig(
+            dpdfnet: sherpa.OfflineSpeechDenoiserDpdfNetModelConfig(model: paths.denoiserModel),
+            numThreads: numThreads,
+            debug: false,
+          ),
+        },
       ),
     );
     try {
       final Float32List samples = wave.samples;
       final watch = Stopwatch()..start();
-      echoLog('语音', '降噪开始（输入 ${(samples.length / targetRate).toStringAsFixed(1)}s）');
+      echoLog(
+        '语音',
+        '降噪开始（${paths.denoiserKind.name}，输入 ${(samples.length / targetRate).toStringAsFixed(1)}s）',
+      );
       final chunks = splitChunks(samples.length, (chunkSeconds * 16000).round());
       final outputs = <Float32List>[];
       var outputLength = 0;

@@ -26,6 +26,10 @@ enum ModelTier {
 
   /// 高：最准，支持术语表；体积约 1GB、速度较慢。Qwen3-ASR 0.6B。
   high,
+
+  /// max：桌面推荐的最优精度档，支持术语表；Qwen3-ASR 1.7B int8 官方导出，
+  /// 体积约 2.4GB。中英混说与方言之外场景精度最优，不进自动推荐、仅手工可选。
+  max,
 }
 
 /// 某档的体积说明（字节）。
@@ -51,8 +55,12 @@ final class ModelTierInfo {
 
 /// 实时字幕模型的可选型号（目录项，供模型页展示）。
 ///
-/// 实时字幕不随档位内置：模型页列出目录，用户自选一款下载；文件清单与
-/// 下载地址在 echo_speech 的模型清单里，这里只带展示信息。
+/// 实时字幕不随档位内置：模型页列出目录，用户自选一款；文件清单与下载地址
+/// 在 echo_speech 的模型清单里，这里只带展示信息。
+///
+/// 除可下载的流式型号外，目录里有且仅有一个免下载的伪流式选项
+/// （id `offline-pseudo`，常量在 echo_speech 的模型清单里）：它复用当前
+/// 已装档位的离线识别模型，[downloadBytes] 恒 0、「已安装」恒 true。
 final class LiveAsrOptionInfo {
   const LiveAsrOptionInfo({required this.id, required this.downloadBytes});
 
@@ -70,6 +78,9 @@ enum DownloadSource {
 
   /// hf-mirror.com（Hugging Face 国内镜像）。
   hfMirror,
+
+  /// ModelScope（魔搭社区；部分官方导出模型只在这里提供单文件直链）。
+  modelScope,
 }
 
 /// 一个下载源的连通性探测结果。

@@ -35,6 +35,9 @@ final class SherpaLiveTranscriber implements LiveTranscriber {
   /// 按实时字幕目录型号构造：zipformer 走 transducer（encoder/decoder/joiner/
   /// tokens 四文件），paraformer 走 paraformer（encoder/decoder/tokens 三文件）。
   /// [dir] 为该型号的模型目录；型号未知或文件不符会抛异常，由调用方降级纯录制。
+  ///
+  /// 伪流式（pseudo）不经这里构造——它没有流式模型目录，由装配层直接构造
+  /// PseudoLiveTranscriber（复用档位离线识别模型）。
   factory SherpaLiveTranscriber.forOption({required LiveAsrOptionDef option, required String dir}) {
     return switch (option.engine) {
       LiveAsrEngine.zipformer => SherpaLiveTranscriber(
@@ -47,6 +50,11 @@ final class SherpaLiveTranscriber implements LiveTranscriber {
         encoderPath: p.join(dir, 'encoder.int8.onnx'),
         decoderPath: p.join(dir, 'decoder.int8.onnx'),
         tokensPath: p.join(dir, 'tokens.txt'),
+      ),
+      LiveAsrEngine.pseudo => throw ArgumentError.value(
+        option.id,
+        'option',
+        '伪流式实时字幕不走 sherpa 流式模型（应装配 PseudoLiveTranscriber）',
       ),
     };
   }

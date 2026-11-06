@@ -12,6 +12,7 @@ library;
 import 'dart:async';
 
 import 'package:echo_core/echo_core.dart';
+import 'package:echo_speech/echo_speech.dart' show kPseudoLiveAsrOptionId;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
@@ -323,6 +324,19 @@ final class _TierCard extends StatelessWidget {
                       fontFamily: EchoFonts.mono,
                       fontFamilyFallback: EchoFonts.monoFallback,
                       fontFeatures: const [FontFeature.tabularFigures()],
+                    ),
+                  ),
+                ],
+                // max 档的附加说明（桌面推荐等）：环境推荐逻辑不会自动推荐
+                // max，这行是唯一的「桌面推荐」标注，不用推荐 tag 的配色语义。
+                if (tierDetailLine(tier, l10n) case final detail?) ...[
+                  const SizedBox(height: 2),
+                  Text(
+                    detail,
+                    style: textTheme.bodySmall?.copyWith(
+                      fontSize: 11,
+                      color: scheme.onSurfaceVariant,
+                      height: 1.4,
                     ),
                   ),
                 ],
@@ -1042,6 +1056,7 @@ final class _LiveAsrOptionRow extends ConsumerWidget {
     'zipformer-xlarge' => l10n.liveAsrOptZipformerXlargeName,
     'zipformer-large' => l10n.liveAsrOptZipformerLargeName,
     'paraformer' => l10n.liveAsrOptParaformerName,
+    kPseudoLiveAsrOptionId => l10n.liveAsrOptPseudoName,
     _ => id,
   };
 
@@ -1049,6 +1064,7 @@ final class _LiveAsrOptionRow extends ConsumerWidget {
     'zipformer-xlarge' => l10n.liveAsrOptZipformerXlargeDesc,
     'zipformer-large' => l10n.liveAsrOptZipformerLargeDesc,
     'paraformer' => l10n.liveAsrOptParaformerDesc,
+    kPseudoLiveAsrOptionId => l10n.liveAsrOptPseudoDesc,
     _ => '',
   };
 }

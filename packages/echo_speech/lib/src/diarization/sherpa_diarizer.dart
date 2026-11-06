@@ -1,8 +1,13 @@
-/// 说话人分离实现：pyannote 分段 + 声纹（低/中档 CAM++，高档 ERes2NetV2）+ 快速聚类。
-/// 计算放在后台 isolate；已知人数用 numClusters，否则用聚类阈值。
+/// 说话人分离实现：pyannote / reverb v2 分段 + 声纹（低/中档 CAM++，高档与
+/// max 档 ERes2NetV2）+ 快速聚类，再做声纹质心复校验（1~2 轮改判，见
+/// [speaker_reverify]）与相邻同说话人段合并。
+///
+/// 计算全部放在后台 isolate 的同步函数里完成，原生对象 finally 释放；
+/// 已知人数用 numClusters，否则用聚类阈值。
 library;
 
 import 'dart:isolate';
+import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'package:echo_core/echo_core.dart' show Diarizer, SpeakerTurn, echoLog;
@@ -11,6 +16,8 @@ import 'package:sherpa_onnx/sherpa_onnx.dart' as sherpa;
 import '../asr/level_normalizer.dart';
 import '../model_manifest.dart';
 import '../native_init.dart';
+import '../vad/silero_voice_detector.dart';
+import 'speaker_reverify.dart';
 
 /// 基于 sherpa-onnx OfflineSpeakerDiarization 的实现。
 final class SherpaDiarizer implements Diarizer {
@@ -20,6 +27,10 @@ final class SherpaDiarizer implements Diarizer {
     this.minDurationOn = 0.2,
     this.minDurationOff = 0.5,
     this.numThreads = 2,
+    this.reverifyMinSegmentSeconds = 0.6,
+    this.reverifyMargin = 0.10,
+    this.reverifyThreshold = 0.30,
+    this.reverifyMaxRounds = 2,
   });
 
   /// 模型路径。
@@ -34,12 +45,43 @@ final class SherpaDiarizer implements Diarizer {
 
   final int numThreads;
 
+  /// 复校验最短段时长（秒）：短于它的段声纹嵌入不可靠，不参与改判、
+  /// 也不参与质心，保持分离器原判。
+  final double reverifyMinSegmentSeconds;
+
+  /// 复校验改判条件之一：与全部其他质心里最高者的相似度，要比与自己质心的
+  /// 高出至少该值（明显更像别人）。
+  final double reverifyMargin;
+
+  /// 复校验改判条件之二：与自己质心的相似度低于该值（确实不像自己才改，
+  /// 避免「两边都像」时被高 margin 抖动误改）。
+  final double reverifyThreshold;
+
+  /// 复校验总轮数上限；某轮零改判提前结束。
+  final int reverifyMaxRounds;
+
   @override
   Future<List<SpeakerTurn>> diarize(String wavPath, {int? numSpeakers}) {
-    return Isolate.run(() => _diarizeSync(wavPath, numSpeakers));
+    return Isolate.run(
+      () => _diarizeSync(
+        wavPath,
+        numSpeakers,
+        reverifyMinSegmentSeconds,
+        reverifyMargin,
+        reverifyThreshold,
+        reverifyMaxRounds,
+      ),
+    );
   }
 
-  List<SpeakerTurn> _diarizeSync(String wavPath, int? numSpeakers) {
+  List<SpeakerTurn> _diarizeSync(
+    String wavPath,
+    int? numSpeakers,
+    double reverifyMinSegmentSeconds,
+    double reverifyMargin,
+    double reverifyThreshold,
+    int reverifyMaxRounds,
+  ) {
     ensureSherpaBindings();
     final wave = sherpa.readWave(wavPath);
     final diarizer = sherpa.OfflineSpeakerDiarization(
@@ -74,26 +116,120 @@ final class SherpaDiarizer implements Diarizer {
       // 声纹提取同样受电平影响；降噪后电平被压低，先拉回工作区间再分离。
       final Float32List samples = normalizeLevel(wave.samples);
       final segments = diarizer.process(samples: samples);
+      final reassigned = _reverify(
+        samples,
+        segments,
+        reverifyMinSegmentSeconds,
+        reverifyMargin,
+        reverifyThreshold,
+        reverifyMaxRounds,
+      );
       final turns = <SpeakerTurn>[];
-      for (final segment in segments) {
+      for (var i = 0; i < segments.length; i++) {
         turns.add(
           SpeakerTurn(
-            start: _secondsToDuration(segment.start),
-            end: _secondsToDuration(segment.end),
+            start: _secondsToDuration(segments[i].start),
+            end: _secondsToDuration(segments[i].end),
             // sherpa-onnx 的说话人编号从 0 开始，领域模型约定从 1 开始。
-            speaker: segment.speaker + 1,
+            speaker: reassigned[i] + 1,
           ),
         );
       }
+      // 复校验改判可能让相邻段变成同一人；按领域模型口径合并首尾相接的片。
+      final merged = mergeAdjacentTurns(turns);
       echoLog(
         '语音',
-        '说话人分离完成：${turns.map((t) => t.speaker).toSet().length} 个说话人'
-            '（${turns.length} 段发言）',
+        '说话人分离完成：${merged.map((t) => t.speaker).toSet().length} 个说话人'
+            '（${merged.length} 段发言，原始 ${segments.length} 段）',
       );
-      return turns;
+      return merged;
     } finally {
       diarizer.free();
     }
+  }
+
+  /// 声纹质心复校验：对时长达标（≥ [reverifyMinSegmentSeconds]）的段从归一化
+  /// 后的采样里切片提取嵌入，跑 [reverifySpeakers] 改判（短段在纯函数内跳过、
+  /// 保持原编号）；返回与 [segments] 同序的说话人编号（0 起）。
+  List<int> _reverify(
+    Float32List samples,
+    List<sherpa.OfflineSpeakerDiarizationSegment> segments,
+    double reverifyMinSegmentSeconds,
+    double reverifyMargin,
+    double reverifyThreshold,
+    int reverifyMaxRounds,
+  ) {
+    if (segments.isEmpty) return const [];
+    final extractor = sherpa.SpeakerEmbeddingExtractor(
+      config: sherpa.SpeakerEmbeddingExtractorConfig(
+        model: paths.speakerEmbeddingModel,
+        numThreads: numThreads,
+        debug: false,
+      ),
+    );
+    final verified = <ReverifySegment>[];
+    try {
+      for (final segment in segments) {
+        final duration = segment.end - segment.start;
+        if (duration < reverifyMinSegmentSeconds) {
+          // 短段嵌入不可靠：直接以原编号参与输出，不送复校验。
+          verified.add(
+            ReverifySegment(speaker: segment.speaker, embedding: const [], durationSeconds: 0),
+          );
+          continue;
+        }
+        final embedding = _extractEmbedding(
+          extractor,
+          _sliceSamples(samples, segment.start, segment.end),
+        );
+        verified.add(
+          ReverifySegment(
+            speaker: segment.speaker,
+            embedding: embedding ?? const [],
+            durationSeconds: duration,
+          ),
+        );
+      }
+    } finally {
+      extractor.free();
+    }
+    if (!verified.any((s) => s.embedding.isNotEmpty)) {
+      // 一段嵌入都没提取成功（模型缺失等）：全部保持原判。
+      return [for (final s in segments) s.speaker];
+    }
+    return reverifySpeakers(
+      verified,
+      margin: reverifyMargin,
+      threshold: reverifyThreshold,
+      maxRounds: reverifyMaxRounds,
+      minSegmentSeconds: reverifyMinSegmentSeconds,
+    ).speakers;
+  }
+
+  /// 对一段采样提取 L2 归一化声纹嵌入；空段、未就绪或零嵌入返回 null。
+  List<double>? _extractEmbedding(sherpa.SpeakerEmbeddingExtractor extractor, Float32List span) {
+    if (span.isEmpty) return null;
+    final stream = extractor.createStream();
+    try {
+      stream.acceptWaveform(samples: span, sampleRate: SileroVoiceDetector.kSampleRate);
+      if (!extractor.isReady(stream)) return null;
+      final embedding = extractor.compute(stream);
+      var norm = 0.0;
+      for (final v in embedding) {
+        norm += v * v;
+      }
+      norm = math.sqrt(norm);
+      if (norm == 0) return null;
+      return [for (final v in embedding) v / norm];
+    } finally {
+      stream.free();
+    }
+  }
+
+  static Float32List _sliceSamples(Float32List samples, double startSec, double endSec) {
+    final start = (startSec * SileroVoiceDetector.kSampleRate).round().clamp(0, samples.length);
+    final end = (endSec * SileroVoiceDetector.kSampleRate).round().clamp(start, samples.length);
+    return Float32List.sublistView(samples, start, end);
   }
 
   static Duration _secondsToDuration(double seconds) =>

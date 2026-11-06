@@ -5,7 +5,8 @@ library;
 import 'dart:async';
 
 import 'package:echo_core/echo_core.dart';
-import 'package:echo_speech/echo_speech.dart' show kLiveAsrOptions, liveAsrOptionById;
+import 'package:echo_speech/echo_speech.dart'
+    show kLiveAsrOptions, kPseudoLiveAsrOptionId, liveAsrOptionById;
 // Riverpod 3 把 Override 类型放在 misc.dart 里。
 import 'package:flutter_riverpod/misc.dart' show Override;
 
@@ -555,6 +556,19 @@ base class DemoModelManager implements ModelManager {
       12487,
       2776833,
     ],
+    // max 档演示口径（与真实清单一致：VAD/DPDFNet8/reverb/ERes2NetV2 + Qwen3-1.7B）。
+    ModelTier.max: [
+      2313101,
+      14623619,
+      99133046,
+      71441526,
+      48080441,
+      314222162,
+      2037458645,
+      1671853,
+      12487,
+      2776833,
+    ],
   };
 
   static const _kinds = {
@@ -577,6 +591,18 @@ base class DemoModelManager implements ModelManager {
       SpeechModelKind.asr,
     ],
     ModelTier.high: [
+      SpeechModelKind.vad,
+      SpeechModelKind.denoise,
+      SpeechModelKind.diarizationSegmentation,
+      SpeechModelKind.speakerEmbedding,
+      SpeechModelKind.asr,
+      SpeechModelKind.asr,
+      SpeechModelKind.asr,
+      SpeechModelKind.asr,
+      SpeechModelKind.asr,
+      SpeechModelKind.asr,
+    ],
+    ModelTier.max: [
       SpeechModelKind.vad,
       SpeechModelKind.denoise,
       SpeechModelKind.diarizationSegmentation,
@@ -621,6 +647,18 @@ base class DemoModelManager implements ModelManager {
       'tokenizer_config.json',
       'vocab.json',
     ],
+    ModelTier.max: [
+      'silero_vad_v5.onnx',
+      'dpdfnet8.onnx',
+      'model.int8.onnx',
+      'eres2netv2_zh-cn.onnx',
+      'conv_frontend.onnx',
+      'encoder.int8.onnx',
+      'decoder.int8.onnx',
+      'merges.txt',
+      'tokenizer_config.json',
+      'vocab.json',
+    ],
   };
 
   @override
@@ -629,11 +667,12 @@ base class DemoModelManager implements ModelManager {
   @override
   Future<bool> isReady() async => ready;
 
-  /// 演示口径：选用型号已下载即就绪；脚本字幕（DemoRecorderController）照常。
+  /// 演示口径：选用型号已下载即就绪（伪流式免下载、恒就绪）；
+  /// 脚本字幕（DemoRecorderController）照常。
   @override
   Future<bool> liveAsrReady() async {
     final id = await liveAsrSelected();
-    return id != null && _installedLive.contains(id);
+    return id != null && await liveAsrInstalled(id);
   }
 
   @override
@@ -644,8 +683,10 @@ base class DemoModelManager implements ModelManager {
   @override
   Future<String?> liveAsrSelected() async => selectedLiveAsr;
 
+  /// 伪流式与真实管理器同口径：无文件清单，恒视为已安装。
   @override
-  Future<bool> liveAsrInstalled(String optionId) async => _installedLive.contains(optionId);
+  Future<bool> liveAsrInstalled(String optionId) async =>
+      optionId == kPseudoLiveAsrOptionId || _installedLive.contains(optionId);
 
   @override
   List<FileProgress> manifestForLiveAsr(String optionId) {
@@ -733,7 +774,7 @@ base class DemoModelManager implements ModelManager {
         tier: t,
         downloadBytes: _sizes[t]!.fold(0, (a, b) => a + b),
         diskBytes: _sizes[t]!.fold(0, (a, b) => a + b),
-        supportsGlossary: t == ModelTier.high,
+        supportsGlossary: t == ModelTier.high || t == ModelTier.max,
       ),
   ];
 

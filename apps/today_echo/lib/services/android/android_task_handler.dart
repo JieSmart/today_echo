@@ -99,6 +99,8 @@ final class EchoRecorderTaskHandler extends TaskHandler {
     'liveAsrSource': data['liveAsrSource'],
     'asrBaseUrl': data['asrBaseUrl'],
     'liveAsrOptionId': data['liveAsrOptionId'],
+    'liveAsrTier': data['liveAsrTier'],
+    'liveAsrGlossary': data['liveAsrGlossary'],
     'silenceTimeoutMinutes': data['silenceTimeoutMinutes'],
     'minFreeBytes': data['minFreeBytes'],
   };
@@ -110,6 +112,7 @@ final class EchoRecorderTaskHandler extends TaskHandler {
       return;
     }
     try {
+      final glossaryRaw = config['liveAsrGlossary'];
       final engine = buildRecordingEngine(
         dataRoot: config['dataRoot'] as String,
         vadModelPath: config['vadModelPath'] as String,
@@ -117,6 +120,8 @@ final class EchoRecorderTaskHandler extends TaskHandler {
         liveAsrSource: config['liveAsrSource'] as String? ?? 'local',
         asrBaseUrl: config['asrBaseUrl'] as String?,
         liveAsrOptionId: config['liveAsrOptionId'] as String?,
+        liveAsrTier: tierFromName(config['liveAsrTier'] as String?),
+        liveAsrGlossary: glossaryRaw is List ? List<String>.from(glossaryRaw) : const [],
         silenceTimeoutMinutes: config['silenceTimeoutMinutes'] as int,
         minFreeBytes: config['minFreeBytes'] as int,
         recordings: const NoopRecordingRepository(),

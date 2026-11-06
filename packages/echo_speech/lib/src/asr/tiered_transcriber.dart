@@ -3,7 +3,8 @@
 ///
 /// - 低：Paraformer small（无标点）+ CT-Transformer 标点模型补标点；
 /// - 中：SenseVoice（自带标点与逆文本正则化）；
-/// - 高：Qwen3-ASR 0.6B（自带标点，支持术语表热词；输出统一转为简体）。
+/// - 高：Qwen3-ASR 0.6B（自带标点，支持术语表热词；输出统一转为简体）；
+/// - max：Qwen3-ASR 1.7B 官方导出（与高档同构、目录不同，同样保留热词、繁转简）。
 library;
 
 import 'dart:io';
@@ -107,7 +108,7 @@ List<Utterance> _transcribeSync(
       final stream = recognizer.createStream();
       stream.acceptWaveform(samples: span.samples, sampleRate: SileroVoiceDetector.kSampleRate);
       recognizer.decode(stream);
-      final raw = _resultText(recognizer, stream);
+      final raw = offlineResultText(recognizer, stream);
       stream.free();
       recognized.add(
         RecognizedSpan(
@@ -126,7 +127,8 @@ List<Utterance> _transcribeSync(
 
 /// 读取一段的识别文本：`getResult` 在模型输出含控制字符时解析 JSON 失败，
 /// 此时从异常里取出原始 JSON 抢救文本，避免整段转写因此抛错。
-String _resultText(sherpa.OfflineRecognizer recognizer, sherpa.OfflineStream stream) {
+/// 供 [TieredTranscriber] 与伪流式实时字幕等离线识别入口共用。
+String offlineResultText(sherpa.OfflineRecognizer recognizer, sherpa.OfflineStream stream) {
   try {
     return recognizer.getResult(stream).text;
   } on FormatException catch (error) {
@@ -135,6 +137,32 @@ String _resultText(sherpa.OfflineRecognizer recognizer, sherpa.OfflineStream str
     echoLog('语音', '识别结果解析失败，已从原始输出抢救文本（${recovered.length} 字）');
     return recovered;
   }
+}
+
+/// Qwen3-ASR 的离线识别模型配置：高档 0.6B 与 max 档 1.7B 完全同构（目录不同、
+/// 形态一致），供 [recognizerModelConfig] 与伪流式实时字幕（PseudoLiveTranscriber）
+/// 等其它离线识别入口复用，避免复制粘贴。
+sherpa.OfflineModelConfig qwen3AsrModelConfig({
+  required String dir,
+  required List<String> glossary,
+  required int numThreads,
+}) {
+  return sherpa.OfflineModelConfig(
+    tokens: '',
+    qwen3Asr: sherpa.OfflineQwen3AsrModelConfig(
+      convFrontend: p.join(dir, 'conv_frontend.onnx'),
+      encoder: p.join(dir, 'encoder.int8.onnx'),
+      decoder: p.join(dir, 'decoder.int8.onnx'),
+      tokenizer: p.join(dir, 'tokenizer'),
+      hotwords: hotwordsFrom(glossary),
+      // 输出上限受 maxTotalLen 制约（decoder KV 缓存按它静态分配，不能调大）；
+      // 默认 128 在密集长句上可能提前截断，512 与默认 maxTotalLen 512 匹配。
+      maxNewTokens: 512,
+    ),
+    // LLM 解码较重，多给线程。
+    numThreads: numThreads < 4 ? 4 : numThreads,
+    debug: false,
+  );
 }
 
 /// 各档的识别模型配置。
@@ -161,22 +189,9 @@ sherpa.OfflineModelConfig recognizerModelConfig(
       numThreads: numThreads,
       debug: false,
     ),
-    ModelTier.high => sherpa.OfflineModelConfig(
-      tokens: '',
-      qwen3Asr: sherpa.OfflineQwen3AsrModelConfig(
-        convFrontend: p.join(dir, 'conv_frontend.onnx'),
-        encoder: p.join(dir, 'encoder.int8.onnx'),
-        decoder: p.join(dir, 'decoder.int8.onnx'),
-        tokenizer: p.join(dir, 'tokenizer'),
-        hotwords: hotwordsFrom(glossary),
-        // 输出上限受 maxTotalLen 制约（decoder KV 缓存按它静态分配，不能调大）；
-        // 默认 128 在密集长句上可能提前截断，512 与默认 maxTotalLen 512 匹配。
-        maxNewTokens: 512,
-      ),
-      // LLM 解码较重，多给线程。
-      numThreads: numThreads < 4 ? 4 : numThreads,
-      debug: false,
-    ),
+    // 高档 0.6B 与 max 档 1.7B 共用同一形态（见 qwen3AsrModelConfig）。
+    ModelTier.high ||
+    ModelTier.max => qwen3AsrModelConfig(dir: dir, glossary: glossary, numThreads: numThreads),
   };
 }
 
@@ -186,14 +201,14 @@ String hotwordsFrom(List<String> glossary) => glossary
     .where((t) => t.isNotEmpty)
     .join(',');
 
-/// 识别结果的后处理：低档补标点，高档繁转简。
+/// 识别结果的后处理：低档补标点，高档与 max 档繁转简。
 String postProcessText(String raw, ModelTier tier, String Function(String)? addPunct) {
   final text = raw.trim();
   if (text.isEmpty) return text;
   return switch (tier) {
     ModelTier.low => addPunct == null ? text : addPunct(text),
     ModelTier.medium => text,
-    ModelTier.high => toSimplified(text),
+    ModelTier.high || ModelTier.max => toSimplified(text),
   };
 }
 

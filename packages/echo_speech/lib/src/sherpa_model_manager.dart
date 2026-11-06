@@ -111,8 +111,8 @@ final class SherpaModelManager implements ModelManager {
         if (t.name == name && _filesPresent(t)) return t;
       }
     }
-    // 标记缺失（如手动拷贝模型）时，按「中 → 低 → 高」找一个文件齐全的档位。
-    for (final t in const [ModelTier.medium, ModelTier.low, ModelTier.high]) {
+    // 标记缺失（如手动拷贝模型）时，按「中 → 低 → 高 → max」找一个文件齐全的档位。
+    for (final t in const [ModelTier.medium, ModelTier.low, ModelTier.high, ModelTier.max]) {
       if (_filesPresent(t)) return t;
     }
     return null;
@@ -242,7 +242,7 @@ final class SherpaModelManager implements ModelManager {
         tier: t,
         downloadBytes: _sum(_files(t)),
         diskBytes: _sum(_files(t)),
-        supportsGlossary: t == ModelTier.high,
+        supportsGlossary: t == ModelTier.high || t == ModelTier.max,
       ),
   ];
 
@@ -288,7 +288,7 @@ final class SherpaModelManager implements ModelManager {
   }
 
   /// 推荐档位：默认中档；内存不足 4GB 或空间不够中档时降到低档。
-  /// 高档体积大、速度慢，只作为用户主动选择的升级，不自动推荐。
+  /// 高档与 max 档体积大、速度慢，只作为用户主动选择的升级，不自动推荐。
   ModelTier recommendTier({
     required int? memoryBytes,
     required int? freeDiskBytes,
@@ -311,8 +311,11 @@ final class SherpaModelManager implements ModelManager {
   }
 
   Future<SourceProbe> _probe(DownloadSource source) async {
+    // 探测文件要真的存在于该来源：campplus 在 ModelScope 无镜像，
+    // ModelScope 的连通性用 max 档 Qwen3-1.7B 的 tokenizer 小文件探测。
+    final probeFile = source == DownloadSource.modelScope ? kModelScopeProbeFile : _probeFile;
     try {
-      final r = await _downloader.probe(_probeFile.urlFor(source));
+      final r = await _downloader.probe(probeFile.urlFor(source));
       return SourceProbe(source: source, latency: r);
     } catch (_) {
       return SourceProbe(source: source, error: '连接失败');
@@ -378,7 +381,15 @@ final class SherpaModelManager implements ModelManager {
     for (var i = 0; i < files.length; i++) {
       final f = files[i];
       if (state[i].state == FileState.done) continue;
-      final order = [chosen, ...DownloadSource.values.where((s) => s != chosen)];
+      // 换源时按「所选来源优先、其余来源跟随」排列；产出同一 URL 的来源跳过
+      // ——urlFor 回落后（如只在 ModelScope 有单文件的文件、GitHub 缺单文件
+      // 回落镜像）重复尝试同一地址只会白打一遍日志。
+      final primaryUrl = f.urlFor(chosen);
+      final order = [
+        chosen,
+        for (final s in DownloadSource.values)
+          if (s != chosen && f.urlFor(s) != primaryUrl) s,
+      ];
       Object? lastError;
       for (final s in order) {
         try {

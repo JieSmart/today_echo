@@ -87,7 +87,8 @@ void main() {
     fixtures.createSync(recursive: true);
     final sw = Stopwatch()..start();
     // 依次确保三档文件齐全（安装某档会删除其他档的独有文件，所以这里只补缺不安装）。
-    for (final tier in ModelTier.values) {
+    // max 档（约 2.4GB，Qwen3-1.7B）不随集成测试自动下载，需要验证时手工放盘。
+    for (final tier in const [ModelTier.low, ModelTier.medium, ModelTier.high]) {
       final manager = SherpaModelManager(
         modelsRoot: modelsRoot,
         device: _HostDevice(),
@@ -96,7 +97,9 @@ void main() {
       await manager.install(tier).drain<void>();
     }
     // 实时字幕型号：目录里已在盘的只补缺（盘上没有的型号会真实下载，量大）。
+    // 伪流式（offline-pseudo）没有文件清单，无可补缺，跳过。
     for (final option in kLiveAsrOptions) {
+      if (option.files.isEmpty) continue;
       if (!liveAsrFilesPresent(modelsRoot, option)) continue;
       final manager = SherpaModelManager(modelsRoot: modelsRoot, device: _HostDevice());
       await manager.installLiveAsr(option.id).drain<void>();
@@ -154,7 +157,8 @@ void main() {
       );
     });
 
-    for (final tier in ModelTier.values) {
+    // 三档核心口径循环（max 档 2.4GB 不进集成测试，需要时手工放盘后仿照补测）。
+    for (final tier in const [ModelTier.low, ModelTier.medium, ModelTier.high]) {
       test('$tier：zh.wav 内容正确、带标点、简体、时间戳单调', () async {
         final transcriber = TieredTranscriber(paths: SpeechModelPaths(modelsRoot, tier));
         final sw = Stopwatch()..start();
@@ -237,6 +241,63 @@ void main() {
     }, timeout: const Timeout(Duration(minutes: 5)));
   });
 
+  group('PseudoLiveTranscriber（真实模型，全档识别模型分派）', () {
+    /// 喂完一段语音 + 句尾静音后，等待伪流式的定稿行（识别在常驻 isolate 里
+    /// 完成，回包是真实时间异步）。超时返回当前已收内容，由断言给出失败信息。
+    Future<String> feedAndCollect(
+      PseudoLiveTranscriber t,
+      List<List<LiveUtterance>> events,
+      Float32List speech,
+    ) async {
+      t.lines.listen(events.add);
+      void pushAll(Float32List samples) {
+        for (var offset = 0; offset < samples.length; offset += 512) {
+          final end = min(offset + 512, samples.length);
+          t.push(Float32List.sublistView(samples, offset, end));
+        }
+      }
+
+      pushAll(speech);
+      pushAll(silence(16000 * 2)); // 句尾静音触发 VAD 断句 → 送识别。
+      final deadline = DateTime.now().add(const Duration(seconds: 90));
+      while (DateTime.now().isBefore(deadline)) {
+        if (events.isNotEmpty) {
+          final text = events.last.where((l) => !l.partial).map((l) => l.text).join();
+          if (text.isNotEmpty) return text;
+        }
+        await Future<void>.delayed(const Duration(milliseconds: 100));
+      }
+      return events.isEmpty ? '' : events.last.map((l) => l.text).join();
+    }
+
+    // 与 TieredTranscriber 同口径的三档循环；max 档（2.4GB）不进集成测试，
+    // 需要验证时手工放盘后仿照补测（识别配置与高档同构，单测已覆盖分派）。
+    for (final tier in const [ModelTier.low, ModelTier.medium, ModelTier.high]) {
+      test('$tier 档离线模型：段末出定稿行、带标点、简体', () async {
+        final speech = readSamples(zhWav);
+        final t = PseudoLiveTranscriber(paths: SpeechModelPaths(modelsRoot, tier));
+        try {
+          final events = <List<LiveUtterance>>[];
+          final text = await feedAndCollect(t, events, speech);
+          // ignore: avoid_print
+          print('[pseudo $tier] $text');
+          expect(text, contains('早上'), reason: '伪流式复用 $tier 档离线识别模型');
+          expect(text, contains('下午'));
+          expect(text, matches(RegExp('[，。！？：]')), reason: '各档字幕都应带标点（低档走独立标点模型）');
+          expect(text, isNot(contains('時')), reason: '统一输出简体');
+          expect(events.last.every((l) => !l.partial), isTrue, reason: '伪流式只有定稿行');
+          // 行 start 时间来自段起点，落在音频时长内。
+          final audioMs = speech.length * 1000 ~/ 16000;
+          for (final line in events.last) {
+            expect(line.start, lessThanOrEqualTo(Duration(milliseconds: audioMs + 1)));
+          }
+        } finally {
+          t.dispose();
+        }
+      }, timeout: const Timeout(Duration(minutes: 5)));
+    }
+  });
+
   group('SherpaDiarizer（真实模型）', () {
     late String twoSpeakersWav;
 
@@ -291,7 +352,7 @@ void main() {
     }, timeout: Timeout(Duration(minutes: 5)));
   });
 
-  group('GtcrnDenoiser（真实模型）', () {
+  group('SherpaDenoiser（真实模型）', () {
     test('降噪：输出长度一致、噪声能量显著下降、耗时记录', () async {
       final speech = synthesizeSpeech(voice: 'Tingting', text: '这是一段用来验证降噪效果的测试语音。');
       // 前置 1 s 纯噪声段，用于衡量降噪量。
@@ -307,7 +368,7 @@ void main() {
       final outputWav = '${fixtures.path}/denoised.wav';
       writeSamples(inputWav, noisy);
 
-      final denoiser = GtcrnDenoiser(paths: paths);
+      final denoiser = SherpaDenoiser(paths: paths);
       final sw = Stopwatch()..start();
       await denoiser.denoise(inputPath: inputWav, outputPath: outputWav);
       sw.stop();

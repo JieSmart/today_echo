@@ -125,8 +125,29 @@ void main() {
       await pumpModels(tester, ScriptedModelManager());
       await tester.tap(find.byKey(const Key('tier-high')));
       await tester.pumpAndSettle();
+      // 高档与 max 档文案已各自独立（tierMax 系 l10n 键），全页找只命中高档卡。
       expect(find.textContaining('支持术语表'), findsOneWidget);
       expect(find.text('开始下载 1.07 GB'), findsOneWidget);
+    });
+
+    testWidgets('max 档卡片：独立文案、实算体积、桌面推荐说明，无推荐 tag', (tester) async {
+      await pumpModels(tester, ScriptedModelManager());
+      await tester.tap(find.byKey(const Key('tier-max')));
+      await tester.pumpAndSettle();
+      expect(find.text('max 档 · Qwen3-ASR 1.7B'), findsOneWidget);
+      // 体积按 manifest 全套实算（demo 与真实清单同口径）。
+      expect(find.text('2.59 GB'), findsOneWidget);
+      expect(find.text('开始下载 2.59 GB'), findsOneWidget);
+      expect(find.text('最准的 1.7B 识别模型'), findsOneWidget);
+      expect(find.text('保留术语表热词'), findsOneWidget);
+      expect(find.text('降噪与说话人分离同档升级'), findsOneWidget);
+      expect(find.text('桌面推荐 · 转写较慢，需要更大内存'), findsOneWidget);
+      // 环境推荐逻辑不把 max 列入自动推荐：max 卡上不应出现「推荐」tag
+      // （「桌面推荐」在说明行里，不是 tag）。
+      expect(
+        find.descendant(of: find.byKey(const Key('tier-max')), matching: find.text('推荐')),
+        findsNothing,
+      );
     });
 
     testWidgets('空间不足：chip 给出需求量与剩余，开始按钮禁用', (tester) async {
@@ -495,20 +516,39 @@ void main() {
       expect(formatEta(const Duration(minutes: 75), l10n), '1 小时 15 分');
     });
 
-    test('档位全名与卖点：三档各一条全名、三条卖点', () {
+    test('档位全名与卖点：四档各一条全名、三条卖点，互不重样', () {
+      final names = <String>{};
+      final pointSets = <Set<String>>{};
       for (final tier in ModelTier.values) {
-        expect(tierFullName(tier, l10n), isNotEmpty);
-        expect(tierPoints(tier, l10n).length, 3);
-        for (final point in tierPoints(tier, l10n)) {
+        final name = tierFullName(tier, l10n);
+        expect(name, isNotEmpty);
+        expect(names.add(name), isTrue, reason: '$tier 全名重复');
+        final points = tierPoints(tier, l10n);
+        expect(points.length, 3);
+        for (final point in points) {
           expect(point, isNotEmpty);
         }
+        expect(pointSets.add(points.toSet()), isTrue, reason: '$tier 卖点与其他档重复');
       }
+      // 桥接期占位已移除：max 档与高档文案完全独立。
+      expect(tierLabel(ModelTier.max, l10n), isNot(tierLabel(ModelTier.high, l10n)));
+      expect(tierDetailLine(ModelTier.max, l10n), isNotEmpty);
+      for (final tier in ModelTier.values.where((t) => t != ModelTier.max)) {
+        expect(tierDetailLine(tier, l10n), isNull, reason: '$tier 无附加说明行');
+      }
+    });
+
+    test('下载源名：ModelScope（魔搭）', () {
+      expect(sourceLabel(DownloadSource.modelScope, l10n), 'ModelScope（魔搭）');
+      expect(sourceLabel(DownloadSource.github, l10n), 'GitHub');
+      expect(sourceLabel(DownloadSource.hfMirror, l10n), '国内镜像');
     });
   });
 
   testWidgets('实时字幕目录：未下载显示下载按钮，下载完成变「使用中」', (tester) async {
     await pumpModels(tester, NoLiveAsrManager());
-    // 已装档位（卡片带「已安装」tag）；实时字幕小节列出目录三款，均未下载。
+    // 已装档位（卡片带「已安装」tag）；实时字幕小节列出目录四款：三款可下载
+    // 均未下载，伪流式免下载直接「设为使用」。
     expect(find.text('已安装'), findsOneWidget);
     expect(find.byKey(const Key('live-asr-section')), findsOneWidget);
     expect(find.text('中文旗舰'), findsOneWidget);
@@ -525,10 +565,33 @@ void main() {
     expect(find.byKey(const Key('live-asr-delete-zipformer-xlarge')), findsOneWidget);
   });
 
+  testWidgets('伪流式选项：免下载即就绪，选用后删除只清选用标记', (tester) async {
+    await pumpModels(tester, NoLiveAsrManager());
+    // 伪流式行：正式文案 +「设为使用」，没有「下载」按钮（复用已装识别模型）。
+    expect(find.text('伪流式 · 复用识别模型'), findsOneWidget);
+    expect(find.text('说完一句出一句，字幕精度与识别档一致；无需额外下载。'), findsOneWidget);
+    expect(find.byKey(const Key('live-asr-install-offline-pseudo')), findsNothing);
+    expect(find.byKey(const Key('live-asr-select-offline-pseudo')), findsOneWidget);
+
+    await tapVisible(tester, find.byKey(const Key('live-asr-select-offline-pseudo')));
+    await tester.pumpAndSettle();
+    expect(find.text('使用中'), findsOneWidget);
+
+    // 删除伪流式只清选用标记：行回到「设为使用」（无文件可删，免下载依旧就绪）。
+    await tapVisible(tester, find.byKey(const Key('live-asr-delete-offline-pseudo')));
+    await tester.pumpAndSettle();
+    expect(find.text('使用中'), findsNothing);
+    expect(find.byKey(const Key('live-asr-select-offline-pseudo')), findsOneWidget);
+  });
+
   testWidgets('实时字幕目录：切换选用与删除', (tester) async {
     await pumpModels(
       tester,
-      DemoModelManager(ready: true, selectedLiveAsr: 'paraformer', installedLiveAsr: ['paraformer']),
+      DemoModelManager(
+        ready: true,
+        selectedLiveAsr: 'paraformer',
+        installedLiveAsr: ['paraformer'],
+      ),
     );
     // paraformer 使用中；旗舰未下载。
     expect(find.text('使用中'), findsOneWidget);

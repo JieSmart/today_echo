@@ -1,10 +1,12 @@
-/// 模型清单：三档（低 / 中 / 高）各需哪些文件、每个文件的体积、sha256 与下载地址，
-/// 以及本地路径计算。
+/// 模型清单：四档（低 / 中 / 高 / max）各需哪些文件、每个文件的体积、sha256 与
+/// 下载地址，以及本地路径计算。
 ///
 /// 全部按「单个文件」下载，不需要解压，因此下载体积就是磁盘占用，也便于断点续传。
-/// 每个文件给出两个来源：GitHub Release（官方）与 hf-mirror（国内镜像）。部分模型在
-/// GitHub 上只有 tar.bz2 打包，这些文件只在镜像上提供单文件地址，[ModelFile.urlFor]
-/// 会自动回落到可用的来源。体积与 sha256 为 2026-10 实测，上游更新时需同步修改。
+/// 每个文件给出可用来源：GitHub Release（官方）、hf-mirror（国内镜像）与
+/// ModelScope（魔搭，部分官方导出只在这里提供单文件直链）。部分模型在 GitHub 上
+/// 只有 tar.bz2 打包，这些文件只在镜像上提供单文件地址，[ModelFile.urlFor] 会自动
+/// 回落到可用的来源。体积与 sha256 为实测（max 档 2026-11，其余 2026-10），
+/// 上游更新时需同步修改。
 library;
 
 import 'dart:io';
@@ -15,6 +17,9 @@ import 'package:path/path.dart' as p;
 const String _gh = 'https://github.com/k2-fsa/sherpa-onnx/releases/download';
 const String _hf = 'https://hf-mirror.com';
 
+/// ModelScope 单文件直链前缀（302 到 CDN，DioModelDownloader 自动跟随重定向）。
+const String _ms = 'https://www.modelscope.cn/models';
+
 /// 一个需要下载的文件。
 final class ModelFile {
   const ModelFile({
@@ -22,9 +27,10 @@ final class ModelFile {
     required this.path,
     required this.bytes,
     required this.sha256,
-    required this.hf,
+    this.hf,
     this.github,
-  });
+    this.modelscope,
+  }) : assert(hf != null || modelscope != null, '至少要有一个可用的下载源');
 
   final SpeechModelKind kind;
 
@@ -35,18 +41,27 @@ final class ModelFile {
   /// 小写十六进制；下载完成后校验。
   final String sha256;
 
-  /// hf-mirror 地址（相对 `https://hf-mirror.com/`）。
-  final String hf;
+  /// hf-mirror 地址（相对 `https://hf-mirror.com/`）；只在 ModelScope 提供
+  /// 单文件的官方导出（如 Qwen3-ASR 1.7B）为 null。
+  final String? hf;
 
   /// GitHub Release 单文件地址（相对 release 下载前缀）；只有打包版本时为 null。
   final String? github;
 
+  /// ModelScope 单文件地址（相对 `https://www.modelscope.cn/models/`）；
+  /// 该源没有这个文件时为 null。
+  final String? modelscope;
+
   String get name => p.basename(path);
 
-  /// 指定来源的下载地址；该来源没有单文件版本时回落到另一个来源。
+  /// 指定来源的下载地址；该来源没有单文件版本时回落。
+  ///
+  /// 回落顺序：GitHub 缺单文件回落 hf-mirror；只在 ModelScope 提供单文件的
+  /// 文件对任何来源都返回 ModelScope 地址（它是唯一源，回落即返回它）。
   String urlFor(DownloadSource source) => switch (source) {
     DownloadSource.github when github != null => '$_gh/$github',
-    _ => '$_hf/$hf',
+    DownloadSource.modelScope when modelscope != null => '$_ms/$modelscope',
+    _ => hf != null ? '$_hf/$hf' : '$_ms/$modelscope',
   };
 }
 
@@ -202,15 +217,98 @@ const _qwen3 = [
   ),
 ];
 
-/// 实时字幕模型目录：三款可选型号，用户在模型页自选一款下载，不随档位
-/// 内置（2026-10 起改为独立选择）。各款文件路径互不重叠，可在盘上共存。
+// ---- max 档新增文件（体积与 sha256 为 2026-11 实测）----
+
+/// DPDFNet8 降噪模型（sherpa-onnx release speech-enhancement-models tag）。
+const _dpdfnet8 = ModelFile(
+  kind: SpeechModelKind.denoise,
+  path: 'denoise/dpdfnet8.onnx',
+  bytes: 14623619,
+  sha256: '2751c1f5a4e849d23a07c675b4c838158b249b42152f10cc318522dd339134f0',
+  hf: 'csukuangfj/speech-enhancement-models/resolve/main/dpdfnet8.onnx',
+  github: 'speech-enhancement-models/dpdfnet8.onnx',
+);
+
+/// reverb-diarization-v2 说话人分段模型（int8，比 pyannote-3.0 更准）。
+const _reverbV2 = ModelFile(
+  kind: SpeechModelKind.diarizationSegmentation,
+  path: 'segmentation/reverb-diarization-v2/model.int8.onnx',
+  bytes: 99133046,
+  sha256: '44746aada24e7c80ad7d514cf71013748ebdc868729503b06100633b2a1bde53',
+  hf: 'csukuangfj/sherpa-onnx-reverb-diarization-v2/resolve/main/model.int8.onnx',
+);
+
+/// Qwen3-ASR 1.7B 官方导出（ModelScope zengshuishui/Qwen3-ASR-onnx 的
+/// model_1.7B/ 目录）。hf-mirror 与 GitHub 无该导出的单文件镜像，只有
+/// ModelScope 一个源；下载地址全部走 [ModelFile.urlFor] 的 ModelScope 回落。
+/// tokenizer 三件套与高档 0.6B 的同源（sha256 一致），但两档目录各自独立
+/// 落盘（各档安装自洽），清单分开定义。仓库里另有 config.json /
+/// chat_template.json，sherpa 加载用不到，不进清单。
+const _msQwen317Repo = 'zengshuishui/Qwen3-ASR-onnx/resolve/master/model_1.7B';
+const _qwen317Conv = ModelFile(
+  kind: SpeechModelKind.asr,
+  path: 'asr/qwen3-asr-1.7b/conv_frontend.onnx',
+  bytes: 48080441,
+  sha256: 'fa894a4ba53da6a4238f2a6ca0b09362e505d39cecbd646051b033e2e8d7e2fb',
+  modelscope: '$_msQwen317Repo/conv_frontend.onnx',
+);
+const _qwen317Encoder = ModelFile(
+  kind: SpeechModelKind.asr,
+  path: 'asr/qwen3-asr-1.7b/encoder.int8.onnx',
+  bytes: 314222162,
+  sha256: '436fbd910a0c8914851e5ac1354e807be9f283d08a5da728adaa609731c41469',
+  modelscope: '$_msQwen317Repo/encoder.int8.onnx',
+);
+const _qwen317Decoder = ModelFile(
+  kind: SpeechModelKind.asr,
+  path: 'asr/qwen3-asr-1.7b/decoder.int8.onnx',
+  bytes: 2037458645,
+  sha256: 'c43c853fa6e97d08365cb8a5502b360b595cd43c00dc60e4d8ca7cc18cad460b',
+  modelscope: '$_msQwen317Repo/decoder.int8.onnx',
+);
+const _qwen317Merges = ModelFile(
+  kind: SpeechModelKind.asr,
+  path: 'asr/qwen3-asr-1.7b/tokenizer/merges.txt',
+  bytes: 1671853,
+  sha256: '8831e4f1a044471340f7c0a83d7bd71306a5b867e95fd870f74d0c5308a904d5',
+  modelscope: '$_msQwen317Repo/tokenizer/merges.txt',
+);
+const _qwen317TokenizerConfig = ModelFile(
+  kind: SpeechModelKind.asr,
+  path: 'asr/qwen3-asr-1.7b/tokenizer/tokenizer_config.json',
+  bytes: 12487,
+  sha256: '4942d005604266809309cabc9f4e9cb89ce855d59b14681fdc0e1cc62ea26c4c',
+  modelscope: '$_msQwen317Repo/tokenizer/tokenizer_config.json',
+);
+const _qwen317Vocab = ModelFile(
+  kind: SpeechModelKind.asr,
+  path: 'asr/qwen3-asr-1.7b/tokenizer/vocab.json',
+  bytes: 2776833,
+  sha256: 'ca10d7e9fb3ed18575dd1e277a2579c16d108e32f27439684afa0e10b1440910',
+  modelscope: '$_msQwen317Repo/tokenizer/vocab.json',
+);
+const _qwen317 = [
+  _qwen317Conv,
+  _qwen317Encoder,
+  _qwen317Decoder,
+  _qwen317Merges,
+  _qwen317TokenizerConfig,
+  _qwen317Vocab,
+];
+
+/// 实时字幕模型目录：三款可下载型号 + 一个免下载的伪流式选项，用户在模型页
+/// 自选一款，不随档位内置（2026-10 起改为独立选择）。可下载型号的文件路径
+/// 互不重叠，可在盘上共存。
 ///
 /// - `zipformer-xlarge`：流式中文 zipformer xlarge（multi_zh-hans 大语料，
 ///   2025-06-30 新一代 checkpoint），当前流式中文最强；771 MB，桌面推荐。
 /// - `zipformer-large`：同代 large 版，160 MB，速度最快，随身推荐。
 /// - `paraformer`：流式双语 paraformer（中英），237 MB，需要英文时的折衷。
+/// - `offline-pseudo`：伪流式（[kPseudoLiveAsrOptionId]），无文件清单、
+///   无需下载——复用当前已装档位的离线识别模型（PseudoLiveTranscriber），
+///   字幕精度与识别档一致，段末才出字。
 ///
-/// 体积与 sha256 为 2026-10 实测；单文件地址只在镜像提供。
+/// 可下载型号的体积与 sha256 为 2026-10 实测；单文件地址只在镜像提供。
 const _zipformerXlRepo =
     'csukuangfj/sherpa-onnx-streaming-zipformer-zh-xlarge-int8-2025-06-30/resolve/main';
 const _zipformerLgRepo =
@@ -219,8 +317,9 @@ const _streamingParaformerRepo =
     'csukuangfj/sherpa-onnx-streaming-paraformer-bilingual-zh-en/resolve/main';
 
 /// 实时字幕的可选型号：id 与文件清单。转写器按 [LiveAsrOptionDef.engine]
-/// 选择 sherpa 配置（zipformer 走 transducer，paraformer 走 paraformer）。
-enum LiveAsrEngine { zipformer, paraformer }
+/// 选择实现（zipformer 走 transducer、paraformer 走 paraformer 的 sherpa
+/// 流式配置，pseudo 走复用档位离线识别模型的 PseudoLiveTranscriber）。
+enum LiveAsrEngine { zipformer, paraformer, pseudo }
 
 final class LiveAsrOptionDef {
   const LiveAsrOptionDef({required this.id, required this.engine, required this.files});
@@ -228,15 +327,28 @@ final class LiveAsrOptionDef {
   /// 型号标识（配置存储与模型页共用）。
   final String id;
 
-  /// sherpa 配置形态。
+  /// 转写器实现形态（pseudo 无 sherpa 流式配置）。
   final LiveAsrEngine engine;
 
-  /// 该型号的全部文件（kind 均为 liveAsr）。
+  /// 该型号的全部文件（kind 均为 liveAsr）；伪流式为空。
   final List<ModelFile> files;
 
-  /// 从零下载需要的总字节数。
+  /// 从零下载需要的总字节数（伪流式恒 0）。
   int get downloadBytes => files.fold(0, (s, f) => s + f.bytes);
 }
+
+/// 伪流式实时字幕的目录项 id：复用当前已装档位的离线识别模型，无文件清单、
+/// 无需下载（present 恒真、无独立模型目录，见 [SpeechModelPaths.liveAsrPresent]
+/// 与 [SpeechModelPaths.liveAsrDirFor] 的特判）。
+const String kPseudoLiveAsrOptionId = 'offline-pseudo';
+
+/// 伪流式目录项：文件清单为空，因此「已完整落盘」恒真、下载体积恒 0，
+/// 下载 / 删除 / 选用的常规路径对它天然退化为「只写选用标记」。
+const LiveAsrOptionDef kPseudoLiveAsrOption = LiveAsrOptionDef(
+  id: kPseudoLiveAsrOptionId,
+  engine: LiveAsrEngine.pseudo,
+  files: [],
+);
 
 const kLiveAsrOptions = <LiveAsrOptionDef>[
   LiveAsrOptionDef(
@@ -334,6 +446,7 @@ const kLiveAsrOptions = <LiveAsrOptionDef>[
       ),
     ],
   ),
+  kPseudoLiveAsrOption,
 ];
 
 /// 按 id 查目录项；未知 id（配置残留 / 版本变化）返回 null。
@@ -341,6 +454,7 @@ LiveAsrOptionDef? liveAsrOptionById(String id) =>
     kLiveAsrOptions.where((o) => o.id == id).firstOrNull;
 
 /// 某型号的全部文件是否都在 [root] 下完整落盘（按清单字节数粗判）。
+/// 文件清单为空（伪流式 offline-pseudo）时恒 true——无需下载即就绪。
 bool liveAsrFilesPresent(String root, LiveAsrOptionDef option) {
   for (final f in option.files) {
     final file = File(p.join(root, f.path));
@@ -351,15 +465,28 @@ bool liveAsrFilesPresent(String root, LiveAsrOptionDef option) {
   return true;
 }
 
-/// 三档各需的文件（实时字幕模型不随档位内置，见 kLiveAsrOptions）。
+/// 四档各需的文件（实时字幕模型不随档位内置，见 kLiveAsrOptions）。
+///
+/// max 档：Qwen3-ASR 1.7B 官方导出 + reverb v2 分段 + DPDFNet8 降噪，
+/// VAD 与声纹（ERes2NetV2）沿用高档文件；不进自动推荐、仅手工可选。
 final Map<ModelTier, List<ModelFile>> kTierFiles = {
   ModelTier.low: [_vadV5, _gtcrn, _pyannote, _campplus, ..._paraformer, ..._punct],
   ModelTier.medium: [_vadV5, _gtcrn, _pyannote, _campplus, ..._senseVoice],
   ModelTier.high: [_vadV5, _gtcrn, _pyannote, _eres2netv2, ..._qwen3],
+  ModelTier.max: [_vadV5, _dpdfnet8, _reverbV2, _eres2netv2, ..._qwen317],
 };
 
 /// 连通性探测用的文件：两个来源都有单文件版本。
 const ModelFile kProbeFile = _campplus;
+
+/// ModelScope 连通性探测用的文件：campplus 在 ModelScope 无镜像，
+/// 用 max 档 Qwen3-1.7B 的 tokenizer 小文件代替（约 12 KB）。
+const ModelFile kModelScopeProbeFile = _qwen317TokenizerConfig;
+
+/// 降噪模型形态（[SpeechModelPaths.denoiserKind] 按档位判定，降噪器据此选
+/// sherpa 配置类：gtcrn → OfflineSpeechDenoiserGtcrnModelConfig，
+/// dpdfnet → OfflineSpeechDenoiserDpdfNetModelConfig）。
+enum DenoiserModelKind { gtcrn, dpdfnet }
 
 /// 某档在本地磁盘上的模型路径，供 VAD/转写/分离/降噪加载模型用。
 final class SpeechModelPaths {
@@ -372,24 +499,39 @@ final class SpeechModelPaths {
   String _at(String relative) => p.join(root, relative);
 
   String get vadModel => _at(_vadV5.path);
-  String get denoiserModel => _at(_gtcrn.path);
-  String get segmentationModel => _at(_pyannote.path);
+
+  /// 降噪模型路径：max 档用 DPDFNet8，其余档位用 GTCRN（形态见 [denoiserKind]）。
+  String get denoiserModel => _at(tier == ModelTier.max ? _dpdfnet8.path : _gtcrn.path);
+
+  /// 说话人分段模型路径：max 档用 reverb v2，其余档位用 pyannote-3.0。
+  String get segmentationModel => _at(tier == ModelTier.max ? _reverbV2.path : _pyannote.path);
 
   String get speakerEmbeddingModel =>
-      _at(tier == ModelTier.high ? _eres2netv2.path : _campplus.path);
+      _at(tier == ModelTier.high || tier == ModelTier.max ? _eres2netv2.path : _campplus.path);
+
+  /// 降噪模型形态：max 档 DPDFNet8、其余档位 GTCRN，降噪器据此选 sherpa 配置。
+  DenoiserModelKind get denoiserKind =>
+      tier == ModelTier.max ? DenoiserModelKind.dpdfnet : DenoiserModelKind.gtcrn;
 
   /// 语音识别模型所在目录。
   String get asrDir => _at(switch (tier) {
     ModelTier.low => 'asr/paraformer-small',
     ModelTier.medium => 'asr/sense-voice',
     ModelTier.high => 'asr/qwen3-asr',
+    ModelTier.max => 'asr/qwen3-asr-1.7b',
   });
 
   /// 低档的独立标点模型目录。
   String get punctuationDir => _at('punct/ct-transformer');
 
-  /// 实时字幕型号 [optionId] 的模型目录（三档共用同一份下载）。
+  /// 实时字幕型号 [optionId] 的模型目录（可下载型号三档共用同一份下载）。
+  ///
+  /// 伪流式（[kPseudoLiveAsrOptionId]）没有独立模型目录——它复用当前档位的
+  /// 离线识别模型，调用方应直接用 [SpeechModelPaths] 本身，这里显式抛错防误用。
   String liveAsrDirFor(String optionId) {
+    if (optionId == kPseudoLiveAsrOptionId) {
+      throw ArgumentError.value(optionId, 'optionId', '伪流式实时字幕无独立模型目录');
+    }
     final option = liveAsrOptionById(optionId);
     if (option == null) {
       throw ArgumentError.value(optionId, 'optionId', '未知实时字幕型号');
@@ -398,7 +540,9 @@ final class SpeechModelPaths {
   }
 
   /// 实时字幕型号 [optionId] 是否全部文件都在（按清单字节数粗判）。
+  /// 伪流式无文件清单，恒为 true（无需下载）。
   bool liveAsrPresent(String optionId) {
+    if (optionId == kPseudoLiveAsrOptionId) return true;
     final option = liveAsrOptionById(optionId);
     return option != null && liveAsrFilesPresent(root, option);
   }

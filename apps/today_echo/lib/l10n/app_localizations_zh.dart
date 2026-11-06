@@ -457,6 +457,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get tierHigh => '高';
 
   @override
+  String get tierMax => 'max';
+
+  @override
   String get tierLowFull => '低档 · Paraformer small';
 
   @override
@@ -464,6 +467,9 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get tierHighFull => '高档 · Qwen3-ASR 0.6B';
+
+  @override
+  String get tierMaxFull => 'max 档 · Qwen3-ASR 1.7B';
 
   @override
   String get tierLowPoint1 => '最省空间，中低端手机也快';
@@ -491,6 +497,18 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get tierHighPoint3 => '需要较大内存与空间';
+
+  @override
+  String get tierMaxPoint1 => '最准的 1.7B 识别模型';
+
+  @override
+  String get tierMaxPoint2 => '保留术语表热词';
+
+  @override
+  String get tierMaxPoint3 => '降噪与说话人分离同档升级';
+
+  @override
+  String get tierMaxDetail => '桌面推荐 · 转写较慢，需要更大内存';
 
   @override
   String get tierRecommended => '推荐';
@@ -545,6 +563,9 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get sourceHfMirror => '国内镜像';
+
+  @override
+  String get sourceModelScope => 'ModelScope（魔搭）';
 
   @override
   String get ringDownloading => '正在下载';
@@ -1197,7 +1218,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get liveAsrSectionTitle => '实时字幕模型';
 
   @override
-  String get liveAsrSectionBody => '录制中的实时字幕用，不随档位内置：选一款下载即自动启用，重开监听后生效。';
+  String get liveAsrSectionBody => '录制中的实时字幕用，不随档位内置：选一款下载即自动启用，重开监听后生效；伪流式复用当前识别模型，无需下载。';
 
   @override
   String get liveAsrOptZipformerXlargeName => '中文旗舰';
@@ -1216,6 +1237,12 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get liveAsrOptParaformerDesc => '中英混说友好，需要英文时选它。';
+
+  @override
+  String get liveAsrOptPseudoName => '伪流式 · 复用识别模型';
+
+  @override
+  String get liveAsrOptPseudoDesc => '说完一句出一句，字幕精度与识别档一致；无需额外下载。';
 
   @override
   String get liveAsrInUse => '使用中';

@@ -939,6 +939,12 @@ abstract class AppLocalizations {
   /// **'高'**
   String get tierHigh;
 
+  /// No description provided for @tierMax.
+  ///
+  /// In zh, this message translates to:
+  /// **'max'**
+  String get tierMax;
+
   /// No description provided for @tierLowFull.
   ///
   /// In zh, this message translates to:
@@ -956,6 +962,12 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'高档 · Qwen3-ASR 0.6B'**
   String get tierHighFull;
+
+  /// No description provided for @tierMaxFull.
+  ///
+  /// In zh, this message translates to:
+  /// **'max 档 · Qwen3-ASR 1.7B'**
+  String get tierMaxFull;
 
   /// No description provided for @tierLowPoint1.
   ///
@@ -1010,6 +1022,30 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'需要较大内存与空间'**
   String get tierHighPoint3;
+
+  /// No description provided for @tierMaxPoint1.
+  ///
+  /// In zh, this message translates to:
+  /// **'最准的 1.7B 识别模型'**
+  String get tierMaxPoint1;
+
+  /// No description provided for @tierMaxPoint2.
+  ///
+  /// In zh, this message translates to:
+  /// **'保留术语表热词'**
+  String get tierMaxPoint2;
+
+  /// No description provided for @tierMaxPoint3.
+  ///
+  /// In zh, this message translates to:
+  /// **'降噪与说话人分离同档升级'**
+  String get tierMaxPoint3;
+
+  /// No description provided for @tierMaxDetail.
+  ///
+  /// In zh, this message translates to:
+  /// **'桌面推荐 · 转写较慢，需要更大内存'**
+  String get tierMaxDetail;
 
   /// No description provided for @tierRecommended.
   ///
@@ -1094,6 +1130,12 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'国内镜像'**
   String get sourceHfMirror;
+
+  /// No description provided for @sourceModelScope.
+  ///
+  /// In zh, this message translates to:
+  /// **'ModelScope（魔搭）'**
+  String get sourceModelScope;
 
   /// No description provided for @ringDownloading.
   ///
@@ -2292,7 +2334,7 @@ abstract class AppLocalizations {
   /// No description provided for @liveAsrSectionBody.
   ///
   /// In zh, this message translates to:
-  /// **'录制中的实时字幕用，不随档位内置：选一款下载即自动启用，重开监听后生效。'**
+  /// **'录制中的实时字幕用，不随档位内置：选一款下载即自动启用，重开监听后生效；伪流式复用当前识别模型，无需下载。'**
   String get liveAsrSectionBody;
 
   /// No description provided for @liveAsrOptZipformerXlargeName.
@@ -2330,6 +2372,18 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'中英混说友好，需要英文时选它。'**
   String get liveAsrOptParaformerDesc;
+
+  /// No description provided for @liveAsrOptPseudoName.
+  ///
+  /// In zh, this message translates to:
+  /// **'伪流式 · 复用识别模型'**
+  String get liveAsrOptPseudoName;
+
+  /// No description provided for @liveAsrOptPseudoDesc.
+  ///
+  /// In zh, this message translates to:
+  /// **'说完一句出一句，字幕精度与识别档一致；无需额外下载。'**
+  String get liveAsrOptPseudoDesc;
 
   /// No description provided for @liveAsrInUse.
   ///

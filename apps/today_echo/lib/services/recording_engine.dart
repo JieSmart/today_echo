@@ -50,6 +50,10 @@ final class RecordingEngine {
 /// - [liveAsrModelRoot] 为模型根目录；本地档（[liveAsrSource] == 'local'）下
 ///   [liveAsrOptionId] 选用的实时字幕型号（见 echo_speech 的 kLiveAsrOptions）
 ///   文件齐全才装配实时转写器，否则录制没有实时字幕（不阻塞录音）；
+/// - [liveAsrTier] 为当前已装的识别档位：伪流式实时字幕（offline-pseudo）
+///   复用该档的离线识别模型（PseudoLiveTranscriber），档位未装时纯录制；
+/// - [liveAsrGlossary] 为术语表：伪流式在 Qwen3 系识别模型上作为热词
+///   （引擎装配时固化，改术语表后重开监听 / 改设置重建引擎才生效）；
 /// - [liveAsrSource] 为实时字幕识别来源：'local'（默认，本机模型）或
 ///   'remote'（经 WebSocket 流式推送到 [asrBaseUrl] 的自部署服务，本地实时
 ///   模型缺失与否不再影响实时字幕）；remote 且 [asrBaseUrl] 为空时回落本机档；
@@ -65,6 +69,8 @@ RecordingEngine buildRecordingEngine({
   String liveAsrSource = 'local',
   String? asrBaseUrl,
   String? liveAsrOptionId,
+  ModelTier? liveAsrTier,
+  List<String> liveAsrGlossary = const [],
   AudioFrameSource? sourceOverride,
   void Function(Object error, StackTrace stackTrace)? onError,
 }) {
@@ -75,6 +81,8 @@ RecordingEngine buildRecordingEngine({
     asrBaseUrl: asrBaseUrl,
     liveAsrModelRoot: liveAsrModelRoot,
     liveAsrOptionId: liveAsrOptionId,
+    liveAsrTier: liveAsrTier,
+    liveAsrGlossary: liveAsrGlossary,
     onError: onError,
   );
   final recorder = AutoRecorder(
@@ -101,6 +109,8 @@ LiveTranscriber? _liveTranscriberOf({
   required String? asrBaseUrl,
   required String? liveAsrModelRoot,
   required String? liveAsrOptionId,
+  required ModelTier? liveAsrTier,
+  required List<String> liveAsrGlossary,
   required void Function(Object error, StackTrace stackTrace)? onError,
 }) {
   final remoteUrl = asrBaseUrl?.trim() ?? '';
@@ -119,15 +129,35 @@ LiveTranscriber? _liveTranscriberOf({
   if (liveAsrSource == 'remote') {
     echoLog('语音', '实时字幕为远程档但未配置服务地址，回落本机模型');
   }
-  return _liveTranscriberIfReady(liveAsrModelRoot, liveAsrOptionId, onError);
+  return resolveLiveTranscriber(
+    modelRoot: liveAsrModelRoot,
+    optionId: liveAsrOptionId,
+    installedTier: liveAsrTier,
+    glossary: liveAsrGlossary,
+    onError: onError,
+  );
 }
 
-/// 选用的实时字幕型号文件齐全时按型号构造转写器，否则返回 null。
-LiveTranscriber? _liveTranscriberIfReady(
-  String? modelRoot,
-  String? optionId,
+/// 按选用的实时字幕型号与磁盘现状构造本机实时转写器；未选用、型号未知、
+/// 模型不齐或构造失败一律返回 null（纯录制，不阻塞录音）。
+///
+/// 分派：
+/// - 伪流式（offline-pseudo）：无独立模型目录，复用 [installedTier] 档的离线
+///   识别模型（PseudoLiveTranscriber）；[glossary] 在 Qwen3 系模型上作热词；
+///   档位未装时返回 null。其余型号不受 [installedTier] 影响。
+/// - 可下载流式型号：文件齐全才构造 SherpaLiveTranscriber。
+///
+/// [buildPseudo] / [buildSherpa] 为两个分支的构造器，供测试注入 fake 验证
+/// 分派与传参；生产用默认实现。
+LiveTranscriber? resolveLiveTranscriber({
+  required String? modelRoot,
+  required String? optionId,
+  required ModelTier? installedTier,
+  List<String> glossary = const [],
+  LiveTranscriber? Function(SpeechModelPaths paths, List<String> glossary)? buildPseudo,
+  LiveTranscriber? Function(LiveAsrOptionDef option, String dir)? buildSherpa,
   void Function(Object error, StackTrace stackTrace)? onError,
-) {
+}) {
   if (modelRoot == null || optionId == null) {
     return null;
   }
@@ -141,16 +171,40 @@ LiveTranscriber? _liveTranscriberIfReady(
     return null;
   }
   try {
-    return SherpaLiveTranscriber.forOption(
-      option: option,
-      dir: p.join(modelRoot, p.dirname(option.files.first.path)),
-    );
+    if (option.engine == LiveAsrEngine.pseudo) {
+      final tier = installedTier;
+      if (tier == null) {
+        echoLog('语音', '伪流式实时字幕需要已安装的识别档位，本次装配为纯录制');
+        return null;
+      }
+      final paths = SpeechModelPaths(modelRoot, tier);
+      echoLog('语音', '实时字幕使用伪流式识别（复用 ${tier.name} 档离线识别模型）');
+      final build =
+          buildPseudo ??
+          (SpeechModelPaths p, List<String> g) => PseudoLiveTranscriber(paths: p, glossary: g);
+      return build(paths, glossary);
+    }
+    final dir = p.join(modelRoot, p.dirname(option.files.first.path));
+    final build =
+        buildSherpa ??
+        (LiveAsrOptionDef o, String d) => SherpaLiveTranscriber.forOption(option: o, dir: d);
+    return build(option, dir);
   } catch (error, stackTrace) {
-    // 模型文件存在但加载失败（损坏 / 版本不符）：降级为纯录制，不让录音不可用。
+    // 模型存在但加载失败（损坏 / 版本不符）：降级为纯录制，不让录音不可用。
     onError?.call(error, stackTrace);
     echoLog('语音', '实时字幕引擎初始化失败，降级纯录制：$error');
     return null;
   }
+}
+
+/// 档位名解析（Android 配置跨 isolate 只传基础类型，档位以 name 传递）；
+/// 未知名（版本变化 / 配置残留）返回 null。
+ModelTier? tierFromName(String? name) {
+  if (name == null) return null;
+  for (final t in ModelTier.values) {
+    if (t.name == name) return t;
+  }
+  return null;
 }
 
 /// 服务 isolate 内不可用的 [DiskSpace]：调用即抛错。
