@@ -326,6 +326,19 @@ final class _TierCard extends StatelessWidget {
                     ),
                   ),
                 ],
+                // max 档的附加说明（桌面推荐等）：环境推荐逻辑不会自动推荐
+                // max，这行是唯一的「桌面推荐」标注，不用推荐 tag 的配色语义。
+                if (tierDetailLine(tier, l10n) case final detail?) ...[
+                  const SizedBox(height: 2),
+                  Text(
+                    detail,
+                    style: textTheme.bodySmall?.copyWith(
+                      fontSize: 11,
+                      color: scheme.onSurfaceVariant,
+                      height: 1.4,
+                    ),
+                  ),
+                ],
                 const SizedBox(height: 8),
                 for (final point in tierPoints(tier, l10n))
                   Padding(

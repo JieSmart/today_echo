@@ -44,8 +44,7 @@ String tierLabel(ModelTier tier, AppLocalizations l10n) => switch (tier) {
   ModelTier.low => l10n.tierLow,
   ModelTier.medium => l10n.tierMedium,
   ModelTier.high => l10n.tierHigh,
-  // 桥接占位：max 档正式文案（tierMax 系 l10n 键）由 UI 层落地 .arb 后替换。
-  ModelTier.max => l10n.tierHigh,
+  ModelTier.max => l10n.tierMax,
 };
 
 /// 档位卡标题：档位 + 上游模型名（原型 data.jsx TIERS 的 name）。
@@ -53,8 +52,7 @@ String tierFullName(ModelTier tier, AppLocalizations l10n) => switch (tier) {
   ModelTier.low => l10n.tierLowFull,
   ModelTier.medium => l10n.tierMediumFull,
   ModelTier.high => l10n.tierHighFull,
-  // 桥接占位：同上，待 UI 层换正式 l10n 键。
-  ModelTier.max => l10n.tierHighFull,
+  ModelTier.max => l10n.tierMaxFull,
 };
 
 /// 档位卡的三条卖点（原型 data.jsx TIERS 的 points）。
@@ -62,15 +60,17 @@ List<String> tierPoints(ModelTier tier, AppLocalizations l10n) => switch (tier) 
   ModelTier.low => [l10n.tierLowPoint1, l10n.tierLowPoint2, l10n.tierLowPoint3],
   ModelTier.medium => [l10n.tierMediumPoint1, l10n.tierMediumPoint2, l10n.tierMediumPoint3],
   ModelTier.high => [l10n.tierHighPoint1, l10n.tierHighPoint2, l10n.tierHighPoint3],
-  // 桥接占位：同上，待 UI 层换正式 l10n 键。
-  ModelTier.max => [l10n.tierHighPoint1, l10n.tierHighPoint2, l10n.tierHighPoint3],
+  ModelTier.max => [l10n.tierMaxPoint1, l10n.tierMaxPoint2, l10n.tierMaxPoint3],
 };
+
+/// max 档卡片的一行说明（桌面推荐、转写较慢、需要更大内存）；其他档位为 null。
+String? tierDetailLine(ModelTier tier, AppLocalizations l10n) =>
+    tier == ModelTier.max ? l10n.tierMaxDetail : null;
 
 String sourceLabel(DownloadSource source, AppLocalizations l10n) => switch (source) {
   DownloadSource.github => l10n.sourceGithub,
   DownloadSource.hfMirror => l10n.sourceHfMirror,
-  // 桥接占位：ModelScope 源正式文案（sourceModelScope l10n 键）由 UI 层落地后替换。
-  DownloadSource.modelScope => l10n.sourceHfMirror,
+  DownloadSource.modelScope => l10n.sourceModelScope,
 };
 
 /// 模型种类名（下载清单每行的左标签，如「语音识别」「实时字幕」）。
