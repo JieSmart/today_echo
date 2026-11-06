@@ -242,9 +242,11 @@ const _reverbV2 = ModelFile(
 /// model_1.7B/ 目录）。hf-mirror 与 GitHub 无该导出的单文件镜像，只有
 /// ModelScope 一个源；下载地址全部走 [ModelFile.urlFor] 的 ModelScope 回落。
 /// tokenizer 三件套与高档 0.6B 的同源（sha256 一致），但两档目录各自独立
-/// 落盘（各档安装自洽），清单分开定义。仓库里另有 config.json /
-/// chat_template.json，sherpa 加载用不到，不进清单。
+/// 落盘（各档安装自洽），清单分开定义；三件套放在该仓库根目录的 tokenizer/
+/// 下（model_1.7B/ 里没有），地址走 [_msQwen317TokenizerRepo]。仓库里另有
+/// config.json / chat_template.json，sherpa 加载用不到，不进清单。
 const _msQwen317Repo = 'zengshuishui/Qwen3-ASR-onnx/resolve/master/model_1.7B';
+const _msQwen317TokenizerRepo = 'zengshuishui/Qwen3-ASR-onnx/resolve/master/tokenizer';
 const _qwen317Conv = ModelFile(
   kind: SpeechModelKind.asr,
   path: 'asr/qwen3-asr-1.7b/conv_frontend.onnx',
@@ -271,21 +273,21 @@ const _qwen317Merges = ModelFile(
   path: 'asr/qwen3-asr-1.7b/tokenizer/merges.txt',
   bytes: 1671853,
   sha256: '8831e4f1a044471340f7c0a83d7bd71306a5b867e95fd870f74d0c5308a904d5',
-  modelscope: '$_msQwen317Repo/tokenizer/merges.txt',
+  modelscope: '$_msQwen317TokenizerRepo/merges.txt',
 );
 const _qwen317TokenizerConfig = ModelFile(
   kind: SpeechModelKind.asr,
   path: 'asr/qwen3-asr-1.7b/tokenizer/tokenizer_config.json',
   bytes: 12487,
   sha256: '4942d005604266809309cabc9f4e9cb89ce855d59b14681fdc0e1cc62ea26c4c',
-  modelscope: '$_msQwen317Repo/tokenizer/tokenizer_config.json',
+  modelscope: '$_msQwen317TokenizerRepo/tokenizer_config.json',
 );
 const _qwen317Vocab = ModelFile(
   kind: SpeechModelKind.asr,
   path: 'asr/qwen3-asr-1.7b/tokenizer/vocab.json',
   bytes: 2776833,
   sha256: 'ca10d7e9fb3ed18575dd1e277a2579c16d108e32f27439684afa0e10b1440910',
-  modelscope: '$_msQwen317Repo/tokenizer/vocab.json',
+  modelscope: '$_msQwen317TokenizerRepo/vocab.json',
 );
 const _qwen317 = [
   _qwen317Conv,
