@@ -547,7 +547,8 @@ void main() {
 
   testWidgets('实时字幕目录：未下载显示下载按钮，下载完成变「使用中」', (tester) async {
     await pumpModels(tester, NoLiveAsrManager());
-    // 已装档位（卡片带「已安装」tag）；实时字幕小节列出目录三款，均未下载。
+    // 已装档位（卡片带「已安装」tag）；实时字幕小节列出目录四款：三款可下载
+    // 均未下载，伪流式免下载直接「设为使用」。
     expect(find.text('已安装'), findsOneWidget);
     expect(find.byKey(const Key('live-asr-section')), findsOneWidget);
     expect(find.text('中文旗舰'), findsOneWidget);
@@ -562,6 +563,25 @@ void main() {
     await tester.pumpAndSettle(const Duration(seconds: 5));
     expect(find.text('使用中'), findsOneWidget);
     expect(find.byKey(const Key('live-asr-delete-zipformer-xlarge')), findsOneWidget);
+  });
+
+  testWidgets('伪流式选项：免下载即就绪，选用后删除只清选用标记', (tester) async {
+    await pumpModels(tester, NoLiveAsrManager());
+    // 伪流式行：正式文案 +「设为使用」，没有「下载」按钮（复用已装识别模型）。
+    expect(find.text('伪流式 · 复用识别模型'), findsOneWidget);
+    expect(find.text('说完一句出一句，字幕精度与识别档一致；无需额外下载。'), findsOneWidget);
+    expect(find.byKey(const Key('live-asr-install-offline-pseudo')), findsNothing);
+    expect(find.byKey(const Key('live-asr-select-offline-pseudo')), findsOneWidget);
+
+    await tapVisible(tester, find.byKey(const Key('live-asr-select-offline-pseudo')));
+    await tester.pumpAndSettle();
+    expect(find.text('使用中'), findsOneWidget);
+
+    // 删除伪流式只清选用标记：行回到「设为使用」（无文件可删，免下载依旧就绪）。
+    await tapVisible(tester, find.byKey(const Key('live-asr-delete-offline-pseudo')));
+    await tester.pumpAndSettle();
+    expect(find.text('使用中'), findsNothing);
+    expect(find.byKey(const Key('live-asr-select-offline-pseudo')), findsOneWidget);
   });
 
   testWidgets('实时字幕目录：切换选用与删除', (tester) async {

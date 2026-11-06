@@ -25,6 +25,8 @@ final class AndroidRecorderConfig {
     this.liveAsrSource = 'local',
     this.asrBaseUrl,
     this.liveAsrOptionId,
+    this.liveAsrTier,
+    this.liveAsrGlossary = const [],
     required this.silenceTimeoutMinutes,
     required this.minFreeBytes,
   });
@@ -43,6 +45,11 @@ final class AndroidRecorderConfig {
 
   /// 选用的实时字幕型号 id（见 echo_speech 的 kLiveAsrOptions）。
   final String? liveAsrOptionId;
+
+  /// 当前已装识别档位（伪流式实时字幕复用其离线识别模型）与术语表，见
+  /// buildRecordingEngine 同名参数。
+  final ModelTier? liveAsrTier;
+  final List<String> liveAsrGlossary;
   final int silenceTimeoutMinutes;
   final int minFreeBytes;
 
@@ -54,6 +61,8 @@ final class AndroidRecorderConfig {
     'liveAsrSource': liveAsrSource,
     'asrBaseUrl': asrBaseUrl,
     'liveAsrOptionId': liveAsrOptionId,
+    'liveAsrTier': liveAsrTier?.name,
+    'liveAsrGlossary': liveAsrGlossary,
     'silenceTimeoutMinutes': silenceTimeoutMinutes,
     'minFreeBytes': minFreeBytes,
   };

@@ -265,6 +265,8 @@ final class AppBootstrap {
       liveAsrSource: settings.liveAsrSource,
       asrBaseUrl: settings.asrBaseUrl,
       liveAsrOptionId: await liveAsrOptionIdOf(),
+      liveAsrTier: await modelManager.installedTier(),
+      liveAsrGlossary: settings.glossary,
       silenceTimeoutMinutes: settings.silenceTimeoutMinutes,
       minFreeBytes: settings.minFreeSpaceMb * 1024 * 1024,
     );
@@ -281,6 +283,9 @@ final class AppBootstrap {
           liveAsrSource: settings.liveAsrSource,
           asrBaseUrl: settings.asrBaseUrl,
           liveAsrOptionId: await liveAsrOptionIdOf(),
+          // 伪流式实时字幕复用当前已装档位的离线识别模型；术语表在其上作热词。
+          liveAsrTier: await modelManager.installedTier(),
+          liveAsrGlossary: settings.glossary,
           silenceTimeoutMinutes: settings.silenceTimeoutMinutes,
           minFreeBytes: settings.minFreeSpaceMb * 1024 * 1024,
           recordings: recordings,

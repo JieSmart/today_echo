@@ -12,6 +12,7 @@ library;
 import 'dart:async';
 
 import 'package:echo_core/echo_core.dart';
+import 'package:echo_speech/echo_speech.dart' show kPseudoLiveAsrOptionId;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
@@ -1055,6 +1056,7 @@ final class _LiveAsrOptionRow extends ConsumerWidget {
     'zipformer-xlarge' => l10n.liveAsrOptZipformerXlargeName,
     'zipformer-large' => l10n.liveAsrOptZipformerLargeName,
     'paraformer' => l10n.liveAsrOptParaformerName,
+    kPseudoLiveAsrOptionId => l10n.liveAsrOptPseudoName,
     _ => id,
   };
 
@@ -1062,6 +1064,7 @@ final class _LiveAsrOptionRow extends ConsumerWidget {
     'zipformer-xlarge' => l10n.liveAsrOptZipformerXlargeDesc,
     'zipformer-large' => l10n.liveAsrOptZipformerLargeDesc,
     'paraformer' => l10n.liveAsrOptParaformerDesc,
+    kPseudoLiveAsrOptionId => l10n.liveAsrOptPseudoDesc,
     _ => '',
   };
 }
