@@ -6,7 +6,7 @@
 |---|---|---|
 | `packages/echo_core` | 领域模型、模块契约（`lib/src/contracts`，含实时字幕端口 `LiveTranscriber`）、平台无关业务逻辑：录音状态机、后处理流水线、总结调度 | 纯 Dart |
 | `packages/echo_audio` | 麦克风采集（record）、WAV 文件输入源、WAV 写盘（wav_io） | echo_core |
-| `packages/echo_speech` | sherpa-onnx：Silero VAD、三档转写（SenseVoice / Paraformer small / Qwen3-ASR 0.6B；转写与声纹前做电平归一化，见下方「语音链路备注」）、流式实时转写（`SherpaLiveTranscriber` 本机档与 `RemoteLiveTranscriber` 远程流式档按设置档位二选一装配，录制中实时字幕）、远程 ASR 转写（`RemoteTranscriber`，multipart 上传 WAV 到 `{baseUrl}/v1/asr`，失败由上层回退本机模型；`ChunkedRemoteTranscriber` 按本机 VAD 语音段切段逐段上传，按段起点还原句级时间戳）、说话人分离（pyannote 分段 + CAMPPlus/eres2netv2 声纹）、GTCRN 降噪、模型清单与下载（GitHub / hf-mirror，可续传；档位下载清单 `manifestFor` 按磁盘现状标注，与 `install` 首快照共用构造，Demo 仿实现同口径） | echo_core |
+| `packages/echo_speech` | sherpa-onnx：Silero VAD、四档转写（低 Paraformer small / 中 SenseVoice / 高 Qwen3-ASR 0.6B / max Qwen3-ASR 1.7B，高与 max 支持术语表热词与繁转简；转写与声纹前做电平归一化，见下方「语音链路备注」）、实时字幕（本机档按目录型号装配——zipformer / paraformer 流式型号走 `SherpaLiveTranscriber`、伪流式 `offline-pseudo` 走 `PseudoLiveTranscriber` 复用当前档离线识别模型，远程流式档 `RemoteLiveTranscriber`；装配分派见下方「实时字幕备注」）、远程 ASR 转写（`RemoteTranscriber`，multipart 上传 WAV 到 `{baseUrl}/v1/asr`，失败由上层回退本机模型；`ChunkedRemoteTranscriber` 按本机 VAD 语音段切段逐段上传，按段起点还原句级时间戳）、说话人分离（pyannote-3.0 / max 档 reverb-diarization-v2 分段 + CAMPPlus/ERes2NetV2 声纹 + 声纹质心复校验与相邻段合并，见「语音链路备注」）、降噪（GTCRN，max 档 DPDFNet8，按档位选型）、模型清单与下载（GitHub / hf-mirror / ModelScope，可续传；档位下载清单 `manifestFor` 按磁盘现状标注，与 `install` 首快照共用构造，Demo 仿实现同口径） | echo_core |
 | `packages/echo_data` | drift + SQLite：录音、文字稿（FTS5 trigram 检索）、总结、设置；全部配置（含密钥）存 `app_config` 键值表；磁盘清理 | echo_core |
 | `packages/echo_summary` | 大模型总结与任务意义判定（Claude 协议 / Anthropic Messages API 兼容，SSE 流式请求与事件流解析，见下方「大模型请求备注」）、飞书云文档 + 消息（只发文字） | echo_core |
 | `packages/echo_platform` | 原生插件：macOS 阻止系统空闲休眠（IOPMAssertion）、开机自启（SMAppService）、安全作用域 bookmark 创建/解析（`saveSecurityBookmark` / `resolveSecurityBookmark`，macOS 沙盒下用户自选目录的持久访问权，见「数据存储位置备注」） | echo_core |
@@ -19,7 +19,7 @@
 
 配置统一走 `ConfigStore`（drift 的 `app_config` 表，键名见 `ConfigKeys`）：设置表单
 仍是 `settings` 表的单行 JSON，密钥经 `SqliteSecretStore` 加 `secret.` 前缀存同一张
-键值表，模型档位、监听与首启标记也都是这张表里的普通键。旧的 `<modelsRoot>/tier.txt`、
+键值表，模型档位、实时字幕型号（`ConfigKeys.liveAsrModel`，模型页「实时字幕模型」目录的选用标记）、监听与首启标记也都是这张表里的普通键。旧的 `<modelsRoot>/tier.txt`、
 `<dataRoot>/state.json`、`.first_launch_done` 与系统钥匙串条目由 app 层的
 `LegacyConfigImporter` 在启动装配时一次性迁移并清理（迁移完成后写
 `flags.configMigrated=true`，不再触碰旧载体）。新增配置一律用 `ConfigKeys` 常量，
@@ -94,14 +94,18 @@
 - **高频流绝不打**：电平、VAD 帧、实时字幕逐句结果、流水线逐条进度都不打日志。
 - **风格**：一行一事，简明中文、带关键数据（片段 id 用 `echoShortId` 取时间段形 `HHMMSS-mmm`，时长记 `X.Xs` / `Nms`，句数 / 字数）。输出是同步的，可安全插在事件点，不改变异步时序。
 
-### 语音链路备注（电平归一化与高档识别）
+### 语音链路备注（电平归一化与高 / max 档识别）
 
-- **正式转写远程优先（`feat/remote-asr`）**：app 层 `TieredSpeechEngines` 装配的 `Transcriber` 在本机档位模型之前先尝试远程 ASR——`asrRemoteEnabled` 开且 `asrBaseUrl` 非空才走；可选 key 读 `SecretKeys.asrApiKey`（服务端鉴权由部署方决定）。echo_speech 的 `RemoteTranscriber` 把降噪后的 WAV multipart 上传到 `{baseUrl}/v1/asr`，任何失败（文件缺失 / 网络 / 非 200 / 响应体不合约定）抛 `RemoteAsrException`，调用方记日志后回退本机三档，不阻塞后处理。app 层经 `ChunkedRemoteTranscriber` 包装：与本地转写同用「电平归一化 + Silero VAD」把整段切成语音片段后逐段上传，按段起点还原多句带真实时间的 Utterance——整片直传会拼出一条覆盖全片的句子，说话人按最大时间重叠塌缩成整段一人（2026-10-28 远程上线后暴露）；分段准备失败（VAD 模型缺失、非 16 kHz）退回整片直传保持旧行为，任一段上传失败整体抛 `RemoteAsrException` 走本机回退。只影响录音结束后的正式转写：说话人分离始终本机；录制中实时字幕有独立的本地/远程档位（见「实时字幕（录制中流式转写）备注」），不受该开关影响。
+- **正式转写远程优先（`feat/remote-asr`）**：app 层 `TieredSpeechEngines` 装配的 `Transcriber` 在本机档位模型之前先尝试远程 ASR——`asrRemoteEnabled` 开且 `asrBaseUrl` 非空才走；可选 key 读 `SecretKeys.asrApiKey`（服务端鉴权由部署方决定）。echo_speech 的 `RemoteTranscriber` 把降噪后的 WAV multipart 上传到 `{baseUrl}/v1/asr`，任何失败（文件缺失 / 网络 / 非 200 / 响应体不合约定）抛 `RemoteAsrException`，调用方记日志后回退本机四档，不阻塞后处理。app 层经 `ChunkedRemoteTranscriber` 包装：与本地转写同用「电平归一化 + Silero VAD」把整段切成语音片段后逐段上传，按段起点还原多句带真实时间的 Utterance——整片直传会拼出一条覆盖全片的句子，说话人按最大时间重叠塌缩成整段一人（2026-10-28 远程上线后暴露）；分段准备失败（VAD 模型缺失、非 16 kHz）退回整片直传保持旧行为，任一段上传失败整体抛 `RemoteAsrException` 走本机回退。只影响录音结束后的正式转写：说话人分离始终本机；录制中实时字幕有独立的本地/远程档位（见「实时字幕（录制中流式转写）备注」），不受该开关影响。
 
 - **降噪会压低电平**：GTCRN 对 16 kHz 输入整体衰减明显（实测同一段录音 RMS 0.0098 → 0.0039、0.0275 → 0.0063，约 −8 ~ −13 dB），而降噪版正是转写、说话人分离与回放的输入。
 - **转写/声纹前必须归一化**：`TieredTranscriber._transcribeSync` 与 `SherpaDiarizer._diarizeSync` 在切段 / 提取声纹前调用 `normalizeLevel`（`lib/src/asr/level_normalizer.dart`：按 20 ms 帧能量估底噪、取明显高于底噪的帧的中位数当典型语音响度，把它拉到 0.08（约 −22 dBFS）；增益上限 30 dB、只放大不衰减、孤立爆音靠逐样本削顶处理）。**不要改回按绝对峰值取增益**——实测降噪后文件的峰值比典型语音高 12–23 dB，一个爆音就能把增益锁死、整段仍轻十几 dB。实测同一段录音，未归一化时最高档输出大量错字短句（`检组。/幸福的。/我是谁？`），归一化后恢复为语义通顺的长句，VAD 语音覆盖率 60.5% → 72.5%。新增任何「读 WAV → 识别/声纹」的入口都要走这一步，否则会重演最高档识别劣化。
 - **识别结果要容错解析**：`getResult` 在模型输出含裸换行时会抛 `FormatException`（sherpa 拼 JSON 未转义），一段失败会让整个片段的转写清零（2026-10-20 实录两段）。`tiered_transcriber.dart` 的 `_resultText` 在解析失败时用 `result_text.dart` 从异常携带的原始 JSON 里抢救 `text`，取不到才 rethrow。
-- **Qwen3-ASR 的解码预算不要调大 `maxTotalLen`**：decoder 的 KV 缓存按该值静态分配（28 层 × K/V，int8 decoder 本身 756 MB），512 是内存红线；`maxNewTokens` 已设为 512（与 `maxTotalLen` 匹配），实测 128/512/1024 在真实录音上输出逐字相同，传递上限不是准确率瓶颈。
+- **Qwen3-ASR 的解码预算不要调大 `maxTotalLen`**：decoder 的 KV 缓存按该值静态分配（28 层 × K/V，int8 decoder 本身 756 MB），512 是内存红线；`maxNewTokens` 已设为 512（与 `maxTotalLen` 匹配），实测 128/512/1024 在真实录音上输出逐字相同，传递上限不是准确率瓶颈。高档 0.6B 与 max 档 1.7B 共用同一配置构造（`qwen3AsrModelConfig`，仅目录不同）；max 档 decoder int8 约 1.9 GB（清单实测），内存红线只会更紧。
+- **max 档清单与下载源实测口径（`feat/max-tier`）**：`model_manifest.dart` 的体积与 sha256 为实测——max 档 2026-11、其余档 2026-10，上游更新模型时需同步。max 档组成：Qwen3-ASR 1.7B 官方导出（`asr/qwen3-asr-1.7b/`，识别模型约 2.4 GB、全套约 2.6 GB）+ DPDFNet8 降噪 + reverb-diarization-v2 int8 分段；VAD 与声纹（ERes2NetV2）沿用高档文件；tokenizer 三件套与高档 0.6B 同源同 sha256，但两档目录各自落盘（各档安装自洽）。自动推荐只有中低两档（`recommendTier`）——高档与 max 体积大、速度慢，只作为用户主动选择的升级。
+- **ModelScope 源注意事项**：`DownloadSource.modelScope`（魔搭，单文件直链 302 到 CDN，DioModelDownloader 自动跟随重定向）。Qwen3-ASR 1.7B 官方导出**只有 ModelScope 提供单文件**（仓库 `zengshuishui/Qwen3-ASR-onnx`），无 GitHub / hf-mirror 镜像——这类唯一源文件在 `ModelFile.urlFor` 里对任何来源都返回 ModelScope 地址（回落即返回它）；换源重试靠「产出同一 URL 的来源跳过」去重，避免白打一遍请求。连通性探测文件按源区分：campplus 在 ModelScope 无镜像，该源用 max 档 Qwen3-1.7B 的 tokenizer 小文件探测（`kModelScopeProbeFile`，约 12 KB）。
+- **降噪器按档位选型（`feat/max-tier`）**：`GtcrnDenoiser` 更名 `SherpaDenoiser`，模型与 sherpa 配置类由 `SpeechModelPaths.denoiserKind` 决定——max 档 DPDFNet8（`OfflineSpeechDenoiserDpdfNetModelConfig`），其余档 GTCRN；分块降噪链路不变。DPDFNet8 对电平的影响尚未实测，`normalizeLevel` 的「只放大不衰减」兜底保留（压得少则增益自然落在 1.0 附近），实测后在 `sherpa_denoiser.dart` 文件头注释校准结论。
+- **说话人声纹复校验（`feat/max-tier`）**：`SherpaDiarizer` 在聚类后对时长 ≥0.6s 的段从归一化采样里切片提嵌入、与各说话人质心做余弦复判——「确实不像自己」（ownSim < threshold）且「更像别人」（bestSim − ownSim > margin）才改判；一轮内按轮首质心同步决定、统一应用，最多 2 轮、零改判提前停；短段（< 0.6s）与空嵌入不参与改判也不参与质心。参数都挂在 `SherpaDiarizer` 构造参数上（`reverifyMinSegmentSeconds` 0.6 / `reverifyMargin` 0.10 / `reverifyThreshold` 0.30 / `reverifyMaxRounds` 2），纯逻辑在 `speaker_reverify.dart`（不依赖原生库，可独立测试）；复校验后 `mergeAdjacentTurns` 合并相邻同说话人段（首尾相接才合并，跨静音间隙不合并）。改判只动说话人归属，不增删句子。
 
 ### 单片段重转写备注 —— `feat/retranscribe-button`
 
@@ -113,10 +117,11 @@
 
 ### 实时字幕（录制中流式转写）备注
 
-- 链路：`AutoRecorder`（echo_core）持有 `LiveTranscriber`（契约在 `contracts/audio.dart`），只喂**已成功写盘**的帧（含预录，字幕与落盘内容一致），行流转发到 `RecorderController.liveTranscript`；新片段开始 reset、片段结束补发空表清屏。实现按 `AppSettings.liveAsrSource` 档位二选一（`buildRecordingEngine` 装配时分发，两档同实现契约、可互换）：local 档（默认）是 echo_speech 的 `SherpaLiveTranscriber`（sherpa OnlineRecognizer，int8 中英双语 streaming-zipformer，token 级清洗 + 繁转简）；remote 档是 `RemoteLiveTranscriber`（见下一条）。
+- 链路：`AutoRecorder`（echo_core）持有 `LiveTranscriber`（契约在 `contracts/audio.dart`），只喂**已成功写盘**的帧（含预录，字幕与落盘内容一致），行流转发到 `RecorderController.liveTranscript`；新片段开始 reset、片段结束补发空表清屏。来源按 `AppSettings.liveAsrSource` 二选一，remote 档是 `RemoteLiveTranscriber`（见下一条）；local 档（默认）按 `ConfigKeys.liveAsrModel` 选用的实时字幕型号分派——**实时字幕的装配点是 `buildRecordingEngine`（`apps/today_echo/lib/services/recording_engine.dart`），不是 tiered_speech.dart**（后者只管后处理离线转写 / 降噪 / 分离的档位动态解析）。
+- 装配分派与伪流式（`feat/max-tier`）：分派抽成可测的 `resolveLiveTranscriber`（同文件）——伪流式选项（`offline-pseudo`，`LiveAsrEngine.pseudo`）构造 `PseudoLiveTranscriber`，透传已装档位的 `SpeechModelPaths` 与术语表（档位未装降级纯录制）；常规型号维持 `SherpaLiveTranscriber.forOption`（文件齐全才装配）；未知 id、文件不齐、构造失败一律返回 null 纯录制，不阻塞录音。`PseudoLiveTranscriber` 与 `SherpaLiveTranscriber` 实现同一 `LiveTranscriber` 契约、可互换：push 缓冲采样经 Silero VAD 断句（`LiveSegmenter`，超长段强制切，喂入前做流式电平归一化），语音段结束后送**常驻**识别 isolate 的 OfflineRecognizer（只构造一次、跨段不解绑——Qwen3 模型加载数秒，不能每段重载），识别配置与离线转写共用 `recognizerModelConfig` 全档分派、文本后处理同 `postProcessText`（低档补标点、高 / max 繁转简）；lines 契约为「当前片段全部行」，伪流式只有定稿行（说完一句出一句）、partial 恒空；单段识别失败只记日志丢段，reset 后旧片段的在途结果按代数丢弃。术语表透传给识别 isolate，在 Qwen3 系模型上作热词。
 - 远程流式档（`RemoteLiveTranscriber`，`feat/ws-live-asr`）：float 采样转 16-bit LE PCM、攒约 160ms 一包，经 WebSocket 推到由 `asrBaseUrl` 推导的 `wss(s)://主机/v1/asr/ws?lang=…`（https→wss、http→ws、无 scheme 按 https；`SecretKeys.asrApiKey` 非空时带 Bearer 头，服务端鉴权由部署方决定）。服务端是 Qwen3-ASR 伪流式（每轮把当前窗口整段重编码，LocalAgreement-2 连续两轮一致才出稿）：帧为 `{"type":"partial"|"final","committed":"…","pending":"…"}`——committed 只增不改、按句末标点切 final 行，pending 每次整段替换、作末尾一条 partial 行。断线按退避重连（1s 起、15s 封顶），重连成功把整个会话缓冲（上限 64MB、超限丢最旧）从头重发让服务端按新波形重算，显示侧按已确认字数去重续接。契约要求 `push` 永不抛错：连接失败只让实时字幕空缺，绝不影响录音。`reset`（新片段）先同步把当前文本定稿为 final 行，再异步收口：旧连接发 `flush`、限时 3s 等 `final`、补上的尾部字并入 final 行重发一次、最后发空表并关闭——一条连接一条波形，片段边界即连接边界。稳定出字晚 1~2 秒属服务端正常行为；remote 档不检查本地实时字幕模型，`asrBaseUrl` 为空时回落本机档。
-- 模型清单：liveAsr 四文件（`asr/streaming-zipformer/`，约 198 MB）**三档共用**、随档位一起下载，但**不参与档位完整性判定**（`SherpaModelManager._filesPresent` 排除 liveAsr）——老安装缺它时档位仍算已装、后处理照常，模型页 `_LiveAsrRow` 单独补全（install 跳过已就绪文件，只补缺）；这组文件只有 local 档用到。
-- 装配时机：`buildRecordingEngine` 在装配时按档位分发并各查一次——local 档四文件齐全才挂实时转写器（缺则静默纯录制、不报错），remote 档直接挂 `RemoteLiveTranscriber`；装配结果固化到引擎生命周期，监听中补全的模型要引擎重建（重开监听 / 改设置）才生效，改档位或服务地址由设置监听触发引擎重建（监听中会收尾当前片段再以新配置继续；桌面 `rebuildEngine` / Android `reconfigure` 同口径）。
+- 模型清单：实时字幕模型不随档位内置（`kTierFiles` 不含 liveAsr 文件），目录 `kLiveAsrOptions` 四项、用户在模型页自选，选用标记存 `ConfigKeys.liveAsrModel`——可下载型号 `zipformer-xlarge`（约 771 MB）/ `zipformer-large`（约 160 MB）/ `paraformer`（约 237 MB）的文件路径互不重叠、可在盘上共存（`liveAsrFilesPresent` 按清单字节数粗判），外加免下载的伪流式 `offline-pseudo`：文件清单为空，installed / present 恒真，`liveAsrDirFor` 对它显式抛错防误用（无独立模型目录，调用方直接用档位 `SpeechModelPaths`）；对伪流式 install 只写选用标记、不触发下载，remove 只清选用。删除的型号若是选用中的，选用标记连带清掉（`_clearLiveAsrSelection` 比对后清除）。
+- 装配时机：`buildRecordingEngine` 装配时各查一次——local 档型号文件不齐则静默纯录制、不报错，remote 档直接挂 `RemoteLiveTranscriber`（地址为空回落本机档）；`liveAsrTier` / `liveAsrGlossary` 是装配新增参数，bootstrap 桌面与 Android 两条链路都透传（Android 配置跨 isolate 只传基础类型：档位以 name 传、服务侧 `tierFromName` 解析，术语表传字符串列表）。装配结果固化到引擎生命周期：监听中改选 / 补全的实时字幕型号要重开监听（`startListening` 必经 `rebuildEngine`）才生效；改 `liveAsrSource` / 服务地址等设置项由设置监听即时触发引擎重建（监听中会收尾当前片段再以新配置继续；桌面 `rebuildEngine` / Android `reconfigure` 同口径）。
 - 跨 isolate：Android 前台服务 isolate 的实时字幕行经 `recorder_status_codec.dart` 的 `encodeLiveUtterances` / `decodeLiveUtterances` 以 `{'evt': 'live', 'lines': [...]}` 转发到主 isolate；该文件是录音状态与实时转写行跨 isolate 协议的唯一编解码处（纯函数，可独立测试）。
 
 ### 大模型请求（SSE 流式）备注 —— `fix/summary-sse-stream`
