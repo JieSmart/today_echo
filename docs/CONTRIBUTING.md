@@ -39,7 +39,7 @@
 - 根目录执行：`flutter pub get`、`dart analyze`（零告警）、`dart format .`、各包 `flutter test` / `dart test`。
 - **新功能开发与问题修复一律在 git worktree 里进行**（详见根目录 `AGENTS.md` 的标准流程）：`git worktree add ../today_echo_wt_<主题> -b feat|fix|restyle/<主题>`；主仓 main 只做验收合并与 WIP 清理。子 agent 完成后在 worktree 分支 commit，不自行合并回 main，由主 agent 统一验收（merge → 全量验证）；合并后删除 worktree 与已合并分支。只改自己负责的目录；需要改 `echo_core` 契约时在汇报里说明，由主分支统一合并。例外：纯文档改动、单行级 trivial 修正可直接在 main 上做。
 - 根 `pubspec.lock` 由主分支合并时重新生成，合并冲突时以 `flutter pub get` 结果为准。
-- 本机工具链（2026-10-19 主开发机复核）：stable `Flutter` 3.47.7 在 PATH（version-fox 管理）；windowing 构建轨道用 `~/development/flutter_main`（见「多窗口备注」）；`Xcode.app` 与 CocoaPods 1.16.2 已安装。nativeapi 补丁已 vendor 进仓库 `third_party/nativeapi`（见「CI 与发版」），不再依赖 `~/development/patches/nativeapi` 本机目录。`pub get` / `analyze` / `test` / `build macos` 均可本机直接执行。
+- 本机工具链（2026-11-09 复核）：stable `Flutter` 在 PATH（version-fox 管理）即可完成全部本地开发与 macOS 构建——仓库已不依赖 windowing 实验特性（见「多窗口备注」）；`Xcode.app` 与 CocoaPods 已安装。nativeapi 补丁已 vendor 进仓库 `third_party/nativeapi`（见「CI 与发版」），不再依赖 `~/development/patches/nativeapi` 本机目录。`pub get` / `analyze` / `test` / `build macos` 均可本机直接执行。
 - 不提交模型文件、录音文件和生成目录。
 - 项目文档在 `docs/`：PRODUCT.md（产品事实）、DESIGN.md（视觉设计）、CONTRIBUTING.md（本文件，开发约定）；面向 AI agent 的流程铁律与陷阱清单在根目录 `AGENTS.md`，常用子 agent 定义在 `.zcode/agents/`。
 
@@ -130,25 +130,63 @@
 - **事件流解析集中在 `claude_sse.dart`**：整包收完后统一解析（正文量级几十 KB，无需增量消费）；`text_delta` 拼正文、`thinking_delta` 忽略、`error` 事件按类型映射。端点不支持流式退回普通 JSON 时走原有解析路径（`looksLikeClaudeSse` 判别），向后兼容。
 - **可重试判定是公开 API**：`SummaryRetriableException`（总结与判定共用）——限流 / 5xx / overloaded / 空内容（thinking 吃满预算）可重试，鉴权类不重试；不要改回私有异常。
 
-### 多窗口（windowing）备注 —— `feat/live-hud-windowing` 分支
+### 多窗口（desktop_multi_window）备注 —— `feat/hud-multiwindow`（2026-11-09）
 
-HUD 独立小窗使用 Flutter 官方实验性 windowing API（flutter/flutter#30701）。这是一条**独立于 stable 的构建轨道**，合并与构建前必读：
+HUD 独立小窗使用 `desktop_multi_window`（MixinNetwork，hosted 0.3.1）：每个子窗是
+**同进程里的独立 Flutter engine**，重跑 `main.dart` 按窗口参数分流。此前（2026-10-15
+至 2026-11-08）走 Flutter 官方实验性 windowing API 的独立构建轨道已整体拆除：仓库
+回到 stable 模板壳（`MainFlutterWindow.swift` + xib 主窗声明），全部本地开发与 CI
+只依赖 stable SDK。
 
-- **SDK 要求**：只能用 main channel SDK + `flutter config --enable-windowing` 构建。本机 main SDK 已固化在 `~/development/flutter_main`（`source tool/use-flutter-main.sh` 切换，新开终端即回到 stable）。stable 3.47.7 上该特性被 gate 挡死（`isWindowingEnabled` 恒 false，且无法用 `--dart-define` 绕过）。
-- **nativeapi 本地补丁（已 vendor 进仓库）**：tray_manager 的传递依赖 nativeapi-0.5.2 用了 Dart 3.15 已移除的快照 isolate API，上游（截至 0.5.7，2026-11 复核仍用 `Isolate.create`）未修。补丁版 0.5.2+local.1（`runNativeApp` 改为运行时抛错——Flutter app 不调用它——补丁留下的死代码已一并清掉）以 `third_party/nativeapi` 整包 vendor 进仓库（MIT，保留 LICENSE），根 pubspec.yaml 的 `dependency_overrides` 指向该目录，stable 与 main-channel 两条构建轨道统一走它。上游发布兼容版后：删掉 override 与 `third_party/nativeapi` 目录，切回 hosted。
-- **macOS 壳已改造**：`MainFlutterWindow.swift` 与 xib 主窗声明已删（保留会崩 `Multiview can only be enabled before adding any view controllers.`），引擎改由 `AppDelegate.applicationDidFinishLaunching` 手动启动，主窗由 Dart `WindowController` 自建（`lib/ui/hud_window_root.dart`，经 `main.dart` 注入——该文件不被任何测试编译）。**用 stable SDK 构建这个分支的 macOS app 会得到没有窗口的空应用**。
-- **测试口径（2026-10-15 环境固化后）**：stable `flutter test` 与 main SDK `flutter test` 全绿（2026-10-19 复验：app 套件 261 项、全仓九包全绿，nativeapi 补丁解除了 main SDK 的编译失败）；macOS 真机冒烟 `flutter test integration_test/app_smoke_test.dart -d macos`（main SDK）通过。main SDK 已能构建并运行 macOS 真机包（Debug 实测：主窗「今日回响」正常出现，HUD 在开始监听后弹出）。`hud_window_root.dart` 被 analyze 排除且不被测试编译，改它必须跑一次 main SDK `flutter build macos` 做编译验证。
-- **macOS 壳与插件（真机跑通的三处关键）**：① `AppDelegate` 手动启动引擎后必须 `RegisterGeneratedPlugins(registry: engine!)`（旧 MainFlutterWindow 里那行随壳改造删除会致全部插件 MissingPluginException）；② windowing 模式下**禁用 window_manager 路径**（其插件假设模板 MainFlutterWindow 存在，强解包 nil 崩溃）——bootstrap 经 `openMainWindow` 注入点分流，主窗关闭拦截用 `WindowControllerDelegate.onWindowCloseRequested`（2026-10-20 起为「关窗驻留托盘」：FFI `orderOut:` 隐藏窗口 + echo_platform `setDockVisible` 切 accessory 撤出 Dock，恢复走 `activateMainWindow`；早先「最小化到 Dock」的 v1 取舍已废弃）；③ 多窗口挂载必须用 `WindowManager` + `WindowRegistry`（Stack 混多 View 的 RenderObject 会断言失败），HUD 动态 register/unregister。
-- **已知限制（用户 2026-10-15 拍板接受）**：无 alwaysOnTop（HUD 不能置顶）；无透明窗口与精确 setPosition；macOS 上 satellite 类型未实现（HUD 用 regular 窗，不跟随主窗）。API 处于实验期、patch 版本级破坏变更（类名已从 `RegularWindowController` 改为 `WindowController` 一次），升级 main SDK 需复核 `hud_window_root.dart`。
-- **HUD 去系统边框（2026-10-16）**：windowing API 未暴露窗口样式，engine 原生侧给 regular 窗硬编码 `Titled|Closable|Miniaturizable`；app 经 `BaseWindowControllerMacOS.windowHandle`（官方 escape hatch，允许自改 NSWindow、自担副作用）+ `dart:ffi` 调 `objc_msgSend(setStyleMask: Borderless)` 去掉标题栏与边框，再 `setContentSize:` 拨回 300×250（NSSize 按值传参的 FFI 映射仅 arm64 成立，x86_64 跳过——HUD 会高一个标题栏）。app 因此新增 `package:ffi` 直接依赖。整窗拖动（同日，用户要求）同走 FFI：`_HudChrome.startWindowDrag`（`hud_window_root.dart`）取 `NSApp.currentEvent`，经 `performSelectorOnMainThread:withObject:waitUntilDone:`（waitUntilDone:NO）把 `performWindowDragWithEvent:` 派发到 AppKit 主线程执行——Dart FFI 跑在 UI isolate 线程，而该方法的系统模态跟踪循环只能在主线程跑，直接调会卡死/崩溃（window_manager 插件 startDragging 的同款手法）。取舍见 DESIGN §4.2.1：无系统红叉、不可拖边缩放（移动走整窗拖动）。
-- **主窗尺寸记忆的取舍**：旧 `MainFlutterWindow` 的 frameAutosaveName 记忆失效（windowing 主窗无等价 API），每次启动固定 1024×700、最小 520×480。
-- **真机冒烟测试在 windowing 轨道的适配（2026-10-19）**：`integration_test/app_smoke_test.dart` 与 main.dart 同样注入 `windowingRootBuilder` / `activateMainWindow`（windowing 壳无模板主窗，不注入则无窗可渲染，且 bootstrap 会回退 window_manager 路径触发上述强解包崩溃——现按 `isWindowingRuntimeAvailable` 门控双保险）。fullyLive 帧策略 + 多视图下 `pumpAndSettle` 会无限挂起、`tester.tap` 无法路由到自建窗口：测试改用真实时间等待 + `recorderControllerProvider` 控制器直驱开监听（按钮点击路径由组件测试覆盖）。该测试文件因此被 stable analyze 排除（同 `hud_window_root.dart` 口径），只在 macOS 真机轨道编译运行。
+- **macOS 壳（模板形态）**：主窗 = 模板 `MainFlutterWindow`（frameAutosaveName 记忆
+  1024×700 / 最小 520×480）；子窗由 desktop_multi_window 原生建（`CustomWindow`，
+  初始 titled 800×600），`MainFlutterWindow.awakeFromNib` 里
+  `FlutterMultiWindowPlugin.setOnWindowCreatedCallback` 为每个子 engine 注册插件
+  （RegisterGeneratedPlugins——不注册则子窗内全部插件 MissingPluginException）并
+  一次配齐 HUD 样式。
+- **HUD 窗口样式（原生回调，一次到位）**：`styleMask = .borderless`（去系统边框）、
+  `isOpaque = false` + `backgroundColor = .clear`（窗口透明）、
+  **`controller.backgroundColor = .clear`（关键！）**、`hasShadow = false`（灯下誊写
+  无投影）、`level = .floating`（置顶）、`collectionBehavior = canJoinAllSpaces +
+  fullScreenAuxiliary`（全屏应用之上可见）、`setContentSize` 300×250、默认摆主屏
+  右上角。**透明窗口的根因**：Flutter 3.7.0 起 `FlutterViewController.backgroundColor`
+  默认黑色，只清窗口层压不住（scene 透明像素被烤成不透明黑）——
+  `macos_window_utils` 同款处理；窗口层三件套（isOpaque/backgroundColor/层背景色）
+  均需为 clear。真机已验证：截图 alpha 检查四角全透（`screencapture -l` 的 PNG
+  alpha 与真实窗口一致，方法可靠）。
+- **整窗拖动**：LiveHud pan 起手 → 窗口私有通道 `today_echo/hud_window`
+  `startDrag` → Swift 在主线程取 `NSApp.currentEvent` 执行 `performDrag`（window_manager
+  startDragging 同款手法；platform channel handler 天然在主线程，无需旧 FFI 的
+  performSelectorOnMainThread 派发）。**不开 `isMovableByWindowBackground`**：AppKit
+  原生拖动会在 Flutter pan 达到 touch slop 前接管并吞掉移动事件，松手 tap 胜出会
+  误触「恢复主窗」——与手势竞技场语义（§4.2.1）冲突。
+- **状态桥（无共享 Riverpod）**：子 engine 没有主 app 装配；主窗侧
+  `HudWindowKeeper`（装配层持有）订阅录音引擎 status/levels/liveTranscript 三条流，
+  经窗口专属 method channel 推送（协议与编解码见 `ui/hud/hud_window_protocol.dart`，
+  StandardMethodCodec 原生类型，DateTime/Duration 转 ms 整数）；HUD 侧
+  `HudWindowBridge` 喂本地流并实现 `RecorderController` 契约，经 ProviderScope
+  overrides 替换 `recorderControllerProvider`——LiveHud / LiveWaveform 零改动复用
+  （组件只依赖契约 provider，电平/转写/状态 provider 全部从它派生）。HUD 命令
+  （结束本段/打开主窗口）回传主窗 handler。
+- **生命周期：一次创建、show/hide 复用**：desktop_multi_window 反复创建/销毁子窗
+  有句柄泄漏（MixinNetwork/flutter-plugins#484），show/hide 不销毁窗口。首次进入
+  监听 `WindowController.create(hiddenAtLaunch: true)` → show；stopped 隐藏。注意
+  **create 返回 ≠ 子 engine 就绪**：早期推送会抛 CHANNEL_UNREGISTERED / NO_HANDLER
+  ——推送一律尽力而为（`_tryPush`），HUD 就绪握手（`hud/ready`）后主窗补推全量
+  快照兜底。
+- **已知限制**：透明子窗的 Dart 侧 setTransparentColor 不工作是上游开放 bug
+  （#458）——本方案在原生回调改 NSWindow 绕过，不依赖该 API；子窗 engine 注册的是
+  全量插件（window_manager 等注册无副作用，只要不在子 engine 里调用其窗口方法）。
+  主窗关闭拦截回到 window_manager 路径（HideOnCloseWindowKeeper 隐藏驻留托盘）。
+- **入口分流**：`main.dart` 里 `WindowController.fromCurrentEngine()` 读窗口参数，
+  `hud:<主色调>` = HUD 子窗（`runHudSubApp`），空参数 = 主窗；Android 用
+  `Platform.isMacOS` 门控（desktop_multi_window 无 Android 实现）。
 
 ### CI 与发版（Gitea Actions）
 
 - **发版流程**：改 `apps/today_echo/pubspec.yaml` 的 `version`（形如 `0.1.0+1`，`+` 后是 build 号，进 Android 的 versionCode）→ 提交 → 打 `v*` tag（如 `v0.1.0`）推送 → Gitea Actions（`.gitea/workflows/release.yml`）自动构建 Android APK 与 macOS zip，创建 Release 并上传产物（`today_echo-<版本>-android.apk` / `today_echo-<版本>-macos.zip`）。tag 与 pubspec 版本（`+` 前部分）不一致时工作流直接失败——先改版本提交，再打 tag。
 - **构建演练**：`ci/debug` 分支推送或手动触发（`workflow_dispatch`）只构建不发布，末步打印产物 sha256 与体积清单；工作流验证通过后删除该分支。
-- **runner 是自托管 macOS host 模式**（label `macos`），构建机约定：Android SDK 在 `$HOME/AndroidSdk`（JDK 由 flutter config 的 jdk-dir 指定）；两条构建轨道都用 main-channel Flutter（`$HOME/development/flutter_main`）；CocoaPods 在 `/opt/homebrew/bin/pod`。Android 之所以也走 main SDK：`main.dart` 静态引入 `ui/hud_window_root.dart`，windowing 的类名只在 main SDK 存在（stable 3.47 的 `_window.dart` 类名不同），stable 编译不了当前仓库的 app（`flutter test` / analyze 全绿是因为该文件被两者排除）。windowing 特性开关（`flutter config --enable-windowing`，机器级配置）按轨道切换：**Android 构建必须关**（`isWindowingEnabled` 是编译期 dart-define，flutter_tools 注入时不分目标平台且禁止手动覆盖，Android 上 windowing 未支持），**macOS 构建必须开**；工作流每个轨道构建前显式置位，末步恢复为开。host 模式 runner 由 launchd 拉起、不继承登录 shell 的 PATH，工作流因此：每个步骤把 `/opt/homebrew/bin` 前置进 PATH、flutter 一律以 `$HOME/...` 绝对路径调用、不使用任何 JS 动作（`actions/*` 需要 node，launchd 默认 PATH 里没有）——改工作流时保持这些约束，yaml 里不出现绝对用户名路径。
+- **runner 是自托管 macOS host 模式**（label `macos`），构建机约定：Android SDK 在 `$HOME/AndroidSdk`（JDK 由 flutter config 的 jdk-dir 指定）；两条轨道共用 runner 上的 Flutter（`$HOME/development/flutter_main`，仓库已无 windowing 依赖、stable/main 均可构建，沿用既有路径不折腾）；CocoaPods 在 `/opt/homebrew/bin/pod`。host 模式 runner 由 launchd 拉起、不继承登录 shell 的 PATH，工作流因此：每个步骤把 `/opt/homebrew/bin` 前置进 PATH、flutter 一律以 `$HOME/...` 绝对路径调用、不使用任何 JS 动作（`actions/*` 需要 node，launchd 默认 PATH 里没有）——改工作流时保持这些约束，yaml 里不出现绝对用户名路径。
 - **Android release 签名**：CI 构建时由 Gitea secrets 现场生成——`ANDROID_KEYSTORE_B64`（keystore 文件的 base64）解码到 `android/app/upload-keystore.jks`，`ANDROID_KEYSTORE_PASSWORD` / `ANDROID_KEY_ALIAS` / `ANDROID_KEY_PASSWORD` 写入 `android/key.properties`（接线在 `android/app/build.gradle.kts`）。本地没有 `android/key.properties` 时 release 回落 debug 签名，开发零配置照常构建；签名材料不进仓库（根 `.gitignore` 与 `android/.gitignore` 双重忽略）。
 - **nativeapi vendor**：`third_party/nativeapi` 是上游 0.5.2 的本地补丁版（MIT，差异只有 `runNativeApp` 改为运行时抛错并清掉死代码——Flutter app 不调用它）。vendor 原因：上游 0.5.2 在 main-channel SDK（Dart 3.15+）编不过（依赖已被移除的快照 isolate API），0.5.3 起仍未修；根 pubspec.yaml 的 `dependency_overrides` 将其固定为 path 源，stable 与 main-channel 轨道同源。上游发布兼容版后删掉 override 与该目录，切回 hosted。
 - **macOS 包是 ad-hoc 签名**（无开发者证书与公证）：首次打开被 Gatekeeper 拦截时，在终端执行 `xattr -cr /Applications/today_echo.app` 后再打开（Release 说明已写明）。产物 app 实名 `today_echo.app`（`macos/Runner/Configs/AppInfo.xcconfig` 的 `PRODUCT_NAME`）。
