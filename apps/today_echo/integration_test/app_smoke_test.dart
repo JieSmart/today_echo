@@ -17,7 +17,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
 
 import 'package:today_echo/run_app.dart';
-import 'package:today_echo/ui/hud_window_root.dart';
 import 'package:today_echo/ui/providers/providers.dart';
 
 /// 语音模型目录（模型文件不进库）：从当前工作目录相对推导检出根下的
@@ -67,17 +66,12 @@ void main() {
       initialSettings: const AppSettings(onboardingDone: true),
       frameSourceFactory: () => WavFileFrameSource(wav.path, realtime: true),
       enableDesktopShell: true,
-      // windowing 壳已删模板主窗：测试与 main.dart 同样注入窗口根，主窗
-      // 由 Dart WindowController 自建，否则 windowing 轨道下无窗可渲染。
-      windowingRootBuilder: (child) => EchoWindowingRoot(child: child),
-      activateMainWindow: activateMainWindow,
     );
-    // fullyLive + windowing 多视图下 pumpAndSettle 会无限等待（帧由引擎自然
-    // 驱动、自建窗口不归测试绑定管）：用真实时间等首帧与装配完成。
+    // fullyLive 帧策略下帧由引擎自然驱动，pumpAndSettle 会无限等待：
+    // 用真实时间等首帧与装配完成。
     await Future<void>.delayed(const Duration(seconds: 2));
 
-    // windowing 自建窗口不挂在测试绑定的元素树上，finder / tester.element
-    // 不可用：断言全部走装配返回值，provider 访问用同一组 override 构建
+    // 断言全部走装配返回值，provider 访问用同一组 override 构建
     // 的第二个容器（override 均为 overrideWithValue，读到同一批实例）。
     expect(assembly, isNotNull);
     final container = ProviderContainer(overrides: assembly!.overrides);
@@ -104,9 +98,8 @@ void main() {
     // 3. 托盘图标 / 菜单初始化不报错（bootstrap 里 await 完成；这里验证应用存活）。
     expect(tester.takeException(), isNull);
 
-    // 4. 打开监听：真实引擎 + WavFileFrameSource。windowing 多视图下测试
-    // 事件无法路由到自建窗口（tap 不生效），走控制器直驱；按钮点击路径由
-    // today_page / recording_status_card 组件测试覆盖。
+    // 4. 打开监听：真实引擎 + WavFileFrameSource，走控制器直驱（按钮
+    // 点击路径由 today_page / recording_status_card 组件测试覆盖）。
     await assembly.recorder.startListening();
 
     // 等待状态从 stopped 进入 listening / recording（WAV 按实时节奏推送，
