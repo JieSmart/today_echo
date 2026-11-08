@@ -13,9 +13,10 @@
 /// 末尾一条 partial 行随说话逐字更新），空时显示占位文案；HUD 单行省略，
 /// 完整时间线在主窗「今天」页。
 ///
-/// 窗口形态（2026-10-15 重写）：本组件渲染进官方 windowing API 的独立
-/// HUD 窗口（见 ui/hud_window_root.dart），不再是主窗收起形态。
-/// 已知限制：windowing API 无 alwaysOnTop，HUD 不能置顶（用户拍板接受）。
+/// 窗口形态（2026-11-09 重写）：本组件渲染进 desktop_multi_window 的
+/// 独立 HUD 子窗（同进程独立 engine，见 ui/hud/hud_sub_app.dart 与
+/// platform/desktop 的守护/协议），不再是主窗收起形态。窗口无边框、
+/// 背景透明、置顶（floating level），整窗可拖。
 library;
 
 import 'dart:async';
@@ -42,8 +43,9 @@ final class LiveHud extends ConsumerStatefulWidget {
   /// 点击 HUD（或「打开主窗口」按钮）后恢复主窗口的回调。
   final VoidCallback onRestoreMain;
 
-  /// 拖动（pan）起手回调：触发整窗拖动（HUD 去系统边框后无标题栏，
-  /// 整窗可拖是唯一的移动方式，接线见 ui/hud_window_root.dart）。
+  /// 拖动（pan）起手回调：经窗口私有通道触发 AppKit performDrag
+  /// （整窗可拖是唯一的移动方式，原生接线见 macos/Runner/
+  /// MainFlutterWindow.swift 的 startDrag handler）。
   final VoidCallback? onStartDrag;
 
   @override

@@ -31,7 +31,8 @@ pub workspace，单 `pubspec.lock`：`apps/today_echo`（Android + macOS App：�
 - FittedBox 子级必须自然宽（定宽子级被恒定缩小）；行式条目左右分置用 `SplitRow`（`ui/widgets/split_row.dart`）不用 Wrap——Wrap 的 spaceBetween 要求子级自然宽，子级一撑满宽就每次必折行（设置行、下载清单都踩过）。
 - InkWell 需要 Material 祖先，没有就点击静默失效。
 - 桌面 840px 断点起双栏；textScaler 2.0、窄宽度不溢出是验收口径。
-- window_manager 开不了第二个窗口（HUD 已改走官方 windowing API 独立窗，见 CONTRIBUTING「多窗口备注」）；setAsFrameless 不可逆。
+- window_manager 开不了第二个窗口（HUD 现走 desktop_multi_window 独立子窗，见 CONTRIBUTING「多窗口备注」）；setAsFrameless 不可逆。
+- desktop_multi_window 子窗：create 返回 ≠ 子 engine 就绪（早期 channel 推送抛 CHANNEL_UNREGISTERED/NO_HANDLER，推送要尽力而为 + 就绪握手补快照）；反复 create/destroy 有句柄泄漏（上游 #484），HUD 用「一次创建 + show/hide 复用」。透明窗口必须清 `FlutterViewController.backgroundColor`（Flutter 3.7.0 起默认黑，只清窗口层会被烤成不透明黑）；别开 `isMovableByWindowBackground`——AppKit 原生拖动会在 pan 达 touch slop 前吞事件，松手 tap 误触「恢复主窗」，拖动走手势 → startDrag 通道 → performDrag。
 - AnimationController 会随状态反复建/拆的 State 必须用 TickerProviderStateMixin：Single 版一生只发一个 ticker（旧控制器 dispose 后也不重置），第二次建即抛 multiple tickers。
 
 ---

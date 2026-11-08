@@ -26,7 +26,7 @@
 | 工具 | 状态 |
 |---|---|
 | flutter / dart（stable 3.47.7，version-fox） | 可用（PATH 默认） |
-| `~/development/flutter_main`（windowing 轨道） | 可用（`source tool/use-flutter-main.sh`） |
+| `~/development/flutter_main`（windowing 轨道） | **不再需要**（2026-11-09 HUD 改 desktop_multi_window，仓库整体回 stable；`tool/use-flutter-main.sh` 已删除，CI runner 上的该 SDK 路径仅作 runner 既有工具沿用） |
 | Xcode / CocoaPods / nativeapi 补丁 | 可用 |
 | node / npm / python3 / git | 可用 |
 | Android 设备 | **未连接**（Android 真机走查不可做） |

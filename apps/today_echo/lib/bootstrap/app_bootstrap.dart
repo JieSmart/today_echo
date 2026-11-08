@@ -30,7 +30,6 @@ import '../platform/desktop/desktop_shell.dart';
 import '../platform/device_probe.dart';
 import '../platform/notifications/flutter_local_notifier.dart';
 import '../platform/permissions/real_permission_gateway.dart';
-import '../platform/windowing_gate.dart';
 import '../services/android/android_recorder_proxy.dart';
 import '../services/app_local_state.dart';
 import '../services/config_migration.dart';
@@ -46,6 +45,7 @@ import '../services/storage_location_service.dart';
 import '../services/summary_assembly.dart';
 import '../services/tiered_speech.dart';
 import '../services/triage_service.dart';
+import '../ui/hud/hud_window_keeper.dart';
 import '../ui/playback/just_audio_playback.dart';
 import '../ui/providers/providers.dart';
 
@@ -97,18 +97,12 @@ final class AppBootstrap {
     this._initialSettings,
     this._frameSourceFactory,
     bool enableDesktopShell = true,
-    this.openMainWindow,
   }) : _enableDesktopShell = enableDesktopShell && Platform.isMacOS;
 
   final Directory? _dataRootOverride;
   final AppSettings? _initialSettings;
   final AudioFrameSource Function()? _frameSourceFactory;
   final bool _enableDesktopShell;
-
-  /// 「打开主窗口」回调：默认 windowManager.show（模板主窗）；
-  /// windowing 模式由入口注入（见 run_app.dart——windowing 壳下
-  /// window_manager 插件找不到模板主窗会崩）。
-  final Future<void> Function()? openMainWindow;
 
   /// 执行装配并启动常驻服务（总结调度、触发编排、保留策略、启动修复、托盘）。
   ///
@@ -494,24 +488,11 @@ final class AppBootstrap {
     // ------------------------------------------------------------------
     TrayController? tray;
     if (_enableDesktopShell) {
-      // windowing 轨道（openMainWindow 注入，或未注入的集成测试）不能用
-      // window_manager：其插件假设模板 MainFlutterWindow 存在，windowing
-      // 壳已删掉模板主窗，原生侧强解包 nil 会直接崩溃。
-      if (openMainWindow == null && !isWindowingRuntimeAvailable) {
-        await HideOnCloseWindowKeeper().init();
-      }
-      // windowing 模式（openMainWindow 注入）：主窗由 Dart WindowController
-      // 编排，不用 window_manager 拦截关闭（其插件假设模板 MainFlutterWindow
-      // 存在，windowing 壳下会强解包 nil 崩溃）。
+      // 模板主窗 + window_manager：关窗隐藏驻留托盘（HideOnCloseWindowKeeper）。
+      await HideOnCloseWindowKeeper().init();
       tray = TrayController(
         recorder: recorder,
-        onOpenMainWindow:
-            openMainWindow ??
-            (isWindowingRuntimeAvailable
-                // windowing 轨道未注入主窗回调（异常装配）：无处可显示，
-                // 空实现防原生崩溃；正常装配（main.dart）总会注入。
-                ? () async {}
-                : windowManager.show),
+        onOpenMainWindow: windowManager.show,
         onToggleListening: () async {
           final phase = recorder.current.phase;
           // 暂停态点菜单也应是「继续听」，而不是先停一次再点一次。
@@ -541,6 +522,15 @@ final class AppBootstrap {
         },
       );
       await tray.init();
+      // HUD 独立小窗守护（desktop_multi_window 子窗）：随录音状态
+      // show/hide，主窗经窗口通道推送状态/电平/转写/主色调。
+      final hudKeeper = HudWindowKeeper(
+        recorder: recorder,
+        settingsStream: settingsRepo.watch(),
+        initialSettings: settings,
+        onRestoreMain: windowManager.show,
+      );
+      await hudKeeper.init();
     }
 
     // ------------------------------------------------------------------

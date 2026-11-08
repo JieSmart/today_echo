@@ -1,8 +1,8 @@
 /// HUD 窗口状态机（纯函数，无平台依赖）。
 ///
-/// 从 ui/hud_window_root.dart 拆出：stable SDK（windowing 特性关闭）的
-/// 测试构建不能加载 windowing import，纯函数独立成文件后两条 SDK 路径
-/// 都能测。
+/// 消费方是 ui/hud/hud_window_keeper.dart（desktop_multi_window 子窗的
+/// 主窗侧守护）与它的测试：窗口动作与业务状态解耦，纯函数独立成文件
+/// 便于单测覆盖。
 ///
 /// 语义（沿用主窗收起版 HUD）：stopped → listening = 显示 HUD 窗口；
 /// 非 stopped → stopped = 销毁 HUD；paused / listening ↔ recording 之间

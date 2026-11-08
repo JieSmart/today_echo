@@ -31,7 +31,7 @@
 - **只换色族，不换版式**：`EchoTheme.light/dark({variant})` 用同一套 `_build`，变体只决定 `EchoPalette` 的 token；亮暗仍跟系统。
 - **页面取色统一走 `EchoPalette`**：`context.echo.accent`（实心/装饰）、`accentOnSurface`（底上的文字/图标：暗色=本色、亮色=Ink 档）、`accentDeep`、`onAccent`（实心底上的文字）、`bg`/`panel`/`surface`/`ink`/`inkMuted`/`hairline`/`line`/`inkBlock`。页面不再直接取 `EchoColors.paper/night/recording` 等结构色。
 - **青瓷/青灰/红不随变体**：它们是状态语义色（监听·确认 / 处理中 / 危险），跨两套变体共享。
-- **HUD 独立窗同样跟随**：`HudWindowContent` 从设置读变体，用 `EchoTheme.dark(variant:)` 建窗（HUD 永远暗色）。
+- **HUD 独立窗同样跟随**：HUD 子窗（desktop_multi_window 独立 engine）从创建参数/主题推送读变体，用 `EchoTheme.dark(variant:)` 建窗（HUD 永远暗色）。
 - 变体差异覆盖：交互主色（`ColorScheme.primary`）、录制与主动操作色、亮暗底与分层、发丝线、录音状态卡的墨黑块。
 
 ### 2.0.1 月浸靛青 token（`EchoColors.moon*`）
@@ -208,7 +208,7 @@
 - 底部按钮行：左侧「结束本段」（仅录制中，`square` 图标，`onSurfaceVariant`，收尾当前片段不打断监听）+ 右侧「打开主窗口」。「结束本段」包 Wrap（textScaler 放大按按钮折行，不横向溢出）。**不放「停止监听」**（2026-10-21 移除，BACKLOG W4）：300px 窄窗按钮并排时一次误触 = 之后所有天静默无录音，代价过高且冗余——托盘菜单与主窗大开关均有入口。
 - 视觉：暗色 `surfaceDark` 底 + `lineSoft` 描边 radius 16，亮色 `paper` 底 + `paperHairline` 描边，无投影；HUD 窗常暗色（自带 MaterialApp 壳）。
 - 语义色同 §2.8：琥珀只出现在录制点 / 录制计时，青瓷只出现在监听点。
-- **窗口限制（2026-10-15 裁决，用户接受）**：windowing API 无 alwaysOnTop——HUD 不能置顶，会被其他应用遮挡；无透明 / 精确定位（位置由系统摆放）。satellite 类型在 macOS 未实现，HUD 用 regular 独立窗口（不跟随主窗）。去系统边框（2026-10-16）追加取舍：无系统红叉（关闭走「停止监听」——入口在托盘菜单 / 主窗，状态回 stopped 自动销毁窗）、不可拖边缩放（固定 300×250）；移动方式为**整窗可拖**（2026-10-16 用户要求，推翻同日早先「不可拖动」的取舍，裁决见 §7.5）——根 GestureDetector 的 pan 起手触发 `hud_window_root.dart` 的 `_HudChrome.startWindowDrag`（FFI 取 `NSApp.currentEvent`，经 `performSelectorOnMainThread:withObject:waitUntilDone:` 派发到 AppKit 主线程执行 `performWindowDragWithEvent:`）。手势竞技场语义：原地松手 tap 胜出恢复主窗，位移超 touch slop 后 pan 胜出拖窗；按钮（结束本段 / 打开主窗口）无位移点击照常，从按钮上起手拖动也拖窗。
+- **窗口形态（2026-11-09 重写，desktop_multi_window 独立子窗）**：无边框、**窗口背景透明**（描边卡片外真透出桌面，透明配方见 CONTRIBUTING「多窗口备注」——关键是 `FlutterViewController.backgroundColor` 默认黑必须清）、**置顶**（floating level，推翻 2026-10-15 windowing 轨道「不能置顶」的被迫取舍）、全屏应用之上可见（canJoinAllSpaces + fullScreenAuxiliary）、无系统红叉（关闭走「停止监听」——入口在托盘菜单 / 主窗，状态回 stopped 自动隐藏窗）、不可拖边缩放（固定 300×250）、默认摆主屏右上角、移动方式**整窗可拖**（pan 起手经窗口私有通道 `today_echo/hud_window/startDrag` → AppKit `performDrag`，主线程执行；不用 `isMovableByWindowBackground`——原生拖动会在 pan 达到 touch slop 前吞掉事件，松手 tap 胜出误触恢复主窗）。手势竞技场语义：原地松手 tap 胜出恢复主窗，位移超 touch slop 后 pan 胜出拖窗；按钮（结束本段 / 打开主窗口）无位移点击照常，从按钮上起手拖动也拖窗。
 
 ### 4.2.2 「今天」页录制中的片段卡 LiveClip（`today_page.dart` `_LiveClip`，原型 .clip.is-live）
 
@@ -364,3 +364,7 @@
 
 - **「回响 · 极光」皮肤移除**（用户反馈「第一次的模型引导和下载和原型的样式不一样」）：首启引导页与「设置 → 本机语音模型」页按原型回归「灯下誊写」标准主题（整页跟随系统亮暗）；`aurora.dart`（Aurora token、AuroraBackground / AuroraRing / AuroraText / AuroraButton）与旧逐文件清单全部删除，下载进度改用 5px 聚合进度条，品牌色唯一定义处回到 `theme.dart` 的 `EchoColors`（组件语言见 §4.5）。同日稍后另新增行式「下载内容」清单展示逐文件状态（见 §4.5），是新组件而非 Aurora 回潮。
 - **HUD 整窗可拖**（推翻同日去边框时「不可拖动（用户拍板接受）」的旧取舍）：用户明确要求去边框小窗整窗可拖；pan 手势 + FFI `performWindowDragWithEvent:` 派发 AppKit 主线程的实现与手势竞技场语义见 §4.2.1。
+
+**2026-11-09（用户）**
+
+- **HUD 小窗换 desktop_multi_window 重做**（推翻 windowing 轨道的「不能置顶 / 无透明窗口」两条被迫取舍）：窗口无边框 + 背景透明 + 置顶（floating）+ 全屏可见；实现走原生回调配样式（见 §4.2.1 与 CONTRIBUTING「多窗口备注」），仓库整体回 stable 模板壳，windowing 构建轨道拆除。透明根因（`FlutterViewController.backgroundColor` 默认黑）与拖动手法（手势 → startDrag 通道 → `performDrag`，弃 `isMovableByWindowBackground` 的原因）见 §4.2.1。
