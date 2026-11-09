@@ -231,6 +231,20 @@ HUD 独立小窗使用 `desktop_multi_window`（MixinNetwork，hosted 0.3.1）�
   （#458）——本方案在原生回调改 NSWindow 绕过，不依赖该 API；子窗 engine 注册的是
   全量插件（window_manager 等注册无副作用，只要不在子 engine 里调用其窗口方法）。
   主窗关闭拦截回到 window_manager 路径（HideOnCloseWindowKeeper 隐藏驻留托盘）。
+
+### 桌面外壳（desktop_shell.dart）
+
+- **托盘菜单必须显式设触发模式**：tray_manager 0.8 底层 nativeapi 的托盘图标默认
+  `ContextMenuTrigger = None`——菜单挂上（setContextMenu）也不会弹，必须 init 时
+  `setContextMenuTrigger(clicked)`（左键单击弹出）。trigger 是图标层属性，后续
+  setIcon / setContextMenu 不重置，设一次即可。
+- **关窗 = 隐藏 + 藏 Dock（驻留）**：`HideOnCloseWindowKeeper` 拦截关闭后
+  `windowManager.hide()` + `Application.setDockIconVisible(false)`（vendored
+  nativeapi 的 NSApp.setActivationPolicy(.accessory)——窗口隐藏、Dock 与 Cmd+Tab
+  消失、进程继续监听）；AppDelegate 的 `applicationShouldTerminateAfterLastWindowClosed`
+  返回 false 兜底（拦截链路意外失效时进程也不随末窗终止，常驻 app 只走托盘「退出」）。
+  「打开主窗口」统一走 `showMainWindow()`（先恢复 Dock 再调窗），托盘与 HUD
+  「恢复主窗」共用；app 直接依赖 vendored nativeapi（apps pubspec 有 path 声明）。
 - **入口分流**：`main.dart` 里 `WindowController.fromCurrentEngine()` 读窗口参数，
   `hud:<主色调>` = HUD 子窗（`runHudSubApp`），空参数 = 主窗；Android 用
   `Platform.isMacOS` 门控（desktop_multi_window 无 Android 实现）。

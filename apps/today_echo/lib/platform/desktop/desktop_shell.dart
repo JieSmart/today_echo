@@ -1,6 +1,7 @@
 /// macOS 桌面集成：菜单栏托盘图标与「关闭窗口即隐藏」。
 ///
-/// 依赖 tray_manager 0.8 的桥接 API（legacy.dart：Menu/MenuItem/TrayListener）。
+/// 依赖 tray_manager 0.8 的桥接 API（legacy.dart：Menu/MenuItem/TrayListener）
+/// 与 vendored nativeapi 的 Application（Dock 图标显隐）。
 /// 菜单结构与图标映射是纯函数（trayMenuSpecs / trayIconAsset），可独立测试；
 /// TrayController 只负责把纯结构落到 tray_manager 的副作用上。
 library;
@@ -12,6 +13,7 @@ library;
 import 'dart:async';
 
 import 'package:echo_core/echo_core.dart';
+import 'package:nativeapi/nativeapi.dart' as nativeapi;
 import 'package:tray_manager/legacy.dart';
 import 'package:window_manager/window_manager.dart';
 
@@ -69,19 +71,10 @@ typedef TrayMenuLabels = ({
 ///   「停止监听」；
 /// - 「停止录音」（结束当前片段但继续监听）只在 recording / paused
 ///   出现——其余相位是空操作，不占菜单位。
-List<TrayMenuSpec> trayMenuSpecs({
-  required RecorderPhase phase,
-  required TrayMenuLabels labels,
-}) {
+List<TrayMenuSpec> trayMenuSpecs({required RecorderPhase phase, required TrayMenuLabels labels}) {
   final listeningItem = switch (phase) {
-    RecorderPhase.stopped => TrayMenuSpec(
-      TrayActionKeys.toggleListening,
-      labels.start,
-    ),
-    RecorderPhase.paused => TrayMenuSpec(
-      TrayActionKeys.toggleListening,
-      labels.resume,
-    ),
+    RecorderPhase.stopped => TrayMenuSpec(TrayActionKeys.toggleListening, labels.start),
+    RecorderPhase.paused => TrayMenuSpec(TrayActionKeys.toggleListening, labels.resume),
     _ => TrayMenuSpec(TrayActionKeys.toggleListening, labels.stopListening),
   };
   return [
@@ -134,12 +127,20 @@ final class TrayController with TrayListener {
   /// 当前菜单栏图标对应的相位。
   RecorderPhase get phase => _phase;
 
-  /// 初始化托盘（图标 + 菜单）。
+  /// 初始化托盘（图标 + 菜单 + 点击弹菜单）。
   Future<void> init() async {
     trayManager.addListener(this);
     await trayManager.setIcon(trayIconAsset(_phase), isTemplate: true);
     await trayManager.setToolTip('今日回响');
     await trayManager.setContextMenu(_buildMenu());
+    _ensureMenuTrigger();
+  }
+
+  /// 菜单触发模式：nativeapi 的托盘图标默认 trigger = None——菜单挂上
+  /// 也不会弹，必须显式设为点击触发（左键单击弹出，菜单栏图标惯例）。
+  /// trigger 是图标层属性，后续 setIcon / setContextMenu 不会重置，设一次即可。
+  void _ensureMenuTrigger() {
+    trayManager.trayIcon?.setContextMenuTrigger(nativeapi.ContextMenuTrigger.clicked);
   }
 
   /// 相位变化时更新图标与菜单。
@@ -155,9 +156,7 @@ final class TrayController with TrayListener {
   Menu _buildMenu() => Menu(
     items: [
       for (final spec in trayMenuSpecs(phase: _phase, labels: labels))
-        spec.isSeparator
-            ? MenuItem.separator()
-            : MenuItem(key: spec.key, label: spec.label),
+        spec.isSeparator ? MenuItem.separator() : MenuItem(key: spec.key, label: spec.label),
     ],
   );
 
@@ -185,7 +184,22 @@ final class TrayController with TrayListener {
   }
 }
 
-/// 主窗口的「关闭即隐藏」：拦截关闭事件，隐藏到托盘而不是退出。
+/// 打开主窗口：恢复 Dock 图标（关窗驻留时 app 已 accessory 化）再把
+/// 窗口调回前台。托盘「打开主窗口」与 HUD「恢复主窗」共用此入口。
+Future<void> showMainWindow() async {
+  setDockIconVisible(true);
+  await windowManager.show();
+}
+
+/// Dock 图标显隐：隐藏 = accessory 化（从 Dock 与 Cmd+Tab 消失，进程
+/// 继续运行）；恢复 = regular。window_manager 不暴露该能力，走 vendored
+/// nativeapi 的 Application.setDockIconVisible（NSApp.setActivationPolicy）。
+bool setDockIconVisible(bool visible) {
+  return nativeapi.Application.instance.setDockIconVisible(visible);
+}
+
+/// 主窗口的「关闭即驻留」：拦截关闭事件，隐藏窗口 + 藏起 Dock 图标，
+/// 进程继续运行（监听/总结不中断）；恢复走 [showMainWindow]。
 final class HideOnCloseWindowKeeper with WindowListener {
   HideOnCloseWindowKeeper({this.onMinimized});
 
@@ -202,6 +216,7 @@ final class HideOnCloseWindowKeeper with WindowListener {
   @override
   void onWindowClose() async {
     await windowManager.hide();
+    setDockIconVisible(false);
     onMinimized?.call();
   }
 }
