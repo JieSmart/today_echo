@@ -22,7 +22,6 @@ import 'package:echo_summary/echo_summary.dart';
 import 'package:flutter/widgets.dart' show AppLifecycleListener;
 import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
-import 'package:window_manager/window_manager.dart' show windowManager;
 
 import '../platform/android/android_disk_space.dart';
 import '../platform/android/android_power_state.dart';
@@ -492,7 +491,8 @@ final class AppBootstrap {
       await HideOnCloseWindowKeeper().init();
       tray = TrayController(
         recorder: recorder,
-        onOpenMainWindow: windowManager.show,
+        // 关窗驻留后 app 已藏 Dock 图标，打开主窗要一并恢复。
+        onOpenMainWindow: showMainWindow,
         onToggleListening: () async {
           final phase = recorder.current.phase;
           // 暂停态点菜单也应是「继续听」，而不是先停一次再点一次。
@@ -528,7 +528,8 @@ final class AppBootstrap {
         recorder: recorder,
         settingsStream: settingsRepo.watch(),
         initialSettings: settings,
-        onRestoreMain: windowManager.show,
+        // 与托盘同款：恢复主窗先恢复 Dock 图标。
+        onRestoreMain: showMainWindow,
       );
       await hudKeeper.init();
     }
