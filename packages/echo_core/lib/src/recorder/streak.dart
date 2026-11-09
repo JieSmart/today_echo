@@ -60,37 +60,51 @@ DateTime nextStreakCheckAfter(DateTime now, int hour, int minute) {
   return candidate;
 }
 
-/// 已取月份内连续链是否完整：链上最早一天不是最早已取月份的 1 号时，
-/// 断档落在已取范围内，无需再往前取月。
-bool _chainComplete(Set<DateTime> days, DateTime today, DateTime earliestMonth) {
-  final start = days.contains(DateTime(today.year, today.month, today.day))
-      ? DateTime(today.year, today.month, today.day)
-      : DateTime(today.year, today.month, today.day - 1);
-  final streak = recordingStreakDays(days, today);
-  if (streak == 0) {
-    return true;
-  }
-  final earliest = DateTime(start.year, start.month, start.day - (streak - 1));
-  return !(earliest.year == earliestMonth.year &&
-      earliest.month == earliestMonth.month &&
-      earliest.day == 1);
-}
-
 /// 从仓储按月取集合计算连续天数（[recordingStreakDays] 的仓储版）。
 ///
 /// 从 [today] 所在月开始逐月往前并批（`recordedDaysOfMonth` 按月 SQL 聚合，
-/// 不拉全表）；链在已取月份内断档即停——只有链顶到某月 1 号时才继续往前取
-/// 一个月。24 个月防呆上限（更长的链按上限内的天数计，正常使用到不了）。
+/// 不拉全表）。关键边界：每月 1 号当天没录音时，链起点「昨天」落在上个月
+/// ——必须把上个月也取进来才能续算（[recordingStreakDays] 拿到全集合后
+/// 自己会从昨天起算）。循环直到「链最早日不是已取最早月的 1 号」（断档
+/// 落在已取范围内）或取满 24 个月防呆上限。
 Future<int> computeRecordingStreak(RecordingRepository recordings, DateTime today) async {
   final date = DateTime(today.year, today.month, today.day);
   final days = <DateTime>{};
+  // 链起点是今天（有录）或昨天（没录）；月初没录时链起点落在上个月，
+  // 所以起始月取「今天所在月」与「昨天所在月」里较早的那个——一次确定，
+  // 之后不再随已取数据变化，避免链断时无限往前翻月。
+  final yesterday = DateTime(date.year, date.month, date.day - 1);
+  // 昨天所在月 ≤ 今天所在月；月初当天两者不同，起始月即上月。
+  final startMonth = DateTime(yesterday.year, yesterday.month);
   var month = DateTime(date.year, date.month);
   for (var i = 0; i < 24; i++) {
     days.addAll(await recordings.recordedDaysOfMonth(month.year, month.month));
-    if (_chainComplete(days, date, month)) {
-      return recordingStreakDays(days, date);
+    if (month.isAfter(startMonth)) {
+      // 起始月还没取到（只可能是月初没录的跨月情形），继续往前取。
+      month = DateTime(month.year, month.month - 1);
+      continue;
+    }
+    final streak = recordingStreakDays(days, date);
+    if (streak == 0 || !_chainTouchesMonthStart(days, date, month)) {
+      return streak;
     }
     month = DateTime(month.year, month.month - 1);
   }
   return recordingStreakDays(days, date);
+}
+
+/// 链的最早一天是否正好顶到 [earliestMonth] 的 1 号（顶到了就还得往前取月）。
+bool _chainTouchesMonthStart(Set<DateTime> days, DateTime today, DateTime earliestMonth) {
+  final todayDate = DateTime(today.year, today.month, today.day);
+  final start = days.contains(todayDate)
+      ? todayDate
+      : DateTime(today.year, today.month, today.day - 1);
+  final streak = recordingStreakDays(days, today);
+  if (streak == 0) {
+    return false;
+  }
+  final earliest = DateTime(start.year, start.month, start.day - (streak - 1));
+  return earliest.year == earliestMonth.year &&
+      earliest.month == earliestMonth.month &&
+      earliest.day == 1;
 }

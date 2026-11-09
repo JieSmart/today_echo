@@ -202,6 +202,20 @@ void main() {
       expect(await computeRecordingStreak(repo, DateTime(2026, 11, 2)), 3);
     });
 
+    test('月初当天没录：链起点在上月，仍要取上月数据续算（回归）', () async {
+      final repo = MemoryRecordingRepository();
+      // 今天 11-01 无录音；上月 10-29/30/31 连续 3 天。
+      for (final day in [DateTime(2026, 10, 29), DateTime(2026, 10, 30), DateTime(2026, 10, 31)]) {
+        await repo.upsert(rec(day));
+      }
+      expect(await computeRecordingStreak(repo, DateTime(2026, 11, 1)), 3);
+    });
+
+    test('月初当天没录且上月也空：0（不无限往前翻月）', () async {
+      final repo = MemoryRecordingRepository();
+      expect(await computeRecordingStreak(repo, DateTime(2026, 11, 1)), 0);
+    });
+
     test('空仓储：0', () async {
       expect(await computeRecordingStreak(MemoryRecordingRepository(), DateTime(2026, 11, 9)), 0);
     });

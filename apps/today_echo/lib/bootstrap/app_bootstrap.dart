@@ -13,6 +13,7 @@ library;
 
 import 'dart:async';
 import 'dart:io';
+import 'dart:ui' show Locale, PlatformDispatcher;
 
 import 'package:echo_core/echo_core.dart';
 import 'package:echo_data/echo_data.dart';
@@ -24,6 +25,7 @@ import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:window_manager/window_manager.dart' show windowManager;
 
+import '../l10n/app_localizations.dart';
 import '../platform/android/android_disk_space.dart';
 import '../platform/android/android_power_state.dart';
 import '../platform/desktop/desktop_shell.dart';
@@ -218,13 +220,19 @@ final class AppBootstrap {
 
     // ------------------------------------------------------------------
     // 当晚无录音温和提醒（21:30 检查一次，可关）：本地通知，不出文字。
+    // 通知文案走 l10n：装配层没有 BuildContext，按设置解析 locale 后
+    // 直接 lookupAppLocalizations（与 App.materialApp 的 locale 口径一致）。
     // ------------------------------------------------------------------
+    Locale locale() => settings.followSystemLocale
+        ? PlatformDispatcher.instance.locale
+        : Locale(settings.languageTag);
+    final reminderL10n = lookupAppLocalizations(locale());
     final streakReminder = StreakReminderScheduler(
       loadSettings: settingsLoader,
       recordings: recordings,
       notifier: notifier,
-      reminderTitle: '今日回响',
-      reminderBody: (streak) => '今天还没有录音，连续记录 $streak 天要保持吗？',
+      reminderTitle: reminderL10n.streakReminderTitle,
+      reminderBody: reminderL10n.streakReminderBody,
       onError: _logError,
     );
     unawaited(streakReminder.start());
