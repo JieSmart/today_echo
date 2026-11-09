@@ -15,6 +15,7 @@ import 'package:gpt_markdown/gpt_markdown.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../../l10n/app_localizations.dart';
+import '../../../services/summary_error_sanitizer.dart';
 import '../../providers/providers.dart';
 import '../../theme/theme.dart';
 import '../../widgets/format.dart';
@@ -285,18 +286,9 @@ final class _SummaryBody extends ConsumerWidget {
   }
 }
 
-/// 把异常文本变成用户语言：去掉 `SummaryException:` 这类技术前缀。
-String userFacingError(String raw) {
-  final text = raw.trim();
-  const prefix = 'SummaryException:';
-  if (text.startsWith(prefix)) {
-    final rest = text.substring(prefix.length).trim();
-    // 去掉「（原因：…）」的技术尾巴。
-    final paren = rest.indexOf('（原因：');
-    return paren > 0 ? rest.substring(0, paren) : rest;
-  }
-  return '生成失败，请稍后重试（$text）';
-}
+/// 把异常文本变成用户语言：委托 [sanitizeSummaryError]（504 网关 HTML 等
+/// 技术垃圾归一为人话，见 services/summary_error_sanitizer.dart）。
+String userFacingError(String raw) => sanitizeSummaryError(raw);
 
 /// 有片段、但一段都没确认：引导去归置，而不是说「没录到对话」。
 final class _PendingNeedsDecision extends StatelessWidget {
