@@ -28,6 +28,15 @@ bool _isToday(DateTime day) {
   return day.year == now.year && day.month == now.month && day.day == now.day;
 }
 
+/// 周视图里某天的星期简称；中文「一二…日」，英文按 locale 取单字母。
+String _weekdayLabel(BuildContext context, int weekday) {
+  final zh = Localizations.localeOf(context).languageCode == 'zh';
+  if (zh) {
+    return const ['', '一', '二', '三', '四', '五', '六', '日'][weekday];
+  }
+  return const ['', 'M', 'T', 'W', 'T', 'F', 'S', 'S'][weekday];
+}
+
 /// 页内便捷取 l10n。
 extension on BuildContext {
   AppLocalizations get l10n => AppLocalizations.of(this)!;
@@ -46,6 +55,15 @@ final class SummaryPage extends ConsumerStatefulWidget {
 }
 
 final class _SummaryPageState extends ConsumerState<SummaryPage> {
+  /// 是否切到「本周回响」周视图（日总结仍是默认视图）。
+  bool _weekMode = false;
+
+  /// 正在生成的周（周一）；周生成态与日生成态互不干扰。
+  bool _generatingWeek = false;
+
+  /// 周生成失败的文案（已净化）。
+  String? _weekGenerateError;
+
   /// 正在生成的日期；生成态按日期隔离——A 日生成中切到 B 日不能把
   /// 「正在生成」错挂到 B 日头上（2026-10-21 走查实录：10-20 补生成
   /// 期间切回 10-21，页面误显「正在生成今日总结（3 段）」）。
@@ -116,6 +134,25 @@ final class _SummaryPageState extends ConsumerState<SummaryPage> {
     }
   }
 
+  /// 生成本周回响（同样只在用户点击时发生）。
+  Future<void> _generateWeek(DateTime weekStart) async {
+    setState(() {
+      _generatingWeek = true;
+      _weekGenerateError = null;
+    });
+    try {
+      await ref.read(weeklySummaryGenerateProvider)(weekStart);
+    } catch (error) {
+      if (mounted) {
+        setState(() => _weekGenerateError = error.toString());
+      }
+    } finally {
+      if (mounted) {
+        setState(() => _generatingWeek = false);
+      }
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final day = ref.watch(selectedDayProvider);
@@ -143,37 +180,238 @@ final class _SummaryPageState extends ConsumerState<SummaryPage> {
           child: PagePadding(
             child: ListView(
               children: [
-                // 日期只保留 DateSwitcher 一处（原 SummaryDayHeader 与其重复）。
-                DateSwitcher(day: day),
+                // 日 / 周视图切换（安静的行式分段，默认日视图）。
+                _ViewToggle(
+                  weekMode: _weekMode,
+                  onChanged: (week) => setState(() => _weekMode = week),
+                ),
                 const SizedBox(height: 12),
-                if (_isScopedTo(day, _generatingDay))
-                  _GeneratingSteps(step: _step, clipCount: confirmedClips.length)
+                if (_weekMode)
+                  _WeeklyBody(
+                    weekStart: weekStartOf(day),
+                    generating: _generatingWeek,
+                    generateError: _weekGenerateError,
+                    onGenerate: () => _generateWeek(weekStartOf(day)),
+                  )
                 else ...[
-                  const _LlmKeyHint(),
-                  summaryAsync.when(
-                    loading: () => const Center(
-                      child: Padding(
-                        padding: EdgeInsets.all(24),
-                        child: CircularProgressIndicator(),
+                  // 日期只保留 DateSwitcher 一处（原 SummaryDayHeader 与其重复）。
+                  DateSwitcher(day: day),
+                  const SizedBox(height: 12),
+                  if (_isScopedTo(day, _generatingDay))
+                    _GeneratingSteps(step: _step, clipCount: confirmedClips.length)
+                  else ...[
+                    const _LlmKeyHint(),
+                    summaryAsync.when(
+                      loading: () => const Center(
+                        child: Padding(
+                          padding: EdgeInsets.all(24),
+                          child: CircularProgressIndicator(),
+                        ),
+                      ),
+                      error: (error, _) => Center(child: Text('${l10n.loadFailed}: $error')),
+                      data: (summary) => _SummaryBody(
+                        summary: summary,
+                        clips: confirmedClips,
+                        clipCount: clipCount,
+                        pendingCount: pendingCount,
+                        isToday: isToday,
+                        generateError: _isScopedTo(day, _generateErrorDay) ? _generateError : null,
+                        onGenerate: () => _generate(day),
                       ),
                     ),
-                    error: (error, _) => Center(child: Text('${l10n.loadFailed}: $error')),
-                    data: (summary) => _SummaryBody(
-                      summary: summary,
-                      clips: confirmedClips,
-                      clipCount: clipCount,
-                      pendingCount: pendingCount,
-                      isToday: isToday,
-                      generateError: _isScopedTo(day, _generateErrorDay) ? _generateError : null,
-                      onGenerate: () => _generate(day),
-                    ),
-                  ),
+                  ],
                 ],
               ],
             ),
           ),
         ),
       ),
+    );
+  }
+}
+
+/// 日 / 周视图切换：安静的行式分段，选中态用琥珀描边（不引入新色）。
+final class _ViewToggle extends StatelessWidget {
+  const _ViewToggle({required this.weekMode, required this.onChanged});
+
+  final bool weekMode;
+  final ValueChanged<bool> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    final scheme = Theme.of(context).colorScheme;
+    final palette = context.echo;
+    Widget segment(String label, bool selected, VoidCallback onTap) => Expanded(
+      child: GestureDetector(
+        onTap: onTap,
+        child: Container(
+          padding: const EdgeInsets.symmetric(vertical: 8),
+          decoration: BoxDecoration(
+            border: Border.all(color: selected ? palette.accent : scheme.outlineVariant),
+            borderRadius: BorderRadius.circular(8),
+          ),
+          child: Center(
+            child: Text(
+              label,
+              style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                color: selected ? palette.accent : scheme.onSurfaceVariant,
+                fontWeight: selected ? FontWeight.w600 : FontWeight.normal,
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    return Row(
+      children: [
+        segment(l10n.sumDailyView, !weekMode, () => onChanged(false)),
+        const SizedBox(width: 8),
+        segment(l10n.sumWeeklyView, weekMode, () => onChanged(true)),
+      ],
+    );
+  }
+}
+
+/// 周视图：本周回响。展示该周各天有无日总结 + 已有的周总结 markdown +
+/// 「生成 / 重新生成本周回响」按钮（只在用户点击时发生）。
+final class _WeeklyBody extends ConsumerWidget {
+  const _WeeklyBody({
+    required this.weekStart,
+    required this.generating,
+    required this.generateError,
+    required this.onGenerate,
+  });
+
+  final DateTime weekStart;
+  final bool generating;
+  final String? generateError;
+  final VoidCallback onGenerate;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final l10n = context.l10n;
+    final scheme = Theme.of(context).colorScheme;
+    final palette = context.echo;
+    final weeklyAsync = ref.watch(weeklySummaryOfProvider(weekStart));
+    final days = List.generate(7, (i) => weekStart.add(Duration(days: i)));
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          l10n.sumWeeklyTitle(formatWeekRange(weekStart)),
+          style: Theme.of(context).textTheme.titleMedium,
+        ),
+        const SizedBox(height: 4),
+        Text(
+          l10n.sumWeeklyDesc,
+          style: Theme.of(context).textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
+        ),
+        const SizedBox(height: 12),
+        // 本周各天打点：有日总结 = 琥珀小点，无 = 空心点（安静、不喧宾夺主）。
+        Row(
+          children: [for (final d in days) Expanded(child: _WeeklyDayDot(day: d))],
+        ),
+        const SizedBox(height: 16),
+        if (generateError != null)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 12),
+            child: Text(userFacingError(generateError!), style: TextStyle(color: scheme.error)),
+          ),
+        weeklyAsync.when(
+          loading: () => const Center(
+            child: Padding(padding: EdgeInsets.all(24), child: CircularProgressIndicator()),
+          ),
+          error: (error, _) => Center(child: Text('${l10n.loadFailed}: $error')),
+          data: (weekly) => Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              if (weekly != null && weekly.markdown.isNotEmpty)
+                // 与日总结同一套衬线 Markdown 渲染，行宽 680。
+                Center(
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 680),
+                    child: SizedBox(
+                      width: double.infinity,
+                      child: GptMarkdown(
+                        key: const Key('weekly-summary-markdown'),
+                        weekly.markdown,
+                        style: Theme.of(context).textTheme.bodyMedium!.copyWith(
+                          fontFamily: EchoFonts.serif,
+                          fontFamilyFallback: EchoFonts.serifFallback,
+                          height: 1.8,
+                        ),
+                      ),
+                    ),
+                  ),
+                )
+              else
+                Text(
+                  l10n.sumWeeklyEmpty,
+                  style: Theme.of(context).textTheme.bodySmall
+                      ?.copyWith(color: scheme.onSurfaceVariant),
+                ),
+              const SizedBox(height: 16),
+              FilledButton.icon(
+                key: const Key('generate-weekly'),
+                onPressed: generating ? null : onGenerate,
+                style: FilledButton.styleFrom(
+                  backgroundColor: palette.accent,
+                  foregroundColor: palette.onAccent,
+                ),
+                icon: generating
+                    ? const SizedBox(
+                        width: 14,
+                        height: 14,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      )
+                    : const Icon(LucideIcons.feather, size: 14),
+                label: Text(
+                  generating
+                      ? l10n.sumWeeklyGenerating
+                      : (weekly == null ? l10n.sumWeeklyGenerate : l10n.sumWeeklyRegenerate),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// 周内某天：查该天有无日总结，有则琥珀实心小点。
+final class _WeeklyDayDot extends ConsumerWidget {
+  const _WeeklyDayDot({required this.day});
+
+  final DateTime day;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final scheme = Theme.of(context).colorScheme;
+    final palette = context.echo;
+    final hasDaily = ref
+        .watch(summaryOfDayProvider(day))
+        .maybeWhen(data: (s) => s != null && s.markdown.isNotEmpty, orElse: () => false);
+    return Column(
+      children: [
+        Text(
+          // 周一=1…周日=7；中文用「一二…日」，英文按 locale 首字符。
+          _weekdayLabel(context, day.weekday),
+          style: Theme.of(context).textTheme.labelSmall?.copyWith(color: scheme.onSurfaceVariant),
+        ),
+        const SizedBox(height: 4),
+        Container(
+          width: 8,
+          height: 8,
+          decoration: BoxDecoration(
+            shape: BoxShape.circle,
+            color: hasDaily ? palette.accent : Colors.transparent,
+            border: Border.all(color: hasDaily ? palette.accent : scheme.outlineVariant),
+          ),
+        ),
+      ],
     );
   }
 }

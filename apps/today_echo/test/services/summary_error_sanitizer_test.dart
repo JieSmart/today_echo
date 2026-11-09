@@ -22,22 +22,13 @@ void main() {
     });
 
     test('各 SummaryException 子类前缀都认', () {
-      expect(
-        sanitizeSummaryError('SummaryNetworkException: 大模型请求超时'),
-        '大模型请求超时',
-      );
+      expect(sanitizeSummaryError('SummaryNetworkException: 大模型请求超时'), '大模型请求超时');
       expect(
         sanitizeSummaryError('SummaryRetriableException: 大模型限流（429），请稍后重试'),
         '大模型限流（429），请稍后重试',
       );
-      expect(
-        sanitizeSummaryError('SummaryAuthException: 大模型鉴权失败（HTTP 403）'),
-        '大模型鉴权失败（HTTP 403）',
-      );
-      expect(
-        sanitizeSummaryError('SummaryQuotaException: 大模型额度不足（402）'),
-        '大模型额度不足（402）',
-      );
+      expect(sanitizeSummaryError('SummaryAuthException: 大模型鉴权失败（HTTP 403）'), '大模型鉴权失败（HTTP 403）');
+      expect(sanitizeSummaryError('SummaryQuotaException: 大模型额度不足（402）'), '大模型额度不足（402）');
       expect(
         sanitizeSummaryError('FeishuPublishException: 飞书发布失败（创建云文档）：网络错误'),
         '飞书发布失败（创建云文档）：网络错误',
@@ -63,14 +54,8 @@ void main() {
     });
 
     test('含 502 / bad gateway 特征的短文本归一', () {
-      expect(
-        sanitizeSummaryError('Bad Gateway'),
-        '总结服务暂时不可用（网络或网关超时），请稍后重试',
-      );
-      expect(
-        sanitizeSummaryError('upstream returned 502'),
-        '总结服务暂时不可用（网络或网关超时），请稍后重试',
-      );
+      expect(sanitizeSummaryError('Bad Gateway'), '总结服务暂时不可用（网络或网关超时），请稍后重试');
+      expect(sanitizeSummaryError('upstream returned 502'), '总结服务暂时不可用（网络或网关超时），请稍后重试');
     });
 
     test('超长普通异常（非 HTML）：整体也按垃圾归一，不把 300 字贴上屏', () {
@@ -92,10 +77,7 @@ void main() {
     });
 
     test('普通短异常：原文完整保留', () {
-      expect(
-        sanitizeSummaryError('Exception: 额度不足'),
-        '生成失败，请稍后重试（Exception: 额度不足）',
-      );
+      expect(sanitizeSummaryError('Exception: 额度不足'), '生成失败，请稍后重试（Exception: 额度不足）');
     });
 
     test('空串与纯空白：给通用失败提示', () {

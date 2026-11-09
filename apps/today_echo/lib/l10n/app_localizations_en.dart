@@ -1300,4 +1300,31 @@ class AppLocalizationsEn extends AppLocalizations {
   String liveAsrDownload(Object size) {
     return 'Download · $size';
   }
+
+  @override
+  String get sumDailyView => 'Daily';
+
+  @override
+  String get sumWeeklyView => 'Weekly Echo';
+
+  @override
+  String sumWeeklyTitle(String range) {
+    return 'Weekly Echo · $range';
+  }
+
+  @override
+  String get sumWeeklyDesc =>
+      'Gather this week\'s daily summaries into one. Generated only when you tap.';
+
+  @override
+  String get sumWeeklyEmpty => 'No weekly summary yet for this week.';
+
+  @override
+  String get sumWeeklyGenerate => 'Generate weekly echo';
+
+  @override
+  String get sumWeeklyRegenerate => 'Regenerate weekly echo';
+
+  @override
+  String get sumWeeklyGenerating => 'Generating…';
 }

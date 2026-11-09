@@ -479,6 +479,57 @@ final class DemoSummaryRepository implements SummaryRepository {
   }
 }
 
+/// 内存周总结仓库（演示与测试用）。
+final class DemoWeeklySummaryRepository implements WeeklySummaryRepository {
+  final _byWeek = <DateTime, WeeklySummary>{};
+  final _controller = StreamController<void>.broadcast();
+
+  static DateTime _monday(DateTime d) {
+    final local = DateTime(d.year, d.month, d.day);
+    return local.subtract(Duration(days: local.weekday - 1));
+  }
+
+  @override
+  Future<void> save(WeeklySummary summary) async {
+    _byWeek[_monday(summary.weekStart)] = summary;
+    _controller.add(null);
+  }
+
+  @override
+  Future<WeeklySummary?> byWeekStart(DateTime weekStart) async => _byWeek[_monday(weekStart)];
+
+  @override
+  Stream<WeeklySummary?> watchWeekStart(DateTime weekStart) async* {
+    yield _byWeek[_monday(weekStart)];
+    await for (final _ in _controller.stream) {
+      yield _byWeek[_monday(weekStart)];
+    }
+  }
+
+  Future<void> dispose() => _controller.close();
+}
+
+/// 演示周总结服务：延迟 300ms 生成本周演示 Markdown。
+final class DemoWeeklySummaryService {
+  DemoWeeklySummaryService(this._repository);
+
+  final WeeklySummaryRepository _repository;
+
+  Future<WeeklySummary> generateWeek(DateTime weekStart) async {
+    await Future<void>.delayed(const Duration(milliseconds: 300));
+    final monday = weekStartOf(weekStart);
+    final summary = WeeklySummary(
+      weekStart: monday,
+      markdown: '# 本周回响 · ${formatWeekRange(monday)}\n\n本周的演示总结。\n',
+      createdAt: DateTime.now(),
+      model: 'demo',
+      localPath: 'summaries/weekly-demo.md',
+    );
+    await _repository.save(summary);
+    return summary;
+  }
+}
+
 /// 演示总结控制器：延迟 300ms 生成一份演示 Markdown。
 final class DemoSummaryController implements SummaryController {
   DemoSummaryController(this._repository);
@@ -983,6 +1034,8 @@ final class DemoBackend {
   final recordings = DemoRecordingRepository();
   late final transcripts = DemoTranscriptRepository(isTrashed: recordings.isTrashed);
   final summaries = DemoSummaryRepository();
+  final weeklySummaries = DemoWeeklySummaryRepository();
+  late final weeklySummaryGenerate = DemoWeeklySummaryService(weeklySummaries).generateWeek;
 
   /// 三分类用户动作：内存版，直接操作上面的 DemoRecordingRepository
   /// （deleteNow 对 /demo/ 虚路径是尽力删除，文件不存在自然跳过）。
@@ -1172,6 +1225,8 @@ final class DemoBackend {
     recorderControllerProvider.overrideWithValue(recorder),
     pipelineControllerProvider.overrideWithValue(pipeline),
     summaryControllerProvider.overrideWithValue(summaryController),
+    weeklySummaryGenerateProvider.overrideWithValue(weeklySummaryGenerate),
+    weeklySummaryRepositoryProvider.overrideWithValue(weeklySummaries),
     recordingRepositoryProvider.overrideWithValue(recordings),
     transcriptRepositoryProvider.overrideWithValue(transcripts),
     summaryRepositoryProvider.overrideWithValue(summaries),

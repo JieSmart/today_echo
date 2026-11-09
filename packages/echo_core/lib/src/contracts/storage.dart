@@ -6,7 +6,9 @@ import '../models/daily_summary.dart';
 import '../models/recording.dart';
 import '../models/transcript.dart';
 import '../models/triage.dart';
+import '../models/weekly_summary.dart';
 export '../models/triage.dart';
+export '../models/weekly_summary.dart';
 
 abstract interface class RecordingRepository {
   Future<void> upsert(Recording recording);
@@ -130,4 +132,12 @@ abstract interface class SummaryRepository {
 
   Future<DailySummary?> byDay(DateTime day);
   Stream<DailySummary?> watchDay(DateTime day);
+}
+
+/// 每周总结仓储。周以 [WeeklySummary.weekStart]（周一）标识。
+abstract interface class WeeklySummaryRepository {
+  Future<void> save(WeeklySummary summary);
+
+  Future<WeeklySummary?> byWeekStart(DateTime weekStart);
+  Stream<WeeklySummary?> watchWeekStart(DateTime weekStart);
 }

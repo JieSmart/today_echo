@@ -30,6 +30,17 @@ final summaryControllerProvider = Provider<SummaryController>(
   (ref) => throw UnimplementedError('装配层须 override summaryControllerProvider'),
 );
 
+/// 手动触发生成「本周回响」周总结（与日总结并列，独立装配）。
+/// 函数形态便于 demo/测试注入轻量实现，不绑定具体服务类。
+final weeklySummaryGenerateProvider = Provider<Future<WeeklySummary> Function(DateTime weekStart)>(
+  (ref) => throw UnimplementedError('装配层须 override weeklySummaryGenerateProvider'),
+);
+
+/// 每周总结仓储（UI 观察某周已有周总结）。
+final weeklySummaryRepositoryProvider = Provider<WeeklySummaryRepository>(
+  (ref) => throw UnimplementedError('装配层须 override weeklySummaryRepositoryProvider'),
+);
+
 final recordingRepositoryProvider = Provider<RecordingRepository>(
   (ref) => throw UnimplementedError('装配层须 override recordingRepositoryProvider'),
 );
@@ -172,6 +183,14 @@ final transcriptProvider = FutureProvider.autoDispose.family<Transcript?, String
 /// 某一天的总结（可为 null，表示还没有）。
 final summaryOfDayProvider = StreamProvider.autoDispose.family<DailySummary?, DateTime>((ref, day) {
   return ref.watch(summaryRepositoryProvider).watchDay(day);
+});
+
+/// 某周「本周回响」的周总结（weekStart 归一到周一，仓储内部也归一）。
+final weeklySummaryOfProvider = StreamProvider.autoDispose.family<WeeklySummary?, DateTime>((
+  ref,
+  weekStart,
+) {
+  return ref.watch(weeklySummaryRepositoryProvider).watchWeekStart(weekStart);
 });
 
 /// 某月「有片段」的日期集合（日历打点用）。

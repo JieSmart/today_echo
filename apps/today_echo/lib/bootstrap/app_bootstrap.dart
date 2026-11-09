@@ -215,6 +215,20 @@ final class AppBootstrap {
     // 总结只在用户点击时发生（产品红线）：这里不再启动每日定时总结。
     // SummaryScheduler 保留给将来「提醒我总结」的本地通知，但绝不自动调用模型。
 
+    // 周总结「本周回响」：与日总结并列，输入是本周各天的日总结 markdown，
+    // 同样只在用户点击时生成；独立 provider，不进 SummaryController 契约。
+    final weeklySummaryService = WeeklySummaryService(
+      dailySummaries: summaries,
+      weeklySummaries: DriftWeeklySummaryRepository(db),
+      generator: DynamicSummaryGenerator(loadSettings: settingsLoader, secrets: secrets),
+      dataDir: paths.root.path,
+      files: const IoTextFileWriter(),
+      notifier: notifier,
+      publisher: DynamicSummaryPublisher(loadSettings: settingsLoader, secrets: secrets),
+      loadSettings: settingsLoader,
+      onError: _logError,
+    );
+
     // ------------------------------------------------------------------
     // 模型与后处理（sherpa 各实现内部用 Isolate.run，不阻塞主 isolate）
     // ------------------------------------------------------------------
@@ -540,6 +554,8 @@ final class AppBootstrap {
       recorderControllerProvider.overrideWithValue(recorder),
       pipelineControllerProvider.overrideWithValue(processor),
       summaryControllerProvider.overrideWithValue(summaryController),
+      weeklySummaryGenerateProvider.overrideWithValue(weeklySummaryService.generateWeek),
+      weeklySummaryRepositoryProvider.overrideWithValue(DriftWeeklySummaryRepository(db)),
       recordingRepositoryProvider.overrideWithValue(recordings),
       transcriptRepositoryProvider.overrideWithValue(transcripts),
       summaryRepositoryProvider.overrideWithValue(summaries),
