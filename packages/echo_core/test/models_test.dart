@@ -250,6 +250,20 @@ void main() {
       expect(AppThemeVariant.fromName('moon'), AppThemeVariant.moon);
       expect(AppSettings.fromJson({'themeVariant': 'sepia'}).themeVariant, AppThemeVariant.lamp);
     });
+
+    test('连续记录提醒开关：默认开，JSON 往返保持，老数据缺失回落到开', () {
+      expect(const AppSettings().streakReminderEnabled, isTrue);
+
+      const off = AppSettings(streakReminderEnabled: false);
+      final back = AppSettings.fromJson(off.toJson());
+      expect(back.streakReminderEnabled, isFalse);
+      expect(back, off);
+
+      // 老版本存档没有该字段：升级后默认开。
+      expect(AppSettings.fromJson({'silenceTimeoutMinutes': 5}).streakReminderEnabled, isTrue);
+      // 类型错误同样回落默认值。
+      expect(AppSettings.fromJson({'streakReminderEnabled': 'yes'}).streakReminderEnabled, isTrue);
+    });
   });
 
   test('Transcript.plainText 按行拼接', () {

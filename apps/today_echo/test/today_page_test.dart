@@ -559,4 +559,63 @@ void main() {
     backend.recorder.debugSetStatus(RecorderStatus.stopped);
     await tester.pumpAndSettle();
   });
+
+  group('连续记录行', () {
+    testWidgets('N > 0：副标题下显示「连续记录 N 天」（演示数据含今天，1 天）', (tester) async {
+      _tallWindow(tester);
+      final backend = await onboardedBackend();
+      await _pump(tester, backend);
+
+      // 演示数据：今天 4 段（seedRecordings），40/42 天前各一段——
+      // 连续天数 = 1（昨天断档）。
+      expect(find.byKey(const Key('today-streak')), findsOneWidget);
+      expect(find.text('连续记录 1 天'), findsOneWidget);
+    });
+
+    testWidgets('N = 0：不显示（不空占位）', (tester) async {
+      _tallWindow(tester);
+      final backend = DemoBackend();
+      // 清掉演示录音：今天与昨天都没有 → N=0。
+      for (final recording in await backend.recordings.all()) {
+        await backend.recordings.delete(recording.id);
+      }
+      await _pump(tester, backend);
+
+      expect(find.byKey(const Key('today-streak')), findsNothing);
+      expect(find.textContaining('连续记录'), findsNothing);
+    });
+
+    testWidgets('昨天有今天没有：仍显示（今天还没过完不重置）', (tester) async {
+      _tallWindow(tester);
+      final backend = DemoBackend();
+      for (final recording in await backend.recordings.all()) {
+        await backend.recordings.delete(recording.id);
+      }
+      final yesterday = DateTime.now().subtract(const Duration(days: 1));
+      backend.recordings.put(
+        Recording(
+          id: 'streak-yesterday',
+          startedAt: DateTime(yesterday.year, yesterday.month, yesterday.day, 10),
+          duration: const Duration(minutes: 1),
+          status: ProcessingStatus.completed,
+          rawPath: '/demo/streak-yesterday.wav',
+        ),
+      );
+      await _pump(tester, backend);
+
+      expect(find.byKey(const Key('today-streak')), findsOneWidget);
+      expect(find.text('连续记录 1 天'), findsOneWidget);
+    });
+
+    testWidgets('切到历史日期：连续记录行隐藏（只属于今天）', (tester) async {
+      _tallWindow(tester);
+      final backend = await onboardedBackend();
+      await _pump(tester, backend);
+      expect(find.byKey(const Key('today-streak')), findsOneWidget);
+
+      await tester.tap(find.byTooltip('前一天'));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('today-streak')), findsNothing);
+    });
+  });
 }

@@ -13,6 +13,7 @@ library;
 
 import 'dart:async';
 import 'dart:io';
+import 'dart:ui' show Locale, PlatformDispatcher;
 
 import 'package:echo_core/echo_core.dart';
 import 'package:echo_data/echo_data.dart';
@@ -24,6 +25,7 @@ import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:window_manager/window_manager.dart' show windowManager;
 
+import '../l10n/app_localizations.dart';
 import '../platform/android/android_disk_space.dart';
 import '../platform/android/android_power_state.dart';
 import '../platform/desktop/desktop_shell.dart';
@@ -42,6 +44,7 @@ import '../services/retention_runner.dart';
 import '../services/sleep_guard_watcher.dart';
 import '../services/startup_repair.dart';
 import '../services/storage_location_service.dart';
+import '../services/streak_reminder_scheduler.dart';
 import '../services/summary_assembly.dart';
 import '../services/tiered_speech.dart';
 import '../services/triage_service.dart';
@@ -228,6 +231,25 @@ final class AppBootstrap {
       loadSettings: settingsLoader,
       onError: _logError,
     );
+
+    // ------------------------------------------------------------------
+    // 当晚无录音温和提醒（21:30 检查一次，可关）：本地通知，不出文字。
+    // 通知文案走 l10n：装配层没有 BuildContext，按设置解析 locale 后
+    // 直接 lookupAppLocalizations（与 App.materialApp 的 locale 口径一致）。
+    // ------------------------------------------------------------------
+    Locale locale() => settings.followSystemLocale
+        ? PlatformDispatcher.instance.locale
+        : Locale(settings.languageTag);
+    final reminderL10n = lookupAppLocalizations(locale());
+    final streakReminder = StreakReminderScheduler(
+      loadSettings: settingsLoader,
+      recordings: recordings,
+      notifier: notifier,
+      reminderTitle: reminderL10n.streakReminderTitle,
+      reminderBody: reminderL10n.streakReminderBody,
+      onError: _logError,
+    );
+    unawaited(streakReminder.start());
 
     // ------------------------------------------------------------------
     // 模型与后处理（sherpa 各实现内部用 Isolate.run，不阻塞主 isolate）

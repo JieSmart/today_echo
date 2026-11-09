@@ -120,6 +120,7 @@ final class _TodayPageState extends ConsumerState<TodayPage> {
           style: Theme.of(context).textTheme.bodyMedium
               ?.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant),
         ),
+        if (isToday) ...[const SizedBox(height: 2), const _StreakLine()],
         if (isToday && status.phase == RecorderPhase.paused && status.pauseReason != null) ...[
           const SizedBox(height: 12),
           _PauseBanner(reason: status.pauseReason!),
@@ -293,6 +294,48 @@ final class _TodayHead extends StatelessWidget {
           ),
         ),
       ),
+    );
+  }
+}
+
+/// 连续记录行（今日页副标题下的低调一行）。
+///
+/// 数据源同日历打点（recordedDaysOfMonth 按月聚合，computeRecordingStreak
+/// 跨月并批）；数字用等宽 tabular figures（§3.4）。安静处理：N=0 时不显示
+/// （不空占位、不指责），有记录时才给这行小字。今天没录不重置计数——
+/// 今天还没过完，显示的是「从今天或昨天往前数」的值。
+final class _StreakLine extends ConsumerWidget {
+  const _StreakLine();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final l10n = AppLocalizations.of(context)!;
+    final scheme = Theme.of(context).colorScheme;
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    final streak = ref.watch(streakDaysProvider(today)).value ?? 0;
+    if (streak <= 0) {
+      return const SizedBox.shrink();
+    }
+    return Row(
+      key: const Key('today-streak'),
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.center,
+      children: [
+        Icon(LucideIcons.flame, size: 13, color: scheme.onSurfaceVariant),
+        const SizedBox(width: 5),
+        Flexible(
+          child: Text(
+            l10n.todayStreakDays(streak),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: Theme.of(context).textTheme.bodySmall?.copyWith(
+              color: scheme.onSurfaceVariant,
+              fontFeatures: const [FontFeature.tabularFigures()],
+            ),
+          ),
+        ),
+      ],
     );
   }
 }

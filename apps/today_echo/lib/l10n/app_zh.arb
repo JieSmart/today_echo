@@ -159,7 +159,18 @@
   "keepDenoisedDays": "降噪音频保留天数",
   "minFreeSpace": "最小剩余空间（MB）",
   "chargeOnly": "仅充电时处理",
+  "streakReminder": "当晚无录音提醒",
+  "streakReminderDesc": "晚上 21:30 还没有录音时发一条本地通知，温和提醒一次，不打扰。",
   "launchAtStartup": "开机自启",
+  "streakReminderTitle": "今日回响",
+  "streakReminderBody": "今天还没有录音，连续记录 {count} 天要保持吗？",
+  "@streakReminderBody": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "ignoreBatteryOptimization": "忽略电池优化（部分国产 ROM 需要白名单才能稳定后台监听）",
   "ignoreBatteryOptimizationAction": "去设置开启",
   "followSystemLocale": "语言跟随系统",
@@ -497,6 +508,14 @@
     }
   },
   "todayFilterEmpty": "这个分类下暂时没有片段",
+  "todayStreakDays": "连续记录 {count} 天",
+  "@todayStreakDays": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "sumEmptyTitle": "今天没有录到对话",
   "sumEmptyBody": "没有可参与总结的文字稿，未调用模型。",
   "sumBackToToday": "回「今天」看看",

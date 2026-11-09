@@ -208,6 +208,16 @@ final recordedDaysProvider = FutureProvider.autoDispose.family<Set<DateTime>, in
   return ref.watch(recordingRepositoryProvider).recordedDaysOfMonth(year, month);
 });
 
+/// 当前「连续记录天数」（今日页头部行显示）。
+///
+/// 数据源同日历打点（recordedDaysOfMonth 按月聚合，跨月并批在
+/// computeRecordingStreak 里做）；「今天有录音」不必实时——片段落库
+/// 时间轴流刷新，这里在页面可见期间按天失效即可（autoDispose + 当天
+/// key，跨午夜翻新）。N=0 由 UI 决定低调处理。
+final streakDaysProvider = FutureProvider.autoDispose.family<int, DateTime>((ref, today) {
+  return computeRecordingStreak(ref.watch(recordingRepositoryProvider), today);
+});
+
 // ---------------------------------------------------------------------------
 // 三分类（归置）provider。
 // ---------------------------------------------------------------------------

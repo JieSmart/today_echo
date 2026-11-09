@@ -158,7 +158,18 @@
   "keepDenoisedDays": "Keep denoised (days)",
   "minFreeSpace": "Minimum free space (MB)",
   "chargeOnly": "Process only when charging",
+  "streakReminder": "Reminder on empty evenings",
+  "streakReminderDesc": "A gentle local notification at 21:30 if nothing has been recorded yet today.",
   "launchAtStartup": "Launch at startup",
+  "streakReminderTitle": "Today Echo",
+  "streakReminderBody": "Nothing recorded today yet — keep your {count}-day streak going?",
+  "@streakReminderBody": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "ignoreBatteryOptimization": "Ignore battery optimization (needed for reliable background listening on some Android ROMs)",
   "ignoreBatteryOptimizationAction": "Open settings",
   "followSystemLocale": "Follow system language",
@@ -441,6 +452,14 @@
   "todayHeadDate": "{month}/{day}",
   "todaySubConfirmed": "{confirmed} work clips confirmed · {pending} awaiting you · tap a card to expand",
   "todayFilterEmpty": "No clips in this filter yet",
+  "todayStreakDays": "{count}-day recording streak",
+  "@todayStreakDays": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "sumEmptyTitle": "No conversations recorded today",
   "sumEmptyBody": "No transcript to summarize; the model was not called.",
   "sumBackToToday": "Back to Today",
