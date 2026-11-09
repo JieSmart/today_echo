@@ -44,6 +44,7 @@ final class AppSettings {
     this.trashRetentionDays = 30,
     this.minFreeSpaceMb = 2048,
     this.processOnlyWhenCharging = false,
+    this.streakReminderEnabled = true,
     this.launchAtStartup = true,
     this.followSystemLocale = true,
     this.languageTag = 'zh',
@@ -112,6 +113,11 @@ final class AppSettings {
   /// 自动触发的后处理是否仅在充电时执行（手动「立即处理」不受限）。
   final bool processOnlyWhenCharging;
 
+  /// 当晚还没有录音时是否发温和提醒（21:30 检查一次，本地通知）。
+  ///
+  /// 老数据无此字段时回落到 true（默认开）。
+  final bool streakReminderEnabled;
+
   /// 开机（登录）自启。
   final bool launchAtStartup;
 
@@ -146,6 +152,7 @@ final class AppSettings {
     int? trashRetentionDays,
     int? minFreeSpaceMb,
     bool? processOnlyWhenCharging,
+    bool? streakReminderEnabled,
     bool? launchAtStartup,
     bool? followSystemLocale,
     String? languageTag,
@@ -170,6 +177,7 @@ final class AppSettings {
     trashRetentionDays: trashRetentionDays ?? this.trashRetentionDays,
     minFreeSpaceMb: minFreeSpaceMb ?? this.minFreeSpaceMb,
     processOnlyWhenCharging: processOnlyWhenCharging ?? this.processOnlyWhenCharging,
+    streakReminderEnabled: streakReminderEnabled ?? this.streakReminderEnabled,
     launchAtStartup: launchAtStartup ?? this.launchAtStartup,
     followSystemLocale: followSystemLocale ?? this.followSystemLocale,
     languageTag: languageTag ?? this.languageTag,
@@ -205,6 +213,7 @@ final class AppSettings {
       trashRetentionDays: pick('trashRetentionDays', d.trashRetentionDays),
       minFreeSpaceMb: pick('minFreeSpaceMb', d.minFreeSpaceMb),
       processOnlyWhenCharging: pick('processOnlyWhenCharging', d.processOnlyWhenCharging),
+      streakReminderEnabled: pick('streakReminderEnabled', d.streakReminderEnabled),
       launchAtStartup: pick('launchAtStartup', d.launchAtStartup),
       followSystemLocale: pick('followSystemLocale', d.followSystemLocale),
       languageTag: pick('languageTag', d.languageTag),
@@ -232,6 +241,7 @@ final class AppSettings {
     'trashRetentionDays': trashRetentionDays,
     'minFreeSpaceMb': minFreeSpaceMb,
     'processOnlyWhenCharging': processOnlyWhenCharging,
+    'streakReminderEnabled': streakReminderEnabled,
     'launchAtStartup': launchAtStartup,
     'followSystemLocale': followSystemLocale,
     'languageTag': languageTag,
@@ -259,6 +269,7 @@ final class AppSettings {
       other.trashRetentionDays == trashRetentionDays &&
       other.minFreeSpaceMb == minFreeSpaceMb &&
       other.processOnlyWhenCharging == processOnlyWhenCharging &&
+      other.streakReminderEnabled == streakReminderEnabled &&
       other.launchAtStartup == launchAtStartup &&
       other.followSystemLocale == followSystemLocale &&
       other.languageTag == languageTag &&
@@ -286,6 +297,7 @@ final class AppSettings {
     trashRetentionDays,
     minFreeSpaceMb,
     processOnlyWhenCharging,
+    streakReminderEnabled,
     launchAtStartup,
     followSystemLocale,
     languageTag,
