@@ -669,11 +669,35 @@ abstract class AppLocalizations {
   /// **'仅充电时处理'**
   String get chargeOnly;
 
+  /// No description provided for @streakReminder.
+  ///
+  /// In zh, this message translates to:
+  /// **'当晚无录音提醒'**
+  String get streakReminder;
+
+  /// No description provided for @streakReminderDesc.
+  ///
+  /// In zh, this message translates to:
+  /// **'晚上 21:30 还没有录音时发一条本地通知，温和提醒一次，不打扰。'**
+  String get streakReminderDesc;
+
   /// No description provided for @launchAtStartup.
   ///
   /// In zh, this message translates to:
   /// **'开机自启'**
   String get launchAtStartup;
+
+  /// No description provided for @streakReminderTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'今日回响'**
+  String get streakReminderTitle;
+
+  /// No description provided for @streakReminderBody.
+  ///
+  /// In zh, this message translates to:
+  /// **'今天还没有录音，连续记录 {count} 天要保持吗？'**
+  String streakReminderBody(int count);
 
   /// No description provided for @ignoreBatteryOptimization.
   ///
@@ -1604,6 +1628,12 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'这个分类下暂时没有片段'**
   String get todayFilterEmpty;
+
+  /// No description provided for @todayStreakDays.
+  ///
+  /// In zh, this message translates to:
+  /// **'连续记录 {count} 天'**
+  String todayStreakDays(int count);
 
   /// No description provided for @sumEmptyTitle.
   ///

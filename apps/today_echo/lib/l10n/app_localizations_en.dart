@@ -321,7 +321,22 @@ class AppLocalizationsEn extends AppLocalizations {
   String get chargeOnly => 'Process only when charging';
 
   @override
+  String get streakReminder => 'Reminder on empty evenings';
+
+  @override
+  String get streakReminderDesc =>
+      'A gentle local notification at 21:30 if nothing has been recorded yet today.';
+
+  @override
   String get launchAtStartup => 'Launch at startup';
+
+  @override
+  String get streakReminderTitle => 'Today Echo';
+
+  @override
+  String streakReminderBody(int count) {
+    return 'Nothing recorded today yet — keep your $count-day streak going?';
+  }
 
   @override
   String get ignoreBatteryOptimization =>
@@ -840,6 +855,11 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get todayFilterEmpty => 'No clips in this filter yet';
+
+  @override
+  String todayStreakDays(int count) {
+    return '$count-day recording streak';
+  }
 
   @override
   String get sumEmptyTitle => 'No conversations recorded today';

@@ -317,7 +317,21 @@ class AppLocalizationsZh extends AppLocalizations {
   String get chargeOnly => '仅充电时处理';
 
   @override
+  String get streakReminder => '当晚无录音提醒';
+
+  @override
+  String get streakReminderDesc => '晚上 21:30 还没有录音时发一条本地通知，温和提醒一次，不打扰。';
+
+  @override
   String get launchAtStartup => '开机自启';
+
+  @override
+  String get streakReminderTitle => '今日回响';
+
+  @override
+  String streakReminderBody(int count) {
+    return '今天还没有录音，连续记录 $count 天要保持吗？';
+  }
 
   @override
   String get ignoreBatteryOptimization => '忽略电池优化（部分国产 ROM 需要白名单才能稳定后台监听）';
@@ -828,6 +842,11 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get todayFilterEmpty => '这个分类下暂时没有片段';
+
+  @override
+  String todayStreakDays(int count) {
+    return '连续记录 $count 天';
+  }
 
   @override
   String get sumEmptyTitle => '今天没有录到对话';
