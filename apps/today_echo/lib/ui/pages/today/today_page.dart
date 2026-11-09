@@ -120,10 +120,7 @@ final class _TodayPageState extends ConsumerState<TodayPage> {
           style: Theme.of(context).textTheme.bodyMedium
               ?.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant),
         ),
-        if (isToday) ...[
-          const SizedBox(height: 2),
-          const _StreakLine(),
-        ],
+        if (isToday) ...[const SizedBox(height: 2), const _StreakLine()],
         if (isToday && status.phase == RecorderPhase.paused && status.pauseReason != null) ...[
           const SizedBox(height: 12),
           _PauseBanner(reason: status.pauseReason!),
@@ -321,6 +318,7 @@ final class _StreakLine extends ConsumerWidget {
       return const SizedBox.shrink();
     }
     return Row(
+      key: const Key('today-streak'),
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.center,
       children: [
