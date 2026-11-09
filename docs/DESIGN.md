@@ -152,7 +152,7 @@
 
 - **常驻侧栏**：`AdaptiveScaffold` 左侧 216px 品牌侧栏（中性底色取 `context.echo.panel`：亮 = 暖纸本体，暗 = `#141920` / 月浸靛青 `#131824`，不用 `surfaceContainerLow` 的紫灰 tint），顶部是品牌区（`audioWaveform` accent 图标 + 产品名衬线 w600），下方是**自绘行式导航**（`_SideNavItem`：16px 图标 + 文字同行、行高 ≥ 44、选中 = 浅底圆角胶囊 + accent 图标、右侧小号 accent 数字角标，Semantics selected 可达），底部常驻隐私注记（lock 图标 + 两行小字）。不用 `NavigationRail`——其「图标在上 label 在下」的胶囊形态与原型 `.side-nav` 不同。侧栏是常驻主导航，不是手机的旋转。
 - **内容区单列**：与原型一致，宽屏内容区也是一列、限宽居中——
-  - 今日页：内容 `maxWidth: 720`（`PageFrame`），页头一行（衬线日期 22px w600 + 日期切换小箭头 + 状态胶囊 + 总结按钮推到行尾；实现是 `FittedBox.scaleDown > ConstrainedBox(minWidth: 可用宽) > min Row(spaceBetween)`——1× 字号下缩放比为 1 日期不缩小，textScaler 2.0 时整行收缩不溢出；不要用定宽 `SizedBox`（恒定缩小）或 `Spacer`（FittedBox 子级无界约束断言））→ 副标题 → 横幅 → 过滤胶囊 → 内联状态卡 → 时间线（`today_page.dart`）；过滤胶囊行尾是排序胶囊（`_FilterChip` + `arrowDownUp` 12px 图标，显示当前态「最近在前/最早在前」，点击翻转）——时间线**默认最近在前**（最新片段置顶），可切回正序（早 → 晚）；录制中的 LiveClip 永远置顶，排序只作用于已存片段（2026-10-23 用户要求）；
+  - 今日页：内容 `maxWidth: 720`（`PageFrame`），页头一行（衬线日期 22px w600 + 日期切换小箭头 + 状态胶囊 + 总结按钮推到行尾；实现是 `FittedBox.scaleDown > ConstrainedBox(minWidth: 可用宽) > min Row(spaceBetween)`——1× 字号下缩放比为 1 日期不缩小，textScaler 2.0 时整行收缩不溢出；不要用定宽 `SizedBox`（恒定缩小）或 `Spacer`（FittedBox 子级无界约束断言））→ 副标题 → 连续记录行（仅今天、N>0 时，见 §4.2.3）→ 横幅 → 过滤胶囊 → 内联状态卡 → 时间线（`today_page.dart`）；过滤胶囊行尾是排序胶囊（`_FilterChip` + `arrowDownUp` 12px 图标，显示当前态「最近在前/最早在前」，点击翻转）——时间线**默认最近在前**（最新片段置顶），可切回正序（早 → 晚）；录制中的 LiveClip 永远置顶，排序只作用于已存片段（2026-10-23 用户要求）；
   - 搜索页：内容 `maxWidth: 720`，搜索框 → 「包含最近删除」开关行 → 建议行 / 结果列表（结果列表底部有「加载更多」分页脚，`search_page.dart`）；
   - 设置页：两组分栏，左右各一个 `Expanded`，中缝 32px（`settings_page.dart` 的 `_SettingsColumns`），分栏之后是**通栏**的隐私分组——隐私流向图横排要整行宽度，塞进半列只能纵排或被裁切；
   - 首启引导 / 「设置 → 本机语音模型」页：内容 `maxWidth: 720` 限宽居中（`onboarding_page.dart`、`models_page.dart`；模型页为标准 Scaffold + AppBar，跟随系统亮暗、无整页换肤，2026-10-16 裁决）。
@@ -170,7 +170,8 @@
 - 时间轴行的时钟列（固定 56px 宽列 + tabular figures，`today_page.dart` `_TimelineTile`）；
 - 录音中的大号计时（`headlineSmall` + tabular figures，`recording_status_card.dart`）；
 - 设置页所有 trailing 数值（分钟数、时刻、保留天数、剩余空间，`settings_page.dart`）;
-- 搜索结果命中句的时间戳与天组头（`search_page.dart` `_ClipHitCard` / `_DayHeader`）。
+- 搜索结果命中句的时间戳与天组头（`search_page.dart` `_ClipHitCard` / `_DayHeader`）；
+- 今日页「连续记录 N 天」读数（`today_page.dart` `_StreakLine`）。
 
 ### 3.5 导航目标
 
@@ -218,6 +219,13 @@
 - **转写行数上限**：行数随片段时长无上限增长，卡内只显示最近 **6 行**（`maxVisibleLines`，`today_page.dart`；完整文字稿在片段详情页）。HUD 同理只取末尾两行。
 - 转写行（`_LiveTranscriptLine`，原型 TLine）：等宽时间戳（tabular）+ 说话人标签（`surfaceContainerHigh` 底 radius 5、字色取 `speakerPalette` 循环；实时阶段一律「说话人 1」，分离在录完后做）+ 文本；**partial 行用正文色（更亮）+ 末尾闪烁光标**（`_BlinkingCaret`），已定稿行用 `onSurfaceVariant`。
 - 实时字幕未就绪（未选型号或所选型号文件不齐，实时字幕模型已目录化自选）且没有字幕行时，说明行从「实时转写中…」改为补全指引「实时字幕未启用：模型未安装，可在「设置 → 本机语音模型」补全。」（`liveTranscriptUnavailable`）；已有行（真实识别 / Demo 脚本模拟）则保持原说明。
+
+### 4.2.3 「今天」页连续记录行（`today_page.dart` `_StreakLine`，2026-11-09）
+
+今日页副标题下的**低调一行**，只在 `isToday` 且 N>0 时出现（N=0 返回 `SizedBox.shrink()`，不空占位、不指责）：
+
+- 结构：13px `flame`（Lucide）+ 5px 间距 + `bodySmall` 小字「连续记录 N 天」（Key `today-streak`）；全部取 `onSurfaceVariant`（近乎无彩，不是状态色、不抢录音/监听语义），数字加 `FontFeature.tabularFigures()`（§3.4），单行 `TextOverflow.ellipsis` + `Flexible`，textScaler 放大不溢出。
+- 不用琥珀 / 青瓷 / 红：这是一条阅读用的读数，不是录音或确认状态（§2.8「状态即颜色」不触发）。
 
 ### 4.3 行式列表
 
@@ -279,6 +287,15 @@
 - AppBar：透明背景、`elevation: 0`、`scrolledUnderElevation: 0`、`surfaceTintColor` 透明、标题左对齐（`theme.dart`）。
 - 空态：居中列 = 40px Lucide 图标（`scheme.outline` 色）+ 8/12px 间距 + `onSurfaceVariant` 文案 + （可选）行动按钮（`today_page.dart` / `summary_page.dart`）。
 - 图标统一 Lucide（`lucide_icons_flutter`）；所有图标按钮带 `semanticLabel`/tooltip；对比度 ≥ AA；支持字号放大到 200% 不溢出（见 `today_page.dart` 注释）。
+
+### 4.8 总结页「每日 / 本周回响」视图切换与周视图（`summary_page.dart`，2026-11-09）
+
+总结页顶部新增安静的**行式分段**切换（`_ViewToggle`），默认「每日」；切换只换页内容、不动日期与导航：
+
+- **分段控件**：两个 `Expanded` 描边块（radius 8、`vertical: 8` 内边距）：选中 = `palette.accent` 描边 + `palette.accent` 字 + w600，未选中 = `scheme.outlineVariant` 描边 + `onSurfaceVariant` 字；两段间 8px 间距。不引入新色、不用 Material `SegmentedButton` 的默认胶囊气质（§6 第 3 条）。
+- **周视图 `_WeeklyBody`**：标题「本周回响 · M月D日—M月D日」+ `onSurfaceVariant` 小字说明 → 一周七天的**打点行**（`_WeeklyDayDot`，周一到周日；有日总结 = `palette.accent` 实心 8px 圆点，无 = `Colors.transparent` 底 + `outlineVariant` 描边空心点；星期简称中文「一二…日」、英文单字母）→ 已有周总结的 Markdown → 操作按钮。
+- **周总结 Markdown**：与日总结**同一套衬线渲染**（`GptMarkdown` + `EchoFonts.serif` / `serifFallback`、`height: 1.8`、680px 限宽居中，§2.7 / §3.2），Key `weekly-summary-markdown`；没有周总结时给 `bodySmall` + `onSurfaceVariant` 空态小字。
+- **生成按钮**：`FilledButton.icon`（Key `generate-weekly`），底 `palette.accent`、字 `palette.onAccent`，14px `feather` 图标；生成中禁用并换 14px 细环 spinner + 「正在生成…」；未生成时文案「生成本周回响」、已生成时「重新生成本周回响」。生成失败文案在打点行与周总结正文之间以 `scheme.error` 小字显示（净化后的用户语言，PRODUCT.md 总结链路）。
 
 ---
 

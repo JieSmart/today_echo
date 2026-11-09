@@ -4,10 +4,10 @@
 
 | 目录 | 职责 | 依赖 |
 |---|---|---|
-| `packages/echo_core` | 领域模型、模块契约（`lib/src/contracts`，含实时字幕端口 `LiveTranscriber`）、平台无关业务逻辑：录音状态机、后处理流水线、总结调度 | 纯 Dart |
+| `packages/echo_core` | 领域模型、模块契约（`lib/src/contracts`，含实时字幕端口 `LiveTranscriber`、周总结仓储 `WeeklySummaryRepository`）、平台无关业务逻辑：录音状态机、后处理流水线、总结调度（日总结 `DailySummaryService` + 并列的周总结 `WeeklySummaryService`）、连续记录天数纯函数（`recorder/streak.dart`） | 纯 Dart |
 | `packages/echo_audio` | 麦克风采集（record）、WAV 文件输入源、WAV 写盘（wav_io） | echo_core |
 | `packages/echo_speech` | sherpa-onnx：Silero VAD、四档转写（低 Paraformer small / 中 SenseVoice / 高 Qwen3-ASR 0.6B / max Qwen3-ASR 1.7B，高与 max 支持术语表热词与繁转简；转写与声纹前做电平归一化，见下方「语音链路备注」）、实时字幕（本机档按目录型号装配——zipformer / paraformer 流式型号走 `SherpaLiveTranscriber`、伪流式 `offline-pseudo` 走 `PseudoLiveTranscriber` 复用当前档离线识别模型，远程流式档 `RemoteLiveTranscriber`；装配分派见下方「实时字幕备注」）、远程 ASR 转写（`RemoteTranscriber`，multipart 上传 WAV 到 `{baseUrl}/v1/asr`，失败由上层回退本机模型；`ChunkedRemoteTranscriber` 按本机 VAD 语音段切段逐段上传，按段起点还原句级时间戳）、说话人分离（pyannote-3.0 / max 档 reverb-diarization-v2 分段 + CAMPPlus/ERes2NetV2 声纹 + 声纹质心复校验与相邻段合并，见「语音链路备注」）、降噪（GTCRN，max 档 DPDFNet8，按档位选型）、模型清单与下载（GitHub / hf-mirror / ModelScope，可续传；档位下载清单 `manifestFor` 按磁盘现状标注，与 `install` 首快照共用构造，Demo 仿实现同口径） | echo_core |
-| `packages/echo_data` | drift + SQLite：录音、文字稿（FTS5 trigram 检索）、总结、设置；全部配置（含密钥）存 `app_config` 键值表；磁盘清理 | echo_core |
+| `packages/echo_data` | drift + SQLite：录音、文字稿（FTS5 trigram 检索）、日总结、周总结（独立表 `weekly_summaries`，schema v4）、设置；全部配置（含密钥）存 `app_config` 键值表；磁盘清理 | echo_core |
 | `packages/echo_summary` | 大模型总结与任务意义判定（Claude 协议 / Anthropic Messages API 兼容，SSE 流式请求与事件流解析，见下方「大模型请求备注」）、飞书云文档 + 消息（只发文字） | echo_core |
 | `packages/echo_platform` | 原生插件：macOS 阻止系统空闲休眠（IOPMAssertion）、开机自启（SMAppService）、安全作用域 bookmark 创建/解析（`saveSecurityBookmark` / `resolveSecurityBookmark`，macOS 沙盒下用户自选目录的持久访问权，见「数据存储位置备注」） | echo_core |
 | `packages/echo_acceptance` | 端到端验收测试：真实组件（VAD/降噪/转写/分离/drift/总结生成器）拼成流水线，以 WAV 文件喂入自动验证产品需求 | echo_audio、echo_core、echo_data、echo_speech、echo_summary |
@@ -29,7 +29,60 @@
 `asrRemoteEnabled`（默认关）、`asrBaseUrl`（默认空，由用户自行填入）与
 `liveAsrSource`（录制中实时字幕的识别来源 `local` / `remote`，默认 `local`，
 未知值按 `local` 口径处理）；远程 ASR 的可选鉴权 key 不进设置 JSON，走
-`SecretKeys.asrApiKey`（库内键 `secret.asr.api_key`）。
+`SecretKeys.asrApiKey`（库内键 `secret.asr.api_key`）。设置表单另有
+`streakReminderEnabled`（当晚无录音提醒开关，默认 `true`；`fromJson` 对
+非 bool 值按默认 `true` 兜底）。
+
+### 连续记录天数 / 周总结 / 失败文案净化约定（2026-11-09）
+
+- **连续记录天数纯函数**（`packages/echo_core/lib/src/recorder/streak.dart`，经
+  `echo_core.dart` 导出）：某天有录音即算（`RecordingRepository.recordedDaysOfMonth`
+  按月 SQL 聚合，只看 `startedAt`）；`recordingStreakDays` 吃「已记录天集合」纯计算，
+  今天没录不重置、从昨天起算；`computeRecordingStreak` 是仓储版——**跨月必须逐月
+  并批**，且月初没录时链起点「昨天」落在上个月，起始月取「昨天所在月」（不仅取
+  当月），一次确定后不再随数据变化；循环直到链最早日不顶到已取最早月的 1 号，
+  或取满 **24 个月**防呆上限。改动这段注意别把 `recordedDaysOfMonth` 换成拉全表。
+  UI 侧 `streakDaysProvider` 是按 `DateTime(today)` 的 `FutureProvider.autoDispose.family`，
+  N=0 由 `_StreakLine` 自行收敛为 `SizedBox.shrink()`（DESIGN.md §4.2.3）。
+- **当晚无录音提醒调度**（`apps/today_echo/lib/services/streak_reminder_scheduler.dart`）：
+  时间经 `package:clock` 的 `clock.now()` 取（fake_async 可驱动），每日本地 21:30
+  （`streakReminderHour/Minute`）；链式 `Timer` 重排用 `nextStreakCheckAfter`（与
+  已删除的自动总结 `SummaryScheduler.nextRunAfter` 同口径）。**启动补查口径**：仅当
+  今天 21:30 已过才 `await _check()` 一次，21:30 前启动只排定时器、不立即打扰。
+  到点判定走 `shouldRemindStreak`（设置开 + 今天 0 段才 true），通知里的 N 用
+  `computeRecordingStreak` 从昨天起算的值。装配层在 `app_bootstrap.dart` 创建，
+  **没有 BuildContext**：按 `settings.followSystemLocale` / `settings.languageTag` 解析
+  locale 后直接 `lookupAppLocalizations(locale())` 取 `streakReminderTitle` /
+  `streakReminderBody`（与 App.materialApp 的 locale 口径一致），通知复用现有
+  `FlutterLocalNotifier`（macOS + Android 同一条装配路径），失败只经 `onError` 记日志、
+  不抛给用户。这条通知**不调用模型、不出文字**。
+- **周总结「本周回响」架构**（`WeeklySummaryService` 在 `echo_core`，仓储实现在
+  `packages/echo_data/lib/src/repositories/weekly_summary_repository.dart`）：与
+  `DailySummaryService` **并列、不实现 `SummaryController` 契约**（该契约是 UI 日总结
+  与托盘「总结今天」的入口，避免把 `UnsupportedError` 塞进日总结服务）；UI 走独立
+  provider `weeklySummaryGenerateProvider`（函数形态，便于 demo/测试注入）与
+  `weeklySummaryRepositoryProvider`（`StreamProvider` 观察 `watchWeekStart`），装配层
+  与 `demo.dart` 各自 override。输入是本周（周一到周日）各天的 `DailySummary.markdown`
+  ——一天一段 `SummaryInputSegment`，**不是片段行**；本周无任何日总结时直接生成占位
+  markdown、不调用模型。落盘 `<dataDir>/summaries/weekly-YYYY-MM-DD.md`（周一日期，
+  `formatDayLabel`）、入库 `weekly_summaries`（`week_start` 主键，`insertOnConflictUpdate`
+  覆盖同周），飞书推送沿用 `settings.feishuEnabled` + `DynamicSummaryPublisher`、失败
+  不阻断本地保存，系统通知经 `Notifier`。`weekStartOf` / `weekStartKey` 都把任意一天
+  归一到周一，调用方传周中某天不会「同一周查不到」。**无定时自动生成**：代码里没有
+  周总结 Timer/Scheduler，只有用户在总结页点击 `_generateWeek` 才触发（产品红线）。
+  DB 变更：schemaVersion 升到 **4**，`onUpgrade` 用 `from < 4 && to >= 4` 建
+  `weeklySummaries` 表（drift `onUpgrade` 只调一次，`from` 是打开前版本，`from < N`
+  保证 v1→vN 顺序走完），`echo_database.g.dart` 是生成物。
+- **失败文案净化**（`apps/today_echo/lib/services/summary_error_sanitizer.dart`）：
+  纯函数 `sanitizeSummaryError(String raw)`，**错误页与日总结失败通知共用同一净化**——
+  `summary_page.dart` 的 `userFacingError` 直接委托它（日总结与周总结的错误行都走），
+  `services/summary_assembly.dart` 的 `NotifyingSummaryController.generateNow` 失败通知
+  body 也走它（周总结 `WeeklySummaryService` 不经该 wrapper、失败不上屏通知，只在
+  总结页错误行净化）。规则：已加技术前缀的 `SummaryException` 系列剥前缀与「（原因：…）」
+  尾巴留人话；HTML/DOCTYPE/网关状态码（504/502/gateway timeout/bad gateway）/超长
+  （>200 字）归一为「总结服务暂时不可用（网络或网关超时），请稍后重试」；其余保留
+  原文但截断 80 字附在「生成失败，请稍后重试」后；空串给「生成失败，请稍后重试」。
+  新增异常类型时把前缀加进 `_exceptionPrefixes`，别在 UI 或通知里另写一套格式化。
 
 ## 规则
 
