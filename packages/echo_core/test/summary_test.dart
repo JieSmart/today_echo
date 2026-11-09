@@ -40,7 +40,10 @@ class _Fixture {
 
   /// 写入一个有文字稿的片段：09:30:10 开始，三句话。
   /// 默认已确认为正事（总结只收 confirmed，见 2026-10-13 产品定稿）。
-  Future<void> addTranscribedRecording(String id, {TriageStatus triage = TriageStatus.confirmed}) async {
+  Future<void> addTranscribedRecording(
+    String id, {
+    TriageStatus triage = TriageStatus.confirmed,
+  }) async {
     await recordings.upsert(
       Recording(
         id: id,
@@ -143,7 +146,10 @@ void main() {
       await f.service.generateNow(DateTime(2026, 10, 12));
 
       expect(f.generator.generated.single.segments, hasLength(1));
-      expect(f.generator.generated.single.segments.single.startedAt, DateTime(2026, 10, 12, 9, 30, 10));
+      expect(
+        f.generator.generated.single.segments.single.startedAt,
+        DateTime(2026, 10, 12, 9, 30, 10),
+      );
     });
 
     test('confirmed 但文字稿句子为空列表的片段也排除', () async {
@@ -180,7 +186,12 @@ void main() {
           recordingId: 'nospeaker',
           utterances: [
             Utterance(start: Duration.zero, end: Duration(seconds: 2), text: '独自一人'),
-            Utterance(start: Duration(seconds: 5), end: Duration(seconds: 6), text: '嗯', speaker: 2),
+            Utterance(
+              start: Duration(seconds: 5),
+              end: Duration(seconds: 6),
+              text: '嗯',
+              speaker: 2,
+            ),
           ],
         ),
       );

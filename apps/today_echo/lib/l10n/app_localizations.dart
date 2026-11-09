@@ -2408,6 +2408,54 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'下载 · {size}'**
   String liveAsrDownload(Object size);
+
+  /// No description provided for @sumDailyView.
+  ///
+  /// In zh, this message translates to:
+  /// **'每日'**
+  String get sumDailyView;
+
+  /// No description provided for @sumWeeklyView.
+  ///
+  /// In zh, this message translates to:
+  /// **'本周回响'**
+  String get sumWeeklyView;
+
+  /// No description provided for @sumWeeklyTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'本周回响 · {range}'**
+  String sumWeeklyTitle(String range);
+
+  /// No description provided for @sumWeeklyDesc.
+  ///
+  /// In zh, this message translates to:
+  /// **'把这一周每天的总结汇成一份，只在点击时生成。'**
+  String get sumWeeklyDesc;
+
+  /// No description provided for @sumWeeklyEmpty.
+  ///
+  /// In zh, this message translates to:
+  /// **'这一周还没有生成过总结。'**
+  String get sumWeeklyEmpty;
+
+  /// No description provided for @sumWeeklyGenerate.
+  ///
+  /// In zh, this message translates to:
+  /// **'生成本周回响'**
+  String get sumWeeklyGenerate;
+
+  /// No description provided for @sumWeeklyRegenerate.
+  ///
+  /// In zh, this message translates to:
+  /// **'重新生成本周回响'**
+  String get sumWeeklyRegenerate;
+
+  /// No description provided for @sumWeeklyGenerating.
+  ///
+  /// In zh, this message translates to:
+  /// **'正在生成…'**
+  String get sumWeeklyGenerating;
 }
 
 class _AppLocalizationsDelegate extends LocalizationsDelegate<AppLocalizations> {

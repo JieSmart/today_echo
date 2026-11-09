@@ -245,4 +245,91 @@ CREATE TABLE settings (
     await config.write(ConfigKeys.modelTier, 'high');
     expect(await config.read(ConfigKeys.modelTier), 'high');
   });
+
+  test('schema v3 → v4 迁移：新建 weekly_summaries 表，旧数据保持可读', () async {
+    // 用 v3 版本的手写 DDL 建旧库（含 app_config），再以 schemaVersion 4 打开触发 onUpgrade。
+    final dir = await Directory.systemTemp.createTemp('echo_migration_v4_test');
+    addTearDown(() => dir.delete(recursive: true));
+    final file = File('${dir.path}/echo.sqlite');
+
+    final oldDb = sqlite3.open(file.path);
+    oldDb.execute('''
+CREATE TABLE recordings (
+  id TEXT NOT NULL PRIMARY KEY,
+  started_at_ms INTEGER NOT NULL,
+  duration_ms INTEGER NOT NULL,
+  raw_path TEXT NOT NULL,
+  denoised_path TEXT NULL,
+  status INTEGER NOT NULL,
+  error TEXT NULL,
+  triage INTEGER NOT NULL DEFAULT 0,
+  triage_note TEXT NULL,
+  trashed_at_ms INTEGER NULL,
+  trash_retention_days INTEGER NULL,
+  title TEXT NULL
+);
+CREATE TABLE utterances (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  recording_id TEXT NOT NULL REFERENCES recordings(id) ON DELETE CASCADE,
+  idx INTEGER NOT NULL,
+  start_ms INTEGER NOT NULL,
+  end_ms INTEGER NOT NULL,
+  body TEXT NOT NULL,
+  speaker INTEGER NULL,
+  UNIQUE(recording_id, idx)
+);
+CREATE TABLE summaries (
+  day TEXT NOT NULL PRIMARY KEY,
+  markdown TEXT NOT NULL,
+  generated_at_ms INTEGER NOT NULL,
+  model TEXT NOT NULL,
+  local_path TEXT NULL,
+  feishu_doc_url TEXT NULL
+);
+CREATE TABLE settings (
+  id INTEGER NOT NULL PRIMARY KEY,
+  payload TEXT NOT NULL
+);
+CREATE TABLE app_config (
+  key TEXT NOT NULL PRIMARY KEY,
+  value TEXT NOT NULL
+);
+''');
+    oldDb.execute(
+      'INSERT INTO summaries (day, markdown, generated_at_ms, model) '
+      "VALUES ('2026-10-12', '# 旧日总结', 1000, 'glm-4.7')",
+    );
+    oldDb.execute("INSERT INTO app_config (key, value) VALUES ('model.tier', 'high')");
+    oldDb.execute('PRAGMA user_version = 3');
+    oldDb.close();
+
+    final db = EchoDatabase(NativeDatabase(file));
+    addTearDown(db.close);
+
+    // 新表已建、旧数据还在。
+    final table = await db
+        .customSelect(
+          "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'weekly_summaries'",
+        )
+        .getSingle();
+    expect(table.read<String>('name'), 'weekly_summaries');
+
+    final daily = DriftSummaryRepository(db);
+    expect((await daily.byDay(DateTime(2026, 10, 12)))!.markdown, '# 旧日总结');
+
+    // 周总结新表可正常读写，且不动每日总结。
+    final weekly = DriftWeeklySummaryRepository(db);
+    expect(await weekly.byWeekStart(DateTime(2026, 10, 12)), isNull);
+    await weekly.save(
+      WeeklySummary(
+        weekStart: DateTime(2026, 10, 12),
+        markdown: '# 本周回响',
+        createdAt: DateTime(2026, 10, 18, 20),
+      ),
+    );
+    expect((await weekly.byWeekStart(DateTime(2026, 10, 12)))!.markdown, '# 本周回响');
+    expect((await daily.byDay(DateTime(2026, 10, 12)))!.markdown, '# 旧日总结');
+
+    expect(await DriftConfigStore(db).read(ConfigKeys.modelTier), 'high');
+  });
 }

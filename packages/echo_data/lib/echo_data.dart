@@ -13,4 +13,5 @@ export 'src/repositories/recording_repository.dart';
 export 'src/repositories/settings_repository.dart';
 export 'src/repositories/summary_repository.dart';
 export 'src/repositories/transcript_repository.dart';
+export 'src/repositories/weekly_summary_repository.dart';
 export 'src/secrets/sqlite_secret_store.dart';

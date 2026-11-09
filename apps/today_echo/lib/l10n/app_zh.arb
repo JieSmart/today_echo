@@ -716,5 +716,18 @@
   "liveAsrInUse": "使用中",
   "liveAsrSetUse": "设为使用",
   "liveAsrDelete": "删除",
-  "liveAsrDownload": "下载 · {size}"
+  "liveAsrDownload": "下载 · {size}",
+  "sumDailyView": "每日",
+  "sumWeeklyView": "本周回响",
+  "sumWeeklyTitle": "本周回响 · {range}",
+  "@sumWeeklyTitle": {
+    "placeholders": {
+      "range": {"type": "String"}
+    }
+  },
+  "sumWeeklyDesc": "把这一周每天的总结汇成一份，只在点击时生成。",
+  "sumWeeklyEmpty": "这一周还没有生成过总结。",
+  "sumWeeklyGenerate": "生成本周回响",
+  "sumWeeklyRegenerate": "重新生成本周回响",
+  "sumWeeklyGenerating": "正在生成…"
 }

@@ -1257,4 +1257,30 @@ class AppLocalizationsZh extends AppLocalizations {
   String liveAsrDownload(Object size) {
     return '下载 · $size';
   }
+
+  @override
+  String get sumDailyView => '每日';
+
+  @override
+  String get sumWeeklyView => '本周回响';
+
+  @override
+  String sumWeeklyTitle(String range) {
+    return '本周回响 · $range';
+  }
+
+  @override
+  String get sumWeeklyDesc => '把这一周每天的总结汇成一份，只在点击时生成。';
+
+  @override
+  String get sumWeeklyEmpty => '这一周还没有生成过总结。';
+
+  @override
+  String get sumWeeklyGenerate => '生成本周回响';
+
+  @override
+  String get sumWeeklyRegenerate => '重新生成本周回响';
+
+  @override
+  String get sumWeeklyGenerating => '正在生成…';
 }

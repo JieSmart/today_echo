@@ -7,6 +7,16 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'package:today_echo/services/summary_assembly.dart';
 
+/// 记录通知内容的假通知器。
+final class RecordingNotifier implements Notifier {
+  final shown = <({String title, String body})>[];
+
+  @override
+  Future<void> show({required String title, required String body, String? payload}) async {
+    shown.add((title: title, body: body));
+  }
+}
+
 /// 可编程的假密钥仓。
 final class FakeSecrets implements SecretStore {
   FakeSecrets([this.values = const {}]);
@@ -83,6 +93,62 @@ void main() {
       throwsA(isA<SummaryException>()),
     );
   });
+
+  group('NotifyingSummaryController', () {
+    test('失败发通知后原样 rethrow（原始错误不被掩盖）', () async {
+      final notifier = RecordingNotifier();
+      final controller = NotifyingSummaryController(
+        inner: _FailingController(const SummaryException('额度不足')),
+        notifier: notifier,
+      );
+      await expectLater(
+        controller.generateNow(DateTime(2026, 10, 12)),
+        throwsA(isA<SummaryException>()),
+      );
+      expect(notifier.shown.single.title, contains('总结失败'));
+      expect(notifier.shown.single.body, '额度不足'); // 人话保留
+    });
+
+    test('网关 HTML 错误进通知前净化（不出现原文）', () async {
+      final notifier = RecordingNotifier();
+      final gatewayHtml =
+          '<html>\r\n<head><title>504 Gateway Time-out</title></head>\r\n'
+          '<body><center><h1>504 Gateway Time-out</h1></center></body></html>';
+      final controller = NotifyingSummaryController(
+        inner: _FailingController(Exception(gatewayHtml)),
+        notifier: notifier,
+      );
+      await expectLater(controller.generateNow(DateTime(2026, 10, 12)), throwsA(anything));
+      expect(notifier.shown.single.body, '总结服务暂时不可用（网络或网关超时），请稍后重试');
+      expect(notifier.shown.single.body, isNot(contains('<')));
+    });
+
+    test('通知本身失败不影响 rethrow', () async {
+      final controller = NotifyingSummaryController(
+        inner: _FailingController(StateError('boom')),
+        notifier: _ThrowingNotifier(),
+      );
+      await expectLater(controller.generateNow(DateTime(2026, 10, 12)), throwsA(isA<StateError>()));
+    });
+  });
+}
+
+/// show 永远抛错的通知器（验证通知失败被吞掉）。
+final class _ThrowingNotifier implements Notifier {
+  @override
+  Future<void> show({required String title, required String body, String? payload}) async {
+    throw StateError('notification unavailable');
+  }
+}
+
+/// 生成即抛错的内层总结控制器（驱动 NotifyingSummaryController 失败路径）。
+final class _FailingController implements SummaryController {
+  _FailingController(this.error);
+
+  final Object error;
+
+  @override
+  Future<DailySummary> generateNow(DateTime day) async => throw error;
 }
 
 Future<AppSettings> _emptySettings() async => const AppSettings();

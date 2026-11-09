@@ -106,6 +106,32 @@ class Summaries extends Table {
   Set<Column> get primaryKey => {day};
 }
 
+/// 每周总结（「本周回响」），主键为该周周一的本地日期 `YYYY-MM-DD`。
+///
+/// 输入是本周各天的每日总结（不是片段行），与 [Summaries] 相互独立：
+/// 周总结不参与每日总结的覆盖 / 重生成逻辑，重生成周总结只覆盖同周。
+@DataClassName('WeeklySummaryRow')
+class WeeklySummaries extends Table {
+  /// 该周周一（本地时区），格式 `YYYY-MM-DD`。
+  TextColumn get weekStart => text()();
+  TextColumn get markdown => text()();
+
+  /// 生成时间，Unix 毫秒。
+  IntColumn get generatedAtMs => integer()();
+
+  /// 生成所用的模型名；未调用模型（本周无任何日总结）时为空串。
+  TextColumn get model => text()();
+
+  /// 本地 markdown 文件路径（`summaries/weekly-YYYY-MM-DD.md`）。
+  TextColumn get localPath => text().nullable()();
+
+  /// 推送到飞书后得到的云文档链接。
+  TextColumn get feishuDocUrl => text().nullable()();
+
+  @override
+  Set<Column> get primaryKey => {weekStart};
+}
+
 /// 应用设置，单行表（id 恒为 1），[AppSettings] 的 JSON 序列化。
 @DataClassName('SettingsRow')
 class Settings extends Table {

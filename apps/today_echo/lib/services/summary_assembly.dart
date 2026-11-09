@@ -7,6 +7,8 @@ library;
 import 'package:echo_core/echo_core.dart';
 import 'package:echo_summary/echo_summary.dart';
 
+import 'summary_error_sanitizer.dart';
+
 typedef SettingsLoader = Future<AppSettings> Function();
 
 /// 纯函数：由设置与 API key 组装大模型配置（每次生成时现调用）。
@@ -79,9 +81,10 @@ final class NotifyingSummaryController implements SummaryController {
     try {
       return await inner.generateNow(day);
     } on Object catch (error) {
-      // 通知只是提醒，失败不能掩盖原始错误。
+      // 通知只是提醒，失败不能掩盖原始错误；文案与错误页走同一净化
+      //（504 网关 HTML 等技术垃圾不进通知，BACKLOG 2026-10-21）。
       try {
-        await notifier.show(title: '今日回响 · 总结失败', body: '$error');
+        await notifier.show(title: '今日回响 · 总结失败', body: sanitizeSummaryError('$error'));
       } catch (_) {
         // 忽略通知失败。
       }

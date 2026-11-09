@@ -606,5 +606,18 @@
   "liveAsrInUse": "In use",
   "liveAsrSetUse": "Use this",
   "liveAsrDelete": "Delete",
-  "liveAsrDownload": "Download · {size}"
+  "liveAsrDownload": "Download · {size}",
+  "sumDailyView": "Daily",
+  "sumWeeklyView": "Weekly Echo",
+  "sumWeeklyTitle": "Weekly Echo · {range}",
+  "@sumWeeklyTitle": {
+    "placeholders": {
+      "range": {"type": "String"}
+    }
+  },
+  "sumWeeklyDesc": "Gather this week's daily summaries into one. Generated only when you tap.",
+  "sumWeeklyEmpty": "No weekly summary yet for this week.",
+  "sumWeeklyGenerate": "Generate weekly echo",
+  "sumWeeklyRegenerate": "Regenerate weekly echo",
+  "sumWeeklyGenerating": "Generating…"
 }

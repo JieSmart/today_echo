@@ -278,6 +278,22 @@ final class MemorySummaryRepository implements SummaryRepository {
   static DateTime _day(DateTime d) => DateTime(d.year, d.month, d.day);
 }
 
+/// 内存每周总结仓库。
+final class MemoryWeeklySummaryRepository implements WeeklySummaryRepository {
+  final _byWeek = <DateTime, WeeklySummary>{};
+
+  @override
+  Future<void> save(WeeklySummary summary) async => _byWeek[_monday(summary.weekStart)] = summary;
+
+  @override
+  Future<WeeklySummary?> byWeekStart(DateTime weekStart) async => _byWeek[_monday(weekStart)];
+
+  @override
+  Stream<WeeklySummary?> watchWeekStart(DateTime weekStart) => const Stream.empty();
+
+  static DateTime _monday(DateTime d) => weekStartOf(d);
+}
+
 /// 固定剩余空间的磁盘查询。
 final class FakeDiskSpace implements DiskSpace {
   FakeDiskSpace(this.free);

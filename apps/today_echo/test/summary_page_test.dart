@@ -315,4 +315,36 @@ void main() {
     expect(find.text('飞书云文档链接'), findsOneWidget);
     expect(find.textContaining('feishu.cn'), findsWidgets);
   });
+
+  testWidgets('周视图：切到「本周回响」显示周标题与生成按钮，点击后渲染周总结', (tester) async {
+    final backend = await onboardedBackend();
+    await pumpPage(tester, const SummaryPage(), backend.overrides);
+
+    expect(find.byKey(const Key('generate-weekly')), findsNothing);
+    await tester.tap(find.text('本周回响'));
+    await tester.pumpAndSettle();
+
+    expect(find.textContaining('本周回响 ·'), findsOneWidget);
+    expect(find.byKey(const Key('generate-weekly')), findsOneWidget);
+    expect(find.byKey(const Key('weekly-summary-markdown')), findsNothing);
+
+    await tester.tap(find.byKey(const Key('generate-weekly')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('weekly-summary-markdown')), findsOneWidget);
+    expect(find.textContaining('本周的演示总结'), findsOneWidget);
+  });
+
+  testWidgets('周视图：切回每日后周总结内容消失', (tester) async {
+    final backend = await onboardedBackend();
+    await pumpPage(tester, const SummaryPage(), backend.overrides);
+
+    await tester.tap(find.text('本周回响'));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('generate-weekly')), findsOneWidget);
+
+    await tester.tap(find.text('每日'));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('generate-weekly')), findsNothing);
+    expect(find.byKey(const Key('summary-markdown')), findsOneWidget);
+  });
 }

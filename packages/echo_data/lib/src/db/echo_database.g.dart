@@ -3,8 +3,7 @@
 part of 'echo_database.dart';
 
 // ignore_for_file: type=lint
-class $RecordingsTable extends Recordings
-    with TableInfo<$RecordingsTable, RecordingRow> {
+class $RecordingsTable extends Recordings with TableInfo<$RecordingsTable, RecordingRow> {
   @override
   final GeneratedDatabase attachedDatabase;
   final String? _alias;
@@ -18,9 +17,7 @@ class $RecordingsTable extends Recordings
     type: DriftSqlType.string,
     requiredDuringInsert: true,
   );
-  static const VerificationMeta _startedAtMsMeta = const VerificationMeta(
-    'startedAtMs',
-  );
+  static const VerificationMeta _startedAtMsMeta = const VerificationMeta('startedAtMs');
   @override
   late final GeneratedColumn<int> startedAtMs = GeneratedColumn<int>(
     'started_at_ms',
@@ -29,9 +26,7 @@ class $RecordingsTable extends Recordings
     type: DriftSqlType.int,
     requiredDuringInsert: true,
   );
-  static const VerificationMeta _durationMsMeta = const VerificationMeta(
-    'durationMs',
-  );
+  static const VerificationMeta _durationMsMeta = const VerificationMeta('durationMs');
   @override
   late final GeneratedColumn<int> durationMs = GeneratedColumn<int>(
     'duration_ms',
@@ -40,9 +35,7 @@ class $RecordingsTable extends Recordings
     type: DriftSqlType.int,
     requiredDuringInsert: true,
   );
-  static const VerificationMeta _rawPathMeta = const VerificationMeta(
-    'rawPath',
-  );
+  static const VerificationMeta _rawPathMeta = const VerificationMeta('rawPath');
   @override
   late final GeneratedColumn<String> rawPath = GeneratedColumn<String>(
     'raw_path',
@@ -51,9 +44,7 @@ class $RecordingsTable extends Recordings
     type: DriftSqlType.string,
     requiredDuringInsert: true,
   );
-  static const VerificationMeta _denoisedPathMeta = const VerificationMeta(
-    'denoisedPath',
-  );
+  static const VerificationMeta _denoisedPathMeta = const VerificationMeta('denoisedPath');
   @override
   late final GeneratedColumn<String> denoisedPath = GeneratedColumn<String>(
     'denoised_path',
@@ -63,14 +54,13 @@ class $RecordingsTable extends Recordings
     requiredDuringInsert: false,
   );
   @override
-  late final GeneratedColumnWithTypeConverter<ProcessingStatus, int> status =
-      GeneratedColumn<int>(
-        'status',
-        aliasedName,
-        false,
-        type: DriftSqlType.int,
-        requiredDuringInsert: true,
-      ).withConverter<ProcessingStatus>($RecordingsTable.$converterstatus);
+  late final GeneratedColumnWithTypeConverter<ProcessingStatus, int> status = GeneratedColumn<int>(
+    'status',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+  ).withConverter<ProcessingStatus>($RecordingsTable.$converterstatus);
   static const VerificationMeta _errorMeta = const VerificationMeta('error');
   @override
   late final GeneratedColumn<String> error = GeneratedColumn<String>(
@@ -81,18 +71,15 @@ class $RecordingsTable extends Recordings
     requiredDuringInsert: false,
   );
   @override
-  late final GeneratedColumnWithTypeConverter<TriageStatus, int> triage =
-      GeneratedColumn<int>(
-        'triage',
-        aliasedName,
-        false,
-        type: DriftSqlType.int,
-        requiredDuringInsert: false,
-        defaultValue: Constant(TriageStatus.processing.index),
-      ).withConverter<TriageStatus>($RecordingsTable.$convertertriage);
-  static const VerificationMeta _triageNoteMeta = const VerificationMeta(
-    'triageNote',
-  );
+  late final GeneratedColumnWithTypeConverter<TriageStatus, int> triage = GeneratedColumn<int>(
+    'triage',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultValue: Constant(TriageStatus.processing.index),
+  ).withConverter<TriageStatus>($RecordingsTable.$convertertriage);
+  static const VerificationMeta _triageNoteMeta = const VerificationMeta('triageNote');
   @override
   late final GeneratedColumn<String> triageNote = GeneratedColumn<String>(
     'triage_note',
@@ -101,9 +88,7 @@ class $RecordingsTable extends Recordings
     type: DriftSqlType.string,
     requiredDuringInsert: false,
   );
-  static const VerificationMeta _trashedAtMsMeta = const VerificationMeta(
-    'trashedAtMs',
-  );
+  static const VerificationMeta _trashedAtMsMeta = const VerificationMeta('trashedAtMs');
   @override
   late final GeneratedColumn<int> trashedAtMs = GeneratedColumn<int>(
     'trashed_at_ms',
@@ -112,8 +97,9 @@ class $RecordingsTable extends Recordings
     type: DriftSqlType.int,
     requiredDuringInsert: false,
   );
-  static const VerificationMeta _trashRetentionDaysMeta =
-      const VerificationMeta('trashRetentionDays');
+  static const VerificationMeta _trashRetentionDaysMeta = const VerificationMeta(
+    'trashRetentionDays',
+  );
   @override
   late final GeneratedColumn<int> trashRetentionDays = GeneratedColumn<int>(
     'trash_retention_days',
@@ -166,10 +152,7 @@ class $RecordingsTable extends Recordings
     if (data.containsKey('started_at_ms')) {
       context.handle(
         _startedAtMsMeta,
-        startedAtMs.isAcceptableOrUnknown(
-          data['started_at_ms']!,
-          _startedAtMsMeta,
-        ),
+        startedAtMs.isAcceptableOrUnknown(data['started_at_ms']!, _startedAtMsMeta),
       );
     } else if (isInserting) {
       context.missing(_startedAtMsMeta);
@@ -183,27 +166,18 @@ class $RecordingsTable extends Recordings
       context.missing(_durationMsMeta);
     }
     if (data.containsKey('raw_path')) {
-      context.handle(
-        _rawPathMeta,
-        rawPath.isAcceptableOrUnknown(data['raw_path']!, _rawPathMeta),
-      );
+      context.handle(_rawPathMeta, rawPath.isAcceptableOrUnknown(data['raw_path']!, _rawPathMeta));
     } else if (isInserting) {
       context.missing(_rawPathMeta);
     }
     if (data.containsKey('denoised_path')) {
       context.handle(
         _denoisedPathMeta,
-        denoisedPath.isAcceptableOrUnknown(
-          data['denoised_path']!,
-          _denoisedPathMeta,
-        ),
+        denoisedPath.isAcceptableOrUnknown(data['denoised_path']!, _denoisedPathMeta),
       );
     }
     if (data.containsKey('error')) {
-      context.handle(
-        _errorMeta,
-        error.isAcceptableOrUnknown(data['error']!, _errorMeta),
-      );
+      context.handle(_errorMeta, error.isAcceptableOrUnknown(data['error']!, _errorMeta));
     }
     if (data.containsKey('triage_note')) {
       context.handle(
@@ -214,10 +188,7 @@ class $RecordingsTable extends Recordings
     if (data.containsKey('trashed_at_ms')) {
       context.handle(
         _trashedAtMsMeta,
-        trashedAtMs.isAcceptableOrUnknown(
-          data['trashed_at_ms']!,
-          _trashedAtMsMeta,
-        ),
+        trashedAtMs.isAcceptableOrUnknown(data['trashed_at_ms']!, _trashedAtMsMeta),
       );
     }
     if (data.containsKey('trash_retention_days')) {
@@ -230,10 +201,7 @@ class $RecordingsTable extends Recordings
       );
     }
     if (data.containsKey('title')) {
-      context.handle(
-        _titleMeta,
-        title.isAcceptableOrUnknown(data['title']!, _titleMeta),
-      );
+      context.handle(_titleMeta, title.isAcceptableOrUnknown(data['title']!, _titleMeta));
     }
     return context;
   }
@@ -244,10 +212,7 @@ class $RecordingsTable extends Recordings
   RecordingRow map(Map<String, dynamic> data, {String? tablePrefix}) {
     final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
     return RecordingRow(
-      id: attachedDatabase.typeMapping.read(
-        DriftSqlType.string,
-        data['${effectivePrefix}id'],
-      )!,
+      id: attachedDatabase.typeMapping.read(DriftSqlType.string, data['${effectivePrefix}id'])!,
       startedAtMs: attachedDatabase.typeMapping.read(
         DriftSqlType.int,
         data['${effectivePrefix}started_at_ms'],
@@ -265,20 +230,14 @@ class $RecordingsTable extends Recordings
         data['${effectivePrefix}denoised_path'],
       ),
       status: $RecordingsTable.$converterstatus.fromSql(
-        attachedDatabase.typeMapping.read(
-          DriftSqlType.int,
-          data['${effectivePrefix}status'],
-        )!,
+        attachedDatabase.typeMapping.read(DriftSqlType.int, data['${effectivePrefix}status'])!,
       ),
       error: attachedDatabase.typeMapping.read(
         DriftSqlType.string,
         data['${effectivePrefix}error'],
       ),
       triage: $RecordingsTable.$convertertriage.fromSql(
-        attachedDatabase.typeMapping.read(
-          DriftSqlType.int,
-          data['${effectivePrefix}triage'],
-        )!,
+        attachedDatabase.typeMapping.read(DriftSqlType.int, data['${effectivePrefix}triage'])!,
       ),
       triageNote: attachedDatabase.typeMapping.read(
         DriftSqlType.string,
@@ -372,17 +331,13 @@ class RecordingRow extends DataClass implements Insertable<RecordingRow> {
       map['denoised_path'] = Variable<String>(denoisedPath);
     }
     {
-      map['status'] = Variable<int>(
-        $RecordingsTable.$converterstatus.toSql(status),
-      );
+      map['status'] = Variable<int>($RecordingsTable.$converterstatus.toSql(status));
     }
     if (!nullToAbsent || error != null) {
       map['error'] = Variable<String>(error);
     }
     {
-      map['triage'] = Variable<int>(
-        $RecordingsTable.$convertertriage.toSql(triage),
-      );
+      map['triage'] = Variable<int>($RecordingsTable.$convertertriage.toSql(triage));
     }
     if (!nullToAbsent || triageNote != null) {
       map['triage_note'] = Variable<String>(triageNote);
@@ -409,29 +364,18 @@ class RecordingRow extends DataClass implements Insertable<RecordingRow> {
           ? const Value.absent()
           : Value(denoisedPath),
       status: Value(status),
-      error: error == null && nullToAbsent
-          ? const Value.absent()
-          : Value(error),
+      error: error == null && nullToAbsent ? const Value.absent() : Value(error),
       triage: Value(triage),
-      triageNote: triageNote == null && nullToAbsent
-          ? const Value.absent()
-          : Value(triageNote),
-      trashedAtMs: trashedAtMs == null && nullToAbsent
-          ? const Value.absent()
-          : Value(trashedAtMs),
+      triageNote: triageNote == null && nullToAbsent ? const Value.absent() : Value(triageNote),
+      trashedAtMs: trashedAtMs == null && nullToAbsent ? const Value.absent() : Value(trashedAtMs),
       trashRetentionDays: trashRetentionDays == null && nullToAbsent
           ? const Value.absent()
           : Value(trashRetentionDays),
-      title: title == null && nullToAbsent
-          ? const Value.absent()
-          : Value(title),
+      title: title == null && nullToAbsent ? const Value.absent() : Value(title),
     );
   }
 
-  factory RecordingRow.fromJson(
-    Map<String, dynamic> json, {
-    ValueSerializer? serializer,
-  }) {
+  factory RecordingRow.fromJson(Map<String, dynamic> json, {ValueSerializer? serializer}) {
     serializer ??= driftRuntimeOptions.defaultSerializer;
     return RecordingRow(
       id: serializer.fromJson<String>(json['id']),
@@ -439,13 +383,9 @@ class RecordingRow extends DataClass implements Insertable<RecordingRow> {
       durationMs: serializer.fromJson<int>(json['durationMs']),
       rawPath: serializer.fromJson<String>(json['rawPath']),
       denoisedPath: serializer.fromJson<String?>(json['denoisedPath']),
-      status: $RecordingsTable.$converterstatus.fromJson(
-        serializer.fromJson<int>(json['status']),
-      ),
+      status: $RecordingsTable.$converterstatus.fromJson(serializer.fromJson<int>(json['status'])),
       error: serializer.fromJson<String?>(json['error']),
-      triage: $RecordingsTable.$convertertriage.fromJson(
-        serializer.fromJson<int>(json['triage']),
-      ),
+      triage: $RecordingsTable.$convertertriage.fromJson(serializer.fromJson<int>(json['triage'])),
       triageNote: serializer.fromJson<String?>(json['triageNote']),
       trashedAtMs: serializer.fromJson<int?>(json['trashedAtMs']),
       trashRetentionDays: serializer.fromJson<int?>(json['trashRetentionDays']),
@@ -461,13 +401,9 @@ class RecordingRow extends DataClass implements Insertable<RecordingRow> {
       'durationMs': serializer.toJson<int>(durationMs),
       'rawPath': serializer.toJson<String>(rawPath),
       'denoisedPath': serializer.toJson<String?>(denoisedPath),
-      'status': serializer.toJson<int>(
-        $RecordingsTable.$converterstatus.toJson(status),
-      ),
+      'status': serializer.toJson<int>($RecordingsTable.$converterstatus.toJson(status)),
       'error': serializer.toJson<String?>(error),
-      'triage': serializer.toJson<int>(
-        $RecordingsTable.$convertertriage.toJson(triage),
-      ),
+      'triage': serializer.toJson<int>($RecordingsTable.$convertertriage.toJson(triage)),
       'triageNote': serializer.toJson<String?>(triageNote),
       'trashedAtMs': serializer.toJson<int?>(trashedAtMs),
       'trashRetentionDays': serializer.toJson<int?>(trashRetentionDays),
@@ -507,25 +443,15 @@ class RecordingRow extends DataClass implements Insertable<RecordingRow> {
   RecordingRow copyWithCompanion(RecordingsCompanion data) {
     return RecordingRow(
       id: data.id.present ? data.id.value : this.id,
-      startedAtMs: data.startedAtMs.present
-          ? data.startedAtMs.value
-          : this.startedAtMs,
-      durationMs: data.durationMs.present
-          ? data.durationMs.value
-          : this.durationMs,
+      startedAtMs: data.startedAtMs.present ? data.startedAtMs.value : this.startedAtMs,
+      durationMs: data.durationMs.present ? data.durationMs.value : this.durationMs,
       rawPath: data.rawPath.present ? data.rawPath.value : this.rawPath,
-      denoisedPath: data.denoisedPath.present
-          ? data.denoisedPath.value
-          : this.denoisedPath,
+      denoisedPath: data.denoisedPath.present ? data.denoisedPath.value : this.denoisedPath,
       status: data.status.present ? data.status.value : this.status,
       error: data.error.present ? data.error.value : this.error,
       triage: data.triage.present ? data.triage.value : this.triage,
-      triageNote: data.triageNote.present
-          ? data.triageNote.value
-          : this.triageNote,
-      trashedAtMs: data.trashedAtMs.present
-          ? data.trashedAtMs.value
-          : this.trashedAtMs,
+      triageNote: data.triageNote.present ? data.triageNote.value : this.triageNote,
+      trashedAtMs: data.trashedAtMs.present ? data.trashedAtMs.value : this.trashedAtMs,
       trashRetentionDays: data.trashRetentionDays.present
           ? data.trashRetentionDays.value
           : this.trashRetentionDays,
@@ -659,8 +585,7 @@ class RecordingsCompanion extends UpdateCompanion<RecordingRow> {
       if (triage != null) 'triage': triage,
       if (triageNote != null) 'triage_note': triageNote,
       if (trashedAtMs != null) 'trashed_at_ms': trashedAtMs,
-      if (trashRetentionDays != null)
-        'trash_retention_days': trashRetentionDays,
+      if (trashRetentionDays != null) 'trash_retention_days': trashRetentionDays,
       if (title != null) 'title': title,
       if (rowid != null) 'rowid': rowid,
     });
@@ -717,17 +642,13 @@ class RecordingsCompanion extends UpdateCompanion<RecordingRow> {
       map['denoised_path'] = Variable<String>(denoisedPath.value);
     }
     if (status.present) {
-      map['status'] = Variable<int>(
-        $RecordingsTable.$converterstatus.toSql(status.value),
-      );
+      map['status'] = Variable<int>($RecordingsTable.$converterstatus.toSql(status.value));
     }
     if (error.present) {
       map['error'] = Variable<String>(error.value);
     }
     if (triage.present) {
-      map['triage'] = Variable<int>(
-        $RecordingsTable.$convertertriage.toSql(triage.value),
-      );
+      map['triage'] = Variable<int>($RecordingsTable.$convertertriage.toSql(triage.value));
     }
     if (triageNote.present) {
       map['triage_note'] = Variable<String>(triageNote.value);
@@ -768,15 +689,12 @@ class RecordingsCompanion extends UpdateCompanion<RecordingRow> {
   }
 }
 
-class $UtterancesTable extends Utterances
-    with TableInfo<$UtterancesTable, UtteranceRow> {
+class $UtterancesTable extends Utterances with TableInfo<$UtterancesTable, UtteranceRow> {
   @override
   final GeneratedDatabase attachedDatabase;
   final String? _alias;
   $UtterancesTable(this.attachedDatabase, [this._alias]);
-  static const VerificationMeta _recordingIdMeta = const VerificationMeta(
-    'recordingId',
-  );
+  static const VerificationMeta _recordingIdMeta = const VerificationMeta('recordingId');
   @override
   late final GeneratedColumn<String> recordingId = GeneratedColumn<String>(
     'recording_id',
@@ -797,9 +715,7 @@ class $UtterancesTable extends Utterances
     type: DriftSqlType.int,
     requiredDuringInsert: true,
   );
-  static const VerificationMeta _startMsMeta = const VerificationMeta(
-    'startMs',
-  );
+  static const VerificationMeta _startMsMeta = const VerificationMeta('startMs');
   @override
   late final GeneratedColumn<int> startMs = GeneratedColumn<int>(
     'start_ms',
@@ -826,9 +742,7 @@ class $UtterancesTable extends Utterances
     type: DriftSqlType.string,
     requiredDuringInsert: true,
   );
-  static const VerificationMeta _speakerMeta = const VerificationMeta(
-    'speaker',
-  );
+  static const VerificationMeta _speakerMeta = const VerificationMeta('speaker');
   @override
   late final GeneratedColumn<int> speaker = GeneratedColumn<int>(
     'speaker',
@@ -838,14 +752,7 @@ class $UtterancesTable extends Utterances
     requiredDuringInsert: false,
   );
   @override
-  List<GeneratedColumn> get $columns => [
-    recordingId,
-    idx,
-    startMs,
-    endMs,
-    body,
-    speaker,
-  ];
+  List<GeneratedColumn> get $columns => [recordingId, idx, startMs, endMs, body, speaker];
   @override
   String get aliasedName => _alias ?? actualTableName;
   @override
@@ -861,51 +768,33 @@ class $UtterancesTable extends Utterances
     if (data.containsKey('recording_id')) {
       context.handle(
         _recordingIdMeta,
-        recordingId.isAcceptableOrUnknown(
-          data['recording_id']!,
-          _recordingIdMeta,
-        ),
+        recordingId.isAcceptableOrUnknown(data['recording_id']!, _recordingIdMeta),
       );
     } else if (isInserting) {
       context.missing(_recordingIdMeta);
     }
     if (data.containsKey('idx')) {
-      context.handle(
-        _idxMeta,
-        idx.isAcceptableOrUnknown(data['idx']!, _idxMeta),
-      );
+      context.handle(_idxMeta, idx.isAcceptableOrUnknown(data['idx']!, _idxMeta));
     } else if (isInserting) {
       context.missing(_idxMeta);
     }
     if (data.containsKey('start_ms')) {
-      context.handle(
-        _startMsMeta,
-        startMs.isAcceptableOrUnknown(data['start_ms']!, _startMsMeta),
-      );
+      context.handle(_startMsMeta, startMs.isAcceptableOrUnknown(data['start_ms']!, _startMsMeta));
     } else if (isInserting) {
       context.missing(_startMsMeta);
     }
     if (data.containsKey('end_ms')) {
-      context.handle(
-        _endMsMeta,
-        endMs.isAcceptableOrUnknown(data['end_ms']!, _endMsMeta),
-      );
+      context.handle(_endMsMeta, endMs.isAcceptableOrUnknown(data['end_ms']!, _endMsMeta));
     } else if (isInserting) {
       context.missing(_endMsMeta);
     }
     if (data.containsKey('body')) {
-      context.handle(
-        _bodyMeta,
-        body.isAcceptableOrUnknown(data['body']!, _bodyMeta),
-      );
+      context.handle(_bodyMeta, body.isAcceptableOrUnknown(data['body']!, _bodyMeta));
     } else if (isInserting) {
       context.missing(_bodyMeta);
     }
     if (data.containsKey('speaker')) {
-      context.handle(
-        _speakerMeta,
-        speaker.isAcceptableOrUnknown(data['speaker']!, _speakerMeta),
-      );
+      context.handle(_speakerMeta, speaker.isAcceptableOrUnknown(data['speaker']!, _speakerMeta));
     }
     return context;
   }
@@ -920,22 +809,13 @@ class $UtterancesTable extends Utterances
         DriftSqlType.string,
         data['${effectivePrefix}recording_id'],
       )!,
-      idx: attachedDatabase.typeMapping.read(
-        DriftSqlType.int,
-        data['${effectivePrefix}idx'],
-      )!,
+      idx: attachedDatabase.typeMapping.read(DriftSqlType.int, data['${effectivePrefix}idx'])!,
       startMs: attachedDatabase.typeMapping.read(
         DriftSqlType.int,
         data['${effectivePrefix}start_ms'],
       )!,
-      endMs: attachedDatabase.typeMapping.read(
-        DriftSqlType.int,
-        data['${effectivePrefix}end_ms'],
-      )!,
-      body: attachedDatabase.typeMapping.read(
-        DriftSqlType.string,
-        data['${effectivePrefix}body'],
-      )!,
+      endMs: attachedDatabase.typeMapping.read(DriftSqlType.int, data['${effectivePrefix}end_ms'])!,
+      body: attachedDatabase.typeMapping.read(DriftSqlType.string, data['${effectivePrefix}body'])!,
       speaker: attachedDatabase.typeMapping.read(
         DriftSqlType.int,
         data['${effectivePrefix}speaker'],
@@ -995,16 +875,11 @@ class UtteranceRow extends DataClass implements Insertable<UtteranceRow> {
       startMs: Value(startMs),
       endMs: Value(endMs),
       body: Value(body),
-      speaker: speaker == null && nullToAbsent
-          ? const Value.absent()
-          : Value(speaker),
+      speaker: speaker == null && nullToAbsent ? const Value.absent() : Value(speaker),
     );
   }
 
-  factory UtteranceRow.fromJson(
-    Map<String, dynamic> json, {
-    ValueSerializer? serializer,
-  }) {
+  factory UtteranceRow.fromJson(Map<String, dynamic> json, {ValueSerializer? serializer}) {
     serializer ??= driftRuntimeOptions.defaultSerializer;
     return UtteranceRow(
       recordingId: serializer.fromJson<String>(json['recordingId']),
@@ -1045,9 +920,7 @@ class UtteranceRow extends DataClass implements Insertable<UtteranceRow> {
   );
   UtteranceRow copyWithCompanion(UtterancesCompanion data) {
     return UtteranceRow(
-      recordingId: data.recordingId.present
-          ? data.recordingId.value
-          : this.recordingId,
+      recordingId: data.recordingId.present ? data.recordingId.value : this.recordingId,
       idx: data.idx.present ? data.idx.value : this.idx,
       startMs: data.startMs.present ? data.startMs.value : this.startMs,
       endMs: data.endMs.present ? data.endMs.value : this.endMs,
@@ -1070,8 +943,7 @@ class UtteranceRow extends DataClass implements Insertable<UtteranceRow> {
   }
 
   @override
-  int get hashCode =>
-      Object.hash(recordingId, idx, startMs, endMs, body, speaker);
+  int get hashCode => Object.hash(recordingId, idx, startMs, endMs, body, speaker);
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
@@ -1196,8 +1068,7 @@ class UtterancesCompanion extends UpdateCompanion<UtteranceRow> {
   }
 }
 
-class $SummariesTable extends Summaries
-    with TableInfo<$SummariesTable, SummaryRow> {
+class $SummariesTable extends Summaries with TableInfo<$SummariesTable, SummaryRow> {
   @override
   final GeneratedDatabase attachedDatabase;
   final String? _alias;
@@ -1211,9 +1082,7 @@ class $SummariesTable extends Summaries
     type: DriftSqlType.string,
     requiredDuringInsert: true,
   );
-  static const VerificationMeta _markdownMeta = const VerificationMeta(
-    'markdown',
-  );
+  static const VerificationMeta _markdownMeta = const VerificationMeta('markdown');
   @override
   late final GeneratedColumn<String> markdown = GeneratedColumn<String>(
     'markdown',
@@ -1222,9 +1091,7 @@ class $SummariesTable extends Summaries
     type: DriftSqlType.string,
     requiredDuringInsert: true,
   );
-  static const VerificationMeta _generatedAtMsMeta = const VerificationMeta(
-    'generatedAtMs',
-  );
+  static const VerificationMeta _generatedAtMsMeta = const VerificationMeta('generatedAtMs');
   @override
   late final GeneratedColumn<int> generatedAtMs = GeneratedColumn<int>(
     'generated_at_ms',
@@ -1242,9 +1109,7 @@ class $SummariesTable extends Summaries
     type: DriftSqlType.string,
     requiredDuringInsert: true,
   );
-  static const VerificationMeta _localPathMeta = const VerificationMeta(
-    'localPath',
-  );
+  static const VerificationMeta _localPathMeta = const VerificationMeta('localPath');
   @override
   late final GeneratedColumn<String> localPath = GeneratedColumn<String>(
     'local_path',
@@ -1253,9 +1118,7 @@ class $SummariesTable extends Summaries
     type: DriftSqlType.string,
     requiredDuringInsert: false,
   );
-  static const VerificationMeta _feishuDocUrlMeta = const VerificationMeta(
-    'feishuDocUrl',
-  );
+  static const VerificationMeta _feishuDocUrlMeta = const VerificationMeta('feishuDocUrl');
   @override
   late final GeneratedColumn<String> feishuDocUrl = GeneratedColumn<String>(
     'feishu_doc_url',
@@ -1286,10 +1149,7 @@ class $SummariesTable extends Summaries
     final context = VerificationContext();
     final data = instance.toColumns(true);
     if (data.containsKey('day')) {
-      context.handle(
-        _dayMeta,
-        day.isAcceptableOrUnknown(data['day']!, _dayMeta),
-      );
+      context.handle(_dayMeta, day.isAcceptableOrUnknown(data['day']!, _dayMeta));
     } else if (isInserting) {
       context.missing(_dayMeta);
     }
@@ -1304,19 +1164,13 @@ class $SummariesTable extends Summaries
     if (data.containsKey('generated_at_ms')) {
       context.handle(
         _generatedAtMsMeta,
-        generatedAtMs.isAcceptableOrUnknown(
-          data['generated_at_ms']!,
-          _generatedAtMsMeta,
-        ),
+        generatedAtMs.isAcceptableOrUnknown(data['generated_at_ms']!, _generatedAtMsMeta),
       );
     } else if (isInserting) {
       context.missing(_generatedAtMsMeta);
     }
     if (data.containsKey('model')) {
-      context.handle(
-        _modelMeta,
-        model.isAcceptableOrUnknown(data['model']!, _modelMeta),
-      );
+      context.handle(_modelMeta, model.isAcceptableOrUnknown(data['model']!, _modelMeta));
     } else if (isInserting) {
       context.missing(_modelMeta);
     }
@@ -1329,10 +1183,7 @@ class $SummariesTable extends Summaries
     if (data.containsKey('feishu_doc_url')) {
       context.handle(
         _feishuDocUrlMeta,
-        feishuDocUrl.isAcceptableOrUnknown(
-          data['feishu_doc_url']!,
-          _feishuDocUrlMeta,
-        ),
+        feishuDocUrl.isAcceptableOrUnknown(data['feishu_doc_url']!, _feishuDocUrlMeta),
       );
     }
     return context;
@@ -1344,10 +1195,7 @@ class $SummariesTable extends Summaries
   SummaryRow map(Map<String, dynamic> data, {String? tablePrefix}) {
     final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
     return SummaryRow(
-      day: attachedDatabase.typeMapping.read(
-        DriftSqlType.string,
-        data['${effectivePrefix}day'],
-      )!,
+      day: attachedDatabase.typeMapping.read(DriftSqlType.string, data['${effectivePrefix}day'])!,
       markdown: attachedDatabase.typeMapping.read(
         DriftSqlType.string,
         data['${effectivePrefix}markdown'],
@@ -1423,19 +1271,14 @@ class SummaryRow extends DataClass implements Insertable<SummaryRow> {
       markdown: Value(markdown),
       generatedAtMs: Value(generatedAtMs),
       model: Value(model),
-      localPath: localPath == null && nullToAbsent
-          ? const Value.absent()
-          : Value(localPath),
+      localPath: localPath == null && nullToAbsent ? const Value.absent() : Value(localPath),
       feishuDocUrl: feishuDocUrl == null && nullToAbsent
           ? const Value.absent()
           : Value(feishuDocUrl),
     );
   }
 
-  factory SummaryRow.fromJson(
-    Map<String, dynamic> json, {
-    ValueSerializer? serializer,
-  }) {
+  factory SummaryRow.fromJson(Map<String, dynamic> json, {ValueSerializer? serializer}) {
     serializer ??= driftRuntimeOptions.defaultSerializer;
     return SummaryRow(
       day: serializer.fromJson<String>(json['day']),
@@ -1478,14 +1321,10 @@ class SummaryRow extends DataClass implements Insertable<SummaryRow> {
     return SummaryRow(
       day: data.day.present ? data.day.value : this.day,
       markdown: data.markdown.present ? data.markdown.value : this.markdown,
-      generatedAtMs: data.generatedAtMs.present
-          ? data.generatedAtMs.value
-          : this.generatedAtMs,
+      generatedAtMs: data.generatedAtMs.present ? data.generatedAtMs.value : this.generatedAtMs,
       model: data.model.present ? data.model.value : this.model,
       localPath: data.localPath.present ? data.localPath.value : this.localPath,
-      feishuDocUrl: data.feishuDocUrl.present
-          ? data.feishuDocUrl.value
-          : this.feishuDocUrl,
+      feishuDocUrl: data.feishuDocUrl.present ? data.feishuDocUrl.value : this.feishuDocUrl,
     );
   }
 
@@ -1503,8 +1342,7 @@ class SummaryRow extends DataClass implements Insertable<SummaryRow> {
   }
 
   @override
-  int get hashCode =>
-      Object.hash(day, markdown, generatedAtMs, model, localPath, feishuDocUrl);
+  int get hashCode => Object.hash(day, markdown, generatedAtMs, model, localPath, feishuDocUrl);
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
@@ -1628,8 +1466,413 @@ class SummariesCompanion extends UpdateCompanion<SummaryRow> {
   }
 }
 
-class $SettingsTable extends Settings
-    with TableInfo<$SettingsTable, SettingsRow> {
+class $WeeklySummariesTable extends WeeklySummaries
+    with TableInfo<$WeeklySummariesTable, WeeklySummaryRow> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $WeeklySummariesTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _weekStartMeta = const VerificationMeta('weekStart');
+  @override
+  late final GeneratedColumn<String> weekStart = GeneratedColumn<String>(
+    'week_start',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _markdownMeta = const VerificationMeta('markdown');
+  @override
+  late final GeneratedColumn<String> markdown = GeneratedColumn<String>(
+    'markdown',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _generatedAtMsMeta = const VerificationMeta('generatedAtMs');
+  @override
+  late final GeneratedColumn<int> generatedAtMs = GeneratedColumn<int>(
+    'generated_at_ms',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _modelMeta = const VerificationMeta('model');
+  @override
+  late final GeneratedColumn<String> model = GeneratedColumn<String>(
+    'model',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _localPathMeta = const VerificationMeta('localPath');
+  @override
+  late final GeneratedColumn<String> localPath = GeneratedColumn<String>(
+    'local_path',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _feishuDocUrlMeta = const VerificationMeta('feishuDocUrl');
+  @override
+  late final GeneratedColumn<String> feishuDocUrl = GeneratedColumn<String>(
+    'feishu_doc_url',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    weekStart,
+    markdown,
+    generatedAtMs,
+    model,
+    localPath,
+    feishuDocUrl,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'weekly_summaries';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<WeeklySummaryRow> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('week_start')) {
+      context.handle(
+        _weekStartMeta,
+        weekStart.isAcceptableOrUnknown(data['week_start']!, _weekStartMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_weekStartMeta);
+    }
+    if (data.containsKey('markdown')) {
+      context.handle(
+        _markdownMeta,
+        markdown.isAcceptableOrUnknown(data['markdown']!, _markdownMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_markdownMeta);
+    }
+    if (data.containsKey('generated_at_ms')) {
+      context.handle(
+        _generatedAtMsMeta,
+        generatedAtMs.isAcceptableOrUnknown(data['generated_at_ms']!, _generatedAtMsMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_generatedAtMsMeta);
+    }
+    if (data.containsKey('model')) {
+      context.handle(_modelMeta, model.isAcceptableOrUnknown(data['model']!, _modelMeta));
+    } else if (isInserting) {
+      context.missing(_modelMeta);
+    }
+    if (data.containsKey('local_path')) {
+      context.handle(
+        _localPathMeta,
+        localPath.isAcceptableOrUnknown(data['local_path']!, _localPathMeta),
+      );
+    }
+    if (data.containsKey('feishu_doc_url')) {
+      context.handle(
+        _feishuDocUrlMeta,
+        feishuDocUrl.isAcceptableOrUnknown(data['feishu_doc_url']!, _feishuDocUrlMeta),
+      );
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {weekStart};
+  @override
+  WeeklySummaryRow map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return WeeklySummaryRow(
+      weekStart: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}week_start'],
+      )!,
+      markdown: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}markdown'],
+      )!,
+      generatedAtMs: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}generated_at_ms'],
+      )!,
+      model: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}model'],
+      )!,
+      localPath: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}local_path'],
+      ),
+      feishuDocUrl: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}feishu_doc_url'],
+      ),
+    );
+  }
+
+  @override
+  $WeeklySummariesTable createAlias(String alias) {
+    return $WeeklySummariesTable(attachedDatabase, alias);
+  }
+}
+
+class WeeklySummaryRow extends DataClass implements Insertable<WeeklySummaryRow> {
+  /// 该周周一（本地时区），格式 `YYYY-MM-DD`。
+  final String weekStart;
+  final String markdown;
+
+  /// 生成时间，Unix 毫秒。
+  final int generatedAtMs;
+
+  /// 生成所用的模型名；未调用模型（本周无任何日总结）时为空串。
+  final String model;
+
+  /// 本地 markdown 文件路径（`summaries/weekly-YYYY-MM-DD.md`）。
+  final String? localPath;
+
+  /// 推送到飞书后得到的云文档链接。
+  final String? feishuDocUrl;
+  const WeeklySummaryRow({
+    required this.weekStart,
+    required this.markdown,
+    required this.generatedAtMs,
+    required this.model,
+    this.localPath,
+    this.feishuDocUrl,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['week_start'] = Variable<String>(weekStart);
+    map['markdown'] = Variable<String>(markdown);
+    map['generated_at_ms'] = Variable<int>(generatedAtMs);
+    map['model'] = Variable<String>(model);
+    if (!nullToAbsent || localPath != null) {
+      map['local_path'] = Variable<String>(localPath);
+    }
+    if (!nullToAbsent || feishuDocUrl != null) {
+      map['feishu_doc_url'] = Variable<String>(feishuDocUrl);
+    }
+    return map;
+  }
+
+  WeeklySummariesCompanion toCompanion(bool nullToAbsent) {
+    return WeeklySummariesCompanion(
+      weekStart: Value(weekStart),
+      markdown: Value(markdown),
+      generatedAtMs: Value(generatedAtMs),
+      model: Value(model),
+      localPath: localPath == null && nullToAbsent ? const Value.absent() : Value(localPath),
+      feishuDocUrl: feishuDocUrl == null && nullToAbsent
+          ? const Value.absent()
+          : Value(feishuDocUrl),
+    );
+  }
+
+  factory WeeklySummaryRow.fromJson(Map<String, dynamic> json, {ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return WeeklySummaryRow(
+      weekStart: serializer.fromJson<String>(json['weekStart']),
+      markdown: serializer.fromJson<String>(json['markdown']),
+      generatedAtMs: serializer.fromJson<int>(json['generatedAtMs']),
+      model: serializer.fromJson<String>(json['model']),
+      localPath: serializer.fromJson<String?>(json['localPath']),
+      feishuDocUrl: serializer.fromJson<String?>(json['feishuDocUrl']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'weekStart': serializer.toJson<String>(weekStart),
+      'markdown': serializer.toJson<String>(markdown),
+      'generatedAtMs': serializer.toJson<int>(generatedAtMs),
+      'model': serializer.toJson<String>(model),
+      'localPath': serializer.toJson<String?>(localPath),
+      'feishuDocUrl': serializer.toJson<String?>(feishuDocUrl),
+    };
+  }
+
+  WeeklySummaryRow copyWith({
+    String? weekStart,
+    String? markdown,
+    int? generatedAtMs,
+    String? model,
+    Value<String?> localPath = const Value.absent(),
+    Value<String?> feishuDocUrl = const Value.absent(),
+  }) => WeeklySummaryRow(
+    weekStart: weekStart ?? this.weekStart,
+    markdown: markdown ?? this.markdown,
+    generatedAtMs: generatedAtMs ?? this.generatedAtMs,
+    model: model ?? this.model,
+    localPath: localPath.present ? localPath.value : this.localPath,
+    feishuDocUrl: feishuDocUrl.present ? feishuDocUrl.value : this.feishuDocUrl,
+  );
+  WeeklySummaryRow copyWithCompanion(WeeklySummariesCompanion data) {
+    return WeeklySummaryRow(
+      weekStart: data.weekStart.present ? data.weekStart.value : this.weekStart,
+      markdown: data.markdown.present ? data.markdown.value : this.markdown,
+      generatedAtMs: data.generatedAtMs.present ? data.generatedAtMs.value : this.generatedAtMs,
+      model: data.model.present ? data.model.value : this.model,
+      localPath: data.localPath.present ? data.localPath.value : this.localPath,
+      feishuDocUrl: data.feishuDocUrl.present ? data.feishuDocUrl.value : this.feishuDocUrl,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('WeeklySummaryRow(')
+          ..write('weekStart: $weekStart, ')
+          ..write('markdown: $markdown, ')
+          ..write('generatedAtMs: $generatedAtMs, ')
+          ..write('model: $model, ')
+          ..write('localPath: $localPath, ')
+          ..write('feishuDocUrl: $feishuDocUrl')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode =>
+      Object.hash(weekStart, markdown, generatedAtMs, model, localPath, feishuDocUrl);
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is WeeklySummaryRow &&
+          other.weekStart == this.weekStart &&
+          other.markdown == this.markdown &&
+          other.generatedAtMs == this.generatedAtMs &&
+          other.model == this.model &&
+          other.localPath == this.localPath &&
+          other.feishuDocUrl == this.feishuDocUrl);
+}
+
+class WeeklySummariesCompanion extends UpdateCompanion<WeeklySummaryRow> {
+  final Value<String> weekStart;
+  final Value<String> markdown;
+  final Value<int> generatedAtMs;
+  final Value<String> model;
+  final Value<String?> localPath;
+  final Value<String?> feishuDocUrl;
+  final Value<int> rowid;
+  const WeeklySummariesCompanion({
+    this.weekStart = const Value.absent(),
+    this.markdown = const Value.absent(),
+    this.generatedAtMs = const Value.absent(),
+    this.model = const Value.absent(),
+    this.localPath = const Value.absent(),
+    this.feishuDocUrl = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  WeeklySummariesCompanion.insert({
+    required String weekStart,
+    required String markdown,
+    required int generatedAtMs,
+    required String model,
+    this.localPath = const Value.absent(),
+    this.feishuDocUrl = const Value.absent(),
+    this.rowid = const Value.absent(),
+  }) : weekStart = Value(weekStart),
+       markdown = Value(markdown),
+       generatedAtMs = Value(generatedAtMs),
+       model = Value(model);
+  static Insertable<WeeklySummaryRow> custom({
+    Expression<String>? weekStart,
+    Expression<String>? markdown,
+    Expression<int>? generatedAtMs,
+    Expression<String>? model,
+    Expression<String>? localPath,
+    Expression<String>? feishuDocUrl,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (weekStart != null) 'week_start': weekStart,
+      if (markdown != null) 'markdown': markdown,
+      if (generatedAtMs != null) 'generated_at_ms': generatedAtMs,
+      if (model != null) 'model': model,
+      if (localPath != null) 'local_path': localPath,
+      if (feishuDocUrl != null) 'feishu_doc_url': feishuDocUrl,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  WeeklySummariesCompanion copyWith({
+    Value<String>? weekStart,
+    Value<String>? markdown,
+    Value<int>? generatedAtMs,
+    Value<String>? model,
+    Value<String?>? localPath,
+    Value<String?>? feishuDocUrl,
+    Value<int>? rowid,
+  }) {
+    return WeeklySummariesCompanion(
+      weekStart: weekStart ?? this.weekStart,
+      markdown: markdown ?? this.markdown,
+      generatedAtMs: generatedAtMs ?? this.generatedAtMs,
+      model: model ?? this.model,
+      localPath: localPath ?? this.localPath,
+      feishuDocUrl: feishuDocUrl ?? this.feishuDocUrl,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (weekStart.present) {
+      map['week_start'] = Variable<String>(weekStart.value);
+    }
+    if (markdown.present) {
+      map['markdown'] = Variable<String>(markdown.value);
+    }
+    if (generatedAtMs.present) {
+      map['generated_at_ms'] = Variable<int>(generatedAtMs.value);
+    }
+    if (model.present) {
+      map['model'] = Variable<String>(model.value);
+    }
+    if (localPath.present) {
+      map['local_path'] = Variable<String>(localPath.value);
+    }
+    if (feishuDocUrl.present) {
+      map['feishu_doc_url'] = Variable<String>(feishuDocUrl.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('WeeklySummariesCompanion(')
+          ..write('weekStart: $weekStart, ')
+          ..write('markdown: $markdown, ')
+          ..write('generatedAtMs: $generatedAtMs, ')
+          ..write('model: $model, ')
+          ..write('localPath: $localPath, ')
+          ..write('feishuDocUrl: $feishuDocUrl, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
+class $SettingsTable extends Settings with TableInfo<$SettingsTable, SettingsRow> {
   @override
   final GeneratedDatabase attachedDatabase;
   final String? _alias;
@@ -1643,9 +1886,7 @@ class $SettingsTable extends Settings
     type: DriftSqlType.int,
     requiredDuringInsert: false,
   );
-  static const VerificationMeta _payloadMeta = const VerificationMeta(
-    'payload',
-  );
+  static const VerificationMeta _payloadMeta = const VerificationMeta('payload');
   @override
   late final GeneratedColumn<String> payload = GeneratedColumn<String>(
     'payload',
@@ -1672,10 +1913,7 @@ class $SettingsTable extends Settings
       context.handle(_idMeta, id.isAcceptableOrUnknown(data['id']!, _idMeta));
     }
     if (data.containsKey('payload')) {
-      context.handle(
-        _payloadMeta,
-        payload.isAcceptableOrUnknown(data['payload']!, _payloadMeta),
-      );
+      context.handle(_payloadMeta, payload.isAcceptableOrUnknown(data['payload']!, _payloadMeta));
     } else if (isInserting) {
       context.missing(_payloadMeta);
     }
@@ -1688,10 +1926,7 @@ class $SettingsTable extends Settings
   SettingsRow map(Map<String, dynamic> data, {String? tablePrefix}) {
     final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
     return SettingsRow(
-      id: attachedDatabase.typeMapping.read(
-        DriftSqlType.int,
-        data['${effectivePrefix}id'],
-      )!,
+      id: attachedDatabase.typeMapping.read(DriftSqlType.int, data['${effectivePrefix}id'])!,
       payload: attachedDatabase.typeMapping.read(
         DriftSqlType.string,
         data['${effectivePrefix}payload'],
@@ -1724,10 +1959,7 @@ class SettingsRow extends DataClass implements Insertable<SettingsRow> {
     return SettingsCompanion(id: Value(id), payload: Value(payload));
   }
 
-  factory SettingsRow.fromJson(
-    Map<String, dynamic> json, {
-    ValueSerializer? serializer,
-  }) {
+  factory SettingsRow.fromJson(Map<String, dynamic> json, {ValueSerializer? serializer}) {
     serializer ??= driftRuntimeOptions.defaultSerializer;
     return SettingsRow(
       id: serializer.fromJson<int>(json['id']),
@@ -1766,37 +1998,21 @@ class SettingsRow extends DataClass implements Insertable<SettingsRow> {
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
-      (other is SettingsRow &&
-          other.id == this.id &&
-          other.payload == this.payload);
+      (other is SettingsRow && other.id == this.id && other.payload == this.payload);
 }
 
 class SettingsCompanion extends UpdateCompanion<SettingsRow> {
   final Value<int> id;
   final Value<String> payload;
-  const SettingsCompanion({
-    this.id = const Value.absent(),
-    this.payload = const Value.absent(),
-  });
-  SettingsCompanion.insert({
-    this.id = const Value.absent(),
-    required String payload,
-  }) : payload = Value(payload);
-  static Insertable<SettingsRow> custom({
-    Expression<int>? id,
-    Expression<String>? payload,
-  }) {
-    return RawValuesInsertable({
-      if (id != null) 'id': id,
-      if (payload != null) 'payload': payload,
-    });
+  const SettingsCompanion({this.id = const Value.absent(), this.payload = const Value.absent()});
+  SettingsCompanion.insert({this.id = const Value.absent(), required String payload})
+    : payload = Value(payload);
+  static Insertable<SettingsRow> custom({Expression<int>? id, Expression<String>? payload}) {
+    return RawValuesInsertable({if (id != null) 'id': id, if (payload != null) 'payload': payload});
   }
 
   SettingsCompanion copyWith({Value<int>? id, Value<String>? payload}) {
-    return SettingsCompanion(
-      id: id ?? this.id,
-      payload: payload ?? this.payload,
-    );
+    return SettingsCompanion(id: id ?? this.id, payload: payload ?? this.payload);
   }
 
   @override
@@ -1860,18 +2076,12 @@ class $AppConfigEntriesTable extends AppConfigEntries
     final context = VerificationContext();
     final data = instance.toColumns(true);
     if (data.containsKey('key')) {
-      context.handle(
-        _keyMeta,
-        key.isAcceptableOrUnknown(data['key']!, _keyMeta),
-      );
+      context.handle(_keyMeta, key.isAcceptableOrUnknown(data['key']!, _keyMeta));
     } else if (isInserting) {
       context.missing(_keyMeta);
     }
     if (data.containsKey('value')) {
-      context.handle(
-        _valueMeta,
-        value.isAcceptableOrUnknown(data['value']!, _valueMeta),
-      );
+      context.handle(_valueMeta, value.isAcceptableOrUnknown(data['value']!, _valueMeta));
     } else if (isInserting) {
       context.missing(_valueMeta);
     }
@@ -1884,10 +2094,7 @@ class $AppConfigEntriesTable extends AppConfigEntries
   AppConfigRow map(Map<String, dynamic> data, {String? tablePrefix}) {
     final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
     return AppConfigRow(
-      key: attachedDatabase.typeMapping.read(
-        DriftSqlType.string,
-        data['${effectivePrefix}key'],
-      )!,
+      key: attachedDatabase.typeMapping.read(DriftSqlType.string, data['${effectivePrefix}key'])!,
       value: attachedDatabase.typeMapping.read(
         DriftSqlType.string,
         data['${effectivePrefix}value'],
@@ -1917,10 +2124,7 @@ class AppConfigRow extends DataClass implements Insertable<AppConfigRow> {
     return AppConfigEntriesCompanion(key: Value(key), value: Value(value));
   }
 
-  factory AppConfigRow.fromJson(
-    Map<String, dynamic> json, {
-    ValueSerializer? serializer,
-  }) {
+  factory AppConfigRow.fromJson(Map<String, dynamic> json, {ValueSerializer? serializer}) {
     serializer ??= driftRuntimeOptions.defaultSerializer;
     return AppConfigRow(
       key: serializer.fromJson<String>(json['key']),
@@ -1959,9 +2163,7 @@ class AppConfigRow extends DataClass implements Insertable<AppConfigRow> {
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
-      (other is AppConfigRow &&
-          other.key == this.key &&
-          other.value == this.value);
+      (other is AppConfigRow && other.key == this.key && other.value == this.value);
 }
 
 class AppConfigEntriesCompanion extends UpdateCompanion<AppConfigRow> {
@@ -2035,10 +2237,9 @@ abstract class _$EchoDatabase extends GeneratedDatabase {
   late final $RecordingsTable recordings = $RecordingsTable(this);
   late final $UtterancesTable utterances = $UtterancesTable(this);
   late final $SummariesTable summaries = $SummariesTable(this);
+  late final $WeeklySummariesTable weeklySummaries = $WeeklySummariesTable(this);
   late final $SettingsTable settings = $SettingsTable(this);
-  late final $AppConfigEntriesTable appConfigEntries = $AppConfigEntriesTable(
-    this,
-  );
+  late final $AppConfigEntriesTable appConfigEntries = $AppConfigEntriesTable(this);
   late final Index idxRecordingsStartedAt = Index(
     'idx_recordings_started_at',
     'CREATE INDEX idx_recordings_started_at ON recordings (started_at_ms)',
@@ -2063,6 +2264,7 @@ abstract class _$EchoDatabase extends GeneratedDatabase {
     recordings,
     utterances,
     summaries,
+    weeklySummaries,
     settings,
     appConfigEntries,
     idxRecordingsStartedAt,
@@ -2073,10 +2275,7 @@ abstract class _$EchoDatabase extends GeneratedDatabase {
   @override
   StreamQueryUpdateRules get streamUpdateRules => const StreamQueryUpdateRules([
     WritePropagation(
-      on: TableUpdateQuery.onTableName(
-        'recordings',
-        limitUpdateKind: UpdateKind.delete,
-      ),
+      on: TableUpdateQuery.onTableName('recordings', limitUpdateKind: UpdateKind.delete),
       result: [TableUpdate('utterances', kind: UpdateKind.delete)],
     ),
   ]);
@@ -2117,8 +2316,9 @@ final class $$RecordingsTableReferences
     extends BaseReferences<_$EchoDatabase, $RecordingsTable, RecordingRow> {
   $$RecordingsTableReferences(super.$_db, super.$_table, super.$_typedResult);
 
-  static MultiTypedResultKey<$UtterancesTable, List<UtteranceRow>>
-  _utterancesRefsTable(_$EchoDatabase db) => MultiTypedResultKey.fromTable(
+  static MultiTypedResultKey<$UtterancesTable, List<UtteranceRow>> _utterancesRefsTable(
+    _$EchoDatabase db,
+  ) => MultiTypedResultKey.fromTable(
     db.utterances,
     aliasName: 'recordings__id__utterances__recording_id',
   );
@@ -2130,14 +2330,11 @@ final class $$RecordingsTableReferences
     ).filter((f) => f.recordingId.id.sqlEquals($_itemColumn<String>('id')!));
 
     final cache = $_typedResult.readTableOrNull(_utterancesRefsTable($_db));
-    return ProcessedTableManager(
-      manager.$state.copyWith(prefetchedData: cache),
-    );
+    return ProcessedTableManager(manager.$state.copyWith(prefetchedData: cache));
   }
 }
 
-class $$RecordingsTableFilterComposer
-    extends Composer<_$EchoDatabase, $RecordingsTable> {
+class $$RecordingsTableFilterComposer extends Composer<_$EchoDatabase, $RecordingsTable> {
   $$RecordingsTableFilterComposer({
     required super.$db,
     required super.$table,
@@ -2145,96 +2342,69 @@ class $$RecordingsTableFilterComposer
     super.$addJoinBuilderToRootComposer,
     super.$removeJoinBuilderFromRootComposer,
   });
-  ColumnFilters<String> get id => $composableBuilder(
-    column: $table.id,
-    builder: (column) => ColumnFilters(column),
-  );
+  ColumnFilters<String> get id =>
+      $composableBuilder(column: $table.id, builder: (column) => ColumnFilters(column));
 
-  ColumnFilters<int> get startedAtMs => $composableBuilder(
-    column: $table.startedAtMs,
-    builder: (column) => ColumnFilters(column),
-  );
+  ColumnFilters<int> get startedAtMs =>
+      $composableBuilder(column: $table.startedAtMs, builder: (column) => ColumnFilters(column));
 
-  ColumnFilters<int> get durationMs => $composableBuilder(
-    column: $table.durationMs,
-    builder: (column) => ColumnFilters(column),
-  );
+  ColumnFilters<int> get durationMs =>
+      $composableBuilder(column: $table.durationMs, builder: (column) => ColumnFilters(column));
 
-  ColumnFilters<String> get rawPath => $composableBuilder(
-    column: $table.rawPath,
-    builder: (column) => ColumnFilters(column),
-  );
+  ColumnFilters<String> get rawPath =>
+      $composableBuilder(column: $table.rawPath, builder: (column) => ColumnFilters(column));
 
-  ColumnFilters<String> get denoisedPath => $composableBuilder(
-    column: $table.denoisedPath,
-    builder: (column) => ColumnFilters(column),
-  );
+  ColumnFilters<String> get denoisedPath =>
+      $composableBuilder(column: $table.denoisedPath, builder: (column) => ColumnFilters(column));
 
-  ColumnWithTypeConverterFilters<ProcessingStatus, ProcessingStatus, int>
-  get status => $composableBuilder(
-    column: $table.status,
-    builder: (column) => ColumnWithTypeConverterFilters(column),
-  );
-
-  ColumnFilters<String> get error => $composableBuilder(
-    column: $table.error,
-    builder: (column) => ColumnFilters(column),
-  );
-
-  ColumnWithTypeConverterFilters<TriageStatus, TriageStatus, int> get triage =>
+  ColumnWithTypeConverterFilters<ProcessingStatus, ProcessingStatus, int> get status =>
       $composableBuilder(
-        column: $table.triage,
+        column: $table.status,
         builder: (column) => ColumnWithTypeConverterFilters(column),
       );
 
-  ColumnFilters<String> get triageNote => $composableBuilder(
-    column: $table.triageNote,
-    builder: (column) => ColumnFilters(column),
+  ColumnFilters<String> get error =>
+      $composableBuilder(column: $table.error, builder: (column) => ColumnFilters(column));
+
+  ColumnWithTypeConverterFilters<TriageStatus, TriageStatus, int> get triage => $composableBuilder(
+    column: $table.triage,
+    builder: (column) => ColumnWithTypeConverterFilters(column),
   );
 
-  ColumnFilters<int> get trashedAtMs => $composableBuilder(
-    column: $table.trashedAtMs,
-    builder: (column) => ColumnFilters(column),
-  );
+  ColumnFilters<String> get triageNote =>
+      $composableBuilder(column: $table.triageNote, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<int> get trashedAtMs =>
+      $composableBuilder(column: $table.trashedAtMs, builder: (column) => ColumnFilters(column));
 
   ColumnFilters<int> get trashRetentionDays => $composableBuilder(
     column: $table.trashRetentionDays,
     builder: (column) => ColumnFilters(column),
   );
 
-  ColumnFilters<String> get title => $composableBuilder(
-    column: $table.title,
-    builder: (column) => ColumnFilters(column),
-  );
+  ColumnFilters<String> get title =>
+      $composableBuilder(column: $table.title, builder: (column) => ColumnFilters(column));
 
-  Expression<bool> utterancesRefs(
-    Expression<bool> Function($$UtterancesTableFilterComposer f) f,
-  ) {
+  Expression<bool> utterancesRefs(Expression<bool> Function($$UtterancesTableFilterComposer f) f) {
     final $$UtterancesTableFilterComposer composer = $composerBuilder(
       composer: this,
       getCurrentColumn: (t) => t.id,
       referencedTable: $db.utterances,
       getReferencedColumn: (t) => t.recordingId,
-      builder:
-          (
-            joinBuilder, {
-            $addJoinBuilderToRootComposer,
-            $removeJoinBuilderFromRootComposer,
-          }) => $$UtterancesTableFilterComposer(
+      builder: (joinBuilder, {$addJoinBuilderToRootComposer, $removeJoinBuilderFromRootComposer}) =>
+          $$UtterancesTableFilterComposer(
             $db: $db,
             $table: $db.utterances,
             $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
             joinBuilder: joinBuilder,
-            $removeJoinBuilderFromRootComposer:
-                $removeJoinBuilderFromRootComposer,
+            $removeJoinBuilderFromRootComposer: $removeJoinBuilderFromRootComposer,
           ),
     );
     return f(composer);
   }
 }
 
-class $$RecordingsTableOrderingComposer
-    extends Composer<_$EchoDatabase, $RecordingsTable> {
+class $$RecordingsTableOrderingComposer extends Composer<_$EchoDatabase, $RecordingsTable> {
   $$RecordingsTableOrderingComposer({
     required super.$db,
     required super.$table,
@@ -2242,69 +2412,46 @@ class $$RecordingsTableOrderingComposer
     super.$addJoinBuilderToRootComposer,
     super.$removeJoinBuilderFromRootComposer,
   });
-  ColumnOrderings<String> get id => $composableBuilder(
-    column: $table.id,
-    builder: (column) => ColumnOrderings(column),
-  );
+  ColumnOrderings<String> get id =>
+      $composableBuilder(column: $table.id, builder: (column) => ColumnOrderings(column));
 
-  ColumnOrderings<int> get startedAtMs => $composableBuilder(
-    column: $table.startedAtMs,
-    builder: (column) => ColumnOrderings(column),
-  );
+  ColumnOrderings<int> get startedAtMs =>
+      $composableBuilder(column: $table.startedAtMs, builder: (column) => ColumnOrderings(column));
 
-  ColumnOrderings<int> get durationMs => $composableBuilder(
-    column: $table.durationMs,
-    builder: (column) => ColumnOrderings(column),
-  );
+  ColumnOrderings<int> get durationMs =>
+      $composableBuilder(column: $table.durationMs, builder: (column) => ColumnOrderings(column));
 
-  ColumnOrderings<String> get rawPath => $composableBuilder(
-    column: $table.rawPath,
-    builder: (column) => ColumnOrderings(column),
-  );
+  ColumnOrderings<String> get rawPath =>
+      $composableBuilder(column: $table.rawPath, builder: (column) => ColumnOrderings(column));
 
-  ColumnOrderings<String> get denoisedPath => $composableBuilder(
-    column: $table.denoisedPath,
-    builder: (column) => ColumnOrderings(column),
-  );
+  ColumnOrderings<String> get denoisedPath =>
+      $composableBuilder(column: $table.denoisedPath, builder: (column) => ColumnOrderings(column));
 
-  ColumnOrderings<int> get status => $composableBuilder(
-    column: $table.status,
-    builder: (column) => ColumnOrderings(column),
-  );
+  ColumnOrderings<int> get status =>
+      $composableBuilder(column: $table.status, builder: (column) => ColumnOrderings(column));
 
-  ColumnOrderings<String> get error => $composableBuilder(
-    column: $table.error,
-    builder: (column) => ColumnOrderings(column),
-  );
+  ColumnOrderings<String> get error =>
+      $composableBuilder(column: $table.error, builder: (column) => ColumnOrderings(column));
 
-  ColumnOrderings<int> get triage => $composableBuilder(
-    column: $table.triage,
-    builder: (column) => ColumnOrderings(column),
-  );
+  ColumnOrderings<int> get triage =>
+      $composableBuilder(column: $table.triage, builder: (column) => ColumnOrderings(column));
 
-  ColumnOrderings<String> get triageNote => $composableBuilder(
-    column: $table.triageNote,
-    builder: (column) => ColumnOrderings(column),
-  );
+  ColumnOrderings<String> get triageNote =>
+      $composableBuilder(column: $table.triageNote, builder: (column) => ColumnOrderings(column));
 
-  ColumnOrderings<int> get trashedAtMs => $composableBuilder(
-    column: $table.trashedAtMs,
-    builder: (column) => ColumnOrderings(column),
-  );
+  ColumnOrderings<int> get trashedAtMs =>
+      $composableBuilder(column: $table.trashedAtMs, builder: (column) => ColumnOrderings(column));
 
   ColumnOrderings<int> get trashRetentionDays => $composableBuilder(
     column: $table.trashRetentionDays,
     builder: (column) => ColumnOrderings(column),
   );
 
-  ColumnOrderings<String> get title => $composableBuilder(
-    column: $table.title,
-    builder: (column) => ColumnOrderings(column),
-  );
+  ColumnOrderings<String> get title =>
+      $composableBuilder(column: $table.title, builder: (column) => ColumnOrderings(column));
 }
 
-class $$RecordingsTableAnnotationComposer
-    extends Composer<_$EchoDatabase, $RecordingsTable> {
+class $$RecordingsTableAnnotationComposer extends Composer<_$EchoDatabase, $RecordingsTable> {
   $$RecordingsTableAnnotationComposer({
     required super.$db,
     required super.$table,
@@ -2315,23 +2462,17 @@ class $$RecordingsTableAnnotationComposer
   GeneratedColumn<String> get id =>
       $composableBuilder(column: $table.id, builder: (column) => column);
 
-  GeneratedColumn<int> get startedAtMs => $composableBuilder(
-    column: $table.startedAtMs,
-    builder: (column) => column,
-  );
+  GeneratedColumn<int> get startedAtMs =>
+      $composableBuilder(column: $table.startedAtMs, builder: (column) => column);
 
-  GeneratedColumn<int> get durationMs => $composableBuilder(
-    column: $table.durationMs,
-    builder: (column) => column,
-  );
+  GeneratedColumn<int> get durationMs =>
+      $composableBuilder(column: $table.durationMs, builder: (column) => column);
 
   GeneratedColumn<String> get rawPath =>
       $composableBuilder(column: $table.rawPath, builder: (column) => column);
 
-  GeneratedColumn<String> get denoisedPath => $composableBuilder(
-    column: $table.denoisedPath,
-    builder: (column) => column,
-  );
+  GeneratedColumn<String> get denoisedPath =>
+      $composableBuilder(column: $table.denoisedPath, builder: (column) => column);
 
   GeneratedColumnWithTypeConverter<ProcessingStatus, int> get status =>
       $composableBuilder(column: $table.status, builder: (column) => column);
@@ -2342,20 +2483,14 @@ class $$RecordingsTableAnnotationComposer
   GeneratedColumnWithTypeConverter<TriageStatus, int> get triage =>
       $composableBuilder(column: $table.triage, builder: (column) => column);
 
-  GeneratedColumn<String> get triageNote => $composableBuilder(
-    column: $table.triageNote,
-    builder: (column) => column,
-  );
+  GeneratedColumn<String> get triageNote =>
+      $composableBuilder(column: $table.triageNote, builder: (column) => column);
 
-  GeneratedColumn<int> get trashedAtMs => $composableBuilder(
-    column: $table.trashedAtMs,
-    builder: (column) => column,
-  );
+  GeneratedColumn<int> get trashedAtMs =>
+      $composableBuilder(column: $table.trashedAtMs, builder: (column) => column);
 
-  GeneratedColumn<int> get trashRetentionDays => $composableBuilder(
-    column: $table.trashRetentionDays,
-    builder: (column) => column,
-  );
+  GeneratedColumn<int> get trashRetentionDays =>
+      $composableBuilder(column: $table.trashRetentionDays, builder: (column) => column);
 
   GeneratedColumn<String> get title =>
       $composableBuilder(column: $table.title, builder: (column) => column);
@@ -2368,18 +2503,13 @@ class $$RecordingsTableAnnotationComposer
       getCurrentColumn: (t) => t.id,
       referencedTable: $db.utterances,
       getReferencedColumn: (t) => t.recordingId,
-      builder:
-          (
-            joinBuilder, {
-            $addJoinBuilderToRootComposer,
-            $removeJoinBuilderFromRootComposer,
-          }) => $$UtterancesTableAnnotationComposer(
+      builder: (joinBuilder, {$addJoinBuilderToRootComposer, $removeJoinBuilderFromRootComposer}) =>
+          $$UtterancesTableAnnotationComposer(
             $db: $db,
             $table: $db.utterances,
             $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
             joinBuilder: joinBuilder,
-            $removeJoinBuilderFromRootComposer:
-                $removeJoinBuilderFromRootComposer,
+            $removeJoinBuilderFromRootComposer: $removeJoinBuilderFromRootComposer,
           ),
     );
     return f(composer);
@@ -2406,10 +2536,8 @@ class $$RecordingsTableTableManager
         TableManagerState(
           db: db,
           table: table,
-          createFilteringComposer: () =>
-              $$RecordingsTableFilterComposer($db: db, $table: table),
-          createOrderingComposer: () =>
-              $$RecordingsTableOrderingComposer($db: db, $table: table),
+          createFilteringComposer: () => $$RecordingsTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () => $$RecordingsTableOrderingComposer($db: db, $table: table),
           createComputedFieldComposer: () =>
               $$RecordingsTableAnnotationComposer($db: db, $table: table),
           updateCompanionCallback:
@@ -2488,24 +2616,13 @@ class $$RecordingsTableTableManager
               getPrefetchedDataCallback: (items) async {
                 return [
                   if (utterancesRefs)
-                    await $_getPrefetchedData<
-                      RecordingRow,
-                      $RecordingsTable,
-                      UtteranceRow
-                    >(
+                    await $_getPrefetchedData<RecordingRow, $RecordingsTable, UtteranceRow>(
                       currentTable: table,
-                      referencedTable: $$RecordingsTableReferences
-                          ._utterancesRefsTable(db),
+                      referencedTable: $$RecordingsTableReferences._utterancesRefsTable(db),
                       managerFromTypedResult: (p0) =>
-                          $$RecordingsTableReferences(
-                            db,
-                            table,
-                            p0,
-                          ).utterancesRefs,
+                          $$RecordingsTableReferences(db, table, p0).utterancesRefs,
                       referencedItemsForCurrentItem: (item, referencedItems) =>
-                          referencedItems.where(
-                            (e) => e.recordingId == item.id,
-                          ),
+                          referencedItems.where((e) => e.recordingId == item.id),
                       typedResults: items,
                     ),
                 ];
@@ -2565,14 +2682,11 @@ final class $$UtterancesTableReferences
     ).filter((f) => f.id.sqlEquals($_column));
     final item = $_typedResult.readTableOrNull(_recordingIdTable($_db));
     if (item == null) return manager;
-    return ProcessedTableManager(
-      manager.$state.copyWith(prefetchedData: [item]),
-    );
+    return ProcessedTableManager(manager.$state.copyWith(prefetchedData: [item]));
   }
 }
 
-class $$UtterancesTableFilterComposer
-    extends Composer<_$EchoDatabase, $UtterancesTable> {
+class $$UtterancesTableFilterComposer extends Composer<_$EchoDatabase, $UtterancesTable> {
   $$UtterancesTableFilterComposer({
     required super.$db,
     required super.$table,
@@ -2580,30 +2694,20 @@ class $$UtterancesTableFilterComposer
     super.$addJoinBuilderToRootComposer,
     super.$removeJoinBuilderFromRootComposer,
   });
-  ColumnFilters<int> get idx => $composableBuilder(
-    column: $table.idx,
-    builder: (column) => ColumnFilters(column),
-  );
+  ColumnFilters<int> get idx =>
+      $composableBuilder(column: $table.idx, builder: (column) => ColumnFilters(column));
 
-  ColumnFilters<int> get startMs => $composableBuilder(
-    column: $table.startMs,
-    builder: (column) => ColumnFilters(column),
-  );
+  ColumnFilters<int> get startMs =>
+      $composableBuilder(column: $table.startMs, builder: (column) => ColumnFilters(column));
 
-  ColumnFilters<int> get endMs => $composableBuilder(
-    column: $table.endMs,
-    builder: (column) => ColumnFilters(column),
-  );
+  ColumnFilters<int> get endMs =>
+      $composableBuilder(column: $table.endMs, builder: (column) => ColumnFilters(column));
 
-  ColumnFilters<String> get body => $composableBuilder(
-    column: $table.body,
-    builder: (column) => ColumnFilters(column),
-  );
+  ColumnFilters<String> get body =>
+      $composableBuilder(column: $table.body, builder: (column) => ColumnFilters(column));
 
-  ColumnFilters<int> get speaker => $composableBuilder(
-    column: $table.speaker,
-    builder: (column) => ColumnFilters(column),
-  );
+  ColumnFilters<int> get speaker =>
+      $composableBuilder(column: $table.speaker, builder: (column) => ColumnFilters(column));
 
   $$RecordingsTableFilterComposer get recordingId {
     final $$RecordingsTableFilterComposer composer = $composerBuilder(
@@ -2611,26 +2715,20 @@ class $$UtterancesTableFilterComposer
       getCurrentColumn: (t) => t.recordingId,
       referencedTable: $db.recordings,
       getReferencedColumn: (t) => t.id,
-      builder:
-          (
-            joinBuilder, {
-            $addJoinBuilderToRootComposer,
-            $removeJoinBuilderFromRootComposer,
-          }) => $$RecordingsTableFilterComposer(
+      builder: (joinBuilder, {$addJoinBuilderToRootComposer, $removeJoinBuilderFromRootComposer}) =>
+          $$RecordingsTableFilterComposer(
             $db: $db,
             $table: $db.recordings,
             $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
             joinBuilder: joinBuilder,
-            $removeJoinBuilderFromRootComposer:
-                $removeJoinBuilderFromRootComposer,
+            $removeJoinBuilderFromRootComposer: $removeJoinBuilderFromRootComposer,
           ),
     );
     return composer;
   }
 }
 
-class $$UtterancesTableOrderingComposer
-    extends Composer<_$EchoDatabase, $UtterancesTable> {
+class $$UtterancesTableOrderingComposer extends Composer<_$EchoDatabase, $UtterancesTable> {
   $$UtterancesTableOrderingComposer({
     required super.$db,
     required super.$table,
@@ -2638,30 +2736,20 @@ class $$UtterancesTableOrderingComposer
     super.$addJoinBuilderToRootComposer,
     super.$removeJoinBuilderFromRootComposer,
   });
-  ColumnOrderings<int> get idx => $composableBuilder(
-    column: $table.idx,
-    builder: (column) => ColumnOrderings(column),
-  );
+  ColumnOrderings<int> get idx =>
+      $composableBuilder(column: $table.idx, builder: (column) => ColumnOrderings(column));
 
-  ColumnOrderings<int> get startMs => $composableBuilder(
-    column: $table.startMs,
-    builder: (column) => ColumnOrderings(column),
-  );
+  ColumnOrderings<int> get startMs =>
+      $composableBuilder(column: $table.startMs, builder: (column) => ColumnOrderings(column));
 
-  ColumnOrderings<int> get endMs => $composableBuilder(
-    column: $table.endMs,
-    builder: (column) => ColumnOrderings(column),
-  );
+  ColumnOrderings<int> get endMs =>
+      $composableBuilder(column: $table.endMs, builder: (column) => ColumnOrderings(column));
 
-  ColumnOrderings<String> get body => $composableBuilder(
-    column: $table.body,
-    builder: (column) => ColumnOrderings(column),
-  );
+  ColumnOrderings<String> get body =>
+      $composableBuilder(column: $table.body, builder: (column) => ColumnOrderings(column));
 
-  ColumnOrderings<int> get speaker => $composableBuilder(
-    column: $table.speaker,
-    builder: (column) => ColumnOrderings(column),
-  );
+  ColumnOrderings<int> get speaker =>
+      $composableBuilder(column: $table.speaker, builder: (column) => ColumnOrderings(column));
 
   $$RecordingsTableOrderingComposer get recordingId {
     final $$RecordingsTableOrderingComposer composer = $composerBuilder(
@@ -2669,26 +2757,20 @@ class $$UtterancesTableOrderingComposer
       getCurrentColumn: (t) => t.recordingId,
       referencedTable: $db.recordings,
       getReferencedColumn: (t) => t.id,
-      builder:
-          (
-            joinBuilder, {
-            $addJoinBuilderToRootComposer,
-            $removeJoinBuilderFromRootComposer,
-          }) => $$RecordingsTableOrderingComposer(
+      builder: (joinBuilder, {$addJoinBuilderToRootComposer, $removeJoinBuilderFromRootComposer}) =>
+          $$RecordingsTableOrderingComposer(
             $db: $db,
             $table: $db.recordings,
             $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
             joinBuilder: joinBuilder,
-            $removeJoinBuilderFromRootComposer:
-                $removeJoinBuilderFromRootComposer,
+            $removeJoinBuilderFromRootComposer: $removeJoinBuilderFromRootComposer,
           ),
     );
     return composer;
   }
 }
 
-class $$UtterancesTableAnnotationComposer
-    extends Composer<_$EchoDatabase, $UtterancesTable> {
+class $$UtterancesTableAnnotationComposer extends Composer<_$EchoDatabase, $UtterancesTable> {
   $$UtterancesTableAnnotationComposer({
     required super.$db,
     required super.$table,
@@ -2717,18 +2799,13 @@ class $$UtterancesTableAnnotationComposer
       getCurrentColumn: (t) => t.recordingId,
       referencedTable: $db.recordings,
       getReferencedColumn: (t) => t.id,
-      builder:
-          (
-            joinBuilder, {
-            $addJoinBuilderToRootComposer,
-            $removeJoinBuilderFromRootComposer,
-          }) => $$RecordingsTableAnnotationComposer(
+      builder: (joinBuilder, {$addJoinBuilderToRootComposer, $removeJoinBuilderFromRootComposer}) =>
+          $$RecordingsTableAnnotationComposer(
             $db: $db,
             $table: $db.recordings,
             $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
             joinBuilder: joinBuilder,
-            $removeJoinBuilderFromRootComposer:
-                $removeJoinBuilderFromRootComposer,
+            $removeJoinBuilderFromRootComposer: $removeJoinBuilderFromRootComposer,
           ),
     );
     return composer;
@@ -2755,10 +2832,8 @@ class $$UtterancesTableTableManager
         TableManagerState(
           db: db,
           table: table,
-          createFilteringComposer: () =>
-              $$UtterancesTableFilterComposer($db: db, $table: table),
-          createOrderingComposer: () =>
-              $$UtterancesTableOrderingComposer($db: db, $table: table),
+          createFilteringComposer: () => $$UtterancesTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () => $$UtterancesTableOrderingComposer($db: db, $table: table),
           createComputedFieldComposer: () =>
               $$UtterancesTableAnnotationComposer($db: db, $table: table),
           updateCompanionCallback:
@@ -2829,11 +2904,8 @@ class $$UtterancesTableTableManager
                       state = state.withJoin(
                         currentTable: table,
                         currentColumn: table.recordingId,
-                        referencedTable: $$UtterancesTableReferences
-                            ._recordingIdTable(db),
-                        referencedColumn: $$UtterancesTableReferences
-                            ._recordingIdTable(db)
-                            .id,
+                        referencedTable: $$UtterancesTableReferences._recordingIdTable(db),
+                        referencedColumn: $$UtterancesTableReferences._recordingIdTable(db).id,
                       ) as T;
                     }
 
@@ -2881,8 +2953,7 @@ typedef $$SummariesTableUpdateCompanionBuilder = SummariesCompanion Function({
   Value<int> rowid,
 });
 
-class $$SummariesTableFilterComposer
-    extends Composer<_$EchoDatabase, $SummariesTable> {
+class $$SummariesTableFilterComposer extends Composer<_$EchoDatabase, $SummariesTable> {
   $$SummariesTableFilterComposer({
     required super.$db,
     required super.$table,
@@ -2890,39 +2961,26 @@ class $$SummariesTableFilterComposer
     super.$addJoinBuilderToRootComposer,
     super.$removeJoinBuilderFromRootComposer,
   });
-  ColumnFilters<String> get day => $composableBuilder(
-    column: $table.day,
-    builder: (column) => ColumnFilters(column),
-  );
+  ColumnFilters<String> get day =>
+      $composableBuilder(column: $table.day, builder: (column) => ColumnFilters(column));
 
-  ColumnFilters<String> get markdown => $composableBuilder(
-    column: $table.markdown,
-    builder: (column) => ColumnFilters(column),
-  );
+  ColumnFilters<String> get markdown =>
+      $composableBuilder(column: $table.markdown, builder: (column) => ColumnFilters(column));
 
-  ColumnFilters<int> get generatedAtMs => $composableBuilder(
-    column: $table.generatedAtMs,
-    builder: (column) => ColumnFilters(column),
-  );
+  ColumnFilters<int> get generatedAtMs =>
+      $composableBuilder(column: $table.generatedAtMs, builder: (column) => ColumnFilters(column));
 
-  ColumnFilters<String> get model => $composableBuilder(
-    column: $table.model,
-    builder: (column) => ColumnFilters(column),
-  );
+  ColumnFilters<String> get model =>
+      $composableBuilder(column: $table.model, builder: (column) => ColumnFilters(column));
 
-  ColumnFilters<String> get localPath => $composableBuilder(
-    column: $table.localPath,
-    builder: (column) => ColumnFilters(column),
-  );
+  ColumnFilters<String> get localPath =>
+      $composableBuilder(column: $table.localPath, builder: (column) => ColumnFilters(column));
 
-  ColumnFilters<String> get feishuDocUrl => $composableBuilder(
-    column: $table.feishuDocUrl,
-    builder: (column) => ColumnFilters(column),
-  );
+  ColumnFilters<String> get feishuDocUrl =>
+      $composableBuilder(column: $table.feishuDocUrl, builder: (column) => ColumnFilters(column));
 }
 
-class $$SummariesTableOrderingComposer
-    extends Composer<_$EchoDatabase, $SummariesTable> {
+class $$SummariesTableOrderingComposer extends Composer<_$EchoDatabase, $SummariesTable> {
   $$SummariesTableOrderingComposer({
     required super.$db,
     required super.$table,
@@ -2930,39 +2988,28 @@ class $$SummariesTableOrderingComposer
     super.$addJoinBuilderToRootComposer,
     super.$removeJoinBuilderFromRootComposer,
   });
-  ColumnOrderings<String> get day => $composableBuilder(
-    column: $table.day,
-    builder: (column) => ColumnOrderings(column),
-  );
+  ColumnOrderings<String> get day =>
+      $composableBuilder(column: $table.day, builder: (column) => ColumnOrderings(column));
 
-  ColumnOrderings<String> get markdown => $composableBuilder(
-    column: $table.markdown,
-    builder: (column) => ColumnOrderings(column),
-  );
+  ColumnOrderings<String> get markdown =>
+      $composableBuilder(column: $table.markdown, builder: (column) => ColumnOrderings(column));
 
   ColumnOrderings<int> get generatedAtMs => $composableBuilder(
     column: $table.generatedAtMs,
     builder: (column) => ColumnOrderings(column),
   );
 
-  ColumnOrderings<String> get model => $composableBuilder(
-    column: $table.model,
-    builder: (column) => ColumnOrderings(column),
-  );
+  ColumnOrderings<String> get model =>
+      $composableBuilder(column: $table.model, builder: (column) => ColumnOrderings(column));
 
-  ColumnOrderings<String> get localPath => $composableBuilder(
-    column: $table.localPath,
-    builder: (column) => ColumnOrderings(column),
-  );
+  ColumnOrderings<String> get localPath =>
+      $composableBuilder(column: $table.localPath, builder: (column) => ColumnOrderings(column));
 
-  ColumnOrderings<String> get feishuDocUrl => $composableBuilder(
-    column: $table.feishuDocUrl,
-    builder: (column) => ColumnOrderings(column),
-  );
+  ColumnOrderings<String> get feishuDocUrl =>
+      $composableBuilder(column: $table.feishuDocUrl, builder: (column) => ColumnOrderings(column));
 }
 
-class $$SummariesTableAnnotationComposer
-    extends Composer<_$EchoDatabase, $SummariesTable> {
+class $$SummariesTableAnnotationComposer extends Composer<_$EchoDatabase, $SummariesTable> {
   $$SummariesTableAnnotationComposer({
     required super.$db,
     required super.$table,
@@ -2976,10 +3023,8 @@ class $$SummariesTableAnnotationComposer
   GeneratedColumn<String> get markdown =>
       $composableBuilder(column: $table.markdown, builder: (column) => column);
 
-  GeneratedColumn<int> get generatedAtMs => $composableBuilder(
-    column: $table.generatedAtMs,
-    builder: (column) => column,
-  );
+  GeneratedColumn<int> get generatedAtMs =>
+      $composableBuilder(column: $table.generatedAtMs, builder: (column) => column);
 
   GeneratedColumn<String> get model =>
       $composableBuilder(column: $table.model, builder: (column) => column);
@@ -2987,10 +3032,8 @@ class $$SummariesTableAnnotationComposer
   GeneratedColumn<String> get localPath =>
       $composableBuilder(column: $table.localPath, builder: (column) => column);
 
-  GeneratedColumn<String> get feishuDocUrl => $composableBuilder(
-    column: $table.feishuDocUrl,
-    builder: (column) => column,
-  );
+  GeneratedColumn<String> get feishuDocUrl =>
+      $composableBuilder(column: $table.feishuDocUrl, builder: (column) => column);
 }
 
 class $$SummariesTableTableManager
@@ -3004,10 +3047,7 @@ class $$SummariesTableTableManager
           $$SummariesTableAnnotationComposer,
           $$SummariesTableCreateCompanionBuilder,
           $$SummariesTableUpdateCompanionBuilder,
-          (
-            SummaryRow,
-            BaseReferences<_$EchoDatabase, $SummariesTable, SummaryRow>,
-          ),
+          (SummaryRow, BaseReferences<_$EchoDatabase, $SummariesTable, SummaryRow>),
           SummaryRow,
           PrefetchHooks Function()
         > {
@@ -3016,10 +3056,8 @@ class $$SummariesTableTableManager
         TableManagerState(
           db: db,
           table: table,
-          createFilteringComposer: () =>
-              $$SummariesTableFilterComposer($db: db, $table: table),
-          createOrderingComposer: () =>
-              $$SummariesTableOrderingComposer($db: db, $table: table),
+          createFilteringComposer: () => $$SummariesTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () => $$SummariesTableOrderingComposer($db: db, $table: table),
           createComputedFieldComposer: () =>
               $$SummariesTableAnnotationComposer($db: db, $table: table),
           updateCompanionCallback:
@@ -3062,11 +3100,7 @@ class $$SummariesTableTableManager
               .map(
                 (e) => (
                   e.readTable<$SummariesTable, SummaryRow>(table),
-                  BaseReferences<_$EchoDatabase, $SummariesTable, SummaryRow>(
-                    db,
-                    table,
-                    e,
-                  ),
+                  BaseReferences<_$EchoDatabase, $SummariesTable, SummaryRow>(db, table, e),
                 ),
               )
               .toList(),
@@ -3089,6 +3123,206 @@ typedef $$SummariesTableProcessedTableManager =
       SummaryRow,
       PrefetchHooks Function()
     >;
+typedef $$WeeklySummariesTableCreateCompanionBuilder = WeeklySummariesCompanion Function({
+  required String weekStart,
+  required String markdown,
+  required int generatedAtMs,
+  required String model,
+  Value<String?> localPath,
+  Value<String?> feishuDocUrl,
+  Value<int> rowid,
+});
+typedef $$WeeklySummariesTableUpdateCompanionBuilder = WeeklySummariesCompanion Function({
+  Value<String> weekStart,
+  Value<String> markdown,
+  Value<int> generatedAtMs,
+  Value<String> model,
+  Value<String?> localPath,
+  Value<String?> feishuDocUrl,
+  Value<int> rowid,
+});
+
+class $$WeeklySummariesTableFilterComposer extends Composer<_$EchoDatabase, $WeeklySummariesTable> {
+  $$WeeklySummariesTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get weekStart =>
+      $composableBuilder(column: $table.weekStart, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get markdown =>
+      $composableBuilder(column: $table.markdown, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<int> get generatedAtMs =>
+      $composableBuilder(column: $table.generatedAtMs, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get model =>
+      $composableBuilder(column: $table.model, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get localPath =>
+      $composableBuilder(column: $table.localPath, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get feishuDocUrl =>
+      $composableBuilder(column: $table.feishuDocUrl, builder: (column) => ColumnFilters(column));
+}
+
+class $$WeeklySummariesTableOrderingComposer
+    extends Composer<_$EchoDatabase, $WeeklySummariesTable> {
+  $$WeeklySummariesTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get weekStart =>
+      $composableBuilder(column: $table.weekStart, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get markdown =>
+      $composableBuilder(column: $table.markdown, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<int> get generatedAtMs => $composableBuilder(
+    column: $table.generatedAtMs,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get model =>
+      $composableBuilder(column: $table.model, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get localPath =>
+      $composableBuilder(column: $table.localPath, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get feishuDocUrl =>
+      $composableBuilder(column: $table.feishuDocUrl, builder: (column) => ColumnOrderings(column));
+}
+
+class $$WeeklySummariesTableAnnotationComposer
+    extends Composer<_$EchoDatabase, $WeeklySummariesTable> {
+  $$WeeklySummariesTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get weekStart =>
+      $composableBuilder(column: $table.weekStart, builder: (column) => column);
+
+  GeneratedColumn<String> get markdown =>
+      $composableBuilder(column: $table.markdown, builder: (column) => column);
+
+  GeneratedColumn<int> get generatedAtMs =>
+      $composableBuilder(column: $table.generatedAtMs, builder: (column) => column);
+
+  GeneratedColumn<String> get model =>
+      $composableBuilder(column: $table.model, builder: (column) => column);
+
+  GeneratedColumn<String> get localPath =>
+      $composableBuilder(column: $table.localPath, builder: (column) => column);
+
+  GeneratedColumn<String> get feishuDocUrl =>
+      $composableBuilder(column: $table.feishuDocUrl, builder: (column) => column);
+}
+
+class $$WeeklySummariesTableTableManager
+    extends
+        RootTableManager<
+          _$EchoDatabase,
+          $WeeklySummariesTable,
+          WeeklySummaryRow,
+          $$WeeklySummariesTableFilterComposer,
+          $$WeeklySummariesTableOrderingComposer,
+          $$WeeklySummariesTableAnnotationComposer,
+          $$WeeklySummariesTableCreateCompanionBuilder,
+          $$WeeklySummariesTableUpdateCompanionBuilder,
+          (
+            WeeklySummaryRow,
+            BaseReferences<_$EchoDatabase, $WeeklySummariesTable, WeeklySummaryRow>,
+          ),
+          WeeklySummaryRow,
+          PrefetchHooks Function()
+        > {
+  $$WeeklySummariesTableTableManager(_$EchoDatabase db, $WeeklySummariesTable table)
+    : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$WeeklySummariesTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$WeeklySummariesTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$WeeklySummariesTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback:
+              ({
+                Value<String> weekStart = const Value.absent(),
+                Value<String> markdown = const Value.absent(),
+                Value<int> generatedAtMs = const Value.absent(),
+                Value<String> model = const Value.absent(),
+                Value<String?> localPath = const Value.absent(),
+                Value<String?> feishuDocUrl = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => WeeklySummariesCompanion(
+                weekStart: weekStart,
+                markdown: markdown,
+                generatedAtMs: generatedAtMs,
+                model: model,
+                localPath: localPath,
+                feishuDocUrl: feishuDocUrl,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String weekStart,
+                required String markdown,
+                required int generatedAtMs,
+                required String model,
+                Value<String?> localPath = const Value.absent(),
+                Value<String?> feishuDocUrl = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => WeeklySummariesCompanion.insert(
+                weekStart: weekStart,
+                markdown: markdown,
+                generatedAtMs: generatedAtMs,
+                model: model,
+                localPath: localPath,
+                feishuDocUrl: feishuDocUrl,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<$WeeklySummariesTable, WeeklySummaryRow>(table),
+                  BaseReferences<_$EchoDatabase, $WeeklySummariesTable, WeeklySummaryRow>(
+                    db,
+                    table,
+                    e,
+                  ),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: null,
+        ),
+      );
+}
+
+typedef $$WeeklySummariesTableProcessedTableManager =
+    ProcessedTableManager<
+      _$EchoDatabase,
+      $WeeklySummariesTable,
+      WeeklySummaryRow,
+      $$WeeklySummariesTableFilterComposer,
+      $$WeeklySummariesTableOrderingComposer,
+      $$WeeklySummariesTableAnnotationComposer,
+      $$WeeklySummariesTableCreateCompanionBuilder,
+      $$WeeklySummariesTableUpdateCompanionBuilder,
+      (WeeklySummaryRow, BaseReferences<_$EchoDatabase, $WeeklySummariesTable, WeeklySummaryRow>),
+      WeeklySummaryRow,
+      PrefetchHooks Function()
+    >;
 typedef $$SettingsTableCreateCompanionBuilder = SettingsCompanion Function({
   Value<int> id,
   required String payload,
@@ -3098,8 +3332,7 @@ typedef $$SettingsTableUpdateCompanionBuilder = SettingsCompanion Function({
   Value<String> payload,
 });
 
-class $$SettingsTableFilterComposer
-    extends Composer<_$EchoDatabase, $SettingsTable> {
+class $$SettingsTableFilterComposer extends Composer<_$EchoDatabase, $SettingsTable> {
   $$SettingsTableFilterComposer({
     required super.$db,
     required super.$table,
@@ -3107,19 +3340,14 @@ class $$SettingsTableFilterComposer
     super.$addJoinBuilderToRootComposer,
     super.$removeJoinBuilderFromRootComposer,
   });
-  ColumnFilters<int> get id => $composableBuilder(
-    column: $table.id,
-    builder: (column) => ColumnFilters(column),
-  );
+  ColumnFilters<int> get id =>
+      $composableBuilder(column: $table.id, builder: (column) => ColumnFilters(column));
 
-  ColumnFilters<String> get payload => $composableBuilder(
-    column: $table.payload,
-    builder: (column) => ColumnFilters(column),
-  );
+  ColumnFilters<String> get payload =>
+      $composableBuilder(column: $table.payload, builder: (column) => ColumnFilters(column));
 }
 
-class $$SettingsTableOrderingComposer
-    extends Composer<_$EchoDatabase, $SettingsTable> {
+class $$SettingsTableOrderingComposer extends Composer<_$EchoDatabase, $SettingsTable> {
   $$SettingsTableOrderingComposer({
     required super.$db,
     required super.$table,
@@ -3127,19 +3355,14 @@ class $$SettingsTableOrderingComposer
     super.$addJoinBuilderToRootComposer,
     super.$removeJoinBuilderFromRootComposer,
   });
-  ColumnOrderings<int> get id => $composableBuilder(
-    column: $table.id,
-    builder: (column) => ColumnOrderings(column),
-  );
+  ColumnOrderings<int> get id =>
+      $composableBuilder(column: $table.id, builder: (column) => ColumnOrderings(column));
 
-  ColumnOrderings<String> get payload => $composableBuilder(
-    column: $table.payload,
-    builder: (column) => ColumnOrderings(column),
-  );
+  ColumnOrderings<String> get payload =>
+      $composableBuilder(column: $table.payload, builder: (column) => ColumnOrderings(column));
 }
 
-class $$SettingsTableAnnotationComposer
-    extends Composer<_$EchoDatabase, $SettingsTable> {
+class $$SettingsTableAnnotationComposer extends Composer<_$EchoDatabase, $SettingsTable> {
   $$SettingsTableAnnotationComposer({
     required super.$db,
     required super.$table,
@@ -3147,8 +3370,7 @@ class $$SettingsTableAnnotationComposer
     super.$addJoinBuilderToRootComposer,
     super.$removeJoinBuilderFromRootComposer,
   });
-  GeneratedColumn<int> get id =>
-      $composableBuilder(column: $table.id, builder: (column) => column);
+  GeneratedColumn<int> get id => $composableBuilder(column: $table.id, builder: (column) => column);
 
   GeneratedColumn<String> get payload =>
       $composableBuilder(column: $table.payload, builder: (column) => column);
@@ -3165,10 +3387,7 @@ class $$SettingsTableTableManager
           $$SettingsTableAnnotationComposer,
           $$SettingsTableCreateCompanionBuilder,
           $$SettingsTableUpdateCompanionBuilder,
-          (
-            SettingsRow,
-            BaseReferences<_$EchoDatabase, $SettingsTable, SettingsRow>,
-          ),
+          (SettingsRow, BaseReferences<_$EchoDatabase, $SettingsTable, SettingsRow>),
           SettingsRow,
           PrefetchHooks Function()
         > {
@@ -3177,10 +3396,8 @@ class $$SettingsTableTableManager
         TableManagerState(
           db: db,
           table: table,
-          createFilteringComposer: () =>
-              $$SettingsTableFilterComposer($db: db, $table: table),
-          createOrderingComposer: () =>
-              $$SettingsTableOrderingComposer($db: db, $table: table),
+          createFilteringComposer: () => $$SettingsTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () => $$SettingsTableOrderingComposer($db: db, $table: table),
           createComputedFieldComposer: () =>
               $$SettingsTableAnnotationComposer($db: db, $table: table),
           updateCompanionCallback: ({
@@ -3195,11 +3412,7 @@ class $$SettingsTableTableManager
               .map(
                 (e) => (
                   e.readTable<$SettingsTable, SettingsRow>(table),
-                  BaseReferences<_$EchoDatabase, $SettingsTable, SettingsRow>(
-                    db,
-                    table,
-                    e,
-                  ),
+                  BaseReferences<_$EchoDatabase, $SettingsTable, SettingsRow>(db, table, e),
                 ),
               )
               .toList(),
@@ -3218,25 +3431,20 @@ typedef $$SettingsTableProcessedTableManager =
       $$SettingsTableAnnotationComposer,
       $$SettingsTableCreateCompanionBuilder,
       $$SettingsTableUpdateCompanionBuilder,
-      (
-        SettingsRow,
-        BaseReferences<_$EchoDatabase, $SettingsTable, SettingsRow>,
-      ),
+      (SettingsRow, BaseReferences<_$EchoDatabase, $SettingsTable, SettingsRow>),
       SettingsRow,
       PrefetchHooks Function()
     >;
-typedef $$AppConfigEntriesTableCreateCompanionBuilder =
-    AppConfigEntriesCompanion Function({
-      required String key,
-      required String value,
-      Value<int> rowid,
-    });
-typedef $$AppConfigEntriesTableUpdateCompanionBuilder =
-    AppConfigEntriesCompanion Function({
-      Value<String> key,
-      Value<String> value,
-      Value<int> rowid,
-    });
+typedef $$AppConfigEntriesTableCreateCompanionBuilder = AppConfigEntriesCompanion Function({
+  required String key,
+  required String value,
+  Value<int> rowid,
+});
+typedef $$AppConfigEntriesTableUpdateCompanionBuilder = AppConfigEntriesCompanion Function({
+  Value<String> key,
+  Value<String> value,
+  Value<int> rowid,
+});
 
 class $$AppConfigEntriesTableFilterComposer
     extends Composer<_$EchoDatabase, $AppConfigEntriesTable> {
@@ -3247,15 +3455,11 @@ class $$AppConfigEntriesTableFilterComposer
     super.$addJoinBuilderToRootComposer,
     super.$removeJoinBuilderFromRootComposer,
   });
-  ColumnFilters<String> get key => $composableBuilder(
-    column: $table.key,
-    builder: (column) => ColumnFilters(column),
-  );
+  ColumnFilters<String> get key =>
+      $composableBuilder(column: $table.key, builder: (column) => ColumnFilters(column));
 
-  ColumnFilters<String> get value => $composableBuilder(
-    column: $table.value,
-    builder: (column) => ColumnFilters(column),
-  );
+  ColumnFilters<String> get value =>
+      $composableBuilder(column: $table.value, builder: (column) => ColumnFilters(column));
 }
 
 class $$AppConfigEntriesTableOrderingComposer
@@ -3267,15 +3471,11 @@ class $$AppConfigEntriesTableOrderingComposer
     super.$addJoinBuilderToRootComposer,
     super.$removeJoinBuilderFromRootComposer,
   });
-  ColumnOrderings<String> get key => $composableBuilder(
-    column: $table.key,
-    builder: (column) => ColumnOrderings(column),
-  );
+  ColumnOrderings<String> get key =>
+      $composableBuilder(column: $table.key, builder: (column) => ColumnOrderings(column));
 
-  ColumnOrderings<String> get value => $composableBuilder(
-    column: $table.value,
-    builder: (column) => ColumnOrderings(column),
-  );
+  ColumnOrderings<String> get value =>
+      $composableBuilder(column: $table.value, builder: (column) => ColumnOrderings(column));
 }
 
 class $$AppConfigEntriesTableAnnotationComposer
@@ -3305,21 +3505,12 @@ class $$AppConfigEntriesTableTableManager
           $$AppConfigEntriesTableAnnotationComposer,
           $$AppConfigEntriesTableCreateCompanionBuilder,
           $$AppConfigEntriesTableUpdateCompanionBuilder,
-          (
-            AppConfigRow,
-            BaseReferences<
-              _$EchoDatabase,
-              $AppConfigEntriesTable,
-              AppConfigRow
-            >,
-          ),
+          (AppConfigRow, BaseReferences<_$EchoDatabase, $AppConfigEntriesTable, AppConfigRow>),
           AppConfigRow,
           PrefetchHooks Function()
         > {
-  $$AppConfigEntriesTableTableManager(
-    _$EchoDatabase db,
-    $AppConfigEntriesTable table,
-  ) : super(
+  $$AppConfigEntriesTableTableManager(_$EchoDatabase db, $AppConfigEntriesTable table)
+    : super(
         TableManagerState(
           db: db,
           table: table,
@@ -3334,25 +3525,20 @@ class $$AppConfigEntriesTableTableManager
             Value<String> value = const Value.absent(),
             Value<int> rowid = const Value.absent(),
           }) => AppConfigEntriesCompanion(key: key, value: value, rowid: rowid),
-          createCompanionCallback:
-              ({
-                required String key,
-                required String value,
-                Value<int> rowid = const Value.absent(),
-              }) => AppConfigEntriesCompanion.insert(
-                key: key,
-                value: value,
-                rowid: rowid,
-              ),
+          createCompanionCallback: ({
+            required String key,
+            required String value,
+            Value<int> rowid = const Value.absent(),
+          }) => AppConfigEntriesCompanion.insert(key: key, value: value, rowid: rowid),
           withReferenceMapper: (p0) => p0
               .map(
                 (e) => (
                   e.readTable<$AppConfigEntriesTable, AppConfigRow>(table),
-                  BaseReferences<
-                    _$EchoDatabase,
-                    $AppConfigEntriesTable,
-                    AppConfigRow
-                  >(db, table, e),
+                  BaseReferences<_$EchoDatabase, $AppConfigEntriesTable, AppConfigRow>(
+                    db,
+                    table,
+                    e,
+                  ),
                 ),
               )
               .toList(),
@@ -3371,10 +3557,7 @@ typedef $$AppConfigEntriesTableProcessedTableManager =
       $$AppConfigEntriesTableAnnotationComposer,
       $$AppConfigEntriesTableCreateCompanionBuilder,
       $$AppConfigEntriesTableUpdateCompanionBuilder,
-      (
-        AppConfigRow,
-        BaseReferences<_$EchoDatabase, $AppConfigEntriesTable, AppConfigRow>,
-      ),
+      (AppConfigRow, BaseReferences<_$EchoDatabase, $AppConfigEntriesTable, AppConfigRow>),
       AppConfigRow,
       PrefetchHooks Function()
     >;
@@ -3386,10 +3569,10 @@ class $EchoDatabaseManager {
       $$RecordingsTableTableManager(_db, _db.recordings);
   $$UtterancesTableTableManager get utterances =>
       $$UtterancesTableTableManager(_db, _db.utterances);
-  $$SummariesTableTableManager get summaries =>
-      $$SummariesTableTableManager(_db, _db.summaries);
-  $$SettingsTableTableManager get settings =>
-      $$SettingsTableTableManager(_db, _db.settings);
+  $$SummariesTableTableManager get summaries => $$SummariesTableTableManager(_db, _db.summaries);
+  $$WeeklySummariesTableTableManager get weeklySummaries =>
+      $$WeeklySummariesTableTableManager(_db, _db.weeklySummaries);
+  $$SettingsTableTableManager get settings => $$SettingsTableTableManager(_db, _db.settings);
   $$AppConfigEntriesTableTableManager get appConfigEntries =>
       $$AppConfigEntriesTableTableManager(_db, _db.appConfigEntries);
 }
