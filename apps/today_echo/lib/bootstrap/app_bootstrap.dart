@@ -42,6 +42,7 @@ import '../services/retention_runner.dart';
 import '../services/sleep_guard_watcher.dart';
 import '../services/startup_repair.dart';
 import '../services/storage_location_service.dart';
+import '../services/streak_reminder_scheduler.dart';
 import '../services/summary_assembly.dart';
 import '../services/tiered_speech.dart';
 import '../services/triage_service.dart';
@@ -214,6 +215,19 @@ final class AppBootstrap {
     final summaryController = NotifyingSummaryController(inner: summaryService, notifier: notifier);
     // 总结只在用户点击时发生（产品红线）：这里不再启动每日定时总结。
     // SummaryScheduler 保留给将来「提醒我总结」的本地通知，但绝不自动调用模型。
+
+    // ------------------------------------------------------------------
+    // 当晚无录音温和提醒（21:30 检查一次，可关）：本地通知，不出文字。
+    // ------------------------------------------------------------------
+    final streakReminder = StreakReminderScheduler(
+      loadSettings: settingsLoader,
+      recordings: recordings,
+      notifier: notifier,
+      reminderTitle: '今日回响',
+      reminderBody: (streak) => '今天还没有录音，连续记录 $streak 天要保持吗？',
+      onError: _logError,
+    );
+    unawaited(streakReminder.start());
 
     // ------------------------------------------------------------------
     // 模型与后处理（sherpa 各实现内部用 Isolate.run，不阻塞主 isolate）

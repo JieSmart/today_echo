@@ -798,6 +798,16 @@ final class _SettingsFormState extends ConsumerState<_SettingsForm> {
             onChanged: (v) => _saveAndNotify((s) => s.copyWith(processOnlyWhenCharging: v)),
           ),
         ),
+        // 当晚无录音提醒（21:30 一次，本地通知）：默认开，可关。
+        _SettingsRow(
+          title: l10n.streakReminder,
+          desc: l10n.streakReminderDesc,
+          trailing: _EchoSwitch(
+            switchKey: const Key('streak-reminder'),
+            value: settings.streakReminderEnabled,
+            onChanged: (v) => _saveAndNotify((s) => s.copyWith(streakReminderEnabled: v)),
+          ),
+        ),
         _SettingsRow(
           isLast: defaultTargetPlatform != TargetPlatform.android,
           title: l10n.launchAtStartup,
