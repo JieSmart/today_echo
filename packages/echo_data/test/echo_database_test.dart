@@ -134,12 +134,12 @@ CREATE TABLE settings (
 ''');
     // 两条旧数据：一条处理完成、一条还在处理。
     oldDb.execute(
-      "INSERT INTO recordings (id, started_at_ms, duration_ms, raw_path, status) VALUES "
+      'INSERT INTO recordings (id, started_at_ms, duration_ms, raw_path, status) VALUES '
       "('done', 1000, 2000, '/raw/done.wav', ${ProcessingStatus.completed.index}), "
       "('wip', 3000, 4000, '/raw/wip.wav', ${ProcessingStatus.denoised.index})",
     );
     oldDb.execute('PRAGMA user_version = 1');
-    oldDb.dispose();
+    oldDb.close();
 
     // 以 v2 打开同一文件，触发迁移。
     final db = EchoDatabase(NativeDatabase(file));

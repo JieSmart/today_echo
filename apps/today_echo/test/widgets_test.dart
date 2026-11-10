@@ -57,7 +57,10 @@ void main() {
     test('英文 locale 产出英文格式（不混排）', () {
       final t = DateTime(2026, 10, 12, 9, 5);
       expect(formatClock(t, locale: 'en'), '09:05');
-      expect(formatDate(DateTime(2026, 10, 12), locale: 'en'), DateFormat.MMMEd('en').format(DateTime(2026, 10, 12)));
+      expect(
+        formatDate(DateTime(2026, 10, 12), locale: 'en'),
+        DateFormat.MMMEd('en').format(DateTime(2026, 10, 12)),
+      );
     });
   });
 

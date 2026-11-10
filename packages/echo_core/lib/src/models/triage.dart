@@ -44,10 +44,10 @@ enum TriageVerdict {
 
   /// 判定结论映射到归置状态；未定论按「疑似」暂存。
   TriageStatus get status => switch (this) {
-        TriageVerdict.yes => TriageStatus.confirmed,
-        TriageVerdict.maybe || TriageVerdict.unknown => TriageStatus.pending,
-        TriageVerdict.no => TriageStatus.rejected,
-      };
+    TriageVerdict.yes => TriageStatus.confirmed,
+    TriageVerdict.maybe || TriageVerdict.unknown => TriageStatus.pending,
+    TriageVerdict.no => TriageStatus.rejected,
+  };
 }
 
 /// 「最近删除」的到期信息。

@@ -138,7 +138,10 @@ void main() {
     });
 
     test('推送进行中重复 start 抛 StateError', () async {
-      final String path = createWavFixture('${tempDir.path}/dup.wav', samples: patternSamples(5000));
+      final String path = createWavFixture(
+        '${tempDir.path}/dup.wav',
+        samples: patternSamples(5000),
+      );
       final WavFileFrameSource source = WavFileFrameSource(path, blockSize: 1600, realtime: true);
       final StreamIterator<Float32List> iterator = StreamIterator<Float32List>(
         await source.start(),

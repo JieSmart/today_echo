@@ -100,7 +100,7 @@ void main() {
       final body = capturedData! as Map<String, dynamic>;
       expect(body['model'], 'glm-4.7');
       expect(body['stream'], true, reason: '判定必须流式：网关对非流式响应有 60 秒超时线');
-      final user = (body['messages'] as List).first['content'] as String;
+      final user = ((body['messages'] as List).first as Map)['content'] as String;
       expect(user, contains('说话人 1：今天过一下排期'));
       expect(user, contains('晋中'));
       expect(body.containsKey('audio'), isFalse);
@@ -173,7 +173,8 @@ void main() {
       final longLines = [for (var i = 0; i < 700; i++) '说话人 1：第 $i 句话，凑一点长度'];
       await judge.judge(lines: longLines);
 
-      final user = ((capturedData! as Map)['messages'] as List).first['content'] as String;
+      final messages = (capturedData! as Map)['messages'] as List;
+      final user = (messages.first as Map)['content'] as String;
       expect(user, contains('……（超长截断）'));
       // 截断后的正文不超过 6000 字符（加上前后 prompt 说明）。
       expect(user.length, lessThan(6200));

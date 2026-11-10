@@ -26,19 +26,18 @@ void main() {
     TriageStatus triage = TriageStatus.processing,
     DateTime? trashedAt,
     int? trashDays,
-  }) =>
-      repo.upsert(
-        Recording(
-          id: id,
-          startedAt: at,
-          duration: const Duration(minutes: 1),
-          rawPath: '/raw/$id.wav',
-          status: status,
-          triage: triage,
-          trashedAt: trashedAt,
-          trashRetentionDays: trashDays,
-        ),
-      );
+  }) => repo.upsert(
+    Recording(
+      id: id,
+      startedAt: at,
+      duration: const Duration(minutes: 1),
+      rawPath: '/raw/$id.wav',
+      status: status,
+      triage: triage,
+      trashedAt: trashedAt,
+      trashRetentionDays: trashDays,
+    ),
+  );
 
   test('byTriage / watchTriage 按状态过滤、时间升序', () async {
     final day = DateTime(2026, 10, 12);
@@ -68,7 +67,7 @@ void main() {
       'notYet',
       now.subtract(const Duration(days: 29, hours: 23)),
       triage: TriageStatus.rejected,
-      trashedAt: now.subtract(const Duration(days: 30)) .add(const Duration(seconds: 1)),
+      trashedAt: now.subtract(const Duration(days: 30)).add(const Duration(seconds: 1)),
       trashDays: 30,
     );
     // trashRetentionDays 为 null → COALESCE 30 天。
