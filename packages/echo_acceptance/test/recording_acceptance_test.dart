@@ -3,7 +3,7 @@
 /// 覆盖产品需求：
 /// 1. 纯底噪 10 分钟不产生任何片段（VAD 不误触发）；
 /// 2. 底噪 30s + 人声 + 静音 6 分钟 → 恰好 1 个片段，预录/尾部保留/startedAt/文件可读；
-/// 3. 两段人声间隔 3 分钟 → 1 个片段；间隔 6 分钟 → 2 个片段；
+/// 3. 两段人声间隔小于默认静音超时（3 分钟）→ 1 个片段；间隔 6 分钟 → 2 个片段；
 /// 4. 短促声音（≤0.3s）不触发录音；
 /// 10. 异常退出遗留的 WAV（头部大小为 0）经 repairWav 修复后可读、样本数正确。
 ///
@@ -121,22 +121,22 @@ void main() {
   });
 
   group('需求 3：静音超时决定分段', () {
-    test('两段人声间隔 3 分钟 → 1 个片段', () async {
+    test('两段人声间隔 2 分钟 → 1 个片段', () async {
       final wavPath = await compose([
         noise(const Duration(seconds: 30)),
         voice1,
-        noise(const Duration(minutes: 3)),
+        noise(const Duration(minutes: 2)),
         voice1,
         noise(const Duration(seconds: 30)),
-      ], 'case3_gap3min');
+      ], 'case3_gap2min');
       final dataDir = await Directory.systemTemp.createTemp('echo_case3a');
       final session = await runRecording(wavPath, dataDir, t0: t0());
       try {
         final all = await session.recordings.all();
-        expect(all, hasLength(1), reason: '间隔 3 分钟 < 5 分钟静音超时，不应分段');
+        expect(all, hasLength(1), reason: '间隔 2 分钟 < 默认静音超时 3 分钟，不应分段');
         expect(
           all.single.duration.inSeconds,
-          greaterThan(3 * 60 + voice1.length ~/ 16000 * 2),
+          greaterThan(2 * 60 + voice1.length ~/ 16000 * 2),
           reason: '单个片段应覆盖两段人声',
         );
       } finally {
