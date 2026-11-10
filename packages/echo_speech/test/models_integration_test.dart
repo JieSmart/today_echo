@@ -5,6 +5,10 @@
 /// 通过的文件跳过。用 `say` + `afconvert` 生成真实中文语音，覆盖 VAD、三档转写、
 /// 流式实时转写、说话人分离与 GTCRN 降噪，并输出性能计时。
 ///
+/// zh.wav / en.wav 没有预置文件，setUpAll 首次运行时用 `say` 合成并落盘，之后
+/// 复用（合成结果稳定，重造没有增益）。合成经绝对路径调用 `say`/`afconvert`，
+/// 不依赖测试进程的 cwd。
+///
 /// 运行：在 packages/echo_speech 目录下执行 `flutter test`。
 library;
 
@@ -56,9 +60,13 @@ Float32List silence(int samples) => Float32List(samples);
 
 /// 用 macOS `say` 合成语音并用 afconvert 转成 16 kHz 单声道 WAV。
 /// 返回采样数据。
+///
+/// 子进程一律走绝对路径：相对路径会把 cwd 漂移（如从仓库根跑 `flutter test`
+/// 指到本包）原样传给子进程，`say -o` 的父目录一旦不存在就报
+/// 「Opening output file failed: wht?」。
 Float32List synthesizeSpeech({required String voice, required String text}) {
-  final aiff = '${fixtures.path}/tmp.aiff';
-  final wav = '${fixtures.path}/tmp.wav';
+  final aiff = '${fixtures.absolute.path}/tmp.aiff';
+  final wav = '${fixtures.absolute.path}/tmp.wav';
   _run('say', ['-v', voice, '-o', aiff, text]);
   _run('afconvert', ['-f', 'WAVE', '-d', 'LEI16@16000', '-c', '1', aiff, wav]);
   File(aiff).deleteSync();
@@ -85,6 +93,23 @@ double rms(Float32List samples, [int start = 0, int? end]) {
 void main() {
   setUpAll(() async {
     fixtures.createSync(recursive: true);
+    // zh/en.wav 无预置文件，首次运行用 say 合成：zh 断言含「早上」「下午」且
+    // 带中文标点、简体；en 只断言转写非空。已落盘则直接复用。
+    if (!File(zhWav).existsSync()) {
+      writeSamples(
+        zhWav,
+        synthesizeSpeech(voice: 'Tingting', text: '早上我们先开了一个短会，对齐了今天的安排；下午再一起整理会议记录和结论。'),
+      );
+    }
+    if (!File(enWav).existsSync()) {
+      writeSamples(
+        enWav,
+        synthesizeSpeech(
+          voice: 'Samantha',
+          text: 'This is a short English sentence for the transcription test.',
+        ),
+      );
+    }
     final sw = Stopwatch()..start();
     // 依次确保三档文件齐全（安装某档会删除其他档的独有文件，所以这里只补缺不安装）。
     // max 档（约 2.4GB，Qwen3-1.7B）不随集成测试自动下载，需要验证时手工放盘。
@@ -96,11 +121,14 @@ void main() {
       );
       await manager.install(tier).drain<void>();
     }
-    // 实时字幕型号：目录里已在盘的只补缺（盘上没有的型号会真实下载，量大）。
-    // 伪流式（offline-pseudo）没有文件清单，无可补缺，跳过。
+    // 实时字幕型号：zipformer-xlarge 是本套件 SherpaLiveTranscriber 组实际用到的
+    // 型号且断言它必须就绪，无条件安装（首次会真实下载约 771 MB）；其余型号只对
+    // 已在盘的补缺，盘上没有的不主动拉（量大且套件未用到）。伪流式（offline-pseudo）
+    // 没有文件清单，无可补缺，跳过。
     for (final option in kLiveAsrOptions) {
       if (option.files.isEmpty) continue;
-      if (!liveAsrFilesPresent(modelsRoot, option)) continue;
+      final required = option.id == 'zipformer-xlarge';
+      if (!required && !liveAsrFilesPresent(modelsRoot, option)) continue;
       final manager = SherpaModelManager(modelsRoot: modelsRoot, device: _HostDevice());
       await manager.installLiveAsr(option.id).drain<void>();
     }

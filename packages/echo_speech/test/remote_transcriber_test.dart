@@ -2,9 +2,28 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:dio/dio.dart';
+import 'package:dio/io.dart';
 import 'package:echo_core/echo_core.dart';
 import 'package:echo_speech/echo_speech.dart';
 import 'package:flutter_test/flutter_test.dart';
+
+/// 不走环境代理的 Dio：dart:io 的 HttpClient 默认按 HTTP_PROXY 等环境变量找代理，
+/// 本机若设了代理，127.0.0.1 死端口会被代理拦成 502，连接拒绝用例就测不出来了。
+/// 全部用例显式注入 DIRECT，让测试结果只取决于本机回环，不取决于 shell 环境。
+RemoteTranscriber buildTranscriber({required String baseUrl, String? apiKey}) {
+  final dio =
+      Dio(
+          BaseOptions(
+            connectTimeout: const Duration(seconds: 15),
+            receiveTimeout: const Duration(minutes: 10),
+          ),
+        )
+        ..httpClientAdapter = IOHttpClientAdapter(
+          createHttpClient: () => HttpClient()..findProxy = (_) => 'DIRECT',
+        );
+  return RemoteTranscriber(baseUrl: baseUrl, apiKey: apiKey, dio: dio);
+}
 
 /// 造一个最小的 16kHz 单声道 PCM16 WAV（默认 1 秒、16000 个采样）。
 List<int> wavBytes({int samples = 16000, int sampleRate = 16000}) {
@@ -92,7 +111,7 @@ void main() {
       addTearDown(() => dir.delete(recursive: true));
       final path = '${dir.path}/seg.wav';
       File(path).writeAsBytesSync(writeRealWav ? wavBytes() : (wav.isEmpty ? [1, 2, 3] : wav));
-      final t = RemoteTranscriber(baseUrl: baseUrlOverride ?? baseUrl, apiKey: apiKey);
+      final t = buildTranscriber(baseUrl: baseUrlOverride ?? baseUrl, apiKey: apiKey);
       try {
         return (await t.transcribe(path), null);
       } catch (e) {
