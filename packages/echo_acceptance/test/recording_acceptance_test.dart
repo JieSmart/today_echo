@@ -158,7 +158,7 @@ void main() {
       final session = await runRecording(wavPath, dataDir, t0: startTime);
       try {
         final all = await session.recordings.all();
-        expect(all, hasLength(2), reason: '间隔 6 分钟 > 5 分钟静音超时，应分成 2 个片段');
+        expect(all, hasLength(2), reason: '间隔 6 分钟 > 默认静音超时 3 分钟，应分成 2 个片段');
         final first = all[0];
         final second = all[1];
         // 每个片段都是「预录 + 人声 + 尾部保留」结构。
