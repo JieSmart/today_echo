@@ -21,6 +21,14 @@ Future<void> _pump(WidgetTester tester, DemoBackend backend) =>
 /// 加高窗口：整页内容一次排开，避免滚动查找。
 void _tallWindow(WidgetTester tester) => setWindowSize(tester, const Size(1000, 2400));
 
+/// 锚定「今天」的确定时刻。用 now-时长播种会在午夜前后（00:00–02:00）落到
+/// 昨天，今日页按自然日过滤就整卡消失，用例随墙上时钟时绿时红（2026-11-11
+/// 门禁实测）。今日页不区分时刻，锚到上午即可。
+DateTime _todayAt(int hour) {
+  final now = DateTime.now();
+  return DateTime(now.year, now.month, now.day, hour);
+}
+
 Recording _rec(
   String id,
   DateTime day, {
@@ -331,7 +339,7 @@ void main() {
     backend.recordings.put(
       Recording(
         id: 'retry-1',
-        startedAt: DateTime.now().subtract(const Duration(hours: 2)),
+        startedAt: _todayAt(9),
         duration: const Duration(minutes: 1),
         status: ProcessingStatus.completed,
         rawPath: '/demo/retry-1.wav',
@@ -373,7 +381,7 @@ void main() {
     backend.recordings.put(
       Recording(
         id: 'retry-exhausted',
-        startedAt: DateTime.now().subtract(const Duration(hours: 2)),
+        startedAt: _todayAt(9),
         duration: const Duration(minutes: 1),
         status: ProcessingStatus.completed,
         rawPath: '/demo/retry-exhausted.wav',
@@ -397,7 +405,7 @@ void main() {
     backend.recordings.put(
       Recording(
         id: 'no-transcript-1',
-        startedAt: DateTime.now().subtract(const Duration(hours: 1)),
+        startedAt: _todayAt(9),
         duration: const Duration(seconds: 13),
         status: ProcessingStatus.completed,
         rawPath: '/demo/no-transcript-1.wav',

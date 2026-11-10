@@ -175,9 +175,12 @@ void main() {
     /// processing 系（无 pending/confirmed），所以先注入一段今天的
     /// pending / confirmed 片段再点按钮。
     Recording todayRec(String id, TriageStatus triage) {
+      // 锚定今天上午：now-1h 在 00:00–01:00 之间会落到昨天，今日页按
+      // 自然日过滤就整卡消失（2026-11-11 门禁实测）。
+      final now = DateTime.now();
       final rec = Recording(
         id: id,
-        startedAt: DateTime.now().subtract(const Duration(hours: 1)),
+        startedAt: DateTime(now.year, now.month, now.day, 9),
         duration: const Duration(minutes: 2),
         status: ProcessingStatus.completed,
         rawPath: '/demo/$id.wav',
