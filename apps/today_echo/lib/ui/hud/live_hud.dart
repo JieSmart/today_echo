@@ -40,7 +40,7 @@ const _dotSize = 8.0;
 final class LiveHud extends ConsumerStatefulWidget {
   const LiveHud({super.key, required this.onRestoreMain, this.onStartDrag});
 
-  /// 点击 HUD（或「打开主窗口」按钮）后恢复主窗口的回调。
+  /// 右下「打开主窗口」按钮恢复主窗口的回调。
   final VoidCallback onRestoreMain;
 
   /// 拖动（pan）起手回调：经窗口私有通道触发 AppKit performDrag
@@ -168,18 +168,21 @@ final class _LiveHudState extends ConsumerState<LiveHud> with TickerProviderStat
     final borderColor = _hovered ? (dark ? palette.line : scheme.outline) : palette.hairline;
 
     return MouseRegion(
-      cursor: SystemMouseCursors.click,
+      // 本体只剩整窗拖动手感：点按不再挂动作，click 光标只留给按钮
+      // （TextButton 自带）。
+      cursor: SystemMouseCursors.move,
       onEnter: (_) => setState(() => _hovered = true),
       onExit: (_) => setState(() => _hovered = false),
       child: GestureDetector(
         key: const Key('live-hud'),
-        onTap: widget.onRestoreMain,
-        // 整窗拖动：位移超过 touch slop 后 pan 在手势竞技场胜出，触发
-        // 窗口拖动（performWindowDragWithEvent:）。竞技场语义：
-        // 原地松手 → tap 胜出 → 恢复主窗（onTap，不触发拖动）；位移超
-        // slop → pan 胜出 → tap 被否决（拖动路径不会误触恢复）；按钮自身
-        // 的 tap（结束本段 / 打开主窗口）在无位移时照常胜出，
-        // 从按钮上起手拖动也会拖窗——整窗可拖，符合需求。
+        // 竞技场语义：no-op tap 必须在场。原地松手时竞技场没有胜者，sweep
+        // 把胜利判给第一个成员——tap 不在场时 pan 会被判胜，点一下本体
+        // 也会触发一次拖动通道（2026-11-11 门禁实测）。tap 在场保证原地
+        // 松手 = 无动作；位移超 slop 后 pan 照常抢在 up 前胜出拖窗；
+        // 恢复主窗只走右下「打开主窗口」按钮（2026-11-11 用户定：别
+        // 「点哪儿都回主窗」）；按钮自身的 tap（结束本段 / 打开主窗口）
+        // 在无位移时照常胜出，从按钮上起手拖动也会拖窗——整窗可拖。
+        onTap: () {},
         onPanStart: (_) => widget.onStartDrag?.call(),
         child: AnimatedContainer(
           duration: const Duration(milliseconds: 150),
@@ -279,7 +282,7 @@ final class _LiveHudState extends ConsumerState<LiveHud> with TickerProviderStat
                         ),
                 ),
                 // ④ 底部按钮行：左侧「结束本段」（仅录制中出现，收尾当前
-                // 片段不打断监听），右侧恢复主窗口（点 HUD 本体等效）。
+                // 片段不打断监听），右侧恢复主窗口（恢复的唯一入口）。
                 // 「停止监听」不放 HUD：一次误触 = 之后所有天静默无录音，
                 // 代价过高（托盘菜单与主窗已有入口，BACKLOG W4）。
                 // 「结束本段」包 Wrap：textScaler 放大时按按钮折行，不横向

@@ -205,11 +205,11 @@
 
 开始监听后弹出的常驻迷你窗（300×250，官方实验性 windowing API 独立窗口，非主窗收起；无系统标题栏与边框——经 `windowHandle` + objc `setStyleMask:` 改 Borderless，见 `hud_window_root.dart`，只剩自绘圆角纸面）：
 
-- 结构：状态行（8px 状态点 + 标题 + 录制中的等宽大号计时）→ 26px 实时电平波形 → 最近两行转写（`LiveUtterance.text`，来自引擎的流式识别、时间升序取末尾两条；单行省略、partial 行尾不加光标——紧凑窗省空间，完整时间线在主窗「今天」页；空时占位文案；暂停时改为暂停原因）→ 底部按钮行；整块可点恢复主窗，pan 起手整窗拖动（见下「窗口限制」）。
+- 结构：状态行（8px 状态点 + 标题 + 录制中的等宽大号计时）→ 26px 实时电平波形 → 最近两行转写（`LiveUtterance.text`，来自引擎的流式识别、时间升序取末尾两条；单行省略、partial 行尾不加光标——紧凑窗省空间，完整时间线在主窗「今天」页；空时占位文案；暂停时改为暂停原因）→ 底部按钮行；点按本体无动作，恢复主窗只走右下「打开主窗口」按钮（2026-11-11 用户定：别「点哪儿都回主窗」），pan 起手整窗拖动（见下「窗口限制」）。
 - 底部按钮行：左侧「结束本段」（仅录制中，`square` 图标，`onSurfaceVariant`，收尾当前片段不打断监听）+ 右侧「打开主窗口」。「结束本段」包 Wrap（textScaler 放大按按钮折行，不横向溢出）。**不放「停止监听」**（2026-10-21 移除，BACKLOG W4）：300px 窄窗按钮并排时一次误触 = 之后所有天静默无录音，代价过高且冗余——托盘菜单与主窗大开关均有入口。
 - 视觉：暗色 `surfaceDark` 底 + `lineSoft` 描边 radius 16，亮色 `paper` 底 + `paperHairline` 描边，无投影；HUD 窗常暗色（自带 MaterialApp 壳）。
 - 语义色同 §2.8：琥珀只出现在录制点 / 录制计时，青瓷只出现在监听点。
-- **窗口形态（2026-11-09 重写，desktop_multi_window 独立子窗）**：无边框、**窗口背景透明**（描边卡片外真透出桌面，透明配方见 CONTRIBUTING「多窗口备注」——关键是 `FlutterViewController.backgroundColor` 默认黑必须清）、**置顶**（floating level，推翻 2026-10-15 windowing 轨道「不能置顶」的被迫取舍）、全屏应用之上可见（canJoinAllSpaces + fullScreenAuxiliary）、无系统红叉（关闭走「停止监听」——入口在托盘菜单 / 主窗，状态回 stopped 自动隐藏窗）、不可拖边缩放（固定 300×250）、默认摆主屏右上角、移动方式**整窗可拖**（pan 起手经窗口私有通道 `today_echo/hud_window/startDrag` → AppKit `performDrag`，主线程执行；不用 `isMovableByWindowBackground`——原生拖动会在 pan 达到 touch slop 前吞掉事件，松手 tap 胜出误触恢复主窗）。手势竞技场语义：原地松手 tap 胜出恢复主窗，位移超 touch slop 后 pan 胜出拖窗；按钮（结束本段 / 打开主窗口）无位移点击照常，从按钮上起手拖动也拖窗。
+- **窗口形态（2026-11-09 重写，desktop_multi_window 独立子窗）**：无边框、**窗口背景透明**（描边卡片外真透出桌面，透明配方见 CONTRIBUTING「多窗口备注」——关键是 `FlutterViewController.backgroundColor` 默认黑必须清）、**置顶**（floating level，推翻 2026-10-15 windowing 轨道「不能置顶」的被迫取舍）、全屏应用之上可见（canJoinAllSpaces + fullScreenAuxiliary）、无系统红叉（关闭走「停止监听」——入口在托盘菜单 / 主窗，状态回 stopped 自动隐藏窗）、不可拖边缩放（固定 300×250）、默认摆主屏右上角、移动方式**整窗可拖**（pan 起手经窗口私有通道 `today_echo/hud_window/startDrag` → AppKit `performDrag`，主线程执行；不用 `isMovableByWindowBackground`——原生拖动会在 pan 达到 touch slop 前吞掉移动事件，松手合成的 tap 会误触按钮）。手势竞技场语义（2026-11-11 起）：本体不挂 tap，原地松手无动作、恢复主窗只走右下按钮；位移超 touch slop 后 pan 胜出拖窗；按钮（结束本段 / 打开主窗口）无位移点击照常，从按钮上起手拖动也拖窗。
 
 ### 4.2.2 「今天」页录制中的片段卡 LiveClip（`today_page.dart` `_LiveClip`，原型 .clip.is-live）
 

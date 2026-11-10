@@ -211,8 +211,9 @@ HUD 独立小窗使用 `desktop_multi_window`（MixinNetwork，hosted 0.3.1）�
   `startDrag` → Swift 在主线程取 `NSApp.currentEvent` 执行 `performDrag`（window_manager
   startDragging 同款手法；platform channel handler 天然在主线程，无需旧 FFI 的
   performSelectorOnMainThread 派发）。**不开 `isMovableByWindowBackground`**：AppKit
-  原生拖动会在 Flutter pan 达到 touch slop 前接管并吞掉移动事件，松手 tap 胜出会
-  误触「恢复主窗」——与手势竞技场语义（§4.2.1）冲突。
+  原生拖动会在 Flutter pan 达到 touch slop 前接管并吞掉移动事件，松手合成的
+  tap 会误触 HUD 上的按钮（结束本段 / 打开主窗口）——与手势竞技场语义（§4.2.1）冲突
+  （2026-11-11 起本体不再挂「恢复主窗」tap，恢复只走右下按钮）。
 - **状态桥（无共享 Riverpod）**：子 engine 没有主 app 装配；主窗侧
   `HudWindowKeeper`（装配层持有）订阅录音引擎 status/levels/liveTranscript 三条流，
   经窗口专属 method channel 推送（协议与编解码见 `ui/hud/hud_window_protocol.dart`，

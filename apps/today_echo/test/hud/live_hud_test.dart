@@ -167,18 +167,19 @@ void main() {
     await tester.pumpAndSettle();
   });
 
-  testWidgets('点击 HUD 本体 / 「打开主窗口」按钮都触发恢复回调', (tester) async {
+  testWidgets('点 HUD 本体不触发恢复；恢复只走「打开主窗口」按钮', (tester) async {
     final backend = DemoBackend();
     var restored = 0;
     await _pump(tester, backend, onRestoreMain: () => restored++);
 
-    // 点 HUD 内容区（占位文案处）→ 整块可点。
+    // 点 HUD 内容区（占位文案处）→ 本体无动作（2026-11-11 用户定：
+    // 别「点哪儿都回主窗」）。
     await tester.tap(find.text('检测到人声会自动开始录音，实时字幕随录音显示'));
-    expect(restored, 1);
+    expect(restored, 0);
 
-    // 点底部按钮。
+    // 点右下「打开主窗口」按钮 → 恢复。
     await tester.tap(find.byKey(const Key('hud-restore')));
-    expect(restored, 2);
+    expect(restored, 1);
   });
 
   testWidgets('整窗拖动：位移超 touch slop 触发一次 onStartDrag；原地单击不触发', (tester) async {
@@ -187,13 +188,13 @@ void main() {
     var restored = 0;
     await _pump(tester, backend, onRestoreMain: () => restored++, onStartDrag: () => drags++);
 
-    // 原地单击 HUD 内容区：tap 在竞技场胜出 → 恢复主窗，不触发拖动。
+    // 原地单击 HUD 内容区：本体无 tap 动作，也不触发拖动。
     await tester.tap(find.text('检测到人声会自动开始录音，实时字幕随录音显示'));
-    expect(restored, 1);
+    expect(restored, 0);
     expect(drags, 0);
 
     // 拖动 HUD 内容区：down 后分步 moveBy——slop 内不动，超过 slop 后
-    // pan 胜出，恰好触发一次拖动回调；up 时 tap 已被否决（不误触恢复）。
+    // pan 胜出，恰好触发一次拖动回调。
     var gesture = await tester.startGesture(tester.getCenter(find.byKey(const Key('live-hud'))));
     await gesture.moveBy(const Offset(6, 6)); // touch slop（18）内，pan 未胜出。
     expect(drags, 0);
@@ -201,7 +202,7 @@ void main() {
     await gesture.up();
     await tester.pump();
     expect(drags, 1);
-    expect(restored, 1);
+    expect(restored, 0);
 
     // 从按钮上起手拖动：整窗可拖，同样触发（按钮 tap 被竞技场否决）。
     gesture = await tester.startGesture(tester.getCenter(find.byKey(const Key('hud-restore'))));
@@ -209,7 +210,7 @@ void main() {
     await gesture.up();
     await tester.pump();
     expect(drags, 2);
-    expect(restored, 1);
+    expect(restored, 0);
   });
 
   testWidgets('监听中：无「停止监听」也无「结束本段」（停止监听防误触回归）', (tester) async {
@@ -227,7 +228,7 @@ void main() {
     expect(find.byKey(const Key('hud-finish-segment')), findsNothing);
     expect(find.text('停止监听'), findsNothing);
 
-    // 点 HUD 本体只是恢复主窗，不会停止监听。
+    // 点 HUD 本体无任何动作，更不会停止监听。
     await tester.tap(find.text('检测到人声会自动开始录音，实时字幕随录音显示'));
     await tester.pumpAndSettle();
     expect(spy.stopListeningCalls, 0);
