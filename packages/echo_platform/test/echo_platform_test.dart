@@ -19,16 +19,20 @@ void main() {
   setUp(() {
     calls.clear();
     handler = null;
-    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
-        .setMockMethodCallHandler(echoPlatformMethodChannel, (call) async {
-          calls.add(call);
-          return handler?.call(call);
-        });
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger.setMockMethodCallHandler(
+      echoPlatformMethodChannel,
+      (call) async {
+        calls.add(call);
+        return handler?.call(call);
+      },
+    );
   });
 
   tearDown(() {
-    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
-        .setMockMethodCallHandler(echoPlatformMethodChannel, null);
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger.setMockMethodCallHandler(
+      echoPlatformMethodChannel,
+      null,
+    );
     debugDefaultTargetPlatformOverride = null;
   });
 
@@ -98,15 +102,9 @@ void main() {
       };
       final guard = MacSleepGuard();
 
-      await expectLater(
-        guard.acquire('recording'),
-        throwsA(isA<PlatformException>()),
-      );
+      await expectLater(guard.acquire('recording'), throwsA(isA<PlatformException>()));
       // 失败后不应被标记为已持有，重试仍会走通道。
-      await expectLater(
-        guard.acquire('recording'),
-        throwsA(isA<PlatformException>()),
-      );
+      await expectLater(guard.acquire('recording'), throwsA(isA<PlatformException>()));
       expect(calls, hasLength(2));
     });
   });
@@ -170,9 +168,7 @@ void main() {
 
       await expectLater(
         EchoPlatform.isLaunchAtLogin(),
-        throwsA(
-          isA<PlatformException>().having((e) => e.code, 'code', 'unsupported'),
-        ),
+        throwsA(isA<PlatformException>().having((e) => e.code, 'code', 'unsupported')),
       );
     });
   });

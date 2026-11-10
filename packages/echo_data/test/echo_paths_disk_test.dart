@@ -76,7 +76,8 @@ Filesystem     1024-blocks      Used Available Capacity iused ifree %iused  Moun
 
     test('数据行列数不足时抛出格式异常', () async {
       final disk = DfDiskSpace(
-        runProcess: (_, _) async => ProcessResult(0, 0, 'Filesystem 1024-blocks Used\n/dev/x 1 2\n', ''),
+        runProcess: (_, _) async =>
+            ProcessResult(0, 0, 'Filesystem 1024-blocks Used\n/dev/x 1 2\n', ''),
       );
       await expectLater(disk.freeBytes('/'), throwsStateError);
     });

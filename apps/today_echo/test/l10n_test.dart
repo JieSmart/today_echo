@@ -39,9 +39,7 @@ void main() {
     tester.platformDispatcher
       ..localeTestValue = const Locale('en')
       ..localesTestValue = const [Locale('en')]
-      ..accessibilityFeaturesTestValue = const FakeAccessibilityFeatures(
-        disableAnimations: true,
-      );
+      ..accessibilityFeaturesTestValue = const FakeAccessibilityFeatures(disableAnimations: true);
     addTearDown(tester.platformDispatcher.clearAllTestValues);
     final backend = await onboardedBackend();
     await tester.pumpWidget(
