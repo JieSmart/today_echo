@@ -15,6 +15,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import '../../../l10n/app_localizations.dart';
 import '../../providers/providers.dart';
 import '../../theme/theme.dart';
+import '../../widgets/blinking_caret.dart';
 import '../../widgets/format.dart';
 import '../../widgets/live_waveform.dart';
 import '../../widgets/page_layout.dart';
@@ -854,7 +855,7 @@ final class _LiveTranscriptLine extends StatelessWidget {
                   if (line.partial)
                     const WidgetSpan(
                       alignment: PlaceholderAlignment.middle,
-                      child: _BlinkingCaret(),
+                      child: BlinkingCaret(),
                     ),
                 ],
               ),
@@ -863,60 +864,6 @@ final class _LiveTranscriptLine extends StatelessWidget {
           ),
         ],
       ),
-    );
-  }
-}
-
-/// 打字光标（原型 .caret：1.5px 琥珀竖线 1.1s 闪烁）。
-/// 「减少动态效果」时静止常亮（否则 pumpAndSettle / 测试永不结束）。
-class _BlinkingCaret extends StatefulWidget {
-  const _BlinkingCaret();
-
-  @override
-  State<_BlinkingCaret> createState() => _BlinkingCaretState();
-}
-
-class _BlinkingCaretState extends State<_BlinkingCaret> with SingleTickerProviderStateMixin {
-  late final AnimationController _controller = AnimationController(
-    vsync: this,
-    duration: const Duration(milliseconds: 1100),
-  );
-
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    final reduce = MediaQuery.maybeDisableAnimationsOf(context) ?? false;
-    if (reduce) {
-      _controller.stop();
-    } else if (!_controller.isAnimating) {
-      _controller.repeat();
-    }
-  }
-
-  @override
-  void dispose() {
-    _controller.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final reduce = MediaQuery.maybeDisableAnimationsOf(context) ?? false;
-    final caret = Container(
-      width: 1.5,
-      height: 14,
-      margin: const EdgeInsets.only(left: 2),
-      color: context.echo.accentOnSurface,
-    );
-    if (reduce) {
-      return caret;
-    }
-    return FadeTransition(
-      opacity: Tween<double>(
-        begin: 1,
-        end: 0,
-      ).animate(CurvedAnimation(parent: _controller, curve: const Interval(0.55, 1.0))),
-      child: caret,
     );
   }
 }

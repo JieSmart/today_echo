@@ -16,8 +16,9 @@ class MainFlutterWindow: NSWindow {
   /// 允许缩小的最小内容尺寸（可缩小到手机版式）。
   private static let minContentSize = NSSize(width: 520, height: 480)
 
-  /// HUD 独立小窗的内容尺寸（主窗收起方案 300×250 的延续）。
-  private static let hudContentSize = NSSize(width: 300, height: 250)
+  /// HUD 独立小窗的内容尺寸（主窗收起方案 300×250 的延续；加高到 380
+  /// 给滚动实时转写区约 11 行空间，见 live_hud.dart）。
+  private static let hudContentSize = NSSize(width: 300, height: 380)
 
   override func awakeFromNib() {
     let flutterViewController = FlutterViewController()

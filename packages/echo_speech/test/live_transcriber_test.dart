@@ -6,6 +6,23 @@ import 'package:echo_speech/echo_speech.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
+  group('端点规则常量（同传档预设）', () {
+    test('三规则必须显式赋值且非 0（sherpa 默认全 0 会「出字但永不切分」）', () {
+      expect(kEndpointRule1SilenceSeconds, isNot(0));
+      expect(kEndpointRule2SilenceSeconds, isNot(0));
+      expect(kEndpointRule3UtteranceSeconds, isNot(0));
+    });
+
+    test('同传档：停顿 0.8s 定稿、单句 8s 强制切', () {
+      expect(kEndpointRule2SilenceSeconds, 0.8);
+      expect(kEndpointRule3UtteranceSeconds, 8.0);
+    });
+
+    test('rule1 保持 sherpa 标准无语音容忍 2.4s', () {
+      expect(kEndpointRule1SilenceSeconds, 2.4);
+    });
+  });
+
   group('cleanLiveTokens', () {
     test('中文 token 之间不留空格', () {
       expect(cleanLiveTokens(['今', '天', '天', '气', '很', '好']), '今天天气很好');

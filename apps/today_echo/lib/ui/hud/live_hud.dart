@@ -1,5 +1,5 @@
 /// 录制 HUD 小窗：主窗口收起后的常驻迷你界面（监听 / 录制状态 + 波形 +
-/// 最近两行转写 + 「结束本段」按钮 + 「打开主窗口」）。整个 HUD 可点击恢复
+/// 滚动实时转写 + 「结束本段」按钮 + 「打开主窗口」）。整个 HUD 可点击恢复
 /// 主窗口，
 /// 也可整窗拖动（[onStartDrag] 在 pan 起手时触发 AppKit 的
 /// performWindowDragWithEvent:，去边框后无标题栏的替代移动方式）。
@@ -9,9 +9,10 @@
 /// §2.8：琥珀（录制·主动）只出现在录制点 / 录制计时，青瓷（监听·确认）
 /// 只出现在监听点，亮色一律用 Ink/Deep 档保对比度。
 ///
-/// 「最近两行转写」：数据来自 [liveTranscriptProvider]（引擎的流式识别，
-/// 末尾一条 partial 行随说话逐字更新），空时显示占位文案；HUD 单行省略，
-/// 完整时间线在主窗「今天」页。
+/// 「滚动实时转写」：数据来自 [liveTranscriptProvider]（引擎的流式识别），
+/// 贴底自动滚到最新行、partial 行亮色 + 打字光标（与主窗「今天」页时间线
+/// 同口径）；空时显示占位文案。用户可上滚回看（暂停跟随），回到底部恢复
+/// 自动跟随。
 ///
 /// 窗口形态（2026-11-09 重写）：本组件渲染进 desktop_multi_window 的
 /// 独立 HUD 子窗（同进程独立 engine，见 ui/hud/hud_sub_app.dart 与
@@ -30,11 +31,17 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import '../../l10n/app_localizations.dart';
 import '../providers/providers.dart';
 import '../theme/theme.dart';
+import '../widgets/blinking_caret.dart';
 import '../widgets/format.dart';
 import '../widgets/live_waveform.dart';
 
 /// HUD 状态点的尺寸（比状态卡的 10px 再小一号，适配紧凑窗）。
 const _dotSize = 8.0;
+
+/// 字幕区滚底判定阈值：距底部 [kHudStickBottomPx] 以内视为「贴底」，
+/// 新行/partial 更新时自动滚底；用户上滚离开该范围后暂停跟随，回到底
+/// 部恢复（与主窗时间线同口径的跟随策略）。
+const kHudStickBottomPx = 24.0;
 
 /// 录制 HUD 小窗。
 final class LiveHud extends ConsumerStatefulWidget {
@@ -60,8 +67,33 @@ final class _LiveHudState extends ConsumerState<LiveHud> with TickerProviderStat
   AnimationController? _breath;
   bool _hovered = false;
 
+  /// 字幕区滚动：贴底时自动滚到最新行；用户上滚（离开 [kHudStickBottomPx]
+  /// 范围）后暂停跟随，手动回到底部恢复。
+  final _scroll = ScrollController();
+  bool _stickToBottom = true;
+
+  /// 上次渲染的字幕签名（行数 + 末尾行文本 + partial 标记），用于判定
+  /// 「内容变化了需要重滚」；空串表示空流。
+  String _lastSignature = '';
+
+  @override
+  void initState() {
+    super.initState();
+    // 用户手动滚动：滚到距底部 kHudStickBottomPx 以内视为贴底（恢复
+    // 自动跟随），离开则暂停跟随。
+    _scroll.addListener(() {
+      final position = _scroll.position;
+      if (!position.hasContentDimensions) {
+        return;
+      }
+      final distance = position.maxScrollExtent - position.pixels;
+      _stickToBottom = distance <= kHudStickBottomPx;
+    });
+  }
+
   @override
   void dispose() {
+    _scroll.dispose();
     _ticker?.cancel();
     _breath?.dispose();
     super.dispose();
@@ -158,12 +190,26 @@ final class _LiveHudState extends ConsumerState<LiveHud> with TickerProviderStat
       ),
     };
 
-    // 最近两行转写（时间升序，取末尾两条）；空流时显示占位文案。
-    // LiveUtterance 契约落地后取 .text；HUD 单行省略，partial 行尾不加
-    // 光标（紧凑窗省空间，主窗时间线负责完整呈现）。
+    // 全部实时转写行（时间升序）；空流时显示占位文案。partial 行（还在
+    // 增长的那一句）用亮色 + 打字光标，已定稿行用次级色——与主窗「今天」
+    // 页时间线同口径（DESIGN 灯下誊写：颜色是状态不是装饰）。
     final utterances = ref.watch(liveTranscriptProvider).value ?? const <LiveUtterance>[];
-    final recent = utterances.length > 2 ? utterances.sublist(utterances.length - 2) : utterances;
-    final lines = [for (final u in recent) u.text];
+
+    // 内容变化（行数或末尾 partial 行文本）且当前贴底时，下一帧滚到最新
+    // 行；用户上滚离开底部后暂停跟随，手动回到底部恢复。
+    final signature = utterances.isEmpty
+        ? ''
+        : '${utterances.length}:${utterances.last.text}:${utterances.last.partial}';
+    if (signature != _lastSignature) {
+      _lastSignature = signature;
+      if (_stickToBottom) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (_scroll.hasClients) {
+            _scroll.jumpTo(_scroll.position.maxScrollExtent);
+          }
+        });
+      }
+    }
 
     final borderColor = _hovered ? (dark ? palette.line : scheme.outline) : palette.hairline;
 
@@ -232,8 +278,9 @@ final class _LiveHudState extends ConsumerState<LiveHud> with TickerProviderStat
                 // ② 实时电平波形（监听/录制中显示，暂停/停止隐藏）。
                 const LiveWaveform(height: 26),
                 const SizedBox(height: 8),
-                // ③ 最近两行转写（降级：空流时占位文案）；暂停时优先显示
-                // 暂停原因一行小字（HUD 不展示波形，原因要留在视野里）。
+                // ③ 实时转写滚动区（降级：空流时占位文案）；暂停时优先
+                // 显示暂停原因一行小字（HUD 不展示波形，原因要留在视野里）。
+                // 贴底自动滚到最新行，用户上滚可回看（见 _scroll 监听）。
                 Expanded(
                   child: status.phase == RecorderPhase.paused && status.pauseReason != null
                       ? Text(
@@ -243,7 +290,7 @@ final class _LiveHudState extends ConsumerState<LiveHud> with TickerProviderStat
                           style: Theme.of(context).textTheme.bodySmall
                               ?.copyWith(color: scheme.onSurfaceVariant),
                         )
-                      : lines.isEmpty
+                      : utterances.isEmpty
                       ? Row(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
@@ -262,23 +309,40 @@ final class _LiveHudState extends ConsumerState<LiveHud> with TickerProviderStat
                             ),
                           ],
                         )
-                      : Column(
+                      : ListView.builder(
                           key: const Key('hud-transcript'),
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            for (final (index, line) in lines.indexed) ...[
-                              if (index > 0) const SizedBox(height: 4),
-                              Text(
-                                line,
+                          controller: _scroll,
+                          padding: EdgeInsets.zero,
+                          // 行距 4（与旧 Column 一致）；partial 行亮色 +
+                          // 光标，定稿行次级色。
+                          itemCount: utterances.length,
+                          itemBuilder: (context, index) {
+                            final line = utterances[index];
+                            return Padding(
+                              padding: EdgeInsets.only(top: index > 0 ? 4 : 0),
+                              child: Text.rich(
+                                TextSpan(
+                                  children: [
+                                    TextSpan(
+                                      text: line.text,
+                                      style: TextStyle(
+                                        color: line.partial
+                                            ? scheme.onSurface
+                                            : scheme.onSurfaceVariant,
+                                      ),
+                                    ),
+                                    if (line.partial)
+                                      const WidgetSpan(
+                                        alignment: PlaceholderAlignment.middle,
+                                        child: BlinkingCaret(),
+                                      ),
+                                  ],
+                                ),
                                 key: Key('hud-transcript-$index'),
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: Theme.of(context).textTheme.bodySmall
-                                    ?.copyWith(color: scheme.onSurface),
+                                style: Theme.of(context).textTheme.bodySmall,
                               ),
-                            ],
-                          ],
+                            );
+                          },
                         ),
                 ),
                 // ④ 底部按钮行：左侧「结束本段」（仅录制中出现，收尾当前
