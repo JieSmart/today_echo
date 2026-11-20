@@ -593,13 +593,13 @@ base class DemoModelManager implements ModelManager {
   final Duration tickDelay;
 
   static const _sizes = {
-    ModelTier.low: [2313101, 535638, 5992913, 28281138, 81828675, 75352, 75519198, 4207480],
-    ModelTier.medium: [2313101, 535638, 5992913, 28281138, 239233841, 315894],
+    ModelTier.low: [2313101, 535638, 5992913, 28281139, 81828675, 75352, 75519198, 4207480],
+    ModelTier.medium: [2313101, 535638, 5992913, 28281139, 239233841, 315894],
     ModelTier.high: [
       2313101,
       535638,
       5992913,
-      71441526,
+      71441527,
       44148281,
       182491662,
       755914231,
@@ -612,7 +612,7 @@ base class DemoModelManager implements ModelManager {
       2313101,
       14623619,
       99133046,
-      71441526,
+      71441527,
       48080441,
       314222162,
       2037458645,

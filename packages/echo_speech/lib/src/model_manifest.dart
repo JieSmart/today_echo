@@ -5,8 +5,9 @@
 /// 每个文件给出可用来源：GitHub Release（官方）、hf-mirror（国内镜像）与
 /// ModelScope（魔搭，部分官方导出只在这里提供单文件直链）。部分模型在 GitHub 上
 /// 只有 tar.bz2 打包，这些文件只在镜像上提供单文件地址，[ModelFile.urlFor] 会自动
-/// 回落到可用的来源。体积与 sha256 为实测（max 档 2026-11，其余 2026-10），
-/// 上游更新时需同步修改。
+/// 回落到可用的来源。体积与 sha256 为实测（max 档 2026-11，其余 2026-10；
+/// campplus / eres2netv2 于 2026-11 更正为实测值——旧登记值与上游不符，
+/// 曾导致声纹模型永远过不了校验），上游更新时需同步修改。
 library;
 
 import 'dart:io';
@@ -96,8 +97,8 @@ const _pyannote = ModelFile(
 const _campplus = ModelFile(
   kind: SpeechModelKind.speakerEmbedding,
   path: 'speaker/campplus_zh-cn.onnx',
-  bytes: 28281138,
-  sha256: 'f682b514c05d947ee3fa91cd6ec6c5c7543479a128373fa29b1faedccd21fd11',
+  bytes: 28281139,
+  sha256: 'e6af4d4c444f3dab01d991bb9b7d5af98eb979e329f6c8880a19d5553561ed25',
   hf:
       'csukuangfj/speaker-embedding-models/resolve/main/'
       '3dspeaker_speech_campplus_sv_zh-cn_16k-common.onnx',
@@ -107,8 +108,8 @@ const _campplus = ModelFile(
 const _eres2netv2 = ModelFile(
   kind: SpeechModelKind.speakerEmbedding,
   path: 'speaker/eres2netv2_zh-cn.onnx',
-  bytes: 71441526,
-  sha256: 'bf1a75b9930474cf3389ef415e6e5d38ca96fea4a3a00f7e301d080a58ee2239',
+  bytes: 71441527,
+  sha256: 'eda0bf86422a9725a3523d5a1d3d75dedf340664e0ba65cfc1c7b2a78b6cf0b5',
   hf:
       'csukuangfj/speaker-embedding-models/resolve/main/'
       '3dspeaker_speech_eres2netv2_sv_zh-cn_16k-common.onnx',

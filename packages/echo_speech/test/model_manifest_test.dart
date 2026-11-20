@@ -44,6 +44,30 @@ void main() {
       }
     });
 
+    test('声纹模型登记值钉死（2026-11-20 上游实测；曾因登记偏差 1 字节装不上）', () {
+      // campplus 与 eres2netv2 的旧登记值各差 1 字节、哈希不匹配，导致下载
+      // 校验永远失败、分离拿不到声纹。这里锁死实测值，登记值再漂移时快速
+      // 测试层直接失败，不用等带 --tag models 的集成下载兜底。
+      final byPath = {
+        for (final tier in ModelTier.values)
+          for (final f in kTierFiles[tier]!) f.path: f,
+      };
+      final campplus = byPath['speaker/campplus_zh-cn.onnx']!;
+      expect(campplus.bytes, 28281139, reason: 'campplus 上游实测字节数');
+      expect(
+        campplus.sha256,
+        'e6af4d4c444f3dab01d991bb9b7d5af98eb979e329f6c8880a19d5553561ed25',
+        reason: 'campplus 上游实测 sha256',
+      );
+      final eres = byPath['speaker/eres2netv2_zh-cn.onnx']!;
+      expect(eres.bytes, 71441527, reason: 'eres2netv2 上游实测字节数');
+      expect(
+        eres.sha256,
+        'eda0bf86422a9725a3523d5a1d3d75dedf340664e0ba65cfc1c7b2a78b6cf0b5',
+        reason: 'eres2netv2 上游实测 sha256',
+      );
+    });
+
     test('体积从小到大：低 < 中 < 高 < max', () {
       int sum(ModelTier t) => kTierFiles[t]!.fold(0, (s, f) => s + f.bytes);
       expect(sum(ModelTier.low), lessThan(sum(ModelTier.medium)));
