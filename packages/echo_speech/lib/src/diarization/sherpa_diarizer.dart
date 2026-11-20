@@ -14,6 +14,7 @@ import 'package:echo_core/echo_core.dart' show Diarizer, SpeakerTurn, echoLog;
 import 'package:sherpa_onnx/sherpa_onnx.dart' as sherpa;
 
 import '../asr/level_normalizer.dart';
+import '../denoise/sherpa_denoiser.dart' show denoiseSamplesSync;
 import '../model_manifest.dart';
 import '../native_init.dart';
 import '../vad/silero_voice_detector.dart';
@@ -34,8 +35,8 @@ final class SherpaDiarizer implements Diarizer {
     this.reverifyThreshold = 0.30,
     this.reverifyMaxRounds = 2,
     this.enableVadFallback = true,
-    this.fallbackVadThreshold = 0.35,
-    this.fallbackVadMinSilence = 0.2,
+    this.fallbackVadThreshold = 0.55,
+    this.fallbackVadMinSilence = 0.1,
     this.fallbackVadMinSpeech = 0.1,
     this.fallbackClusterThreshold = 0.5,
   });
@@ -71,10 +72,13 @@ final class SherpaDiarizer implements Diarizer {
   /// 重切 + 声纹贪心聚类的回退路径（见 [vad_fallback]）。
   final bool enableVadFallback;
 
-  /// 回退 VAD 的出声阈值（比主链路更灵敏）。
+  /// 回退 VAD 的出声阈值。真实密集对话里换人停顿填着背景噪声（RMS
+  /// 150-200），阈值低了会把「123/456」熔成一段；0.55 配合降噪先行
+  /// （停顿噪声被 GTCRN 压掉后静音可判）实测能切对换人停顿。
   final double fallbackVadThreshold;
 
-  /// 回退 VAD 的最短静音（秒）：换人停顿 <0.3s 也能切开。
+  /// 回退 VAD 的最短静音（秒）：换人停顿 <0.3s 也能切开，0.1 实测覆盖
+  /// 0.35s 级别的密集对话停顿。
   final double fallbackVadMinSilence;
 
   /// 回退 VAD 的最短语音（秒）。
@@ -152,7 +156,25 @@ final class SherpaDiarizer implements Diarizer {
       // pyannote 在密集对话（换人停顿 <0.3s）只切 1 段、整段漏检时切 0 段，
       // 聚类无向量可分：走灵敏 VAD 重切 + 声纹贪心聚类的回退（已知单人除外）。
       if (segments.length < 2 && numSpeakers != 1 && enableVadFallback) {
-        return _vadFallback(samples, segments, numSpeakers);
+        // 降噪先行：换人停顿里的背景噪声（实测 RMS 150-200）会被 silero 判成
+        // 语音，把相邻两句熔成一段；GTCRN 降噪后停顿 RMS 降到个位数，默认
+        // 参数即可切对。降噪样本直接喂 VAD，不过 normalizeLevel——它只放大
+        // 不衰减，会把停顿里被压掉的残余噪声再放大回去，抵消降噪效果（实测
+        // 「降噪+normalizeLevel+VAD」从 4 段退回 3 段）。降噪失败（模型缺失）
+        // 时降级用归一化原始采样，靠收紧后的 VAD 参数兜底。
+        Float32List vadInput;
+        try {
+          vadInput = denoiseSamplesSync(
+            wave.samples,
+            denoiserModel: paths.denoiserModel,
+            denoiserKind: paths.denoiserKind,
+            numThreads: numThreads,
+          );
+        } catch (e) {
+          echoLog('语音', '回退前降噪失败（$e），用归一化原始采样走 VAD 兜底参数');
+          vadInput = samples;
+        }
+        return _vadFallback(vadInput, samples, segments, numSpeakers);
       }
       final reassigned = _reverify(
         samples,
@@ -190,13 +212,18 @@ final class SherpaDiarizer implements Diarizer {
   /// 嵌入，跑 [assignSpeakersByVadSegments] 贪心聚类指派说话人（编号 +1 对齐
   /// 领域模型「从 1 起」）并合并相邻同说话人段。VAD 也只切出不足 2 段时按
   /// 单说话人兜底（speaker 1 覆盖 pyannote 段或全音频）。
+  ///
+  /// [vadSamples] 是喂给 VAD 的采样（降噪先行路径传降噪样本，未降噪则与
+  /// [normalizedSamples] 相同）；声纹嵌入统一从归一化采样 [normalizedSamples]
+  /// 按段界切片提取，与主链路复校验同口径，保证段界变化不改变嵌入电平。
   List<SpeakerTurn> _vadFallback(
-    Float32List samples,
+    Float32List vadSamples,
+    Float32List normalizedSamples,
     List<sherpa.OfflineSpeakerDiarizationSegment> pyannoteSegments,
     int? numSpeakers,
   ) {
     final spans = splitSpeechSegments(
-      samples,
+      vadSamples,
       vadModelPath: paths.vadModel,
       threshold: fallbackVadThreshold,
       minSilenceDuration: fallbackVadMinSilence,
@@ -216,7 +243,16 @@ final class SherpaDiarizer implements Diarizer {
           FallbackSegment(
             startSeconds: span.startSample / SileroVoiceDetector.kSampleRate,
             durationSeconds: span.samples.length / SileroVoiceDetector.kSampleRate,
-            embedding: _extractEmbedding(extractor, span.samples) ?? const [],
+            embedding:
+                _extractEmbedding(
+                  extractor,
+                  _sliceSamples(
+                    normalizedSamples,
+                    span.startSample / SileroVoiceDetector.kSampleRate,
+                    span.endSample / SileroVoiceDetector.kSampleRate,
+                  ),
+                ) ??
+                const [],
           ),
       ];
       final assignment = assignSpeakersByVadSegments(
@@ -255,7 +291,7 @@ final class SherpaDiarizer implements Diarizer {
         turns = [
           SpeakerTurn(
             start: Duration.zero,
-            end: _secondsToDuration(samples.length / SileroVoiceDetector.kSampleRate),
+            end: _secondsToDuration(normalizedSamples.length / SileroVoiceDetector.kSampleRate),
             speaker: 1,
           ),
         ];

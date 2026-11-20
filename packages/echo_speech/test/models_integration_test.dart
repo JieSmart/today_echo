@@ -90,6 +90,9 @@ double rms(Float32List samples, [int start = 0, int? end]) {
   return sqrt(sum / (stop - start).clamp(1, 1 << 62));
 }
 
+/// Duration → 毫秒整数（测试打印用）。
+int _ms(Duration d) => d.inMilliseconds;
+
 void main() {
   setUpAll(() async {
     fixtures.createSync(recursive: true);
@@ -379,12 +382,18 @@ void main() {
       expect(speakers, hasLength(2));
     }, timeout: Timeout(Duration(minutes: 5)));
 
-    test('密集对话走 VAD 回退：pyannote 切不开时仍分出两人', () async {
+    test('密集对话走 VAD 回退：降噪先行 + 已知人数 2 → 4 段 1/2/1/2 交替', () async {
       // pyannote 对合成语音的换人停顿仍能分段（无缝拼接也切 2 段，实测），
       // 无法用合成音频确定性触发回退；用真实密集对话录音（换人停顿 <0.3s，
       // pyannote 只切 1 段）的固定副本：文件由真机验证时人工放入 fixtures
       // （不进仓库），缺失时跳过本用例——回退分支的纯逻辑已由
       // vad_fallback_test.dart 覆盖，这里补的是胶水层端到端。
+      //
+      // 真值：A 123 → B 456 → A 789 → B 000（0.90-1.50 / 1.85-2.20 /
+      // 2.90-3.40 / 3.95-4.45s）。换人停顿里填着背景噪声，降噪先行（不过
+      // normalizeLevel）后 VAD 才能切开；已知人数 2 走 numClusters 聚类。
+      // 未知人数的贪心聚类会全开 4 簇（段间余弦最高 0.471 < 0.5），是已知
+      // 边界，记 BACKLOG 不在本用例锁定。
       final realWav = '${fixtures.path}/dense_dialog_real.wav';
       if (!File(realWav).existsSync()) {
         // ignore: avoid_print
@@ -392,14 +401,19 @@ void main() {
         return;
       }
       final diarizer = SherpaDiarizer(paths: paths);
-      final turns = await diarizer.diarize(realWav);
+      final turns = await diarizer.diarize(realWav, numSpeakers: 2);
       // ignore: avoid_print
-      print('密集对话：${turns.length} 段，说话人 ${turns.map((t) => t.speaker).toSet()}');
-      expect(turns, isNotEmpty);
+      print(
+        '密集对话：${turns.length} 段，'
+        '说话人 ${turns.map((t) => t.speaker).toList()}，'
+        '区间 ${turns.map((t) => '${_ms(t.start)}-${_ms(t.end)}ms').join(' / ')}',
+      );
+      expect(turns, hasLength(4), reason: '四句真值应切出 4 段');
+      expect(turns.map((t) => t.speaker).toList(), [1, 2, 1, 2], reason: '两人交替');
       expect(
-        turns.map((t) => t.speaker).toSet(),
-        hasLength(2),
-        reason: 'pyannote 切不开时应由 VAD 回退分出两人',
+        turns[0].end,
+        lessThanOrEqualTo(const Duration(milliseconds: 1800)),
+        reason: '「123/456」换人停顿应切开，第 1 段不得越过 1.8s（熔段即回归）',
       );
     }, timeout: Timeout(Duration(minutes: 5)));
 
