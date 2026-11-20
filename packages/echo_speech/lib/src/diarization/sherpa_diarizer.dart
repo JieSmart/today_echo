@@ -17,7 +17,9 @@ import '../asr/level_normalizer.dart';
 import '../model_manifest.dart';
 import '../native_init.dart';
 import '../vad/silero_voice_detector.dart';
+import '../vad/speech_segmenter.dart';
 import 'speaker_reverify.dart';
+import 'vad_fallback.dart';
 
 /// 基于 sherpa-onnx OfflineSpeakerDiarization 的实现。
 final class SherpaDiarizer implements Diarizer {
@@ -31,6 +33,11 @@ final class SherpaDiarizer implements Diarizer {
     this.reverifyMargin = 0.10,
     this.reverifyThreshold = 0.30,
     this.reverifyMaxRounds = 2,
+    this.enableVadFallback = true,
+    this.fallbackVadThreshold = 0.35,
+    this.fallbackVadMinSilence = 0.2,
+    this.fallbackVadMinSpeech = 0.1,
+    this.fallbackClusterThreshold = 0.5,
   });
 
   /// 模型路径。
@@ -60,6 +67,22 @@ final class SherpaDiarizer implements Diarizer {
   /// 复校验总轮数上限；某轮零改判提前结束。
   final int reverifyMaxRounds;
 
+  /// pyannote 只切出不足 2 段（密集对话漏切、整段漏检）时，改用灵敏 VAD
+  /// 重切 + 声纹贪心聚类的回退路径（见 [vad_fallback]）。
+  final bool enableVadFallback;
+
+  /// 回退 VAD 的出声阈值（比主链路更灵敏）。
+  final double fallbackVadThreshold;
+
+  /// 回退 VAD 的最短静音（秒）：换人停顿 <0.3s 也能切开。
+  final double fallbackVadMinSilence;
+
+  /// 回退 VAD 的最短语音（秒）。
+  final double fallbackVadMinSpeech;
+
+  /// 回退声纹贪心聚类的相似度阈值。
+  final double fallbackClusterThreshold;
+
   @override
   Future<List<SpeakerTurn>> diarize(String wavPath, {int? numSpeakers}) {
     return Isolate.run(
@@ -70,6 +93,11 @@ final class SherpaDiarizer implements Diarizer {
         reverifyMargin,
         reverifyThreshold,
         reverifyMaxRounds,
+        enableVadFallback,
+        fallbackVadThreshold,
+        fallbackVadMinSilence,
+        fallbackVadMinSpeech,
+        fallbackClusterThreshold,
       ),
     );
   }
@@ -81,6 +109,11 @@ final class SherpaDiarizer implements Diarizer {
     double reverifyMargin,
     double reverifyThreshold,
     int reverifyMaxRounds,
+    bool enableVadFallback,
+    double fallbackVadThreshold,
+    double fallbackVadMinSilence,
+    double fallbackVadMinSpeech,
+    double fallbackClusterThreshold,
   ) {
     ensureSherpaBindings();
     final wave = sherpa.readWave(wavPath);
@@ -116,6 +149,11 @@ final class SherpaDiarizer implements Diarizer {
       // 声纹提取同样受电平影响；降噪后电平被压低，先拉回工作区间再分离。
       final Float32List samples = normalizeLevel(wave.samples);
       final segments = diarizer.process(samples: samples);
+      // pyannote 在密集对话（换人停顿 <0.3s）只切 1 段、整段漏检时切 0 段，
+      // 聚类无向量可分：走灵敏 VAD 重切 + 声纹贪心聚类的回退（已知单人除外）。
+      if (segments.length < 2 && numSpeakers != 1 && enableVadFallback) {
+        return _vadFallback(samples, segments, numSpeakers);
+      }
       final reassigned = _reverify(
         samples,
         segments,
@@ -146,6 +184,91 @@ final class SherpaDiarizer implements Diarizer {
     } finally {
       diarizer.free();
     }
+  }
+
+  /// VAD 回退：pyannote 只切出不足 2 段时，用灵敏 VAD 重切采样、逐段提声纹
+  /// 嵌入，跑 [assignSpeakersByVadSegments] 贪心聚类指派说话人（编号 +1 对齐
+  /// 领域模型「从 1 起」）并合并相邻同说话人段。VAD 也只切出不足 2 段时按
+  /// 单说话人兜底（speaker 1 覆盖 pyannote 段或全音频）。
+  List<SpeakerTurn> _vadFallback(
+    Float32List samples,
+    List<sherpa.OfflineSpeakerDiarizationSegment> pyannoteSegments,
+    int? numSpeakers,
+  ) {
+    final spans = splitSpeechSegments(
+      samples,
+      vadModelPath: paths.vadModel,
+      threshold: fallbackVadThreshold,
+      minSilenceDuration: fallbackVadMinSilence,
+      minSpeechDuration: fallbackVadMinSpeech,
+    );
+    final extractor = sherpa.SpeakerEmbeddingExtractor(
+      config: sherpa.SpeakerEmbeddingExtractorConfig(
+        model: paths.speakerEmbeddingModel,
+        numThreads: numThreads,
+        debug: false,
+      ),
+    );
+    List<SpeakerTurn> turns;
+    try {
+      final fallbackSegments = <FallbackSegment>[
+        for (final span in spans)
+          FallbackSegment(
+            startSeconds: span.startSample / SileroVoiceDetector.kSampleRate,
+            durationSeconds: span.samples.length / SileroVoiceDetector.kSampleRate,
+            embedding: _extractEmbedding(extractor, span.samples) ?? const [],
+          ),
+      ];
+      final assignment = assignSpeakersByVadSegments(
+        fallbackSegments,
+        clusterThreshold: fallbackClusterThreshold,
+        numSpeakers: numSpeakers,
+      );
+      turns = [
+        for (var i = 0; i < fallbackSegments.length; i++)
+          SpeakerTurn(
+            start: _secondsToDuration(fallbackSegments[i].startSeconds),
+            end: _secondsToDuration(
+              fallbackSegments[i].startSeconds + fallbackSegments[i].durationSeconds,
+            ),
+            // 回退编号从 0 开始，领域模型约定从 1 开始。
+            speaker: assignment.speakers[i] + 1,
+          ),
+      ];
+    } finally {
+      extractor.free();
+    }
+    if (turns.length < 2) {
+      // VAD 也只切出不足 2 段（或 0 段）：单说话人兜底，覆盖 pyannote 段
+      // 或全音频，不留空结果。
+      echoLog('语音', '回退仍单段：VAD 只切出 ${spans.length} 段，按单说话人输出');
+      if (pyannoteSegments.isNotEmpty) {
+        turns = [
+          for (final segment in pyannoteSegments)
+            SpeakerTurn(
+              start: _secondsToDuration(segment.start),
+              end: _secondsToDuration(segment.end),
+              speaker: 1,
+            ),
+        ];
+      } else {
+        turns = [
+          SpeakerTurn(
+            start: Duration.zero,
+            end: _secondsToDuration(samples.length / SileroVoiceDetector.kSampleRate),
+            speaker: 1,
+          ),
+        ];
+      }
+      return mergeAdjacentTurns(turns);
+    }
+    final merged = mergeAdjacentTurns(turns);
+    echoLog(
+      '语音',
+      'pyannote 仅 ${pyannoteSegments.length} 段，走 VAD 回退：'
+          'VAD ${spans.length} 段 → ${merged.map((t) => t.speaker).toSet().length} 个说话人',
+    );
+    return merged;
   }
 
   /// 声纹质心复校验：对时长达标（≥ [reverifyMinSegmentSeconds]）的段从归一化

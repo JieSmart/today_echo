@@ -26,3 +26,9 @@ apps/today_echo/dist/
 # 本地会话配置与计划文件不入库（.zcode/agents/ 的四个子 agent 定义是有意入库的，勿忽略整个 .zcode/）
 .zcode/config.json
 .zcode/plans/
+
+# 集成测试/演示运行时的模型产物与进度看板运行时文件（运行时文件可能在 docs/product
+# 任意子目录，用通配覆盖）
+.models/
+docs/product/**/.progress-server.json
+docs/product/**/.progress-server.log

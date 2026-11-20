@@ -378,6 +378,45 @@ void main() {
       print('自动人数：${speakers.length}');
       expect(speakers, hasLength(2));
     }, timeout: Timeout(Duration(minutes: 5)));
+
+    test('密集对话走 VAD 回退：pyannote 切不开时仍分出两人', () async {
+      // pyannote 对合成语音的换人停顿仍能分段（无缝拼接也切 2 段，实测），
+      // 无法用合成音频确定性触发回退；用真实密集对话录音（换人停顿 <0.3s，
+      // pyannote 只切 1 段）的固定副本：文件由真机验证时人工放入 fixtures
+      // （不进仓库），缺失时跳过本用例——回退分支的纯逻辑已由
+      // vad_fallback_test.dart 覆盖，这里补的是胶水层端到端。
+      final realWav = '${fixtures.path}/dense_dialog_real.wav';
+      if (!File(realWav).existsSync()) {
+        // ignore: avoid_print
+        print('跳过：$realWav 不存在（真实密集对话录音，人工放入后重跑）');
+        return;
+      }
+      final diarizer = SherpaDiarizer(paths: paths);
+      final turns = await diarizer.diarize(realWav);
+      // ignore: avoid_print
+      print('密集对话：${turns.length} 段，说话人 ${turns.map((t) => t.speaker).toSet()}');
+      expect(turns, isNotEmpty);
+      expect(
+        turns.map((t) => t.speaker).toSet(),
+        hasLength(2),
+        reason: 'pyannote 切不开时应由 VAD 回退分出两人',
+      );
+    }, timeout: Timeout(Duration(minutes: 5)));
+
+    test('回退开关关闭：enableVadFallback=false 时密集对话退回单说话人', () async {
+      // 同上：真实密集对话录音副本，缺失跳过。关掉回退后 pyannote 1 段
+      // 原样输出（复校验不改判），应只有 1 个说话人——锁定旧行为不回归。
+      final realWav = '${fixtures.path}/dense_dialog_real.wav';
+      if (!File(realWav).existsSync()) {
+        // ignore: avoid_print
+        print('跳过：$realWav 不存在（真实密集对话录音，人工放入后重跑）');
+        return;
+      }
+      final diarizer = SherpaDiarizer(paths: paths, enableVadFallback: false);
+      final turns = await diarizer.diarize(realWav);
+      expect(turns, isNotEmpty);
+      expect(turns.map((t) => t.speaker).toSet(), hasLength(1), reason: '关掉回退后回到旧行为：整段归一人');
+    }, timeout: Timeout(Duration(minutes: 5)));
   });
 
   group('SherpaDenoiser（真实模型）', () {
