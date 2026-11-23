@@ -5,6 +5,7 @@
 library;
 
 import 'dart:async';
+import 'dart:io' show Platform;
 
 import 'package:echo_core/echo_core.dart';
 import 'package:flutter/material.dart';
@@ -13,6 +14,8 @@ import 'package:go_router/go_router.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../../l10n/app_localizations.dart';
+import '../../pages/settings/settings_dialog.dart';
+import '../../pages/settings/settings_sections.dart';
 import '../../providers/providers.dart';
 import '../../theme/theme.dart';
 import '../../widgets/format.dart';
@@ -22,6 +25,17 @@ import '../../widgets/triage_badge.dart';
 import 'calendar_panel.dart';
 import 'clip_card.dart';
 import 'recording_status_card.dart';
+
+/// 打开设置的统一入口：桌面宽屏弹设置弹窗（可直达 [section] 分组），
+/// Android / 窄屏 push /settings 全屏页。
+/// （磁盘阈值横幅的「去调整」与总结页「去配置」共用。）
+void openSettingsEntry(BuildContext context, {SettingsGroupId? section}) {
+  if (Platform.isMacOS && isWideContent(context)) {
+    showSettingsDialog(context, initialSection: section);
+  } else {
+    context.push('/settings');
+  }
+}
 
 /// 时间线过滤维度（原型 TodayScreen 的 filter state）。
 enum _TodayFilter { all, ok, pending, trash }
@@ -417,7 +431,7 @@ final class _PauseBanner extends ConsumerWidget {
         // 产品行为已兑现「自动恢复」，文案与实现一致。
         body: l10n.diskBannerBody,
         actionLabel: l10n.goAdjustThreshold,
-        onAction: () => context.push('/settings'),
+        onAction: () => openSettingsEntry(context),
       );
     }
     if (isPermission) {

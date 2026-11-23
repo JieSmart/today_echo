@@ -6,6 +6,8 @@
 /// 行式条目（15px 图标 + 文字同行，选中浅底圆角 + 琥珀图标）完全不同。
 library;
 
+import 'dart:io' show Platform;
+
 import 'package:echo_core/echo_core.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -13,7 +15,9 @@ import 'package:go_router/go_router.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../l10n/app_localizations.dart';
+import '../pages/settings/settings_dialog.dart';
 import '../providers/providers.dart';
+import '../router.dart';
 import '../theme/theme.dart';
 
 /// 侧边栏布局的最小宽度。
@@ -80,6 +84,16 @@ final class AdaptiveScaffold extends ConsumerWidget {
         void goBranch(int index) =>
             shell.goBranch(index, initialLocation: index == shell.currentIndex);
 
+        // 设置入口分流：桌面宽屏点侧栏「设置」弹弹窗（不走 /settings tab）；
+        // Android / 窄屏保持 goBranch 进全屏设置页。
+        void openSettings() {
+          if (useRail && Platform.isMacOS) {
+            showSettingsDialog(context);
+          } else {
+            goBranch(BranchIndex.settings);
+          }
+        }
+
         if (useRail) {
           final scheme = Theme.of(context).colorScheme;
           final palette = context.echo;
@@ -142,7 +156,9 @@ final class AdaptiveScaffold extends ConsumerWidget {
                                   label: destinations[i].label,
                                   selected: i == currentIndex,
                                   badgeCount: badgeCounts[i],
-                                  onTap: () => goBranch(i),
+                                  onTap: i == BranchIndex.settings
+                                      ? openSettings
+                                      : () => goBranch(i),
                                 ),
                             ],
                           ),
