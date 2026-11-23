@@ -524,6 +524,56 @@ void main() {
       expect(file.assignments.judgeModelId, 'glm-5.3');
     });
 
+    testWidgets('删除模型：被总结/判定指派的模型删除后指派同步清空', (tester) async {
+      final provider = LlmProviderConfig(
+        id: 'prov-1',
+        name: '测试端点',
+        baseUrl: 'https://api.example.com/v1',
+        apiKey: 'sk-x',
+        models: const [
+          LlmModelEntry(id: 'glm-5.3'),
+          LlmModelEntry(id: 'glm-4.7'),
+        ],
+      );
+      final backend = DemoBackend(
+        llmConfigRepository: DemoLlmConfigRepository(
+          LlmConfigFile(
+            providers: [provider],
+            assignments: const LlmAssignments(
+              summaryProviderId: 'prov-1',
+              summaryModelId: 'glm-5.3',
+              judgeProviderId: 'prov-1',
+              judgeModelId: 'glm-5.3',
+            ),
+          ),
+        ),
+      );
+      await onboard(backend);
+      await pumpHarness(tester, backend);
+
+      // 进详情删除被指派的 glm-5.3。
+      await tester.tap(find.byKey(const Key('llm-provider-prov-1')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('llm-delete-model-glm-5.3')));
+      await tester.pumpAndSettle();
+
+      final file = await backend.llmConfig.load();
+      expect(file.providers.first.models.map((m) => m.id), ['glm-4.7']);
+      // 指派模型段清空（供应商还在，供应商 id 保留）。
+      expect(file.assignments.summaryProviderId, 'prov-1');
+      expect(file.assignments.summaryModelId, isEmpty);
+      expect(file.assignments.judgeProviderId, 'prov-1');
+      expect(file.assignments.judgeModelId, isEmpty);
+
+      // 删另一个未被指派的模型：指派保持原样（无副作用）。
+      await tester.tap(find.byKey(const Key('llm-delete-model-glm-4.7')));
+      await tester.pumpAndSettle();
+      final file2 = await backend.llmConfig.load();
+      expect(file2.providers.first.models, isEmpty);
+      expect(file2.assignments.summaryProviderId, 'prov-1');
+      expect(file2.assignments.judgeProviderId, 'prov-1');
+    });
+
     testWidgets('删除供应商：确认后删除，被指派时指派清空', (tester) async {
       final provider = LlmProviderConfig(
         id: 'prov-1',

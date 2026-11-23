@@ -736,14 +736,39 @@ final class _ProviderDetailState extends ConsumerState<_ProviderDetail> {
     );
   }
 
-  Future<void> _deleteModel(LlmModelEntry model) => _update(
-    widget.provider.copyWith(
-      models: [
-        for (final m in widget.provider.models)
-          if (m.id != model.id) m,
-      ],
-    ),
-  );
+  /// 删除模型：同步清掉指向该模型的总结 / 判定指派——模型被删后旧指派
+  /// 变悬空，判定与总结会悄悄失败（与删供应商清指派同一语义）。指派按
+  /// 「供应商 id + 模型 id」成对匹配，其他供应商的同名模型不受影响。
+  Future<void> _deleteModel(LlmModelEntry model) async {
+    final file = await ref.read(llmConfigRepositoryProvider).load();
+    var assignments = file.assignments;
+    if (assignments.summaryProviderId == widget.provider.id &&
+        assignments.summaryModelId == model.id) {
+      assignments = assignments.copyWith(summaryModelId: '');
+    }
+    if (assignments.judgeProviderId == widget.provider.id && assignments.judgeModelId == model.id) {
+      assignments = assignments.copyWith(judgeModelId: '');
+    }
+    await ref
+        .read(llmConfigRepositoryProvider)
+        .save(
+          file.copyWith(
+            providers: [
+              for (final p in file.providers)
+                if (p.id == widget.provider.id)
+                  p.copyWith(
+                    models: [
+                      for (final m in p.models)
+                        if (m.id != model.id) m,
+                    ],
+                  )
+                else
+                  p,
+            ],
+            assignments: assignments,
+          ),
+        );
+  }
 
   @override
   Widget build(BuildContext context) {
