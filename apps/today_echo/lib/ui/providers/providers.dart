@@ -294,10 +294,17 @@ final llmClientActionsProvider = Provider<({ConnectionTester tester, ModelListFe
 /// 大模型是否已可用（总结页引导卡）：指派的总结供应商存在、启用，且
 /// baseUrl / apiKey / 模型齐备。
 ///
+/// 基于 repo.watch() 的流：设置里即配即消——保存配置后引导卡立即消失，
+/// 不需要重开页面（旧 FutureProvider 只在首次读时取值，保存后不刷新）。
+///
 /// 无配置时判定与总结都无法调用模型；判定只看「总结指派」，判定链路
 /// 与总结共用同一供应商（未单独指派判定模型时由 UI 任务后续补充口径）。
-final llmConfiguredProvider = FutureProvider<bool>((ref) async {
-  final file = await ref.watch(llmConfigRepositoryProvider).load();
+final llmConfiguredProvider = StreamProvider<bool>((ref) {
+  return ref.watch(llmConfigRepositoryProvider).watch().map(_isConfigured);
+});
+
+/// 「配置齐备」判定纯函数（口径见 [llmConfiguredProvider]）。
+bool _isConfigured(LlmConfigFile file) {
   final provider = file.providerById(file.assignments.summaryProviderId);
   if (provider == null || !provider.enabled) {
     return false;
@@ -307,7 +314,7 @@ final llmConfiguredProvider = FutureProvider<bool>((ref) async {
   }
   return file.assignments.summaryModelId.isNotEmpty &&
       provider.models.any((m) => m.id == file.assignments.summaryModelId);
-});
+}
 
 /// 旧名过渡别名：语义已升级为「供应商域配置齐备」，见 [llmConfiguredProvider]。
 @Deprecated('改用 llmConfiguredProvider（语义已从「有 API Key」升级为「供应商域配置齐备」）')
