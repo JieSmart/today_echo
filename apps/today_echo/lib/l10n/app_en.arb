@@ -116,6 +116,73 @@
   "sectionLlm": "LLM Endpoint",
   "llmSectionDesc": "Used for triage and summaries; only text is sent",
   "llmApiKeyDesc": "Kept in the local database on this device",
+  "llmProviderSectionDesc": "Used for triage and summaries; only text is sent; credentials stay on this device",
+  "llmAddProvider": "Add provider",
+  "llmProviderEmpty": "No providers yet. Tap \"Add provider\" to enter your own LLM endpoint and key.",
+  "llmProviderName": "Provider name",
+  "llmProviderNameHint": "Optional; shows the host when empty",
+  "llmProtocol": "Protocol",
+  "llmProtocolAnthropic": "Anthropic",
+  "llmProtocolOpenAi": "OpenAI compatible",
+  "llmProviderBaseUrl": "Base URL",
+  "llmProviderBaseUrlDesc": "Anthropic protocol needs /v1; it will be added automatically if missing",
+  "llmProviderApiKey": "API Key",
+  "llmProviderApiKeyDesc": "Kept on this device only",
+  "llmProviderApiKeyMasked": "Saved (••••{tail})",
+  "@llmProviderApiKeyMasked": {
+    "placeholders": {
+      "tail": {
+        "type": "String"
+      }
+    }
+  },
+  "llmShowKey": "Show key",
+  "llmHideKey": "Hide key",
+  "llmTestConnection": "Test connection",
+  "llmTestNeedFields": "Fill in the base URL and API key, and pick a model first",
+  "llmTestRunning": "Testing…",
+  "llmTestOk": "Connection OK",
+  "llmFetchModels": "Fetch models",
+  "llmFetchRunning": "Fetching…",
+  "llmFetchOk": "Fetched {count} models, merged into the list",
+  "@llmFetchOk": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "llmModelsTitle": "Models",
+  "llmAddModel": "Add model manually",
+  "llmModelIdHint": "Model id (e.g. claude-sonnet-4)",
+  "llmModelNameHint": "Display name (optional)",
+  "llmModelContext": "Context {tokens}",
+  "@llmModelContext": {
+    "placeholders": {
+      "tokens": {
+        "type": "int"
+      }
+    }
+  },
+  "llmModelsEmpty": "No models yet. Fetch the list or add one manually.",
+  "llmDeleteProvider": "Delete provider",
+  "llmDeleteProviderConfirmTitle": "Delete this provider?",
+  "llmDeleteProviderConfirmBody": "The configuration and model list of \"{name}\" will be removed; if it is assigned to summaries or triage, that assignment will be cleared.",
+  "@llmDeleteProviderConfirmBody": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "llmAssignSummary": "Summary model",
+  "llmAssignJudge": "Triage model",
+  "llmAssignPick": "Pick provider · model",
+  "llmAssignNone": "Not assigned",
+  "llmAssignDisabledProvider": " (provider disabled)",
+  "llmProviderEnabled": "Enabled",
+  "llmBackToList": "Back to providers",
+  "llmEnabledTag": "Off",
   "sectionFeishu": "Feishu",
   "sectionStorage": "Storage",
   "sectionModel": "Models",
@@ -135,10 +202,6 @@
   "glossaryHint": "Type a term and press enter",
   "addTerm": "Add term",
   "delete": "Delete",
-  "llmBaseUrl": "Base URL",
-  "llmBaseUrlDesc": "Anthropic Messages protocol-compatible endpoint (must include /v1)",
-  "llmModel": "Model",
-  "llmApiKey": "API Key",
   "sectionAsrRemote": "Remote Transcription",
   "asrRemoteEnabled": "Enable remote transcription",
   "asrRemoteDesc": "Finished recordings are transcribed by your self-hosted Qwen3-ASR service first, falling back to on-device models on failure; audio is uploaded to the address below while enabled.",
@@ -419,6 +482,13 @@
   "sortTabTrash": "Recently deleted",
   "sortPendingEmpty": "Nothing waiting for confirmation",
   "sortPendingEmptySuffix": " · {count} work clips ready for today's summary",
+  "@sortPendingEmptySuffix": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "sortTrashEmpty": "Recently Deleted is empty",
   "sortPendingNote": "Unconfirmed clips never join the summary · classification requests send text only, never audio",
   "sortTrashNote": "Purged after expiry · recovered clips return to To confirm",
@@ -428,6 +498,13 @@
   "retranscribeClip": "Re-transcribe",
   "retranscribing": "Transcribing…",
   "retranscribeFailed": "Re-transcribe failed: {error}",
+  "@retranscribeFailed": {
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
   "deleteClipNow": "Delete forever now",
   "viewTranscript": "View transcript",
   "hideTranscript": "Hide transcript",
@@ -437,9 +514,23 @@
   "confirmClipDoneBody": "This conversation will join today's summary",
   "rejectClipDone": "Moved to Recently Deleted",
   "rejectClipDoneBody": "Recoverable for {days} days, then purged",
+  "@rejectClipDoneBody": {
+    "placeholders": {
+      "days": {
+        "type": "int"
+      }
+    }
+  },
   "deleteClipDone": "Deleted forever",
   "deleteClipDoneBody": "Both text and audio of this clip are gone",
   "daysLeftToPurge": "Text and audio purged in {days} days",
+  "@daysLeftToPurge": {
+    "placeholders": {
+      "days": {
+        "type": "int"
+      }
+    }
+  },
   "todayFilterAll": "All",
   "todayFilterOk": "Work",
   "todayFilterPending": "To confirm",
@@ -447,10 +538,37 @@
   "todayOrderLatest": "Latest first",
   "todayOrderEarliest": "Earliest first",
   "todaySummaryButton": "Summarize today ({count})",
+  "@todaySummaryButton": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "todaySummaryButtonNoCount": "Summarize today",
   "viewDaySummary": "View this day's summary",
   "todayHeadDate": "{month}/{day}",
+  "@todayHeadDate": {
+    "placeholders": {
+      "month": {
+        "type": "int"
+      },
+      "day": {
+        "type": "int"
+      }
+    }
+  },
   "todaySubConfirmed": "{confirmed} work clips confirmed · {pending} awaiting you · tap a card to expand",
+  "@todaySubConfirmed": {
+    "placeholders": {
+      "confirmed": {
+        "type": "int"
+      },
+      "pending": {
+        "type": "int"
+      }
+    }
+  },
   "todayFilterEmpty": "No clips in this filter yet",
   "todayStreakDays": "{count}-day recording streak",
   "@todayStreakDays": {
@@ -464,6 +582,13 @@
   "sumEmptyBody": "No transcript to summarize; the model was not called.",
   "sumBackToToday": "Back to Today",
   "sumWillSend": "The transcripts of the following {count} confirmed work clips will be sent to",
+  "@sumWillSend": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "sumYourLlmSuffix": " the LLM you configured:",
   "sumGenerate": "Generate today's summary",
   "sumGenerateForDay": "Generate this day's summary",
@@ -474,17 +599,58 @@
   "sumOnlyTrashedBody": "Nothing to summarize. Restore the clips you need from Sort.",
   "sumGlossaryNote": "Your glossary travels with the transcripts to fix proper nouns",
   "sumStepAssemble": "Assembling today's transcripts ({count} clips, in order)",
+  "@sumStepAssemble": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "sumStepSend": "Sending text to your configured LLM",
   "sumStepSave": "Generating the Markdown summary and saving locally",
   "sumGenerating": "Generating today's summary…",
   "sumPrivacyTitle": "What this request sends",
   "sumPrivacyYesText": "{count} transcripts (about {words} characters)",
+  "@sumPrivacyYesText": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      },
+      "words": {
+        "type": "int"
+      }
+    }
+  },
   "sumPrivacyYesGlossary": "Glossary of {count} terms",
+  "@sumPrivacyYesGlossary": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "sumPrivacyNoAudio": "Audio files (not a single byte)",
   "sumPrivacyNoPath": "File paths or any other local info",
   "sumPrivacyOnce": "The summary is generated once, only when you tap Summarize; it never runs automatically that day.",
   "sumTargetLlm": "Target: {model} @ {host} (yours) · You'll be notified when it's done; otherwise it stays quiet.",
+  "@sumTargetLlm": {
+    "placeholders": {
+      "model": {
+        "type": "String"
+      },
+      "host": {
+        "type": "String"
+      }
+    }
+  },
   "sumSavedAt": "Saved locally · {path}",
+  "@sumSavedAt": {
+    "placeholders": {
+      "path": {
+        "type": "String"
+      }
+    }
+  },
   "sumRegenerate": "Regenerate",
   "denoisePreparing": "Denoise engine warming up",
   "denoiseBannerTitle": "Denoising runs on-device after each clip",
@@ -516,6 +682,13 @@
   "processingNote2": "Then it classifies the clip automatically; failed checks retry, undecided clips stay as maybe.",
   "trashRetention": "Keep Recently Deleted",
   "trashDaysUnit": "{n} days",
+  "@trashDaysUnit": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
   "keepTrashDays": "Recently Deleted retention (days)",
   "diskThreshold": "Pause-listening threshold (GB)",
   "currentFreeSpace": "Free now",
@@ -631,7 +804,9 @@
   "sumWeeklyTitle": "Weekly Echo · {range}",
   "@sumWeeklyTitle": {
     "placeholders": {
-      "range": {"type": "String"}
+      "range": {
+        "type": "String"
+      }
     }
   },
   "sumWeeklyDesc": "Gather this week's daily summaries into one. Generated only when you tap.",

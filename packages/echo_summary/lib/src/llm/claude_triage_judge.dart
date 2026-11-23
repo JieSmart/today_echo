@@ -17,6 +17,7 @@ import 'package:meta/meta.dart';
 
 import '../summary_exceptions.dart';
 import 'claude_sse.dart';
+import 'endpoint.dart';
 
 /// 判定链路的日志标签。
 const _logTag = '判定';
@@ -81,7 +82,8 @@ class ClaudeTriageJudge {
   final Future<void> Function(Duration delay) _delayFn;
   final Dio _dio;
 
-  static final String _systemPrompt = [
+  /// 判定提示词（公开给 OpenAI 兼容判定器共用，判定约定不随协议变化）。
+  static final String systemPrompt = [
     '你是录音片段的任务意义判定器。用户全天自动录音，每段录完后把文字稿发给你，'
         '你判断这段对话是不是在谈正事。',
     '',
@@ -144,7 +146,7 @@ class ClaudeTriageJudge {
   }
 
   Future<String> _completeOnce({required String user}) async {
-    final uri = _messagesUri();
+    final uri = buildEndpoint(config.baseUrl, '/messages');
     echoLog(_logTag, '判定请求发出：模型 ${config.model} @ ${echoLogOrigin(config.baseUrl)}');
     Response<String> response;
     try {
@@ -157,7 +159,7 @@ class ClaudeTriageJudge {
           // 流式：与总结同因——网关对非流式响应有 60 秒级超时线，
           // 思考型模型判定超长文字稿可能超线被 504 掐断。
           'stream': true,
-          'system': _systemPrompt,
+          'system': systemPrompt,
           'messages': [
             {'role': 'user', 'content': user},
           ],
@@ -176,16 +178,6 @@ class ClaudeTriageJudge {
       throw _mapDioException(error);
     }
     return _parseResponse(response);
-  }
-
-  /// baseUrl + `/v1/messages`。尾斜杠安全；baseUrl 已含 `/v1` 结尾时直接追加 `/messages`。
-  Uri _messagesUri() {
-    var base = config.baseUrl.trim();
-    while (base.endsWith('/')) {
-      base = base.substring(0, base.length - 1);
-    }
-    final path = base.endsWith('/v1') ? '$base/messages' : '$base/v1/messages';
-    return Uri.parse(path);
   }
 
   /// 解析判定输出：第一行 yes/maybe/no，第二行标题。

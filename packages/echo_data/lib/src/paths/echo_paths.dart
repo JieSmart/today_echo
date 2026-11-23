@@ -2,6 +2,7 @@
 /// application support + `AppIdentity.dataDirName`。
 library;
 
+import 'dart:async';
 import 'dart:io';
 
 import 'package:echo_core/echo_core.dart';
@@ -10,13 +11,14 @@ import 'package:path_provider/path_provider.dart';
 
 import '../db/echo_database.dart';
 
-/// 数据目录布局。根目录下固定五个子目录：
+/// 数据目录布局。根目录下固定六个子目录：
 ///
 /// - `raw/` 原始录音 WAV
 /// - `denoised/` 降噪版 WAV
 /// - `summaries/` 每日总结 markdown
 /// - `models/` 本地语音模型
 /// - `db/` SQLite 数据库文件（`echo.sqlite`）
+/// - `config/` 配置文件（`llm.json`，LLM 供应商域）
 class EchoPaths {
   /// 用指定根目录构造（测试注入临时目录用）；不自动创建目录。
   EchoPaths(this.root);
@@ -56,12 +58,21 @@ class EchoPaths {
   /// 数据库目录。
   Directory get db => Directory(p.join(root.path, 'db'));
 
+  /// 配置目录（LLM 供应商域的 `llm.json` 所在）。
+  Directory get configDir => Directory(p.join(root.path, 'config'));
+
+  /// LLM 供应商域配置文件（`config/llm.json`）。
+  ///
+  /// 注意：内容含**明文密钥**，只落本机数据根（应用私有数据目录），
+  /// 绝不外发、绝不进日志。
+  File get llmConfigFile => File(p.join(configDir.path, 'llm.json'));
+
   /// SQLite 数据库文件。
   File get dbFile => File(p.join(db.path, databaseFileName));
 
   /// 创建根目录与全部子目录（幂等），返回自身便于链式调用。
   Future<EchoPaths> ensure() async {
-    for (final dir in [raw, denoised, summaries, models, db]) {
+    for (final dir in [raw, denoised, summaries, models, db, configDir]) {
       await dir.create(recursive: true);
     }
     return this;

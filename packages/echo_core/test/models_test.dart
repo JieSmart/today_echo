@@ -226,12 +226,11 @@ void main() {
 
     test('缺失或类型错误的字段回落到默认值', () {
       final s = AppSettings.fromJson({
-        'summaryHour': 'oops',
+        'silenceTimeoutMinutes': 'oops',
         'glossary': [1, 'GLM'],
       });
-      expect(s.summaryHour, 22);
-      expect(s.glossary, ['GLM']);
       expect(s.silenceTimeoutMinutes, 3);
+      expect(s.glossary, ['GLM']);
     });
 
     test('主色调变体：默认灯下誊写，JSON 往返保持所选变体', () {

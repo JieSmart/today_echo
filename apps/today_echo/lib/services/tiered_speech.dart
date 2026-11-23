@@ -2,6 +2,8 @@
 /// 因此用户在设置里切换档位、新档下载完成后，后处理立即改用新模型，无需重启。
 ///
 /// 术语表只对高档与 max 档生效（作为热词），每次转写时从设置读取最新值。
+/// 远程 ASR 的可选鉴权 key 从 LLM 供应商域配置（`config/llm.json` 根字段
+/// `asrApiKey`）现读。
 library;
 
 import 'package:echo_core/echo_core.dart';
@@ -17,14 +19,35 @@ final class TieredSpeechEngines {
     required this.loadTier,
     required this.loadSettings,
     this.loadSecret,
+    this.loadLlmConfig,
   });
 
   final String modelsRoot;
   final TierLoader loadTier;
   final Future<AppSettings> Function() loadSettings;
 
-  /// 密钥读取（SecretStore.read）；远程转写的可选鉴权 key 走这里。
+  /// 密钥读取（SecretStore.read）；旧版远程转写 key 走这里，仅作过渡兼容。
   final Future<String?> Function(String key)? loadSecret;
+
+  /// LLM 供应商域配置读取；远程转写的可选鉴权 key 优先走这里（asrApiKey 根字段）。
+  final Future<LlmConfigFile> Function()? loadLlmConfig;
+
+  /// 远程 ASR 的可选鉴权 key：优先读 llm.json 根字段；为空时回落旧
+  /// SecretStore（迁移完成前的历史装配 / 测试注入），再为空则不带鉴权。
+  Future<String?> _asrApiKey() async {
+    final loadLlmConfig = this.loadLlmConfig;
+    if (loadLlmConfig != null) {
+      final key = (await loadLlmConfig()).asrApiKey;
+      if (key.isNotEmpty) {
+        return key;
+      }
+    }
+    final secret = loadSecret;
+    if (secret == null) {
+      return null;
+    }
+    return secret(SecretKeys.asrApiKey);
+  }
 
   Future<SpeechModelPaths> _paths() async {
     final tier = await loadTier();
@@ -64,8 +87,7 @@ final class _DynamicTranscriber implements Transcriber {
     final baseUrl = settings.asrBaseUrl.trim();
     if (settings.asrRemoteEnabled && baseUrl.isNotEmpty) {
       try {
-        final secret = _e.loadSecret;
-        final apiKey = secret == null ? null : await secret(SecretKeys.asrApiKey);
+        final apiKey = await _e._asrApiKey();
         echoLog('语音', '转写使用远程 ASR（$baseUrl）');
         return await ChunkedRemoteTranscriber(
           remote: RemoteTranscriber(

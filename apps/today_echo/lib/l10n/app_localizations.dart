@@ -459,6 +459,240 @@ abstract class AppLocalizations {
   /// **'保存在本机数据库，只在本机读取'**
   String get llmApiKeyDesc;
 
+  /// No description provided for @llmProviderSectionDesc.
+  ///
+  /// In zh, this message translates to:
+  /// **'判定与总结共用，只发送文字；凭据只存在本机'**
+  String get llmProviderSectionDesc;
+
+  /// No description provided for @llmAddProvider.
+  ///
+  /// In zh, this message translates to:
+  /// **'添加供应商'**
+  String get llmAddProvider;
+
+  /// No description provided for @llmProviderEmpty.
+  ///
+  /// In zh, this message translates to:
+  /// **'还没有供应商。点「添加供应商」填入你自己配置的大模型接口地址与密钥。'**
+  String get llmProviderEmpty;
+
+  /// No description provided for @llmProviderName.
+  ///
+  /// In zh, this message translates to:
+  /// **'供应商名称'**
+  String get llmProviderName;
+
+  /// No description provided for @llmProviderNameHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'可选，留空显示地址域名'**
+  String get llmProviderNameHint;
+
+  /// No description provided for @llmProtocol.
+  ///
+  /// In zh, this message translates to:
+  /// **'协议'**
+  String get llmProtocol;
+
+  /// No description provided for @llmProtocolAnthropic.
+  ///
+  /// In zh, this message translates to:
+  /// **'Anthropic'**
+  String get llmProtocolAnthropic;
+
+  /// No description provided for @llmProtocolOpenAi.
+  ///
+  /// In zh, this message translates to:
+  /// **'OpenAI 兼容'**
+  String get llmProtocolOpenAi;
+
+  /// No description provided for @llmProviderBaseUrl.
+  ///
+  /// In zh, this message translates to:
+  /// **'服务地址'**
+  String get llmProviderBaseUrl;
+
+  /// No description provided for @llmProviderBaseUrlDesc.
+  ///
+  /// In zh, this message translates to:
+  /// **'Anthropic 协议需带 /v1；漏写会自动补'**
+  String get llmProviderBaseUrlDesc;
+
+  /// No description provided for @llmProviderApiKey.
+  ///
+  /// In zh, this message translates to:
+  /// **'API Key'**
+  String get llmProviderApiKey;
+
+  /// No description provided for @llmProviderApiKeyDesc.
+  ///
+  /// In zh, this message translates to:
+  /// **'保存在本机，只在本机读取'**
+  String get llmProviderApiKeyDesc;
+
+  /// No description provided for @llmProviderApiKeyMasked.
+  ///
+  /// In zh, this message translates to:
+  /// **'已保存（••••{tail}）'**
+  String llmProviderApiKeyMasked(String tail);
+
+  /// No description provided for @llmShowKey.
+  ///
+  /// In zh, this message translates to:
+  /// **'显示明文'**
+  String get llmShowKey;
+
+  /// No description provided for @llmHideKey.
+  ///
+  /// In zh, this message translates to:
+  /// **'隐藏明文'**
+  String get llmHideKey;
+
+  /// No description provided for @llmTestConnection.
+  ///
+  /// In zh, this message translates to:
+  /// **'测试连接'**
+  String get llmTestConnection;
+
+  /// No description provided for @llmTestNeedFields.
+  ///
+  /// In zh, this message translates to:
+  /// **'先填好服务地址、API Key，并选一个模型再测试'**
+  String get llmTestNeedFields;
+
+  /// No description provided for @llmTestRunning.
+  ///
+  /// In zh, this message translates to:
+  /// **'正在测试…'**
+  String get llmTestRunning;
+
+  /// No description provided for @llmTestOk.
+  ///
+  /// In zh, this message translates to:
+  /// **'连接成功'**
+  String get llmTestOk;
+
+  /// No description provided for @llmFetchModels.
+  ///
+  /// In zh, this message translates to:
+  /// **'拉取模型列表'**
+  String get llmFetchModels;
+
+  /// No description provided for @llmFetchRunning.
+  ///
+  /// In zh, this message translates to:
+  /// **'正在拉取…'**
+  String get llmFetchRunning;
+
+  /// No description provided for @llmFetchOk.
+  ///
+  /// In zh, this message translates to:
+  /// **'已拉到 {count} 个模型，已并入列表'**
+  String llmFetchOk(int count);
+
+  /// No description provided for @llmModelsTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'模型'**
+  String get llmModelsTitle;
+
+  /// No description provided for @llmAddModel.
+  ///
+  /// In zh, this message translates to:
+  /// **'手动添加模型'**
+  String get llmAddModel;
+
+  /// No description provided for @llmModelIdHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'模型 id（如 claude-sonnet-4）'**
+  String get llmModelIdHint;
+
+  /// No description provided for @llmModelNameHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'显示名（可选）'**
+  String get llmModelNameHint;
+
+  /// No description provided for @llmModelContext.
+  ///
+  /// In zh, this message translates to:
+  /// **'上下文 {tokens}'**
+  String llmModelContext(int tokens);
+
+  /// No description provided for @llmModelsEmpty.
+  ///
+  /// In zh, this message translates to:
+  /// **'还没有模型。点「拉取模型列表」自动获取，或手动添加。'**
+  String get llmModelsEmpty;
+
+  /// No description provided for @llmDeleteProvider.
+  ///
+  /// In zh, this message translates to:
+  /// **'删除供应商'**
+  String get llmDeleteProvider;
+
+  /// No description provided for @llmDeleteProviderConfirmTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'删除这个供应商？'**
+  String get llmDeleteProviderConfirmTitle;
+
+  /// No description provided for @llmDeleteProviderConfirmBody.
+  ///
+  /// In zh, this message translates to:
+  /// **'「{name}」的配置与模型列表会一并删除；若它正被总结或判定使用，对应指派会清空。'**
+  String llmDeleteProviderConfirmBody(String name);
+
+  /// No description provided for @llmAssignSummary.
+  ///
+  /// In zh, this message translates to:
+  /// **'总结模型'**
+  String get llmAssignSummary;
+
+  /// No description provided for @llmAssignJudge.
+  ///
+  /// In zh, this message translates to:
+  /// **'判定模型'**
+  String get llmAssignJudge;
+
+  /// No description provided for @llmAssignPick.
+  ///
+  /// In zh, this message translates to:
+  /// **'选择供应商 · 模型'**
+  String get llmAssignPick;
+
+  /// No description provided for @llmAssignNone.
+  ///
+  /// In zh, this message translates to:
+  /// **'未指派'**
+  String get llmAssignNone;
+
+  /// No description provided for @llmAssignDisabledProvider.
+  ///
+  /// In zh, this message translates to:
+  /// **'（供应商已停用）'**
+  String get llmAssignDisabledProvider;
+
+  /// No description provided for @llmProviderEnabled.
+  ///
+  /// In zh, this message translates to:
+  /// **'启用'**
+  String get llmProviderEnabled;
+
+  /// No description provided for @llmBackToList.
+  ///
+  /// In zh, this message translates to:
+  /// **'返回供应商列表'**
+  String get llmBackToList;
+
+  /// No description provided for @llmEnabledTag.
+  ///
+  /// In zh, this message translates to:
+  /// **'停用'**
+  String get llmEnabledTag;
+
   /// No description provided for @sectionFeishu.
   ///
   /// In zh, this message translates to:
@@ -530,30 +764,6 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'删除'**
   String get delete;
-
-  /// No description provided for @llmBaseUrl.
-  ///
-  /// In zh, this message translates to:
-  /// **'服务地址'**
-  String get llmBaseUrl;
-
-  /// No description provided for @llmBaseUrlDesc.
-  ///
-  /// In zh, this message translates to:
-  /// **'Anthropic Messages 协议兼容端点，地址需带 /v1'**
-  String get llmBaseUrlDesc;
-
-  /// No description provided for @llmModel.
-  ///
-  /// In zh, this message translates to:
-  /// **'模型名'**
-  String get llmModel;
-
-  /// No description provided for @llmApiKey.
-  ///
-  /// In zh, this message translates to:
-  /// **'API Key'**
-  String get llmApiKey;
 
   /// No description provided for @sectionAsrRemote.
   ///

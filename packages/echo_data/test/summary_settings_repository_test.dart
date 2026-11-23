@@ -100,15 +100,12 @@ void main() {
     test('未保存时返回默认设置', () async {
       final s = await repo.load();
       expect(s.silenceTimeoutMinutes, 3);
-      expect(s.summaryHour, 22);
       expect(s.glossary, isEmpty);
     });
 
     test('save 后 load 往返一致', () async {
       const s = AppSettings(
         silenceTimeoutMinutes: 3,
-        summaryHour: 21,
-        summaryMinute: 30,
         glossary: ['GLM', 'sherpa-onnx'],
         feishuEnabled: true,
         minFreeSpaceMb: 1024,

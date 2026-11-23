@@ -24,7 +24,15 @@ const String utterancesFtsName = 'utterances_fts';
 const String recordingsTableName = 'recordings';
 
 @DriftDatabase(
-  tables: [Recordings, Utterances, Summaries, WeeklySummaries, Settings, AppConfigEntries],
+  tables: [
+    Recordings,
+    Utterances,
+    Summaries,
+    WeeklySummaries,
+    Settings,
+    AppConfigEntries,
+    MigratedSecrets,
+  ],
 )
 class EchoDatabase extends _$EchoDatabase {
   /// 测试或高级用法：直接注入执行器（如 `NativeDatabase.memory()`）。
@@ -51,7 +59,7 @@ class EchoDatabase extends _$EchoDatabase {
   }
 
   @override
-  int get schemaVersion => 4;
+  int get schemaVersion => 5;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -85,7 +93,20 @@ class EchoDatabase extends _$EchoDatabase {
         // v4：每周总结表（周总结与每日总结相互独立，week_start 主键）。
         await m.createTable(weeklySummaries);
       }
-      assert(to == 4, '未知的目标 schema 版本 $to，请补充迁移逻辑');
+      if (from < 5 && to >= 5) {
+        // v5：密钥迁出 SQLite（LLM 供应商域，明文落 config/llm.json）。
+        // 两段式迁移的第一段（库内）：把三个 secret.* 键原样搬进
+        // migrated_secrets 中转表，再从 app_config 删除原键——写 JSON 文件
+        // 不在迁移里做（文件 IO 依赖 EchoPaths，测试性与失败语义都不适合
+        // 放在表迁移里），第二段由 app 装配层经 SecretCarryover 落盘后清空。
+        await m.createTable(migratedSecrets);
+        await customStatement(
+          'INSERT INTO migrated_secrets (id, value) '
+          "SELECT key, value FROM app_config WHERE key LIKE 'secret.%'",
+        );
+        await customStatement("DELETE FROM app_config WHERE key LIKE 'secret.%'");
+      }
+      assert(to == 5, '未知的目标 schema 版本 $to，请补充迁移逻辑');
     },
     beforeOpen: (details) async {
       // SQLite 默认不启用外键，级联删除依赖此开关。

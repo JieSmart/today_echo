@@ -50,8 +50,8 @@ bool shouldRemindStreak({
 
 /// 下一次提醒检查时刻：本地时区每天 [hour]:[minute]，今天已过（含正好等于）取明天。
 ///
-/// 与 `SummaryScheduler.nextRunAfter` 同口径（该调度器保留给已删除的自动总结，
-/// 提醒调度在 app 层，这里给纯计算供其复用与测试）。
+/// 与已删除的自动总结调度器 `nextRunAfter` 同口径（提醒调度在 app 层，
+/// 这里给纯计算供其复用与测试）。
 DateTime nextStreakCheckAfter(DateTime now, int hour, int minute) {
   var candidate = DateTime(now.year, now.month, now.day, hour, minute);
   if (!candidate.isAfter(now)) {

@@ -161,3 +161,27 @@ class AppConfigEntries extends Table {
   @override
   Set<Column> get primaryKey => {key};
 }
+
+/// v5 迁移的密钥中转表：SQLite 密钥迁往 `config/llm.json`（LLM 供应商域）的
+/// 两段式迁移里，第一段把三个 `secret.*` 键的值原样搬进这张表、随即删除
+/// app_config 里的原键；第二段由 app 启动装配层读出写入 llm.json 后清空
+/// （见 `SecretCarryover`）。
+///
+/// 为什么不直接在迁移里写 JSON 文件：drift 的 `onUpgrade` 回调里做文件 IO
+/// 依赖 EchoPaths 的路径解析与文件系统，测试性差、失败语义也纠缠（表迁移
+/// 必须成功，文件写失败却应可重试），所以拆成「库内中转 + 装配层落盘」两段。
+@DataClassName('MigratedSecretRow')
+class MigratedSecrets extends Table {
+  /// 表名固定为 `migrated_secrets`：迁移 SQL 与 `SecretCarryover` 直接引用。
+  @override
+  String get tableName => 'migrated_secrets';
+
+  /// 原 app_config 键名（含 `secret.` 前缀，如 `secret.llm.api_key`）。
+  TextColumn get id => text()();
+
+  /// 原键的明文值。
+  TextColumn get value => text()();
+
+  @override
+  Set<Column> get primaryKey => {id};
+}

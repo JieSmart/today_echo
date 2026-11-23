@@ -219,7 +219,6 @@ CREATE TABLE settings (
       "VALUES ('old', 1000, 2000, '/raw/old.wav', ${ProcessingStatus.completed.index}, "
       '${TriageStatus.pending.index})',
     );
-    oldDb.execute('INSERT INTO settings (id, payload) VALUES (1, \'{"summaryHour":21}\')');
     oldDb.execute('PRAGMA user_version = 2');
     oldDb.close();
 
@@ -238,7 +237,7 @@ CREATE TABLE settings (
     expect(old!.triage, TriageStatus.pending);
 
     final settings = await DriftSettingsRepository(db).load();
-    expect(settings.summaryHour, 21);
+    expect(settings.silenceTimeoutMinutes, 3); // 旧 payload 缺字段回落默认
 
     // 新表可正常读写。
     final config = DriftConfigStore(db);
