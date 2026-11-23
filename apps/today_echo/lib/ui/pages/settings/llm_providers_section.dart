@@ -1,0 +1,1148 @@
+/// 「大模型接口」分组：LLM 供应商域的管理 UI。
+///
+/// 结构：分组描边块内是——指派区（总结 / 判定两行选择器，跨供应商聚合）+
+/// 供应商列表（名称 + 协议徽标 + 启用开关 + chevron）+ 添加按钮；点行进入
+/// 详情二级视图（本组件内部状态切换，不走路由），详情里编辑名称 / 协议 /
+/// 地址 / 密钥（掩码回显）、测试连接、拉取模型、模型列表增删改、删除供应商。
+///
+/// 配置经 [LlmConfigRepository] 读写（save 原子落盘 + watch 流回推）；客户端
+/// 动作（测试连接 / 拉模型）走装配层注入的 [ConnectionTester] /
+/// [ModelListFetcher]（echo_summary 的 LlmModelCatalog）。隐私红线：密钥
+/// 掩码回显，绝不整段明文示人；保存仍是明文落本机 llm.json（数据层职责）。
+library;
+
+import 'package:echo_core/echo_core.dart';
+import 'package:echo_data/echo_data.dart' show LlmConfigRepository;
+import 'package:echo_summary/echo_summary.dart' show LlmModelCatalog;
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
+
+import '../../../l10n/app_localizations.dart';
+import '../../providers/providers.dart';
+import '../../theme/theme.dart';
+import '../../widgets/split_row.dart';
+import 'settings_widgets.dart';
+
+/// 客户端动作注入：测试连接与拉模型（生产 = LlmModelCatalog，测试可换 fake）。
+typedef LlmClientActions = ({ConnectionTester tester, ModelListFetcher fetcher});
+
+/// 默认客户端动作：echo_summary 的 LlmModelCatalog（双协议实现）。
+final LlmClientActions defaultLlmClientActions = (
+  tester: LlmModelCatalog(),
+  fetcher: LlmModelCatalog(),
+);
+
+/// 「大模型接口」分组本体。
+final class LlmProvidersSection extends ConsumerStatefulWidget {
+  const LlmProvidersSection({super.key, this.clientActions, required this.onOpenModels});
+
+  /// 客户端动作（测试连接 / 拉模型）；null = 用默认 [defaultLlmClientActions]
+  ///（构造函数初始化列表不能引用非 const 值，放到 [LlmProvidersSectionState] 取）。
+  final LlmClientActions? clientActions;
+
+  /// 「本机语音模型」入口动作：全屏页 push '/models'；桌面弹窗先关弹窗再 push。
+  final VoidCallback onOpenModels;
+
+  @override
+  ConsumerState<LlmProvidersSection> createState() => LlmProvidersSectionState();
+}
+
+final class LlmProvidersSectionState extends ConsumerState<LlmProvidersSection> {
+  /// 当前打开详情的供应商 id；空 = 列表态。
+  String? _openProviderId;
+
+  LlmClientActions get _clientActions =>
+      widget.clientActions ?? ref.watch(llmClientActionsProvider) ?? defaultLlmClientActions;
+
+  LlmConfigRepository get _repo => ref.read(llmConfigRepositoryProvider);
+
+  /// 读当前配置（watch 流的当前值或即时 load）。
+  LlmConfigFile _currentConfig(AsyncValue<LlmConfigFile> async) =>
+      async.value ?? const LlmConfigFile.empty();
+
+  Future<void> _saveConfig(LlmConfigFile file) => _repo.save(file);
+
+  // ---------------------------------------------------------------------------
+  // 供应商增删改。
+  // ---------------------------------------------------------------------------
+
+  Future<void> _addProvider(LlmConfigFile file) async {
+    // uuid 不引新依赖：时间戳（毫秒）+ 微秒尾数足够唯一（单机单用户）。
+    final now = DateTime.now();
+    final id =
+        'p-${now.millisecondsSinceEpoch.toStringAsFixed(0)}-'
+        '${(now.microsecondsSinceEpoch % 1000).toString().padLeft(3, '0')}';
+    final updated = file.copyWith(
+      providers: [
+        ...file.providers,
+        LlmProviderConfig(id: id),
+      ],
+    );
+    await _saveConfig(updated);
+    if (mounted) {
+      setState(() => _openProviderId = id);
+    }
+    echoLog('配置', '添加大模型供应商（$id）');
+  }
+
+  Future<void> _updateProvider(LlmConfigFile file, LlmProviderConfig provider) async {
+    final providers = [
+      for (final p in file.providers)
+        if (p.id == provider.id) provider else p,
+    ];
+    await _saveConfig(file.copyWith(providers: providers));
+  }
+
+  Future<void> _deleteProvider(LlmConfigFile file, LlmProviderConfig provider) async {
+    final l10n = AppLocalizations.of(context)!;
+    final name = provider.name.isNotEmpty ? provider.name : _hostOf(provider.baseUrl);
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: Text(l10n.llmDeleteProviderConfirmTitle),
+        content: Text(l10n.llmDeleteProviderConfirmBody(name.isEmpty ? '-' : name)),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: Text(l10n.cancel),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: Text(l10n.delete),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true) {
+      return;
+    }
+    // 被删供应商若被指派，指派清空（留悬空 id 会让判定/总结悄悄失败）。
+    var assignments = file.assignments;
+    if (assignments.summaryProviderId == provider.id) {
+      assignments = assignments.copyWith(summaryProviderId: '', summaryModelId: '');
+    }
+    if (assignments.judgeProviderId == provider.id) {
+      assignments = assignments.copyWith(judgeProviderId: '', judgeModelId: '');
+    }
+    await _saveConfig(
+      file.copyWith(
+        providers: [
+          for (final p in file.providers)
+            if (p.id != provider.id) p,
+        ],
+        assignments: assignments,
+      ),
+    );
+    if (mounted) {
+      setState(() => _openProviderId = null);
+    }
+    echoLog('配置', '删除大模型供应商（${provider.id}）');
+  }
+
+  Future<void> _assign({
+    required LlmConfigFile file,
+    required bool summary,
+    required String providerId,
+    required String modelId,
+  }) async {
+    final assignments = summary
+        ? file.assignments.copyWith(summaryProviderId: providerId, summaryModelId: modelId)
+        : file.assignments.copyWith(judgeProviderId: providerId, judgeModelId: modelId);
+    await _saveConfig(file.copyWith(assignments: assignments));
+  }
+
+  // ---------------------------------------------------------------------------
+  // 构建。
+  // ---------------------------------------------------------------------------
+
+  @override
+  Widget build(BuildContext context) {
+    final configAsync = ref.watch(_llmConfigStreamProvider);
+    final file = _currentConfig(configAsync);
+
+    return Builder(
+      builder: (context) {
+        final openId = _openProviderId;
+        final openProvider = openId == null ? null : file.providerById(openId);
+        if (openProvider != null) {
+          return _ProviderDetail(
+            file: file,
+            provider: openProvider,
+            clientActions: _clientActions,
+            onBack: () => setState(() => _openProviderId = null),
+            onUpdate: (p) => _updateProvider(file, p),
+            onDelete: () => _deleteProvider(file, openProvider),
+          );
+        }
+        return _ProviderList(
+          file: file,
+          clientActions: _clientActions,
+          onAdd: () => _addProvider(file),
+          onOpen: (id) => setState(() => _openProviderId = id),
+          onToggle: (provider, enabled) =>
+              _updateProvider(file, provider.copyWith(enabled: enabled)),
+          onAssign: ({required summary, required providerId, required modelId}) =>
+              _assign(file: file, summary: summary, providerId: providerId, modelId: modelId),
+          onOpenModels: widget.onOpenModels,
+        );
+      },
+    );
+  }
+}
+
+/// LLM 配置的 watch 流 provider（本文件私有：先当前值后变更，语义同仓储）。
+final _llmConfigStreamProvider = StreamProvider<LlmConfigFile>((ref) {
+  final repo = ref.watch(llmConfigRepositoryProvider);
+  return repo.watch();
+});
+
+String _hostOf(String baseUrl) => Uri.tryParse(baseUrl.trim())?.host ?? '';
+
+/// 供应商显示名：名称为空时回落 host（host 也空给占位）。
+String providerDisplayName(LlmProviderConfig provider) {
+  if (provider.name.trim().isNotEmpty) {
+    return provider.name.trim();
+  }
+  final host = _hostOf(provider.baseUrl);
+  return host.isNotEmpty ? host : '—';
+}
+
+// ---------------------------------------------------------------------------
+// 列表态：指派区 + 供应商列表 + 添加按钮。
+// ---------------------------------------------------------------------------
+
+final class _ProviderList extends ConsumerWidget {
+  const _ProviderList({
+    required this.file,
+    required this.clientActions,
+    required this.onAdd,
+    required this.onOpen,
+    required this.onToggle,
+    required this.onAssign,
+    required this.onOpenModels,
+  });
+
+  final LlmConfigFile file;
+  final LlmClientActions clientActions;
+  final Future<void> Function() onAdd;
+  final ValueChanged<String> onOpen;
+  final Future<void> Function(LlmProviderConfig provider, bool enabled) onToggle;
+  final Future<void> Function({
+    required bool summary,
+    required String providerId,
+    required String modelId,
+  })
+  onAssign;
+
+  /// 「本机语音模型」入口动作（桌面弹窗先关弹窗再 push；全屏页直接 push）。
+  final VoidCallback onOpenModels;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final l10n = AppLocalizations.of(context)!;
+    final scheme = Theme.of(context).colorScheme;
+    final text = Theme.of(context).textTheme;
+
+    return SettingsSection(
+      title: l10n.sectionLlm,
+      desc: l10n.llmProviderSectionDesc,
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(18, 14, 18, 4),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              _AssignRow(
+                file: file,
+                label: l10n.llmAssignSummary,
+                providerId: file.assignments.summaryProviderId,
+                modelId: file.assignments.summaryModelId,
+                assignKey: const Key('llm-assign-summary'),
+                onAssign: ({required providerId, required modelId}) =>
+                    onAssign(summary: true, providerId: providerId, modelId: modelId),
+              ),
+              const SizedBox(height: 10),
+              _AssignRow(
+                file: file,
+                label: l10n.llmAssignJudge,
+                providerId: file.assignments.judgeProviderId,
+                modelId: file.assignments.judgeModelId,
+                assignKey: const Key('llm-assign-judge'),
+                onAssign: ({required providerId, required modelId}) =>
+                    onAssign(summary: false, providerId: providerId, modelId: modelId),
+              ),
+            ],
+          ),
+        ),
+        if (file.providers.isEmpty)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(18, 8, 18, 14),
+            child: Text(
+              l10n.llmProviderEmpty,
+              key: const Key('llm-provider-empty'),
+              style: text.bodySmall?.copyWith(color: scheme.onSurfaceVariant, height: 1.5),
+            ),
+          )
+        else
+          Column(
+            children: [
+              for (final (index, provider) in file.providers.indexed)
+                _ProviderRow(
+                  provider: provider,
+                  isLast: index == file.providers.length - 1,
+                  onOpen: () => onOpen(provider.id),
+                  onToggle: (enabled) => onToggle(provider, enabled),
+                ),
+            ],
+          ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(18, 10, 18, 14),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              OutlinedButton.icon(
+                key: const Key('llm-add-provider'),
+                onPressed: () => onAdd(),
+                icon: const Icon(LucideIcons.plus, size: 16),
+                label: Text(l10n.llmAddProvider),
+              ),
+              const SizedBox(height: 8),
+              // 本机语音模型入口：与供应商管理同在「大模型接口」组（本机模型
+              // 与云端大模型是两件事，但都属「模型配置」语义）。
+              TextButton.icon(
+                key: const Key('llm-open-models'),
+                onPressed: onOpenModels,
+                icon: const Icon(LucideIcons.audioWaveform, size: 15),
+                label: Text(l10n.modelsTitle),
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// 供应商列表行：名称（空名显示 host）+ 协议徽标 + 启用开关 + chevron。
+final class _ProviderRow extends StatelessWidget {
+  const _ProviderRow({
+    required this.provider,
+    required this.isLast,
+    required this.onOpen,
+    required this.onToggle,
+  });
+
+  final LlmProviderConfig provider;
+  final bool isLast;
+  final VoidCallback onOpen;
+  final ValueChanged<bool> onToggle;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context)!;
+    final scheme = Theme.of(context).colorScheme;
+    final text = Theme.of(context).textTheme;
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        key: Key('llm-provider-${provider.id}'),
+        onTap: onOpen,
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 11),
+          decoration: BoxDecoration(
+            border: isLast ? null : Border(bottom: BorderSide(color: context.echo.hairline)),
+          ),
+          child: SplitRow(
+            spacing: 12,
+            runSpacing: 8,
+            leading: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Flexible(
+                      child: Text(
+                        providerDisplayName(provider),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: text.bodyMedium?.copyWith(fontWeight: FontWeight.w500),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    _ProtocolBadge(protocol: provider.protocol),
+                  ],
+                ),
+                if (!provider.enabled)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 1),
+                    child: Text(
+                      l10n.llmEnabledTag,
+                      style: text.labelSmall?.copyWith(color: scheme.onSurfaceVariant),
+                    ),
+                  ),
+              ],
+            ),
+            trailing: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                EchoSwitch(
+                  switchKey: Key('llm-provider-enabled-${provider.id}'),
+                  value: provider.enabled,
+                  onChanged: onToggle,
+                ),
+                Icon(LucideIcons.chevronRight, size: 16, color: scheme.onSurfaceVariant),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// 协议徽标：小号描边胶囊（anthropic / openaiCompatible）。
+final class _ProtocolBadge extends StatelessWidget {
+  const _ProtocolBadge({required this.protocol});
+
+  final LlmProtocol protocol;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context)!;
+    final scheme = Theme.of(context).colorScheme;
+    final label = protocol == LlmProtocol.anthropic
+        ? l10n.llmProtocolAnthropic
+        : l10n.llmProtocolOpenAi;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+      constraints: const BoxConstraints(minHeight: 18),
+      alignment: Alignment.center,
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(999),
+        border: Border.all(color: scheme.outlineVariant),
+      ),
+      child: Text(
+        label,
+        style: Theme.of(context).textTheme.labelSmall
+            ?.copyWith(color: scheme.onSurfaceVariant, fontSize: 10.5, height: 1.1),
+      ),
+    );
+  }
+}
+
+/// 指派行：左 label + 右选择器（弹菜单选「供应商 · 模型」）。
+final class _AssignRow extends StatelessWidget {
+  const _AssignRow({
+    required this.file,
+    required this.label,
+    required this.providerId,
+    required this.modelId,
+    required this.assignKey,
+    required this.onAssign,
+  });
+
+  final LlmConfigFile file;
+  final String label;
+  final String providerId;
+  final String modelId;
+  final Key assignKey;
+  final Future<void> Function({required String providerId, required String modelId}) onAssign;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context)!;
+    final scheme = Theme.of(context).colorScheme;
+    final text = Theme.of(context).textTheme;
+
+    // 聚合所有启用供应商的模型（显示「供应商 · 模型名」）。
+    final options = <_AssignOption>[
+      for (final provider in file.providers)
+        if (provider.enabled)
+          for (final model in provider.models)
+            _AssignOption(
+              providerId: provider.id,
+              modelId: model.id,
+              label:
+                  '${providerDisplayName(provider)} · ${model.displayName.isNotEmpty ? model.displayName : model.id}',
+            ),
+    ];
+    final current = options
+        .where((o) => o.providerId == providerId && o.modelId == modelId)
+        .firstOrNull;
+    final selectedLabel =
+        current?.label ??
+        (providerId.isEmpty
+            ? l10n.llmAssignNone
+            : '${_assignedLabelFallback()}${l10n.llmAssignDisabledProvider}');
+
+    return SplitRow(
+      spacing: 12,
+      runSpacing: 6,
+      leading: Text(label, style: text.bodyMedium?.copyWith(fontWeight: FontWeight.w500)),
+      trailing: PopupMenuButton<_AssignOption>(
+        key: assignKey,
+        tooltip: l10n.llmAssignPick,
+        enabled: options.isNotEmpty,
+        position: PopupMenuPosition.under,
+        color: scheme.surface,
+        elevation: 0,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(12),
+          side: BorderSide(color: scheme.outlineVariant),
+        ),
+        onSelected: (option) => onAssign(providerId: option.providerId, modelId: option.modelId),
+        itemBuilder: (context) => [
+          for (final option in options)
+            PopupMenuItem(
+              value: option,
+              height: 40,
+              child: Text(
+                option.label,
+                style: text.labelMedium?.copyWith(
+                  color: option == current ? scheme.primary : scheme.onSurface,
+                  fontWeight: option == current ? FontWeight.w600 : FontWeight.w400,
+                ),
+              ),
+            ),
+        ],
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+          constraints: const BoxConstraints(minHeight: 34),
+          decoration: BoxDecoration(
+            border: Border.all(
+              color: context.echo.isDark ? context.echo.line : scheme.outlineVariant,
+            ),
+            borderRadius: BorderRadius.circular(8),
+            color: context.echo.isDark ? context.echo.bg : scheme.surface,
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                selectedLabel,
+                style: text.labelMedium?.copyWith(
+                  color: current == null ? scheme.onSurfaceVariant : scheme.onSurface,
+                ),
+              ),
+              const SizedBox(width: 6),
+              Icon(LucideIcons.chevronDown, size: 14, color: scheme.onSurfaceVariant),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// 指派了但选项里找不到（供应商停用 / 模型被删）：显示「未指派」之外还要
+  /// 让用户知道有旧指派——这里给「已失效」观感：返回空串交给后缀标注。
+  String _assignedLabelFallback() => '';
+}
+
+/// 一个可指派的「供应商 · 模型」选项。
+final class _AssignOption {
+  const _AssignOption({required this.providerId, required this.modelId, required this.label});
+
+  final String providerId;
+  final String modelId;
+  final String label;
+}
+
+// ---------------------------------------------------------------------------
+// 详情态：编辑 + 测试连接 + 拉模型 + 模型列表 + 删除。
+// ---------------------------------------------------------------------------
+
+final class _ProviderDetail extends ConsumerStatefulWidget {
+  const _ProviderDetail({
+    required this.file,
+    required this.provider,
+    required this.clientActions,
+    required this.onBack,
+    required this.onUpdate,
+    required this.onDelete,
+  });
+
+  final LlmConfigFile file;
+  final LlmProviderConfig provider;
+  final LlmClientActions clientActions;
+  final VoidCallback onBack;
+  final Future<void> Function(LlmProviderConfig provider) onUpdate;
+  final Future<void> Function() onDelete;
+
+  @override
+  ConsumerState<_ProviderDetail> createState() => _ProviderDetailState();
+}
+
+final class _ProviderDetailState extends ConsumerState<_ProviderDetail> {
+  /// 进行中的动作（测试连接 / 拉模型互斥，同时只跑一个）。
+  _BusyAction? _busy;
+
+  /// 测试连接的结果文案（成功 / 失败人话）；null = 无。
+  String? _testResult;
+
+  /// 拉模型的结果文案。
+  String? _fetchResult;
+
+  /// 结果是否失败（失败红色、成功青瓷）。
+  bool _resultIsError = false;
+
+  /// 密钥是否明文显示（默认掩码回显）。
+  bool _showKey = false;
+
+  bool get _busyNow => _busy != null;
+
+  Future<void> _update(LlmProviderConfig provider) => widget.onUpdate(provider);
+
+  /// 已填 baseUrl + key + 选一个模型才允许测试连接。
+  bool get _canTest =>
+      widget.provider.baseUrl.trim().isNotEmpty &&
+      widget.provider.apiKey.trim().isNotEmpty &&
+      widget.provider.models.isNotEmpty;
+
+  Future<void> _testConnection() async {
+    final l10n = AppLocalizations.of(context)!;
+    if (!_canTest) {
+      setState(() {
+        _resultIsError = true;
+        _testResult = l10n.llmTestNeedFields;
+        _fetchResult = null;
+      });
+      return;
+    }
+    setState(() {
+      _busy = _BusyAction.test;
+      _testResult = null;
+      _fetchResult = null;
+    });
+    try {
+      await widget.clientActions.tester.testConnection(
+        baseUrl: widget.provider.baseUrl.trim(),
+        apiKey: widget.provider.apiKey.trim(),
+        protocol: widget.provider.protocol,
+        modelId: widget.provider.models.first.id,
+      );
+      if (mounted) {
+        setState(() {
+          _busy = null;
+          _resultIsError = false;
+          _testResult = l10n.llmTestOk;
+        });
+      }
+      echoLog('配置', '连接测试通过（${widget.provider.id}）');
+    } on LlmConnectionException catch (error) {
+      if (mounted) {
+        setState(() {
+          _busy = null;
+          _resultIsError = true;
+          _testResult = error.message;
+        });
+      }
+      echoLogError('配置', '连接测试失败（${widget.provider.id}）', error, StackTrace.current);
+    }
+  }
+
+  Future<void> _fetchModels() async {
+    final l10n = AppLocalizations.of(context)!;
+    if (widget.provider.baseUrl.trim().isEmpty || widget.provider.apiKey.trim().isEmpty) {
+      setState(() {
+        _resultIsError = true;
+        _fetchResult = l10n.llmTestNeedFields;
+        _testResult = null;
+      });
+      return;
+    }
+    setState(() {
+      _busy = _BusyAction.fetch;
+      _testResult = null;
+      _fetchResult = null;
+    });
+    try {
+      final fetched = await widget.clientActions.fetcher.fetchModels(
+        baseUrl: widget.provider.baseUrl.trim(),
+        apiKey: widget.provider.apiKey.trim(),
+        protocol: widget.provider.protocol,
+      );
+      // 与现有列表按 id 合并去重（远端条目覆盖同 id 的本地显示名）。
+      final existing = {for (final m in widget.provider.models) m.id: m};
+      for (final m in fetched) {
+        existing[m.id] = m;
+      }
+      final merged = existing.values.toList();
+      await _update(widget.provider.copyWith(models: merged));
+      if (mounted) {
+        setState(() {
+          _busy = null;
+          _resultIsError = false;
+          _fetchResult = l10n.llmFetchOk(fetched.length);
+        });
+      }
+      echoLog('配置', '拉取模型列表成功（${widget.provider.id}，${fetched.length} 个）');
+    } on LlmConnectionException catch (error) {
+      if (mounted) {
+        setState(() {
+          _busy = null;
+          _resultIsError = true;
+          _fetchResult = error.message;
+        });
+      }
+      echoLogError('配置', '拉取模型列表失败（${widget.provider.id}）', error, StackTrace.current);
+    }
+  }
+
+  Future<void> _addModel() async {
+    final l10n = AppLocalizations.of(context)!;
+    final id = await showEchoInputDialog(
+      context,
+      title: l10n.llmAddModel,
+      hint: l10n.llmModelIdHint,
+      inputKey: const Key('llm-model-id-input'),
+    );
+    if (id == null || id.isEmpty) {
+      return;
+    }
+    if (widget.provider.models.any((m) => m.id == id)) {
+      return; // 同 id 已存在：不重复添加。
+    }
+    await _update(
+      widget.provider.copyWith(
+        models: [
+          ...widget.provider.models,
+          LlmModelEntry(id: id),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _editModel(LlmModelEntry model) async {
+    final l10n = AppLocalizations.of(context)!;
+    final displayName = await showEchoInputDialog(
+      context,
+      title: model.id,
+      hint: l10n.llmModelNameHint,
+      initial: model.displayName,
+      inputKey: const Key('llm-model-name-input'),
+    );
+    if (displayName == null) {
+      return;
+    }
+    await _update(
+      widget.provider.copyWith(
+        models: [
+          for (final m in widget.provider.models)
+            if (m.id == model.id) m.copyWith(displayName: displayName.trim()) else m,
+        ],
+      ),
+    );
+  }
+
+  Future<void> _deleteModel(LlmModelEntry model) => _update(
+    widget.provider.copyWith(
+      models: [
+        for (final m in widget.provider.models)
+          if (m.id != model.id) m,
+      ],
+    ),
+  );
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context)!;
+    final scheme = Theme.of(context).colorScheme;
+    final text = Theme.of(context).textTheme;
+    final provider = widget.provider;
+
+    return SettingsSection(
+      title: l10n.sectionLlm,
+      desc: l10n.llmProviderSectionDesc,
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(12, 10, 18, 0),
+          child: Align(
+            alignment: Alignment.centerLeft,
+            child: TextButton.icon(
+              key: const Key('llm-back-to-list'),
+              onPressed: widget.onBack,
+              icon: const Icon(LucideIcons.chevronLeft, size: 16),
+              label: Text(l10n.llmBackToList),
+            ),
+          ),
+        ),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 18),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              SettingsRow(
+                title: l10n.llmProviderName,
+                trailing: InlineTextField(
+                  textFieldKey: const Key('llm-provider-name'),
+                  label: l10n.llmProviderNameHint,
+                  initialValue: provider.name,
+                  width: 200,
+                  onSubmit: (v) => _update(provider.copyWith(name: v.trim())),
+                ),
+              ),
+              SettingsRow(
+                title: l10n.llmProtocol,
+                trailing: EchoSegmented(
+                  children: [
+                    SegmentedOption(
+                      key: const Key('llm-protocol-anthropic'),
+                      label: l10n.llmProtocolAnthropic,
+                      selected: provider.protocol == LlmProtocol.anthropic,
+                      showDivider: true,
+                      onTap: () => _update(provider.copyWith(protocol: LlmProtocol.anthropic)),
+                    ),
+                    SegmentedOption(
+                      key: const Key('llm-protocol-openai'),
+                      label: l10n.llmProtocolOpenAi,
+                      selected: provider.protocol == LlmProtocol.openaiCompatible,
+                      showDivider: false,
+                      onTap: () =>
+                          _update(provider.copyWith(protocol: LlmProtocol.openaiCompatible)),
+                    ),
+                  ],
+                ),
+              ),
+              SettingsRow(
+                title: l10n.llmProviderBaseUrl,
+                desc: l10n.llmProviderBaseUrlDesc,
+                trailing: InlineTextField(
+                  textFieldKey: const Key('llm-provider-base-url'),
+                  label: l10n.llmProviderBaseUrl,
+                  initialValue: provider.baseUrl,
+                  width: 200,
+                  onSubmit: (v) => _update(provider.copyWith(baseUrl: v.trim())),
+                ),
+              ),
+              _ApiKeyRow(
+                provider: provider,
+                showKey: _showKey,
+                onToggleShow: () => setState(() => _showKey = !_showKey),
+                onSubmit: (v) => _update(provider.copyWith(apiKey: v.trim())),
+              ),
+              SettingsRow(
+                title: l10n.llmProviderEnabled,
+                isLast: true,
+                trailing: EchoSwitch(
+                  switchKey: Key('llm-provider-enabled-${provider.id}'),
+                  value: provider.enabled,
+                  onChanged: (v) => _update(provider.copyWith(enabled: v)),
+                ),
+              ),
+            ],
+          ),
+        ),
+        // 动作行：测试连接 + 拉取模型 + 结果反馈。
+        Padding(
+          padding: const EdgeInsets.fromLTRB(18, 12, 18, 0),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Wrap(
+                spacing: 12,
+                runSpacing: 8,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  OutlinedButton.icon(
+                    key: const Key('llm-test-connection'),
+                    onPressed: _busyNow ? null : _testConnection,
+                    icon: _busy == _BusyAction.test
+                        ? const SizedBox.square(
+                            dimension: 12,
+                            child: CircularProgressIndicator(strokeWidth: 1.6),
+                          )
+                        : const Icon(LucideIcons.plug, size: 14),
+                    label: Text(
+                      _busy == _BusyAction.test ? l10n.llmTestRunning : l10n.llmTestConnection,
+                    ),
+                  ),
+                  OutlinedButton.icon(
+                    key: const Key('llm-fetch-models'),
+                    onPressed: _busyNow ? null : _fetchModels,
+                    icon: _busy == _BusyAction.fetch
+                        ? const SizedBox.square(
+                            dimension: 12,
+                            child: CircularProgressIndicator(strokeWidth: 1.6),
+                          )
+                        : const Icon(LucideIcons.list, size: 14),
+                    label: Text(
+                      _busy == _BusyAction.fetch ? l10n.llmFetchRunning : l10n.llmFetchModels,
+                    ),
+                  ),
+                ],
+              ),
+              if (_testResult != null || _fetchResult != null)
+                Padding(
+                  padding: const EdgeInsets.only(top: 8),
+                  child: Text(
+                    _testResult ?? _fetchResult!,
+                    key: const Key('llm-action-result'),
+                    style: text.bodySmall?.copyWith(
+                      color: _resultIsError
+                          ? scheme.error
+                          : (context.echo.isDark ? EchoColors.jade : EchoColors.jadeDeep),
+                      fontSize: 12,
+                      height: 1.5,
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        ),
+        // 模型列表。
+        Padding(
+          padding: const EdgeInsets.fromLTRB(18, 16, 18, 0),
+          child: Text(
+            l10n.llmModelsTitle,
+            style: text.labelLarge?.copyWith(
+              color: scheme.onSurfaceVariant,
+              fontWeight: FontWeight.w600,
+              letterSpacing: 0.08,
+            ),
+          ),
+        ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(18, 8, 18, 14),
+          child: _ModelList(
+            provider: provider,
+            onAdd: _addModel,
+            onEdit: _editModel,
+            onDelete: _deleteModel,
+          ),
+        ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(18, 0, 18, 16),
+          child: Align(
+            alignment: Alignment.centerLeft,
+            child: OutlinedButton.icon(
+              key: const Key('llm-delete-provider'),
+              onPressed: () => widget.onDelete(),
+              style: OutlinedButton.styleFrom(
+                foregroundColor: context.echo.isDark ? EchoColors.danger : EchoColors.dangerInk,
+              ),
+              icon: const Icon(LucideIcons.trash2, size: 14),
+              label: Text(l10n.llmDeleteProvider),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// 进行中的客户端动作。
+enum _BusyAction { test, fetch }
+
+/// API Key 行：掩码回显（默认「•••• + 后 4 位」），眼睛图标切换明文输入。
+final class _ApiKeyRow extends StatelessWidget {
+  const _ApiKeyRow({
+    required this.provider,
+    required this.showKey,
+    required this.onToggleShow,
+    required this.onSubmit,
+  });
+
+  final LlmProviderConfig provider;
+  final bool showKey;
+  final VoidCallback onToggleShow;
+  final Future<void> Function(String value) onSubmit;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context)!;
+    final scheme = Theme.of(context).colorScheme;
+    final text = Theme.of(context).textTheme;
+    final hasKey = provider.apiKey.isNotEmpty;
+
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 13),
+      decoration: BoxDecoration(
+        border: Border(bottom: BorderSide(color: context.echo.hairline)),
+      ),
+      child: SplitRow(
+        spacing: 14,
+        runSpacing: 10,
+        leading: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              l10n.llmProviderApiKey,
+              style: text.bodyMedium?.copyWith(fontWeight: FontWeight.w500),
+            ),
+            const SizedBox(height: 1),
+            Text(
+              hasKey && !showKey
+                  ? l10n.llmProviderApiKeyMasked(_maskTail(provider.apiKey))
+                  : l10n.llmProviderApiKeyDesc,
+              style: text.labelSmall?.copyWith(color: scheme.onSurfaceVariant),
+            ),
+          ],
+        ),
+        trailing: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            InlineTextField(
+              textFieldKey: const Key('llm-provider-api-key'),
+              label: l10n.llmProviderApiKey,
+              initialValue: showKey ? provider.apiKey : null,
+              obscureText: !showKey,
+              width: 150,
+              onSubmit: onSubmit,
+            ),
+            IconButton(
+              key: const Key('llm-toggle-key-visibility'),
+              tooltip: showKey ? l10n.llmHideKey : l10n.llmShowKey,
+              onPressed: onToggleShow,
+              icon: Icon(showKey ? LucideIcons.eyeOff : LucideIcons.eye, size: 16),
+              color: scheme.onSurfaceVariant,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  /// 掩码尾巴：保留后 4 位；不足 4 位全遮（不泄露长度之外的任何信息）。
+  static String _maskTail(String key) {
+    final tail = key.length > 4 ? key.substring(key.length - 4) : '';
+    return tail;
+  }
+}
+
+/// 模型列表：displayName（空则 id）+ mono id 小字 + 备注小字 + 删除；
+/// 空态引导；「手动添加模型」入口。
+final class _ModelList extends StatelessWidget {
+  const _ModelList({
+    required this.provider,
+    required this.onAdd,
+    required this.onEdit,
+    required this.onDelete,
+  });
+
+  final LlmProviderConfig provider;
+  final Future<void> Function() onAdd;
+  final Future<void> Function(LlmModelEntry model) onEdit;
+  final Future<void> Function(LlmModelEntry model) onDelete;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context)!;
+    final scheme = Theme.of(context).colorScheme;
+    final text = Theme.of(context).textTheme;
+    final models = provider.models;
+
+    return Container(
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: scheme.outlineVariant),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (models.isEmpty)
+            Padding(
+              padding: const EdgeInsets.all(12),
+              child: Text(
+                l10n.llmModelsEmpty,
+                key: const Key('llm-models-empty'),
+                style: text.bodySmall?.copyWith(color: scheme.onSurfaceVariant, height: 1.5),
+              ),
+            )
+          else
+            for (final (index, model) in models.indexed)
+              _ModelRow(
+                model: model,
+                isLast: index == models.length - 1,
+                onEdit: () => onEdit(model),
+                onDelete: () => onDelete(model),
+              ),
+          Padding(
+            padding: const EdgeInsets.all(8),
+            child: Align(
+              alignment: Alignment.centerLeft,
+              child: TextButton.icon(
+                key: const Key('llm-add-model'),
+                onPressed: () => onAdd(),
+                icon: const Icon(LucideIcons.plus, size: 14),
+                label: Text(l10n.llmAddModel),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// 模型列表行：点行编辑显示名，行尾删除图标。
+final class _ModelRow extends StatelessWidget {
+  const _ModelRow({
+    required this.model,
+    required this.isLast,
+    required this.onEdit,
+    required this.onDelete,
+  });
+
+  final LlmModelEntry model;
+  final bool isLast;
+  final VoidCallback onEdit;
+  final VoidCallback onDelete;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context)!;
+    final scheme = Theme.of(context).colorScheme;
+    final text = Theme.of(context).textTheme;
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        onTap: onEdit,
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+          decoration: BoxDecoration(
+            border: isLast ? null : Border(bottom: BorderSide(color: context.echo.hairline)),
+          ),
+          child: SplitRow(
+            spacing: 12,
+            runSpacing: 6,
+            leading: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  model.displayName.isNotEmpty ? model.displayName : model.id,
+                  style: text.bodyMedium?.copyWith(fontWeight: FontWeight.w500),
+                ),
+                Text(
+                  model.id,
+                  style: text.labelSmall?.copyWith(
+                    color: scheme.onSurfaceVariant,
+                    fontFamily: EchoFonts.mono,
+                    fontFamilyFallback: EchoFonts.monoFallback,
+                  ),
+                ),
+                if (model.contextLength != null || model.reasoningNote != null)
+                  Text(
+                    [
+                      if (model.contextLength != null) l10n.llmModelContext(model.contextLength!),
+                      if (model.reasoningNote != null && model.reasoningNote!.isNotEmpty)
+                        model.reasoningNote!,
+                    ].join(' · '),
+                    style: text.labelSmall?.copyWith(color: scheme.onSurfaceVariant, fontSize: 11),
+                  ),
+              ],
+            ),
+            trailing: IconButton(
+              key: Key('llm-delete-model-${model.id}'),
+              tooltip: l10n.delete,
+              onPressed: onDelete,
+              icon: const Icon(LucideIcons.trash2, size: 15),
+              color: scheme.onSurfaceVariant,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
