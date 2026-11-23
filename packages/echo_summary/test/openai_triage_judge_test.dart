@@ -57,7 +57,7 @@ void main() {
       })}',
       'data: ${jsonEncode({
         'choices': [
-          {'delta': {}, 'finish_reason': 'stop'},
+          {'delta': <String, dynamic>{}, 'finish_reason': 'stop'},
         ],
       })}',
       'data: [DONE]',
