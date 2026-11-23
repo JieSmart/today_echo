@@ -146,7 +146,7 @@
 | `wideContentBreakpoint` / `wideLayoutBreakpoint` | **840** | 进入宽屏版式的最小宽度（侧栏 + 多栏内容），两处断点刻意保持一致 |
 | `maxContentWidth` | **1120** | 页面内容最大宽度；更宽的屏幕两侧留白，阅读行宽不膨胀（`PageFrame` 居中限宽） |
 | `pageGutter` | 24（宽屏）/ 16（窄屏） | `PagePadding` 统一水平留白 |
-| `desktopWindowContentWidth/Height` | 1536 × 1050 | macOS 首次启动默认窗口内容尺寸（旧默认 1024×700 的窗口记忆由原生侧一次性迁移） |
+| `desktopWindowContentWidth/Height` | 1536 × 1050 | macOS 首次启动默认窗口内容尺寸（旧默认 1024×700 的窗口记忆由原生侧一次性迁移：仅当记忆 frame 外框与旧默认外框差在 ±4pt 容差内才改写为新默认——外框口径换算经 chromeHeight，用户自调尺寸不动；`MainFlutterWindow.swift` 的 `migrateLegacyFrame`，Dart 侧镜像常量 `page_layout.dart`） |
 
 ### 3.2 宽屏骨架（≥ 840）
 
@@ -154,7 +154,7 @@
 - **内容区单列**：与原型一致，宽屏内容区也是一列、限宽居中——
   - 今日页：内容 `maxWidth: 720`（`PageFrame`），页头一行（衬线日期 22px w600 + 日期切换小箭头 + 状态胶囊 + 总结按钮推到行尾；实现是 `FittedBox.scaleDown > ConstrainedBox(minWidth: 可用宽) > min Row(spaceBetween)`——1× 字号下缩放比为 1 日期不缩小，textScaler 2.0 时整行收缩不溢出；不要用定宽 `SizedBox`（恒定缩小）或 `Spacer`（FittedBox 子级无界约束断言））→ 副标题 → 连续记录行（仅今天、N>0 时，见 §4.2.3）→ 横幅 → 过滤胶囊 → 内联状态卡 → 时间线（`today_page.dart`）；过滤胶囊行尾是排序胶囊（`_FilterChip` + `arrowDownUp` 12px 图标，显示当前态「最近在前/最早在前」，点击翻转）——时间线**默认最近在前**（最新片段置顶），可切回正序（早 → 晚）；录制中的 LiveClip 永远置顶，排序只作用于已存片段（2026-10-23 用户要求）；
   - 搜索页：内容 `maxWidth: 720`，搜索框 → 「包含最近删除」开关行 → 建议行 / 结果列表（结果列表底部有「加载更多」分页脚，`search_page.dart`）；
-  - 设置页：两组分栏，左右各一个 `Expanded`，中缝 32px（`settings_page.dart` 的 `_SettingsColumns`），分栏之后是**通栏**的隐私分组——隐私流向图横排要整行宽度，塞进半列只能纵排或被裁切；
+  - 设置页：两组分栏，左右各一个 `Expanded`，中缝 32px（`settings_page.dart` 的 `_SettingsColumns`），分栏之后是**通栏**的隐私分组——隐私流向图横排要整行宽度，塞进半列只能纵排或被裁切；这是 Android / 窄屏的全屏形态，桌面宽屏（macOS ≥840）走设置弹窗（§4.9）；
   - 首启引导 / 「设置 → 本机语音模型」页：内容 `maxWidth: 720` 限宽居中（`onboarding_page.dart`、`models_page.dart`；模型页为标准 Scaffold + AppBar，跟随系统亮暗、无整页换肤，2026-10-16 裁决）。
 - **阅读行宽**：Markdown 正文限制 680px 居中（`summary_page.dart`）；片段详情整页限宽 760px（`segment_detail_page.dart`）。
 
@@ -296,6 +296,14 @@
 - **周视图 `_WeeklyBody`**：标题「本周回响 · M月D日—M月D日」+ `onSurfaceVariant` 小字说明 → 一周七天的**打点行**（`_WeeklyDayDot`，周一到周日；有日总结 = `palette.accent` 实心 8px 圆点，无 = `Colors.transparent` 底 + `outlineVariant` 描边空心点；星期简称中文「一二…日」、英文单字母）→ 已有周总结的 Markdown → 操作按钮。
 - **周总结 Markdown**：与日总结**同一套衬线渲染**（`GptMarkdown` + `EchoFonts.serif` / `serifFallback`、`height: 1.8`、680px 限宽居中，§2.7 / §3.2），Key `weekly-summary-markdown`；没有周总结时给 `bodySmall` + `onSurfaceVariant` 空态小字。
 - **生成按钮**：`FilledButton.icon`（Key `generate-weekly`），底 `palette.accent`、字 `palette.onAccent`，14px `feather` 图标；生成中禁用并换 14px 细环 spinner + 「正在生成…」；未生成时文案「生成本周回响」、已生成时「重新生成本周回响」。生成失败文案在打点行与周总结正文之间以 `scheme.error` 小字显示（净化后的用户语言，PRODUCT.md 总结链路）。
+
+### 4.9 桌面设置弹窗（`ui/pages/settings/settings_dialog.dart`，2026-11）
+
+宽屏（macOS ≥840）点侧栏「设置」不再进全屏 tab，而是弹出**双栏对话框**（`adaptive_scaffold.dart` 的入口分流；Android / 窄屏保持全屏设置页 `settings_page.dart`，两者共用同一批分组构建函数 `settings_sections.dart`）：
+
+- **壳样式对齐日历 Dialog 先例**（`today/calendar_panel.dart`，§4.1 / §6.3）：`Dialog` **elevation 0、radius 16、`outlineVariant` 1px 描边、无投影**——不用 Material 投影层级，容器层级靠描边表达；底色 `scheme.surface`。设计尺寸 960×640（`ConstrainedBox` 限宽限高，小屏按可用空间收缩），`insetPadding` 水平 48 / 垂直 40。
+- **内部结构**：左列分组导航（176px，侧栏 `_SideNavItem` 同款行式条目——图标 + 文字同行、选中浅底胶囊，`Semantics` selected 可达）+ 右栏内容（选中分组的完整 `SettingsSection` 描边块，与全屏页同源，§4.1 的 `_SettingsSection` 词汇即 `settings_widgets.dart` 的 `SettingsSection`）；支持 `initialSection` 直达某分组（总结页「去配置」直达大模型接口）。
+- 弹窗走根 Navigator（`showDialog` 默认 `useRootNavigator: true`）；弹窗内打开「本机语音模型」子页前先关弹窗（避免弹窗压住子页，`storage_path_row.dart` 注释）。
 
 ---
 

@@ -7,8 +7,8 @@
 | `packages/echo_core` | 领域模型、模块契约（`lib/src/contracts`，含实时字幕端口 `LiveTranscriber`、周总结仓储 `WeeklySummaryRepository`）、平台无关业务逻辑：录音状态机、后处理流水线、总结调度（日总结 `DailySummaryService` + 并列的周总结 `WeeklySummaryService`）、连续记录天数纯函数（`recorder/streak.dart`） | 纯 Dart |
 | `packages/echo_audio` | 麦克风采集（record）、WAV 文件输入源、WAV 写盘（wav_io） | echo_core |
 | `packages/echo_speech` | sherpa-onnx：Silero VAD、四档转写（低 Paraformer small / 中 SenseVoice / 高 Qwen3-ASR 0.6B / max Qwen3-ASR 1.7B，高与 max 支持术语表热词与繁转简；转写与声纹前做电平归一化，见下方「语音链路备注」）、实时字幕（本机档按目录型号装配——zipformer / paraformer 流式型号走 `SherpaLiveTranscriber`、伪流式 `offline-pseudo` 走 `PseudoLiveTranscriber` 复用当前档离线识别模型，远程流式档 `RemoteLiveTranscriber`；装配分派见下方「实时字幕备注」）、远程 ASR 转写（`RemoteTranscriber`，multipart 上传 WAV 到 `{baseUrl}/v1/asr`，失败由上层回退本机模型；`ChunkedRemoteTranscriber` 按本机 VAD 语音段切段逐段上传，按段起点还原句级时间戳）、说话人分离（pyannote-3.0 / max 档 reverb-diarization-v2 分段 + CAMPPlus/ERes2NetV2 声纹 + 声纹质心复校验与相邻段合并，见「语音链路备注」）、降噪（GTCRN，max 档 DPDFNet8，按档位选型）、模型清单与下载（GitHub / hf-mirror / ModelScope，可续传；档位下载清单 `manifestFor` 按磁盘现状标注，与 `install` 首快照共用构造，Demo 仿实现同口径） | echo_core |
-| `packages/echo_data` | drift + SQLite：录音、文字稿（FTS5 trigram 检索）、日总结、周总结（独立表 `weekly_summaries`，schema v4）、设置；全部配置（含密钥）存 `app_config` 键值表；磁盘清理 | echo_core |
-| `packages/echo_summary` | 大模型总结与任务意义判定（Claude 协议 / Anthropic Messages API 兼容，SSE 流式请求与事件流解析，见下方「大模型请求备注」）、飞书云文档 + 消息（只发文字） | echo_core |
+| `packages/echo_data` | drift + SQLite：录音、文字稿（FTS5 trigram 检索）、日总结、周总结（独立表 `weekly_summaries`，schema v4）、设置；全部常规配置存 `app_config` 键值表（密钥已迁出，见「配置存储」）；LLM 供应商域配置存数据根 `config/llm.json`（`LlmConfigRepository`，原子写、损坏回落空配置）；磁盘清理 | echo_core |
+| `packages/echo_summary` | 大模型总结与任务意义判定（双协议：Anthropic Messages 兼容（Claude 协议）与 OpenAI 兼容（`/v1/chat/completions`，Bearer 单头），SSE 流式请求与事件流解析，见下方「大模型请求备注」；baseUrl 归一与 key 打码共用 `llm/endpoint.dart`；模型列表拉取与连接测试在 `llm/model_catalog.dart`）、飞书云文档 + 消息（只发文字） | echo_core |
 | `packages/echo_platform` | 原生插件：macOS 阻止系统空闲休眠（IOPMAssertion）、开机自启（SMAppService）、安全作用域 bookmark 创建/解析（`saveSecurityBookmark` / `resolveSecurityBookmark`，macOS 沙盒下用户自选目录的持久访问权，见「数据存储位置备注」） | echo_core |
 | `packages/echo_acceptance` | 端到端验收测试：真实组件（VAD/降噪/转写/分离/drift/总结生成器）拼成流水线，以 WAV 文件喂入自动验证产品需求 | echo_audio、echo_core、echo_data、echo_speech、echo_summary |
 | `apps/today_echo` | Android + macOS App：界面、后台录音服务、依赖装配（实时字幕行在 Android 侧经 isolate 协议转发，见下方备注） | 以上全部 |
@@ -17,9 +17,8 @@
 
 ### 配置存储
 
-配置统一走 `ConfigStore`（drift 的 `app_config` 表，键名见 `ConfigKeys`）：设置表单
-仍是 `settings` 表的单行 JSON，密钥经 `SqliteSecretStore` 加 `secret.` 前缀存同一张
-键值表，模型档位、实时字幕型号（`ConfigKeys.liveAsrModel`，模型页「实时字幕模型」目录的选用标记）、监听与首启标记也都是这张表里的普通键。旧的 `<modelsRoot>/tier.txt`、
+配置分两处：**常规配置**统一走 `ConfigStore`（drift 的 `app_config` 表，键名见 `ConfigKeys`）：设置表单
+仍是 `settings` 表的单行 JSON，模型档位、实时字幕型号（`ConfigKeys.liveAsrModel`，模型页「实时字幕模型」目录的选用标记）、监听与首启标记也都是这张表里的普通键。旧的 `<modelsRoot>/tier.txt`、
 `<dataRoot>/state.json`、`.first_launch_done` 与系统钥匙串条目由 app 层的
 `LegacyConfigImporter` 在启动装配时一次性迁移并清理（迁移完成后写
 `flags.configMigrated=true`，不再触碰旧载体）。新增配置一律用 `ConfigKeys` 常量，
@@ -28,10 +27,35 @@
 见下方「数据存储位置备注」）。设置表单（`AppSettings`）含远程转写字段：
 `asrRemoteEnabled`（默认关）、`asrBaseUrl`（默认空，由用户自行填入）与
 `liveAsrSource`（录制中实时字幕的识别来源 `local` / `remote`，默认 `local`，
-未知值按 `local` 口径处理）；远程 ASR 的可选鉴权 key 不进设置 JSON，走
-`SecretKeys.asrApiKey`（库内键 `secret.asr.api_key`）。设置表单另有
+未知值按 `local` 口径处理）；设置表单另有
 `streakReminderEnabled`（当晚无录音提醒开关，默认 `true`；`fromJson` 对
 非 bool 值按默认 `true` 兜底）。
+
+**密钥存 `config/llm.json`（2026-11 LLM 供应商域起，不再存 SQLite）**：大模型
+API Key、远程 ASR key、飞书 App Secret 三类密钥连同供应商域配置（供应商列表 +
+总结 / 判定指派）明文存数据根 `config/llm.json`（`packages/echo_data/lib/src/repositories/llm_config_repository.dart`，
+原子写：先写 `.tmp` 再 rename；文件缺失 / JSON 损坏一律回落空配置，不阻断启动；
+`watch()` 流回推供 UI 即配即消）。迁移是**两段式**：
+
+1. **库内段（drift schema v5）**：`echo_database.dart` 的 `onUpgrade` 把
+   `app_config` 里 `secret.` 前缀的三键（原 `SecretKeys.llmApiKey` /
+   `SecretKeys.asrApiKey` / `SecretKeys.feishuAppSecret`，库内键
+   `secret.llm.api_key` 等）原样搬进 `migrated_secrets` 中转表再删原键——三条
+   语句包显式事务 + `INSERT OR IGNORE`（进程在搬完 / 删完之间崩溃时重跑幂等）；
+   写 JSON 文件不放进表迁移（文件 IO 依赖 `EchoPaths`，失败应可重试，与「表迁移
+   必须一次成功」的失败语义纠缠）。
+2. **落盘段（app 装配层）**：启动时 `app_bootstrap.dart` 的 `carryOverSecrets`
+   经 `SecretCarryover`（`packages/echo_data/lib/src/secrets/secret_carryover.dart`）
+   读出中转表三键 → 写入 llm.json（旧 llmApiKey 非空才构造 id 固定 `migrated`
+   的「已有配置」迁移供应商并指派给总结与判定——无 key 的空壳供应商不建；
+   asr / 飞书密钥写 llm.json 根字段）→ 落盘成功后清空中转表（失败不清，下次
+   启动重试）。
+
+`SqliteSecretStore`（`secret.` 前缀键值）**仅剩历史迁移读取用途**：新密钥一律
+写 llm.json（设置页的飞书 App Secret 也经 `LlmConfigRepository` 写根字段，不再
+写 SecretStore——否则改动永远不生效）；远程 ASR key 的读取在 `tiered_speech.dart`
+优先走 llm.json 根字段、为空才回落旧 SecretStore（迁移完成前的历史装配 / 测试
+注入）。中转表里的值同样是明文密钥，读出即清、不落日志。
 
 ### 连续记录天数 / 周总结 / 失败文案净化约定（2026-11-09）
 
@@ -89,7 +113,7 @@
 - 每个 Dart 文件顶部用 `///` + `library;` 写明本文件职责。
 - 优先使用成熟开源库，不重复造轮子。
 - 每个公开类都要有测试；音频相关逻辑用 WAV 文件或合成采样做确定性测试。
-- 根目录执行：`flutter pub get`、`dart analyze`（零告警）、`dart format .`、各包 `flutter test` / `dart test`。
+- 根目录执行：`flutter pub get`、`dart analyze`（零告警）、`dart format .`、各包跑测试。**测试运行器按包分（2026-11 复核）**：纯 Dart 包 `dart test`——只有 **echo_core 与 echo_summary** 两个（pubspec 无 flutter 依赖、测试只 import `package:test`）；其余包一律 `flutter test`——echo_data / echo_audio / echo_speech / echo_platform / echo_acceptance / apps/today_echo（这些包的测试 import `package:flutter_test`，`dart test` 编译失败：`dart:ui` 不可用）。
 - **新功能开发与问题修复一律在 git worktree 里进行**（详见根目录 `AGENTS.md` 的标准流程）：`git worktree add ../today_echo_wt_<主题> -b feat|fix|restyle/<主题>`；主仓 main 只做验收合并与 WIP 清理。子 agent 完成后在 worktree 分支 commit，不自行合并回 main，由主 agent 统一验收（merge → 全量验证）；合并后删除 worktree 与已合并分支。只改自己负责的目录；需要改 `echo_core` 契约时在汇报里说明，由主分支统一合并。例外：纯文档改动、单行级 trivial 修正可直接在 main 上做。
 - 根 `pubspec.lock` 由主分支合并时重新生成，合并冲突时以 `flutter pub get` 结果为准。
 - 本机工具链（2026-11-09 复核）：stable `Flutter` 在 PATH（version-fox 管理）即可完成全部本地开发与 macOS 构建——仓库已不依赖 windowing 实验特性（见「多窗口备注」）；`Xcode.app` 与 CocoaPods 已安装。nativeapi 补丁已 vendor 进仓库 `third_party/nativeapi`（见「CI 与发版」），不再依赖 `~/development/patches/nativeapi` 本机目录。`pub get` / `analyze` / `test` / `build macos` 均可本机直接执行。
@@ -149,7 +173,7 @@
 
 ### 语音链路备注（电平归一化与高 / max 档识别）
 
-- **正式转写远程优先（`feat/remote-asr`）**：app 层 `TieredSpeechEngines` 装配的 `Transcriber` 在本机档位模型之前先尝试远程 ASR——`asrRemoteEnabled` 开且 `asrBaseUrl` 非空才走；可选 key 读 `SecretKeys.asrApiKey`（服务端鉴权由部署方决定）。echo_speech 的 `RemoteTranscriber` 把降噪后的 WAV multipart 上传到 `{baseUrl}/v1/asr`，任何失败（文件缺失 / 网络 / 非 200 / 响应体不合约定）抛 `RemoteAsrException`，调用方记日志后回退本机四档，不阻塞后处理。app 层经 `ChunkedRemoteTranscriber` 包装：与本地转写同用「电平归一化 + Silero VAD」把整段切成语音片段后逐段上传，按段起点还原多句带真实时间的 Utterance——整片直传会拼出一条覆盖全片的句子，说话人按最大时间重叠塌缩成整段一人（2026-10-28 远程上线后暴露）；分段准备失败（VAD 模型缺失、非 16 kHz）退回整片直传保持旧行为，任一段上传失败整体抛 `RemoteAsrException` 走本机回退。只影响录音结束后的正式转写：说话人分离始终本机；录制中实时字幕有独立的本地/远程档位（见「实时字幕（录制中流式转写）备注」），不受该开关影响。
+- **正式转写远程优先（`feat/remote-asr`）**：app 层 `TieredSpeechEngines` 装配的 `Transcriber` 在本机档位模型之前先尝试远程 ASR——`asrRemoteEnabled` 开且 `asrBaseUrl` 非空才走；可选 key 读 `config/llm.json` 根字段 `asrApiKey`（v5 迁移后密钥只住 llm.json，为空回落旧 SecretStore，见「配置存储」；服务端鉴权由部署方决定）。echo_speech 的 `RemoteTranscriber` 把降噪后的 WAV multipart 上传到 `{baseUrl}/v1/asr`，任何失败（文件缺失 / 网络 / 非 200 / 响应体不合约定）抛 `RemoteAsrException`，调用方记日志后回退本机四档，不阻塞后处理。app 层经 `ChunkedRemoteTranscriber` 包装：与本地转写同用「电平归一化 + Silero VAD」把整段切成语音片段后逐段上传，按段起点还原多句带真实时间的 Utterance——整片直传会拼出一条覆盖全片的句子，说话人按最大时间重叠塌缩成整段一人（2026-10-28 远程上线后暴露）；分段准备失败（VAD 模型缺失、非 16 kHz）退回整片直传保持旧行为，任一段上传失败整体抛 `RemoteAsrException` 走本机回退。只影响录音结束后的正式转写：说话人分离始终本机；录制中实时字幕有独立的本地/远程档位（见「实时字幕（录制中流式转写）备注」），不受该开关影响。
 
 - **降噪会压低电平**：GTCRN 对 16 kHz 输入整体衰减明显（实测同一段录音 RMS 0.0098 → 0.0039、0.0275 → 0.0063，约 −8 ~ −13 dB），而降噪版正是转写、说话人分离与回放的输入。
 - **转写/声纹前必须归一化**：`TieredTranscriber._transcribeSync` 与 `SherpaDiarizer._diarizeSync` 在切段 / 提取声纹前调用 `normalizeLevel`（`lib/src/asr/level_normalizer.dart`：按 20 ms 帧能量估底噪、取明显高于底噪的帧的中位数当典型语音响度，把它拉到 0.08（约 −22 dBFS）；增益上限 30 dB、只放大不衰减、孤立爆音靠逐样本削顶处理）。**不要改回按绝对峰值取增益**——实测降噪后文件的峰值比典型语音高 12–23 dB，一个爆音就能把增益锁死、整段仍轻十几 dB。实测同一段录音，未归一化时最高档输出大量错字短句（`检组。/幸福的。/我是谁？`），归一化后恢复为语义通顺的长句，VAD 语音覆盖率 60.5% → 72.5%。新增任何「读 WAV → 识别/声纹」的入口都要走这一步，否则会重演最高档识别劣化。
@@ -172,16 +196,18 @@
 
 - 链路：`AutoRecorder`（echo_core）持有 `LiveTranscriber`（契约在 `contracts/audio.dart`），只喂**已成功写盘**的帧（含预录，字幕与落盘内容一致），行流转发到 `RecorderController.liveTranscript`；新片段开始 reset、片段结束补发空表清屏。来源按 `AppSettings.liveAsrSource` 二选一，remote 档是 `RemoteLiveTranscriber`（见下一条）；local 档（默认）按 `ConfigKeys.liveAsrModel` 选用的实时字幕型号分派——**实时字幕的装配点是 `buildRecordingEngine`（`apps/today_echo/lib/services/recording_engine.dart`），不是 tiered_speech.dart**（后者只管后处理离线转写 / 降噪 / 分离的档位动态解析）。
 - 装配分派与伪流式（`feat/max-tier`）：分派抽成可测的 `resolveLiveTranscriber`（同文件）——伪流式选项（`offline-pseudo`，`LiveAsrEngine.pseudo`）构造 `PseudoLiveTranscriber`，透传已装档位的 `SpeechModelPaths` 与术语表（档位未装降级纯录制）；常规型号维持 `SherpaLiveTranscriber.forOption`（文件齐全才装配）；未知 id、文件不齐、构造失败一律返回 null 纯录制，不阻塞录音。`PseudoLiveTranscriber` 与 `SherpaLiveTranscriber` 实现同一 `LiveTranscriber` 契约、可互换：push 缓冲采样经 Silero VAD 断句（`LiveSegmenter`，超长段强制切，喂入前做流式电平归一化），语音段结束后送**常驻**识别 isolate 的 OfflineRecognizer（只构造一次、跨段不解绑——Qwen3 模型加载数秒，不能每段重载），识别配置与离线转写共用 `recognizerModelConfig` 全档分派、文本后处理同 `postProcessText`（低档补标点、高 / max 繁转简）；lines 契约为「当前片段全部行」，伪流式只有定稿行（说完一句出一句）、partial 恒空；单段识别失败只记日志丢段，reset 后旧片段的在途结果按代数丢弃。术语表透传给识别 isolate，在 Qwen3 系模型上作热词。
-- 远程流式档（`RemoteLiveTranscriber`，`feat/ws-live-asr`）：float 采样转 16-bit LE PCM、攒约 160ms 一包，经 WebSocket 推到由 `asrBaseUrl` 推导的 `wss(s)://主机/v1/asr/ws?lang=…`（https→wss、http→ws、无 scheme 按 https；`SecretKeys.asrApiKey` 非空时带 Bearer 头，服务端鉴权由部署方决定）。服务端是 Qwen3-ASR 伪流式（每轮把当前窗口整段重编码，LocalAgreement-2 连续两轮一致才出稿）：帧为 `{"type":"partial"|"final","committed":"…","pending":"…"}`——committed 只增不改、按句末标点切 final 行，pending 每次整段替换、作末尾一条 partial 行。断线按退避重连（1s 起、15s 封顶），重连成功把整个会话缓冲（上限 64MB、超限丢最旧）从头重发让服务端按新波形重算，显示侧按已确认字数去重续接。契约要求 `push` 永不抛错：连接失败只让实时字幕空缺，绝不影响录音。`reset`（新片段）先同步把当前文本定稿为 final 行，再异步收口：旧连接发 `flush`、限时 3s 等 `final`、补上的尾部字并入 final 行重发一次、最后发空表并关闭——一条连接一条波形，片段边界即连接边界。稳定出字晚 1~2 秒属服务端正常行为；remote 档不检查本地实时字幕模型，`asrBaseUrl` 为空时回落本机档。
+- 远程流式档（`RemoteLiveTranscriber`，`feat/ws-live-asr`）：float 采样转 16-bit LE PCM、攒约 160ms 一包，经 WebSocket 推到由 `asrBaseUrl` 推导的 `wss(s)://主机/v1/asr/ws?lang=…`（https→wss、http→ws、无 scheme 按 https；llm.json 根字段 `asrApiKey` 非空时带 Bearer 头，服务端鉴权由部署方决定）。服务端是 Qwen3-ASR 伪流式（每轮把当前窗口整段重编码，LocalAgreement-2 连续两轮一致才出稿）：帧为 `{"type":"partial"|"final","committed":"…","pending":"…"}`——committed 只增不改、按句末标点切 final 行，pending 每次整段替换、作末尾一条 partial 行。断线按退避重连（1s 起、15s 封顶），重连成功把整个会话缓冲（上限 64MB、超限丢最旧）从头重发让服务端按新波形重算，显示侧按已确认字数去重续接。契约要求 `push` 永不抛错：连接失败只让实时字幕空缺，绝不影响录音。`reset`（新片段）先同步把当前文本定稿为 final 行，再异步收口：旧连接发 `flush`、限时 3s 等 `final`、补上的尾部字并入 final 行重发一次、最后发空表并关闭——一条连接一条波形，片段边界即连接边界。稳定出字晚 1~2 秒属服务端正常行为；remote 档不检查本地实时字幕模型，`asrBaseUrl` 为空时回落本机档。
 - 模型清单：实时字幕模型不随档位内置（`kTierFiles` 不含 liveAsr 文件），目录 `kLiveAsrOptions` 四项、用户在模型页自选，选用标记存 `ConfigKeys.liveAsrModel`——可下载型号 `zipformer-xlarge`（约 771 MB）/ `zipformer-large`（约 160 MB）/ `paraformer`（约 237 MB）的文件路径互不重叠、可在盘上共存（`liveAsrFilesPresent` 按清单字节数粗判），外加免下载的伪流式 `offline-pseudo`：文件清单为空，installed / present 恒真，`liveAsrDirFor` 对它显式抛错防误用（无独立模型目录，调用方直接用档位 `SpeechModelPaths`）；对伪流式 install 只写选用标记、不触发下载，remove 只清选用。删除的型号若是选用中的，选用标记连带清掉（`_clearLiveAsrSelection` 比对后清除）。
 - 装配时机：`buildRecordingEngine` 装配时各查一次——local 档型号文件不齐则静默纯录制、不报错，remote 档直接挂 `RemoteLiveTranscriber`（地址为空回落本机档）；`liveAsrTier` / `liveAsrGlossary` 是装配新增参数，bootstrap 桌面与 Android 两条链路都透传（Android 配置跨 isolate 只传基础类型：档位以 name 传、服务侧 `tierFromName` 解析，术语表传字符串列表）。装配结果固化到引擎生命周期：监听中改选 / 补全的实时字幕型号要重开监听（`startListening` 必经 `rebuildEngine`）才生效；改 `liveAsrSource` / 服务地址等设置项由设置监听即时触发引擎重建（监听中会收尾当前片段再以新配置继续；桌面 `rebuildEngine` / Android `reconfigure` 同口径）。
 - 跨 isolate：Android 前台服务 isolate 的实时字幕行经 `recorder_status_codec.dart` 的 `encodeLiveUtterances` / `decodeLiveUtterances` 以 `{'evt': 'live', 'lines': [...]}` 转发到主 isolate；该文件是录音状态与实时转写行跨 isolate 协议的唯一编解码处（纯函数，可独立测试）。
 
-### 大模型请求（SSE 流式）备注 —— `fix/summary-sse-stream`
+### 大模型请求（SSE 流式）备注 —— `fix/summary-sse-stream`、LLM 供应商域（2026-11）
 
 - **总结与判定请求一律 SSE 流式**（`stream: true`，2026-10-21 落地）：网关（openresty 等）对非流式上游响应常有 60 秒级的 `proxy_read_timeout`，思考型模型生成全天总结常超该时限，整包等待会被 504 掐断（真机实录：非流式 3 次重试全败，同网关同模型流式 177 秒正常完成）。dio 5 的 `receiveTimeout` 语义是相邻数据块的间隔，增量事件持续到达会不断重置，不会误报超时。
-- **事件流解析集中在 `claude_sse.dart`**：整包收完后统一解析（正文量级几十 KB，无需增量消费）；`text_delta` 拼正文、`thinking_delta` 忽略、`error` 事件按类型映射。端点不支持流式退回普通 JSON 时走原有解析路径（`looksLikeClaudeSse` 判别），向后兼容。
+- **双协议**（2026-11 供应商域起）：Anthropic Messages 兼容（Claude 协议）与 OpenAI 兼容（`/v1/chat/completions`，鉴权只用 `Authorization: Bearer` 单头、system 提示词放 `messages[0]`）各有一套总结生成器与判定器（`claude_summary_generator.dart` / `openai_compatible_client.dart` 等），按供应商的 `LlmProtocol` 分派（app 层 `summary_assembly.dart` 的 `generatorFor` / `judgeFor`）。baseUrl 归一逻辑两协议共用：`llm/endpoint.dart` 的 `buildEndpoint`（尾部斜杠忽略、未带 `/v1` 自动补齐）；`sk-` 形态 key 的错误文案打码 `maskKeyLike` 也在这份文件里（端点回显 key 的错误 message 落 UI / 日志前盖住）。
+- **事件流解析集中在 `claude_sse.dart`**：整包收完后统一解析（正文量级几十 KB，无需增量消费）；`text_delta` 拼正文、`thinking_delta` 忽略、`error` 事件按类型映射。端点不支持流式退回普通 JSON 时走原有解析路径（`looksLikeClaudeSse` 判别），向后兼容（OpenAI 兼容侧同构：`openai_sse.dart` 的 `looksLikeOpenAiSse`）。
 - **可重试判定是公开 API**：`SummaryRetriableException`（总结与判定共用）——限流 / 5xx / overloaded / 空内容（thinking 吃满预算）可重试，鉴权类不重试；不要改回私有异常。
+- **模型列表拉取与连接测试**（`llm/model_catalog.dart` 的 `LlmModelCatalog`，实现 echo_core 契约 `ModelListFetcher` / `ConnectionTester`）：`GET /v1/models` 按协议选鉴权头（Anthropic `x-api-key` + `anthropic-version`、OpenAI 兼容 Bearer）；连接测试发最小请求（max_tokens 8、单条 user「ping」、非流式）。失败统一抛 `LlmConnectionException`（人话 message 带 statusCode），超时 30 秒。
 
 ### 多窗口（desktop_multi_window）备注 —— `feat/hud-multiwindow`（2026-11-09）
 
