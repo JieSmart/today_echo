@@ -39,8 +39,10 @@ enum SettingsGroupId {
 /// 设置修改的统一动作：更新设置表单并保存（调用方决定是否提示「已保存」）。
 typedef SettingsSaver = Future<void> Function(AppSettings Function(AppSettings) update);
 
-/// 写一个 SecretStore 键（llm 迁走后只剩飞书 App Secret 在用）。
-typedef SecretWriter = Future<void> Function(String key, String? value);
+/// 保存飞书 App Secret 的动作：经 LlmConfigRepository 写 llm.json 根字段
+/// `feishuAppSecret`（与 DynamicSummaryPublisher 的读取口径同源——v5 迁移后
+/// 密钥只住 llm.json，不再写 SecretStore，否则设置页改动永远不生效）。
+typedef FeishuSecretSaver = Future<void> Function(String value);
 
 /// 「本机语音模型」入口动作：全屏页 push '/models'；桌面弹窗先关弹窗再
 /// push（避免弹窗压住子页）。
@@ -53,7 +55,7 @@ Widget buildSettingsSection(
   required AppSettings settings,
   required SettingsGroupId groupId,
   required SettingsSaver onSave,
-  required SecretWriter onWriteSecret,
+  required FeishuSecretSaver onSaveFeishuSecret,
   required OpenModelsPage onOpenModels,
   Future<void> Function()? onReplayOnboarding,
 }) {
@@ -70,7 +72,7 @@ Widget buildSettingsSection(
     case SettingsGroupId.asrRemote:
       return _asrSection(context, settings, onSave);
     case SettingsGroupId.feishu:
-      return _feishuSection(context, settings, onSave, onWriteSecret);
+      return _feishuSection(context, settings, onSave, onSaveFeishuSecret);
     case SettingsGroupId.storage:
       return _storageSection(context, settings, onSave);
     case SettingsGroupId.model:
@@ -205,7 +207,7 @@ Widget _feishuSection(
   BuildContext context,
   AppSettings settings,
   SettingsSaver onSave,
-  SecretWriter onWriteSecret,
+  FeishuSecretSaver onSaveFeishuSecret,
 ) {
   return Builder(
     builder: (context) {
@@ -280,7 +282,7 @@ Widget _feishuSection(
               label: l10n.feishuAppSecret,
               initialValue: null,
               obscureText: true,
-              onSubmit: (v) => onWriteSecret(SecretKeys.feishuAppSecret, v.isEmpty ? null : v),
+              onSubmit: (v) => onSaveFeishuSecret(v.trim()),
             ),
           ),
         ],

@@ -164,7 +164,13 @@ final class _SettingsDialogPanelState extends ConsumerState<SettingsDialogPanel>
                       final next = update(settings);
                       await ref.read(settingsRepositoryProvider).save(next);
                     },
-                    onWriteSecret: (key, value) => ref.read(secretStoreProvider).write(key, value),
+                    onSaveFeishuSecret: (value) async {
+                      // 飞书 App Secret 写 llm.json 根字段（读取侧
+                      // DynamicSummaryPublisher 只认它，SecretStore 已废弃）。
+                      final repo = ref.read(llmConfigRepositoryProvider);
+                      final config = await repo.load();
+                      await repo.save(config.copyWith(feishuAppSecret: value));
+                    },
                     onOpenModels: _openModels,
                     onReplayOnboarding: () async {
                       final current = await ref.read(settingsRepositoryProvider).load();

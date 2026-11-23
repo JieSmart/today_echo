@@ -79,8 +79,12 @@ final class _SettingsFormState extends ConsumerState<_SettingsForm> {
     await ref.read(settingsRepositoryProvider).save(settings);
   }
 
-  Future<void> _writeSecret(String key, String? value) async {
-    await ref.read(secretStoreProvider).write(key, value);
+  /// 飞书 App Secret：写 llm.json 根字段 feishuAppSecret（与读取侧
+  /// DynamicSummaryPublisher 同源；SecretStore 的飞书键已随 v5 迁移废弃）。
+  Future<void> _saveFeishuSecret(String value) async {
+    final repo = ref.read(llmConfigRepositoryProvider);
+    final config = await repo.load();
+    await repo.save(config.copyWith(feishuAppSecret: value));
   }
 
   ScaffoldMessengerState? _messenger;
@@ -115,7 +119,7 @@ final class _SettingsFormState extends ConsumerState<_SettingsForm> {
       onSave: (update) => _save(update).then((_) {
         if (mounted) _showSaved();
       }),
-      onWriteSecret: _writeSecret,
+      onSaveFeishuSecret: _saveFeishuSecret,
       onOpenModels: () => context.push('/models'),
       onReplayOnboarding: () async {
         final settings = await ref.read(settingsRepositoryProvider).load();

@@ -222,7 +222,7 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('飞书 App Secret 写入 SecretStore', (tester) async {
+  testWidgets('飞书 App Secret 写入 llm.json 根字段（不经 SecretStore）', (tester) async {
     final backend = await onboardedBackend();
     await pumpHarness(tester, backend);
 
@@ -230,7 +230,10 @@ void main() {
     await tester.testTextInput.receiveAction(TextInputAction.done);
     await tester.pumpAndSettle();
 
-    expect(backend.secrets.debugPeek(SecretKeys.feishuAppSecret), 'feishu-secret');
+    final file = await backend.llmConfig.load();
+    expect(file.feishuAppSecret, 'feishu-secret');
+    // 旧写路径（SecretStore 的飞书键）已删除：不再有值写入。
+    expect(backend.secrets.debugPeek(SecretKeys.feishuAppSecret), isNull);
   });
 
   testWidgets('术语表：添加与删除 chip', (tester) async {
