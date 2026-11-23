@@ -39,8 +39,9 @@ base class LlmConfigRepository {
     String text;
     try {
       text = await file.readAsString();
-    } on FileSystemException {
-      // 文件不存在（常规）或读不了：空配置。
+    } on Exception {
+      // 文件不存在（常规）、读不了、或字节不是合法 UTF-8（读文件按 UTF-8
+      // 解码，坏字节抛 FileSystemException 之外的异常）：空配置。
       return _remember(const LlmConfigFile.empty());
     }
     try {
@@ -49,8 +50,8 @@ base class LlmConfigRepository {
         return _remember(const LlmConfigFile.empty());
       }
       return _remember(LlmConfigFile.fromJson(decoded));
-    } on FormatException {
-      // JSON 损坏：空配置，绝不让坏文件挡住启动。
+    } on Exception {
+      // JSON 损坏（FormatException）等解析异常：空配置，绝不让坏文件挡住启动。
       return _remember(const LlmConfigFile.empty());
     }
   }
