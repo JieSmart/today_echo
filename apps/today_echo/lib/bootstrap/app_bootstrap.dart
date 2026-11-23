@@ -209,7 +209,7 @@ final class AppBootstrap {
     // 配置（旧 llmApiKey 进一个「已有配置」迁移供应商，asr/飞书密钥进根
     // 字段），落盘后清空中转表。中转表为空（新装/已迁移完）时不动文件。
     // ------------------------------------------------------------------
-    await _carryOverSecrets(
+    await carryOverSecrets(
       carryover: SecretCarryover(db),
       llmConfig: llmConfigRepo,
       settings: settings,
@@ -636,13 +636,18 @@ final class AppBootstrap {
 
   /// 密钥迁移第二段：把 SQLite 中转表里的旧密钥写进 `config/llm.json`。
   ///
+  /// 公开为静态方法以便直接测试（assemble 内部调用；内存库 + 临时目录即可
+  /// 驱动，不需要跑完整装配）。
+  ///
   /// - 中转表全空（新装 / 已迁移完）→ 不动文件（保持空配置）；
   /// - llmApiKey 非空 → 构造一个 id 固定为 `migrated` 的迁移供应商
   ///   （协议 Anthropic、baseUrl/model 取旧设置字段，baseUrl 非空才启用），
   ///   并把它指派给总结与判定——旧版只有一个「全局大模型」，语义等价；
+  ///   llmApiKey 为空则**不建供应商**（没有 key 的供应商是永远连不上的空壳，
+  ///   只会把列表页与指派选择器搅乱），只写 asrApiKey / feishuAppSecret 根字段；
   /// - asrApiKey / feishuAppSecret → llm.json 根字段；
   /// - 落盘成功后清空中转表（失败不清，下次启动可重试）。
-  static Future<void> _carryOverSecrets({
+  static Future<void> carryOverSecrets({
     required SecretCarryover carryover,
     required LlmConfigRepository llmConfig,
     required AppSettings settings,
@@ -664,6 +669,20 @@ final class AppBootstrap {
       );
       await carryover.clear();
       echoLog('配置', '旧密钥中转表清空（供应商已在 llm.json）');
+      return;
+    }
+    if (carried.llmApiKey.isEmpty) {
+      // 无 llmApiKey：不建迁移供应商（空壳连不上），只补根字段再清表。
+      await llmConfig.save(
+        existing.copyWith(
+          asrApiKey: carried.asrApiKey.isEmpty ? existing.asrApiKey : carried.asrApiKey,
+          feishuAppSecret: carried.feishuAppSecret.isEmpty
+              ? existing.feishuAppSecret
+              : carried.feishuAppSecret,
+        ),
+      );
+      await carryover.clear();
+      echoLog('配置', '旧密钥已迁入 llm.json（无 llmApiKey，只补根字段）');
       return;
     }
     // ignore: deprecated_member_use // 迁移兜底正是 llmBaseUrl/llmModel 保留的唯一用途。
