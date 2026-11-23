@@ -2231,6 +2231,199 @@ class AppConfigEntriesCompanion extends UpdateCompanion<AppConfigRow> {
   }
 }
 
+class $MigratedSecretsTable extends MigratedSecrets
+    with TableInfo<$MigratedSecretsTable, MigratedSecretRow> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $MigratedSecretsTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _idMeta = const VerificationMeta('id');
+  @override
+  late final GeneratedColumn<String> id = GeneratedColumn<String>(
+    'id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _valueMeta = const VerificationMeta('value');
+  @override
+  late final GeneratedColumn<String> value = GeneratedColumn<String>(
+    'value',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [id, value];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'migrated_secrets';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<MigratedSecretRow> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('id')) {
+      context.handle(_idMeta, id.isAcceptableOrUnknown(data['id']!, _idMeta));
+    } else if (isInserting) {
+      context.missing(_idMeta);
+    }
+    if (data.containsKey('value')) {
+      context.handle(_valueMeta, value.isAcceptableOrUnknown(data['value']!, _valueMeta));
+    } else if (isInserting) {
+      context.missing(_valueMeta);
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {id};
+  @override
+  MigratedSecretRow map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return MigratedSecretRow(
+      id: attachedDatabase.typeMapping.read(DriftSqlType.string, data['${effectivePrefix}id'])!,
+      value: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}value'],
+      )!,
+    );
+  }
+
+  @override
+  $MigratedSecretsTable createAlias(String alias) {
+    return $MigratedSecretsTable(attachedDatabase, alias);
+  }
+}
+
+class MigratedSecretRow extends DataClass implements Insertable<MigratedSecretRow> {
+  /// 原 app_config 键名（含 `secret.` 前缀，如 `secret.llm.api_key`）。
+  final String id;
+
+  /// 原键的明文值。
+  final String value;
+  const MigratedSecretRow({required this.id, required this.value});
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['id'] = Variable<String>(id);
+    map['value'] = Variable<String>(value);
+    return map;
+  }
+
+  MigratedSecretsCompanion toCompanion(bool nullToAbsent) {
+    return MigratedSecretsCompanion(id: Value(id), value: Value(value));
+  }
+
+  factory MigratedSecretRow.fromJson(Map<String, dynamic> json, {ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return MigratedSecretRow(
+      id: serializer.fromJson<String>(json['id']),
+      value: serializer.fromJson<String>(json['value']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'id': serializer.toJson<String>(id),
+      'value': serializer.toJson<String>(value),
+    };
+  }
+
+  MigratedSecretRow copyWith({String? id, String? value}) =>
+      MigratedSecretRow(id: id ?? this.id, value: value ?? this.value);
+  MigratedSecretRow copyWithCompanion(MigratedSecretsCompanion data) {
+    return MigratedSecretRow(
+      id: data.id.present ? data.id.value : this.id,
+      value: data.value.present ? data.value.value : this.value,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('MigratedSecretRow(')
+          ..write('id: $id, ')
+          ..write('value: $value')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(id, value);
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is MigratedSecretRow && other.id == this.id && other.value == this.value);
+}
+
+class MigratedSecretsCompanion extends UpdateCompanion<MigratedSecretRow> {
+  final Value<String> id;
+  final Value<String> value;
+  final Value<int> rowid;
+  const MigratedSecretsCompanion({
+    this.id = const Value.absent(),
+    this.value = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  MigratedSecretsCompanion.insert({
+    required String id,
+    required String value,
+    this.rowid = const Value.absent(),
+  }) : id = Value(id),
+       value = Value(value);
+  static Insertable<MigratedSecretRow> custom({
+    Expression<String>? id,
+    Expression<String>? value,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (id != null) 'id': id,
+      if (value != null) 'value': value,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  MigratedSecretsCompanion copyWith({Value<String>? id, Value<String>? value, Value<int>? rowid}) {
+    return MigratedSecretsCompanion(
+      id: id ?? this.id,
+      value: value ?? this.value,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (id.present) {
+      map['id'] = Variable<String>(id.value);
+    }
+    if (value.present) {
+      map['value'] = Variable<String>(value.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('MigratedSecretsCompanion(')
+          ..write('id: $id, ')
+          ..write('value: $value, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
 abstract class _$EchoDatabase extends GeneratedDatabase {
   _$EchoDatabase(QueryExecutor e) : super(e);
   $EchoDatabaseManager get managers => $EchoDatabaseManager(this);
@@ -2240,6 +2433,7 @@ abstract class _$EchoDatabase extends GeneratedDatabase {
   late final $WeeklySummariesTable weeklySummaries = $WeeklySummariesTable(this);
   late final $SettingsTable settings = $SettingsTable(this);
   late final $AppConfigEntriesTable appConfigEntries = $AppConfigEntriesTable(this);
+  late final $MigratedSecretsTable migratedSecrets = $MigratedSecretsTable(this);
   late final Index idxRecordingsStartedAt = Index(
     'idx_recordings_started_at',
     'CREATE INDEX idx_recordings_started_at ON recordings (started_at_ms)',
@@ -2267,6 +2461,7 @@ abstract class _$EchoDatabase extends GeneratedDatabase {
     weeklySummaries,
     settings,
     appConfigEntries,
+    migratedSecrets,
     idxRecordingsStartedAt,
     idxRecordingsStatus,
     idxRecordingsTriage,
@@ -3561,6 +3756,134 @@ typedef $$AppConfigEntriesTableProcessedTableManager =
       AppConfigRow,
       PrefetchHooks Function()
     >;
+typedef $$MigratedSecretsTableCreateCompanionBuilder = MigratedSecretsCompanion Function({
+  required String id,
+  required String value,
+  Value<int> rowid,
+});
+typedef $$MigratedSecretsTableUpdateCompanionBuilder = MigratedSecretsCompanion Function({
+  Value<String> id,
+  Value<String> value,
+  Value<int> rowid,
+});
+
+class $$MigratedSecretsTableFilterComposer extends Composer<_$EchoDatabase, $MigratedSecretsTable> {
+  $$MigratedSecretsTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get id =>
+      $composableBuilder(column: $table.id, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get value =>
+      $composableBuilder(column: $table.value, builder: (column) => ColumnFilters(column));
+}
+
+class $$MigratedSecretsTableOrderingComposer
+    extends Composer<_$EchoDatabase, $MigratedSecretsTable> {
+  $$MigratedSecretsTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get id =>
+      $composableBuilder(column: $table.id, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get value =>
+      $composableBuilder(column: $table.value, builder: (column) => ColumnOrderings(column));
+}
+
+class $$MigratedSecretsTableAnnotationComposer
+    extends Composer<_$EchoDatabase, $MigratedSecretsTable> {
+  $$MigratedSecretsTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get id =>
+      $composableBuilder(column: $table.id, builder: (column) => column);
+
+  GeneratedColumn<String> get value =>
+      $composableBuilder(column: $table.value, builder: (column) => column);
+}
+
+class $$MigratedSecretsTableTableManager
+    extends
+        RootTableManager<
+          _$EchoDatabase,
+          $MigratedSecretsTable,
+          MigratedSecretRow,
+          $$MigratedSecretsTableFilterComposer,
+          $$MigratedSecretsTableOrderingComposer,
+          $$MigratedSecretsTableAnnotationComposer,
+          $$MigratedSecretsTableCreateCompanionBuilder,
+          $$MigratedSecretsTableUpdateCompanionBuilder,
+          (
+            MigratedSecretRow,
+            BaseReferences<_$EchoDatabase, $MigratedSecretsTable, MigratedSecretRow>,
+          ),
+          MigratedSecretRow,
+          PrefetchHooks Function()
+        > {
+  $$MigratedSecretsTableTableManager(_$EchoDatabase db, $MigratedSecretsTable table)
+    : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$MigratedSecretsTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$MigratedSecretsTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$MigratedSecretsTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback: ({
+            Value<String> id = const Value.absent(),
+            Value<String> value = const Value.absent(),
+            Value<int> rowid = const Value.absent(),
+          }) => MigratedSecretsCompanion(id: id, value: value, rowid: rowid),
+          createCompanionCallback: ({
+            required String id,
+            required String value,
+            Value<int> rowid = const Value.absent(),
+          }) => MigratedSecretsCompanion.insert(id: id, value: value, rowid: rowid),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<$MigratedSecretsTable, MigratedSecretRow>(table),
+                  BaseReferences<_$EchoDatabase, $MigratedSecretsTable, MigratedSecretRow>(
+                    db,
+                    table,
+                    e,
+                  ),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: null,
+        ),
+      );
+}
+
+typedef $$MigratedSecretsTableProcessedTableManager =
+    ProcessedTableManager<
+      _$EchoDatabase,
+      $MigratedSecretsTable,
+      MigratedSecretRow,
+      $$MigratedSecretsTableFilterComposer,
+      $$MigratedSecretsTableOrderingComposer,
+      $$MigratedSecretsTableAnnotationComposer,
+      $$MigratedSecretsTableCreateCompanionBuilder,
+      $$MigratedSecretsTableUpdateCompanionBuilder,
+      (MigratedSecretRow, BaseReferences<_$EchoDatabase, $MigratedSecretsTable, MigratedSecretRow>),
+      MigratedSecretRow,
+      PrefetchHooks Function()
+    >;
 
 class $EchoDatabaseManager {
   final _$EchoDatabase _db;
@@ -3575,4 +3898,6 @@ class $EchoDatabaseManager {
   $$SettingsTableTableManager get settings => $$SettingsTableTableManager(_db, _db.settings);
   $$AppConfigEntriesTableTableManager get appConfigEntries =>
       $$AppConfigEntriesTableTableManager(_db, _db.appConfigEntries);
+  $$MigratedSecretsTableTableManager get migratedSecrets =>
+      $$MigratedSecretsTableTableManager(_db, _db.migratedSecrets);
 }

@@ -20,7 +20,9 @@ import '../../providers/providers.dart';
 import '../../theme/theme.dart';
 import '../../widgets/format.dart';
 import '../../widgets/page_layout.dart';
+import '../settings/settings_sections.dart';
 import '../today/date_switcher.dart';
+import '../today/today_page.dart';
 
 /// 是否「今天」（本地时区自然日）。
 bool _isToday(DateTime day) {
@@ -425,7 +427,7 @@ final class _LlmKeyHint extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final configured = ref.watch(llmKeyConfiguredProvider).value ?? true;
+    final configured = ref.watch(llmConfiguredProvider).value ?? true;
     if (configured) {
       return const SizedBox.shrink();
     }
@@ -458,7 +460,7 @@ final class _LlmKeyHint extends ConsumerWidget {
             const SizedBox(height: 8),
             OutlinedButton(
               key: const Key('go-llm-settings'),
-              onPressed: () => GoRouter.maybeOf(context)?.go('/settings'),
+              onPressed: () => openSettingsEntry(context, section: SettingsGroupId.llm),
               child: Text(l10n.llmGoConfigure),
             ),
           ],
@@ -606,6 +608,27 @@ final class _EmptyBody extends StatelessWidget {
   }
 }
 
+/// LLM 配置 watch 流（footer 目标接口用；本文件私有）。
+final _llmConfigWatchProvider = StreamProvider<LlmConfigFile>((ref) {
+  final repo = ref.watch(llmConfigRepositoryProvider);
+  return repo.watch();
+});
+
+/// footer 目标接口：总结指派的「模型 @ host」；未指派 / 供应商停用给 null
+///（显示 '-'：停用供应商不该在 footer 装作可用）。
+({String model, String host})? _assignedTarget(LlmConfigFile? file) {
+  if (file == null) {
+    return null;
+  }
+  final provider = file.providerById(file.assignments.summaryProviderId);
+  final modelId = file.assignments.summaryModelId;
+  if (provider == null || !provider.enabled || modelId.isEmpty) {
+    return null;
+  }
+  final host = Uri.tryParse(provider.baseUrl)?.host ?? '';
+  return (model: modelId, host: host);
+}
+
 /// 待生成：左列参与片段清单 + 琥珀主按钮；右列隐私面板。
 final class _PendingBody extends ConsumerWidget {
   const _PendingBody({required this.clips, required this.onGenerate, this.isToday = true});
@@ -619,8 +642,12 @@ final class _PendingBody extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = context.l10n;
-    final settings = ref.watch(settingsProvider).value ?? const AppSettings();
-    final host = Uri.tryParse(settings.llmBaseUrl)?.host ?? '';
+    // 目标接口从 LLM 供应商域配置取：指派供应商的 baseUrl host + 指派模型名
+    //（旧设置字段已迁 llm.json，这里不再读 settings.llmBaseUrl/llmModel）。
+    final llmFile = ref.watch(_llmConfigWatchProvider).value;
+    final assigned = _assignedTarget(llmFile);
+    final host = assigned?.host ?? '';
+    final model = assigned?.model ?? '';
 
     final left = Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -684,7 +711,7 @@ final class _PendingBody extends ConsumerWidget {
     final right = _PrivacyPanel(
       clips: clips,
       footer: Text(
-        l10n.sumTargetLlm(settings.llmModel, host.isEmpty ? '-' : host),
+        l10n.sumTargetLlm(model.isEmpty ? '-' : model, host.isEmpty ? '-' : host),
         style: _panelFooterStyle(context),
       ),
     );

@@ -66,6 +66,7 @@ final class AppAssembly {
     required this.recorder,
     required this.settingsRepository,
     required this.localState,
+    required this.llmConfigRepository,
     this.tray,
     this.lifecycleListener,
   });
@@ -80,6 +81,9 @@ final class AppAssembly {
   final RecorderController recorder;
 
   final SettingsRepository settingsRepository;
+
+  /// LLM 供应商域配置仓储（`config/llm.json`，UI 供应商管理页消费）。
+  final LlmConfigRepository llmConfigRepository;
 
   /// 本地状态（跨重启恢复监听标记）。
   final AppLocalState localState;
@@ -133,6 +137,7 @@ final class AppBootstrap {
     final summaries = DriftSummaryRepository(db);
     final settingsRepo = DriftSettingsRepository(db);
     final localState = AppLocalState(configStore);
+    final llmConfigRepo = LlmConfigRepository(paths);
 
     // ------------------------------------------------------------------
     // 旧版配置一次性迁移：系统钥匙串与数据目录小文件 → SQLite
@@ -198,6 +203,19 @@ final class AppBootstrap {
     final powerState = isAndroid ? BatteryPowerState() : const AlwaysChargingPowerState();
 
     // ------------------------------------------------------------------
+    // 密钥迁移第二段：SQLite 中转表（migrated_secrets）→ config/llm.json。
+    //
+    // v5 表迁移把旧 secret.* 三键搬进中转表；这里读出后构造初始供应商域
+    // 配置（旧 llmApiKey 进一个「已有配置」迁移供应商，asr/飞书密钥进根
+    // 字段），落盘后清空中转表。中转表为空（新装/已迁移完）时不动文件。
+    // ------------------------------------------------------------------
+    await carryOverSecrets(
+      carryover: SecretCarryover(db),
+      llmConfig: llmConfigRepo,
+      settings: settings,
+    );
+
+    // ------------------------------------------------------------------
     // 每日总结：服务 + 调度（跑在常驻的主 isolate，理由见汇报）
     // ------------------------------------------------------------------
     final settingsLoader = settingsRepo.load;
@@ -205,28 +223,27 @@ final class AppBootstrap {
       recordings: recordings,
       transcripts: transcripts,
       summaries: summaries,
-      generator: DynamicSummaryGenerator(loadSettings: settingsLoader, secrets: secrets),
+      generator: DynamicSummaryGenerator(llmConfig: llmConfigRepo),
       dataDir: paths.root.path,
       files: const IoTextFileWriter(),
       notifier: notifier,
-      publisher: DynamicSummaryPublisher(loadSettings: settingsLoader, secrets: secrets),
+      publisher: DynamicSummaryPublisher(loadSettings: settingsLoader, llmConfig: llmConfigRepo),
       loadSettings: settingsLoader,
       onError: _logError,
     );
     final summaryController = NotifyingSummaryController(inner: summaryService, notifier: notifier);
-    // 总结只在用户点击时发生（产品红线）：这里不再启动每日定时总结。
-    // SummaryScheduler 保留给将来「提醒我总结」的本地通知，但绝不自动调用模型。
+    // 总结只在用户点击时发生（产品红线）：没有定时总结调度。
 
     // 周总结「本周回响」：与日总结并列，输入是本周各天的日总结 markdown，
     // 同样只在用户点击时生成；独立 provider，不进 SummaryController 契约。
     final weeklySummaryService = WeeklySummaryService(
       dailySummaries: summaries,
       weeklySummaries: DriftWeeklySummaryRepository(db),
-      generator: DynamicSummaryGenerator(loadSettings: settingsLoader, secrets: secrets),
+      generator: DynamicSummaryGenerator(llmConfig: llmConfigRepo),
       dataDir: paths.root.path,
       files: const IoTextFileWriter(),
       notifier: notifier,
-      publisher: DynamicSummaryPublisher(loadSettings: settingsLoader, secrets: secrets),
+      publisher: DynamicSummaryPublisher(loadSettings: settingsLoader, llmConfig: llmConfigRepo),
       loadSettings: settingsLoader,
       onError: _logError,
     );
@@ -263,6 +280,7 @@ final class AppBootstrap {
       loadTier: modelManager.installedTier,
       loadSettings: settingsLoader,
       loadSecret: secrets.read,
+      loadLlmConfig: llmConfigRepo.load,
     );
     final processor = PostProcessor(
       recordings: recordings,
@@ -342,18 +360,23 @@ final class AppBootstrap {
     // ------------------------------------------------------------------
     // 任务意义三分类：判定环节 + 用户动作 + 到期清理
     // ------------------------------------------------------------------
-    // 判定器与总结共用同一条线：每次判定时按当前设置与密钥现组装 ClaudeTriageJudge。
+    // 判定器与总结共用同一条线：每次判定时按当前供应商域配置现组装
+    // （按 judge 指派找供应商与模型，再按协议分派 Claude / OpenAI 兼容）。
     Future<TriageDecision> judgeSegments({
       required List<String> lines,
       List<String> glossary = const [],
     }) async {
-      final currentSettings = await settingsLoader();
-      final apiKey = await secrets.read(SecretKeys.llmApiKey);
-      if (apiKey == null || apiKey.isEmpty) {
-        throw const SummaryException('未配置大模型 API Key，请先在设置中填写');
-      }
-      final judge = ClaudeTriageJudge(config: buildLlmConfig(currentSettings, apiKey));
-      return judge.judge(lines: lines, glossary: glossary);
+      final file = await llmConfigRepo.load();
+      final llm = resolveLlmConfig(
+        config: file,
+        providerId: file.assignments.judgeProviderId,
+        modelId: file.assignments.judgeModelId,
+        missingMessage: '未指派判定模型，请先在设置中选择大模型供应商与模型',
+      );
+      return judgeFor(
+        llm,
+        file.providerById(file.assignments.judgeProviderId)?.protocol ?? LlmProtocol.anthropic,
+      )(lines: lines, glossary: glossary);
     }
 
     final triageRunner = SegmentTriageRunner(
@@ -583,6 +606,7 @@ final class AppBootstrap {
       transcriptRepositoryProvider.overrideWithValue(transcripts),
       summaryRepositoryProvider.overrideWithValue(summaries),
       settingsRepositoryProvider.overrideWithValue(settingsRepo),
+      llmConfigRepositoryProvider.overrideWithValue(llmConfigRepo),
       secretStoreProvider.overrideWithValue(secrets),
       modelManagerProvider.overrideWithValue(modelManager),
       permissionGatewayProvider.overrideWithValue(const RealPermissionGateway()),
@@ -600,6 +624,7 @@ final class AppBootstrap {
       recorder: recorder,
       settingsRepository: settingsRepo,
       localState: localState,
+      llmConfigRepository: llmConfigRepo,
       tray: tray,
       lifecycleListener: lifecycleListener,
     );
@@ -607,6 +632,93 @@ final class AppBootstrap {
 
   void _logError(Object error, StackTrace stackTrace) {
     echoLogError('后台错误', '后台任务异常', error, stackTrace);
+  }
+
+  /// 密钥迁移第二段：把 SQLite 中转表里的旧密钥写进 `config/llm.json`。
+  ///
+  /// 公开为静态方法以便直接测试（assemble 内部调用；内存库 + 临时目录即可
+  /// 驱动，不需要跑完整装配）。
+  ///
+  /// - 中转表全空（新装 / 已迁移完）→ 不动文件（保持空配置）；
+  /// - llmApiKey 非空 → 构造一个 id 固定为 `migrated` 的迁移供应商
+  ///   （协议 Anthropic、baseUrl/model 取旧设置字段，baseUrl 非空才启用），
+  ///   并把它指派给总结与判定——旧版只有一个「全局大模型」，语义等价；
+  ///   llmApiKey 为空则**不建供应商**（没有 key 的供应商是永远连不上的空壳，
+  ///   只会把列表页与指派选择器搅乱），只写 asrApiKey / feishuAppSecret 根字段；
+  /// - asrApiKey / feishuAppSecret → llm.json 根字段；
+  /// - 落盘成功后清空中转表（失败不清，下次启动可重试）。
+  static Future<void> carryOverSecrets({
+    required SecretCarryover carryover,
+    required LlmConfigRepository llmConfig,
+    required AppSettings settings,
+  }) async {
+    final carried = await carryover.readCarriedSecrets();
+    if (carried.isEmpty) {
+      return;
+    }
+    final existing = await llmConfig.load();
+    if (existing.providers.any((p) => p.id == 'migrated')) {
+      // 文件里已有迁移供应商（上次落盘成功但清表失败）：只补根字段再清表。
+      await llmConfig.save(
+        existing.copyWith(
+          asrApiKey: carried.asrApiKey.isEmpty ? existing.asrApiKey : carried.asrApiKey,
+          feishuAppSecret: carried.feishuAppSecret.isEmpty
+              ? existing.feishuAppSecret
+              : carried.feishuAppSecret,
+        ),
+      );
+      await carryover.clear();
+      echoLog('配置', '旧密钥中转表清空（供应商已在 llm.json）');
+      return;
+    }
+    if (carried.llmApiKey.isEmpty) {
+      // 无 llmApiKey：不建迁移供应商（空壳连不上），只补根字段再清表。
+      await llmConfig.save(
+        existing.copyWith(
+          asrApiKey: carried.asrApiKey.isEmpty ? existing.asrApiKey : carried.asrApiKey,
+          feishuAppSecret: carried.feishuAppSecret.isEmpty
+              ? existing.feishuAppSecret
+              : carried.feishuAppSecret,
+        ),
+      );
+      await carryover.clear();
+      echoLog('配置', '旧密钥已迁入 llm.json（无 llmApiKey，只补根字段）');
+      return;
+    }
+    // ignore: deprecated_member_use // 迁移兜底正是 llmBaseUrl/llmModel 保留的唯一用途。
+    final baseUrl = settings.llmBaseUrl.trim();
+    // ignore: deprecated_member_use // 同上：迁移兜底读旧设置字段。
+    final legacyModel = settings.llmModel.trim();
+    final migrated = LlmProviderConfig(
+      id: 'migrated',
+      name: '已有配置',
+      protocol: LlmProtocol.anthropic,
+      baseUrl: baseUrl,
+      apiKey: carried.llmApiKey,
+      models: legacyModel.isEmpty
+          ? const []
+          : [LlmModelEntry(id: legacyModel, displayName: legacyModel)],
+      // baseUrl 空说明旧配置根本没填过端点，供应商保持停用，指派也不指。
+      enabled: baseUrl.isNotEmpty && carried.llmApiKey.isNotEmpty,
+    );
+    final assignments = baseUrl.isNotEmpty && legacyModel.isNotEmpty
+        ? LlmAssignments(
+            summaryProviderId: 'migrated',
+            summaryModelId: legacyModel,
+            judgeProviderId: 'migrated',
+            judgeModelId: legacyModel,
+          )
+        : existing.assignments;
+    await llmConfig.save(
+      LlmConfigFile(
+        providers: [...existing.providers, migrated],
+        assignments: assignments,
+        asrApiKey: carried.asrApiKey,
+        feishuAppSecret: carried.feishuAppSecret,
+      ),
+    );
+    await carryover.clear();
+    echoLog('配置', '旧密钥已迁入 llm.json（迁移供应商 migrated）');
   }
 
   /// 按指针文件解析数据根（优先级：测试注入 override > 指针 > 默认）。

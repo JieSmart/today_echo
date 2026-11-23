@@ -117,6 +117,73 @@
   "sectionLlm": "大模型接口",
   "llmSectionDesc": "判定与总结共用，只发送文字",
   "llmApiKeyDesc": "保存在本机数据库，只在本机读取",
+  "llmProviderSectionDesc": "判定与总结共用，只发送文字；凭据只存在本机",
+  "llmAddProvider": "添加供应商",
+  "llmProviderEmpty": "还没有供应商。点「添加供应商」填入你自己配置的大模型接口地址与密钥。",
+  "llmProviderName": "供应商名称",
+  "llmProviderNameHint": "可选，留空显示地址域名",
+  "llmProtocol": "协议",
+  "llmProtocolAnthropic": "Anthropic",
+  "llmProtocolOpenAi": "OpenAI 兼容",
+  "llmProviderBaseUrl": "服务地址",
+  "llmProviderBaseUrlDesc": "Anthropic 协议需带 /v1；漏写会自动补",
+  "llmProviderApiKey": "API Key",
+  "llmProviderApiKeyDesc": "保存在本机，只在本机读取",
+  "llmProviderApiKeyMasked": "已保存（••••{tail}）",
+  "@llmProviderApiKeyMasked": {
+    "placeholders": {
+      "tail": {
+        "type": "String"
+      }
+    }
+  },
+  "llmShowKey": "显示明文",
+  "llmHideKey": "隐藏明文",
+  "llmTestConnection": "测试连接",
+  "llmTestNeedFields": "先填好服务地址、API Key，并选一个模型再测试",
+  "llmTestRunning": "正在测试…",
+  "llmTestOk": "连接成功",
+  "llmFetchModels": "拉取模型列表",
+  "llmFetchRunning": "正在拉取…",
+  "llmFetchOk": "已拉到 {count} 个模型，已并入列表",
+  "@llmFetchOk": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "llmModelsTitle": "模型",
+  "llmAddModel": "手动添加模型",
+  "llmModelIdHint": "模型 id（如 claude-sonnet-4）",
+  "llmModelNameHint": "显示名（可选）",
+  "llmModelContext": "上下文 {tokens}",
+  "@llmModelContext": {
+    "placeholders": {
+      "tokens": {
+        "type": "int"
+      }
+    }
+  },
+  "llmModelsEmpty": "还没有模型。点「拉取模型列表」自动获取，或手动添加。",
+  "llmDeleteProvider": "删除供应商",
+  "llmDeleteProviderConfirmTitle": "删除这个供应商？",
+  "llmDeleteProviderConfirmBody": "「{name}」的配置与模型列表会一并删除；若它正被总结或判定使用，对应指派会清空。",
+  "@llmDeleteProviderConfirmBody": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "llmAssignSummary": "总结模型",
+  "llmAssignJudge": "判定模型",
+  "llmAssignPick": "选择供应商 · 模型",
+  "llmAssignNone": "未指派",
+  "llmAssignDisabledProvider": "（供应商已停用）",
+  "llmProviderEnabled": "启用",
+  "llmBackToList": "返回供应商列表",
+  "llmEnabledTag": "停用",
   "sectionFeishu": "飞书",
   "sectionStorage": "存储",
   "sectionModel": "模型",
@@ -136,10 +203,6 @@
   "glossaryHint": "输入术语并回车添加",
   "addTerm": "添加术语",
   "delete": "删除",
-  "llmBaseUrl": "服务地址",
-  "llmBaseUrlDesc": "Anthropic Messages 协议兼容端点，地址需带 /v1",
-  "llmModel": "模型名",
-  "llmApiKey": "API Key",
   "sectionAsrRemote": "远程转写",
   "asrRemoteEnabled": "启用远程转写",
   "asrRemoteDesc": "录音的正式转写优先发给远程 Qwen3-ASR 服务，失败自动回退本机模型；开启后音频会上传到下面的地址。",

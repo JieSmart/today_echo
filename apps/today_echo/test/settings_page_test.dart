@@ -9,6 +9,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:today_echo/ui/demo/demo.dart';
 import 'package:today_echo/ui/pages/settings/settings_page.dart';
+import 'package:today_echo/ui/providers/providers.dart';
 
 import 'helpers.dart';
 
@@ -17,10 +18,17 @@ void main() {
 
   setUp(saved.clear);
 
-  Future<void> pumpHarness(WidgetTester tester, DemoBackend backend) async {
+  Future<void> pumpHarness(
+    WidgetTester tester,
+    DemoBackend backend, {
+    ({ConnectionTester tester, ModelListFetcher fetcher})? clientActions,
+  }) async {
     // 很高的窗口让 ListView 全部子项都构建出来。
     setWindowSize(tester, const Size(600, 4000));
-    await pumpPage(tester, const SettingsPage(), backend.overrides);
+    await pumpPage(tester, const SettingsPage(), [
+      ...backend.overrides,
+      if (clientActions != null) llmClientActionsProvider.overrideWithValue(clientActions),
+    ]);
   }
 
   testWidgets('静音停止时长 stepper：+ 调整后调用 save', (tester) async {
@@ -138,10 +146,17 @@ void main() {
     expect(find.byKey(const Key('privacy-flow')), findsOneWidget);
     expect(find.text('麦克风'), findsOneWidget);
     expect(find.text('你配置的大模型'), findsOneWidget);
-    // 大模型接口分组：标题去掉「仅总结时使用」限定，说明改为「判定与总结共用」。
+    // 大模型接口分组：供应商域管理（指派两行 + 添加供应商按钮 + 供应商行）。
     expect(find.text('大模型接口'), findsOneWidget);
-    expect(find.text('判定与总结共用，只发送文字'), findsOneWidget);
-    expect(find.text('Anthropic Messages 协议兼容端点，地址需带 /v1'), findsOneWidget);
+    expect(find.text('总结模型'), findsOneWidget);
+    expect(find.text('判定模型'), findsOneWidget);
+    expect(find.byKey(const Key('llm-add-provider')), findsOneWidget);
+    // demo 种子供应商在列表中（演示端点）。
+    expect(find.byKey(const Key('llm-provider-demo')), findsOneWidget);
+    // 旧三行（baseUrl/模型名/API Key）已整体迁入供应商详情，设置页不再出现。
+    expect(find.byKey(const Key('llm-base-url')), findsNothing);
+    expect(find.byKey(const Key('llm-model')), findsNothing);
+    expect(find.byKey(const Key('llm-api-key')), findsNothing);
   });
 
   testWidgets('宽屏隐私流向图横排整行展示：三节点完整落在页面内，不横向滚动', (tester) async {
@@ -207,22 +222,7 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('API Key 输入提交后写入 SecretStore 且输入框遮挡', (tester) async {
-    final backend = await onboardedBackend();
-    await pumpHarness(tester, backend);
-
-    final field = find.byKey(const Key('llm-api-key'));
-    final textField = tester.widget<TextField>(field);
-    expect(textField.obscureText, isTrue);
-
-    await tester.enterText(field, 'sk-test-123');
-    await tester.testTextInput.receiveAction(TextInputAction.done);
-    await tester.pumpAndSettle();
-
-    expect(backend.secrets.debugPeek(SecretKeys.llmApiKey), 'sk-test-123');
-  });
-
-  testWidgets('飞书 App Secret 写入 SecretStore', (tester) async {
+  testWidgets('飞书 App Secret 写入 llm.json 根字段（不经 SecretStore）', (tester) async {
     final backend = await onboardedBackend();
     await pumpHarness(tester, backend);
 
@@ -230,19 +230,10 @@ void main() {
     await tester.testTextInput.receiveAction(TextInputAction.done);
     await tester.pumpAndSettle();
 
-    expect(backend.secrets.debugPeek(SecretKeys.feishuAppSecret), 'feishu-secret');
-  });
-
-  testWidgets('LLM baseUrl / 模型名失焦后调用 save', (tester) async {
-    final backend = DemoBackend(settingsRepository: _CaptureRepo(saved));
-    await pumpHarness(tester, backend);
-
-    await tester.enterText(find.byKey(const Key('llm-base-url')), 'https://api.example.com/v1');
-    // 移开焦点触发提交。
-    FocusManager.instance.primaryFocus?.unfocus();
-    await tester.pumpAndSettle();
-
-    expect(saved.last.llmBaseUrl, 'https://api.example.com/v1');
+    final file = await backend.llmConfig.load();
+    expect(file.feishuAppSecret, 'feishu-secret');
+    // 旧写路径（SecretStore 的飞书键）已删除：不再有值写入。
+    expect(backend.secrets.debugPeek(SecretKeys.feishuAppSecret), isNull);
   });
 
   testWidgets('术语表：添加与删除 chip', (tester) async {
@@ -368,23 +359,6 @@ void main() {
     expect((await backend.settings.load()).onboardingDone, isFalse);
   });
 
-  testWidgets('API Key 清空提交后写 null（清除已存密钥）', (tester) async {
-    final backend = await onboardedBackend();
-    await pumpHarness(tester, backend);
-
-    // 先写入再清空。
-    await tester.enterText(find.byKey(const Key('llm-api-key')), 'sk-test-123');
-    await tester.testTextInput.receiveAction(TextInputAction.done);
-    await tester.pumpAndSettle();
-    expect(backend.secrets.debugPeek(SecretKeys.llmApiKey), 'sk-test-123');
-
-    await tester.enterText(find.byKey(const Key('llm-api-key')), '');
-    await tester.testTextInput.receiveAction(TextInputAction.done);
-    await tester.pumpAndSettle();
-
-    expect(backend.secrets.debugPeek(SecretKeys.llmApiKey), isNull);
-  });
-
   testWidgets('术语表对话框：取消不添加；空输入不添加', (tester) async {
     final backend = DemoBackend(settingsRepository: _CaptureRepo(saved));
     await pumpHarness(tester, backend);
@@ -405,6 +379,379 @@ void main() {
     await tester.pumpAndSettle();
     expect(saved.where((s) => s.glossary.isNotEmpty), isEmpty);
   });
+  group('大模型接口 · 供应商管理', () {
+    testWidgets('添加供应商：生成配置并进入详情（名称/协议/地址/密钥可编辑）', (tester) async {
+      final backend = await onboardedBackend();
+      await pumpHarness(tester, backend);
+
+      await tester.tap(find.byKey(const Key('llm-add-provider')));
+      await tester.pumpAndSettle();
+
+      // 详情视图出现（返回按钮 + 名称输入），配置里已有 demo 种子 + 新供应商。
+      expect(find.byKey(const Key('llm-back-to-list')), findsOneWidget);
+      final file = await backend.llmConfig.load();
+      expect(file.providers, hasLength(2));
+      expect(file.providers.last.protocol, LlmProtocol.anthropic);
+      expect(file.providers.last.enabled, isTrue);
+
+      // 返回列表：行显示（名称空 → 显示 host 占位「—」）。
+      await tester.tap(find.byKey(const Key('llm-back-to-list')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('llm-provider-empty')), findsNothing);
+    });
+
+    testWidgets('供应商详情：baseUrl 与名称失焦后写入 llm.json', (tester) async {
+      final backend = await onboardedBackend();
+      await pumpHarness(tester, backend);
+
+      await tester.tap(find.byKey(const Key('llm-add-provider')));
+      await tester.pumpAndSettle();
+
+      await tester.enterText(
+        find.byKey(const Key('llm-provider-base-url')),
+        'https://api.example.com/v1',
+      );
+      FocusManager.instance.primaryFocus?.unfocus();
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byKey(const Key('llm-provider-name')), '我的端点');
+      FocusManager.instance.primaryFocus?.unfocus();
+      await tester.pumpAndSettle();
+
+      final file = await backend.llmConfig.load();
+      expect(file.providers.last.baseUrl, 'https://api.example.com/v1');
+      expect(file.providers.last.name, '我的端点');
+    });
+
+    testWidgets('API Key 掩码回显：默认遮挡、眼睛切换明文、保存进配置', (tester) async {
+      final backend = await onboardedBackend();
+      await pumpHarness(tester, backend);
+
+      await tester.tap(find.byKey(const Key('llm-add-provider')));
+      await tester.pumpAndSettle();
+
+      // 默认掩码（obscureText），说明行显示掩码回显提示。
+      final field = find.byKey(const Key('llm-provider-api-key'));
+      expect(tester.widget<TextField>(field).obscureText, isTrue);
+
+      await tester.enterText(field, 'sk-test-123456');
+      await tester.testTextInput.receiveAction(TextInputAction.done);
+      await tester.pumpAndSettle();
+
+      final file = await backend.llmConfig.load();
+      expect(file.providers.last.apiKey, 'sk-test-123456');
+      // 掩码尾巴 = 后 4 位。
+      expect(find.text('已保存（••••3456）'), findsOneWidget);
+
+      // 眼睛切换明文：输入框不再遮挡，且回显已存 key（controller 灌入已存值）。
+      await tester.tap(find.byKey(const Key('llm-toggle-key-visibility')));
+      await tester.pumpAndSettle();
+      expect(tester.widget<TextField>(field).obscureText, isFalse);
+      expect(tester.widget<TextField>(field).controller!.text, 'sk-test-123456');
+    });
+
+    testWidgets('切明文但无已存 key：输入框保持空', (tester) async {
+      final backend = await onboardedBackend();
+      await pumpHarness(tester, backend);
+
+      await tester.tap(find.byKey(const Key('llm-add-provider')));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byKey(const Key('llm-toggle-key-visibility')));
+      await tester.pumpAndSettle();
+      final field = find.byKey(const Key('llm-provider-api-key'));
+      expect(tester.widget<TextField>(field).controller!.text, isEmpty);
+    });
+
+    testWidgets('协议切换：两档分段控件写入 protocol', (tester) async {
+      final backend = await onboardedBackend();
+      await pumpHarness(tester, backend);
+
+      await tester.tap(find.byKey(const Key('llm-add-provider')));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byKey(const Key('llm-protocol-openai')));
+      await tester.pumpAndSettle();
+      var file = await backend.llmConfig.load();
+      // demo 种子供应商在首位，新加的供应商在末尾。
+      expect(file.providers.last.protocol, LlmProtocol.openaiCompatible);
+
+      await tester.tap(find.byKey(const Key('llm-protocol-anthropic')));
+      await tester.pumpAndSettle();
+      file = await backend.llmConfig.load();
+      expect(file.providers.last.protocol, LlmProtocol.anthropic);
+    });
+
+    testWidgets('手动添加模型与删除模型写入配置', (tester) async {
+      final backend = await onboardedBackend();
+      await pumpHarness(tester, backend);
+
+      await tester.tap(find.byKey(const Key('llm-add-provider')));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byKey(const Key('llm-add-model')));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byKey(const Key('llm-model-id-input')), 'claude-sonnet-4');
+      await tester.tap(find.text('确定'));
+      await tester.pumpAndSettle();
+
+      var file = await backend.llmConfig.load();
+      expect(file.providers.last.models.map((m) => m.id), contains('claude-sonnet-4'));
+
+      await tester.tap(find.byKey(const Key('llm-delete-model-claude-sonnet-4')));
+      await tester.pumpAndSettle();
+      file = await backend.llmConfig.load();
+      expect(file.providers.last.models, isEmpty);
+    });
+
+    testWidgets('指派持久化：总结/判定选择器写入 assignments 四字段', (tester) async {
+      final provider = LlmProviderConfig(
+        id: 'prov-1',
+        name: '测试端点',
+        baseUrl: 'https://api.example.com/v1',
+        apiKey: 'sk-x',
+        models: const [LlmModelEntry(id: 'glm-5.3')],
+      );
+      final backend = DemoBackend(
+        llmConfigRepository: DemoLlmConfigRepository(LlmConfigFile(providers: [provider])),
+      );
+      await onboard(backend);
+      await pumpHarness(tester, backend);
+
+      // 打开总结指派菜单并选择。
+      await tester.tap(find.byKey(const Key('llm-assign-summary')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('测试端点 · glm-5.3').last);
+      await tester.pumpAndSettle();
+
+      var file = await backend.llmConfig.load();
+      expect(file.assignments.summaryProviderId, 'prov-1');
+      expect(file.assignments.summaryModelId, 'glm-5.3');
+
+      // 判定指派同样写入。
+      await tester.tap(find.byKey(const Key('llm-assign-judge')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('测试端点 · glm-5.3').last);
+      await tester.pumpAndSettle();
+
+      file = await backend.llmConfig.load();
+      expect(file.assignments.judgeProviderId, 'prov-1');
+      expect(file.assignments.judgeModelId, 'glm-5.3');
+    });
+
+    testWidgets('删除模型：被总结/判定指派的模型删除后指派同步清空', (tester) async {
+      final provider = LlmProviderConfig(
+        id: 'prov-1',
+        name: '测试端点',
+        baseUrl: 'https://api.example.com/v1',
+        apiKey: 'sk-x',
+        models: const [
+          LlmModelEntry(id: 'glm-5.3'),
+          LlmModelEntry(id: 'glm-4.7'),
+        ],
+      );
+      final backend = DemoBackend(
+        llmConfigRepository: DemoLlmConfigRepository(
+          LlmConfigFile(
+            providers: [provider],
+            assignments: const LlmAssignments(
+              summaryProviderId: 'prov-1',
+              summaryModelId: 'glm-5.3',
+              judgeProviderId: 'prov-1',
+              judgeModelId: 'glm-5.3',
+            ),
+          ),
+        ),
+      );
+      await onboard(backend);
+      await pumpHarness(tester, backend);
+
+      // 进详情删除被指派的 glm-5.3。
+      await tester.tap(find.byKey(const Key('llm-provider-prov-1')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('llm-delete-model-glm-5.3')));
+      await tester.pumpAndSettle();
+
+      final file = await backend.llmConfig.load();
+      expect(file.providers.first.models.map((m) => m.id), ['glm-4.7']);
+      // 指派模型段清空（供应商还在，供应商 id 保留）。
+      expect(file.assignments.summaryProviderId, 'prov-1');
+      expect(file.assignments.summaryModelId, isEmpty);
+      expect(file.assignments.judgeProviderId, 'prov-1');
+      expect(file.assignments.judgeModelId, isEmpty);
+
+      // 删另一个未被指派的模型：指派保持原样（无副作用）。
+      await tester.tap(find.byKey(const Key('llm-delete-model-glm-4.7')));
+      await tester.pumpAndSettle();
+      final file2 = await backend.llmConfig.load();
+      expect(file2.providers.first.models, isEmpty);
+      expect(file2.assignments.summaryProviderId, 'prov-1');
+      expect(file2.assignments.judgeProviderId, 'prov-1');
+    });
+
+    testWidgets('删除供应商：确认后删除，被指派时指派清空', (tester) async {
+      final provider = LlmProviderConfig(
+        id: 'prov-1',
+        name: '测试端点',
+        baseUrl: 'https://api.example.com/v1',
+        apiKey: 'sk-x',
+        models: const [LlmModelEntry(id: 'glm-5.3')],
+      );
+      final backend = DemoBackend(
+        llmConfigRepository: DemoLlmConfigRepository(
+          LlmConfigFile(
+            providers: [provider],
+            assignments: const LlmAssignments(
+              summaryProviderId: 'prov-1',
+              summaryModelId: 'glm-5.3',
+              judgeProviderId: 'prov-1',
+              judgeModelId: 'glm-5.3',
+            ),
+          ),
+        ),
+      );
+      await onboard(backend);
+      await pumpHarness(tester, backend);
+
+      // 进详情删除。
+      await tester.tap(find.byKey(const Key('llm-provider-prov-1')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('llm-delete-provider')));
+      await tester.pumpAndSettle();
+      // 确认对话框。
+      await tester.tap(find.text('删除'));
+      await tester.pumpAndSettle();
+
+      final file = await backend.llmConfig.load();
+      expect(file.providers, isEmpty);
+      expect(file.assignments.summaryProviderId, isEmpty);
+      expect(file.assignments.summaryModelId, isEmpty);
+      expect(file.assignments.judgeProviderId, isEmpty);
+      expect(file.assignments.judgeModelId, isEmpty);
+    });
+
+    testWidgets('测试连接 / 拉取模型：fake 客户端成功路径', (tester) async {
+      var tested = false;
+      var fetched = false;
+      final provider = LlmProviderConfig(
+        id: 'prov-1',
+        name: '测试端点',
+        baseUrl: 'https://api.example.com/v1',
+        apiKey: 'sk-x',
+        models: const [LlmModelEntry(id: 'glm-5.3')],
+      );
+      final backend = DemoBackend(
+        llmConfigRepository: DemoLlmConfigRepository(LlmConfigFile(providers: [provider])),
+      );
+      await onboard(backend);
+      await pumpHarness(
+        tester,
+        backend,
+        clientActions: (
+          tester: _RecordingTester(() => tested = true),
+          fetcher: _FakeFetcher(const [
+            LlmModelEntry(id: 'glm-5.3'),
+            LlmModelEntry(id: 'glm-4.7'),
+          ], () => fetched = true),
+        ),
+      );
+
+      await tester.tap(find.byKey(const Key('llm-provider-prov-1')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('llm-test-connection')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('llm-action-result')), findsOneWidget);
+      expect(find.text('连接成功'), findsOneWidget);
+      expect(tested, isTrue);
+
+      await tester.tap(find.byKey(const Key('llm-fetch-models')));
+      await tester.pumpAndSettle();
+      expect(fetched, isTrue);
+      final file = await backend.llmConfig.load();
+      // 合并去重：原 1 个 + 新 1 个（glm-5.3 重复）。
+      expect(file.providers.first.models.map((m) => m.id), ['glm-5.3', 'glm-4.7']);
+    });
+
+    testWidgets('测试连接失败：显示 LlmConnectionException 的人话文案', (tester) async {
+      final provider = LlmProviderConfig(
+        id: 'prov-1',
+        name: '测试端点',
+        baseUrl: 'https://api.example.com/v1',
+        apiKey: 'sk-x',
+        models: const [LlmModelEntry(id: 'glm-5.3')],
+      );
+      final backend = DemoBackend(
+        llmConfigRepository: DemoLlmConfigRepository(LlmConfigFile(providers: [provider])),
+      );
+      await onboard(backend);
+      await pumpHarness(
+        tester,
+        backend,
+        clientActions: (
+          tester: _FailingTester(const LlmConnectionException('HTTP 401：鉴权失败', statusCode: 401)),
+          fetcher: _FakeFetcher(const [], () {}),
+        ),
+      );
+
+      await tester.tap(find.byKey(const Key('llm-provider-prov-1')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('llm-test-connection')));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('HTTP 401'), findsOneWidget);
+    });
+  });
+}
+
+/// 预置完成引导（onboardedBackend 的就地版：backend 已构造时用）。
+Future<void> onboard(DemoBackend backend) async {
+  await backend.settings.save(const AppSettings().copyWith(onboardingDone: true));
+}
+
+/// 测试 fake：连接测试（成功时打标）。
+final class _RecordingTester implements ConnectionTester {
+  _RecordingTester(this.onTest);
+
+  final void Function() onTest;
+
+  @override
+  Future<void> testConnection({
+    required String baseUrl,
+    required String apiKey,
+    required LlmProtocol protocol,
+    required String modelId,
+  }) async => onTest();
+}
+
+/// 测试 fake：连接测试（恒抛给定异常）。
+final class _FailingTester implements ConnectionTester {
+  _FailingTester(this.error);
+
+  final LlmConnectionException error;
+
+  @override
+  Future<void> testConnection({
+    required String baseUrl,
+    required String apiKey,
+    required LlmProtocol protocol,
+    required String modelId,
+  }) async => throw error;
+}
+
+/// 测试 fake：拉模型列表（返回预置条目并打标）。
+final class _FakeFetcher implements ModelListFetcher {
+  _FakeFetcher(this.models, this.onFetch);
+
+  final List<LlmModelEntry> models;
+  final void Function() onFetch;
+
+  @override
+  Future<List<LlmModelEntry>> fetchModels({
+    required String baseUrl,
+    required String apiKey,
+    required LlmProtocol protocol,
+  }) async {
+    onFetch();
+    return models;
+  }
 }
 
 /// 包装 DemoSettingsRepository，记录每次 save 的值。

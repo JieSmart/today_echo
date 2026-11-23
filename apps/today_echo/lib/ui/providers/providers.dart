@@ -6,6 +6,7 @@ library;
 import 'dart:async';
 
 import 'package:echo_core/echo_core.dart' hide Notifier;
+import 'package:echo_data/echo_data.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../services/storage_location_service.dart';
@@ -278,11 +279,46 @@ final pendingCountOfDayProvider = StreamProvider.autoDispose.family<int, DateTim
       .map((list) => list.where((r) => r.triage == TriageStatus.pending).length);
 });
 
-/// 大模型 API Key 是否已配置（无 Key 时判定与总结都无法调用模型）。
-final llmKeyConfiguredProvider = FutureProvider<bool>((ref) async {
-  final value = await ref.watch(secretStoreProvider).read(SecretKeys.llmApiKey);
-  return value != null && value.isNotEmpty;
+/// LLM 供应商域配置仓储（`config/llm.json`）：装配层 override，UI 供应商
+/// 管理页与「已配置」判定共用。
+final llmConfigRepositoryProvider = Provider<LlmConfigRepository>(
+  (ref) => throw UnimplementedError('装配层须 override llmConfigRepositoryProvider'),
+);
+
+/// LLM 客户端动作（测试连接 / 拉取模型）：装配层 override 为 echo_summary
+/// 的 [LlmModelCatalog]；demo/测试注入 fake。null = UI 用默认实现。
+final llmClientActionsProvider = Provider<({ConnectionTester tester, ModelListFetcher fetcher})?>(
+  (ref) => null,
+);
+
+/// 大模型是否已可用（总结页引导卡）：指派的总结供应商存在、启用，且
+/// baseUrl / apiKey / 模型齐备。
+///
+/// 基于 repo.watch() 的流：设置里即配即消——保存配置后引导卡立即消失，
+/// 不需要重开页面（旧 FutureProvider 只在首次读时取值，保存后不刷新）。
+///
+/// 无配置时判定与总结都无法调用模型；判定只看「总结指派」，判定链路
+/// 与总结共用同一供应商（未单独指派判定模型时由 UI 任务后续补充口径）。
+final llmConfiguredProvider = StreamProvider<bool>((ref) {
+  return ref.watch(llmConfigRepositoryProvider).watch().map(_isConfigured);
 });
+
+/// 「配置齐备」判定纯函数（口径见 [llmConfiguredProvider]）。
+bool _isConfigured(LlmConfigFile file) {
+  final provider = file.providerById(file.assignments.summaryProviderId);
+  if (provider == null || !provider.enabled) {
+    return false;
+  }
+  if (provider.baseUrl.trim().isEmpty || provider.apiKey.trim().isEmpty) {
+    return false;
+  }
+  return file.assignments.summaryModelId.isNotEmpty &&
+      provider.models.any((m) => m.id == file.assignments.summaryModelId);
+}
+
+/// 旧名过渡别名：语义已升级为「供应商域配置齐备」，见 [llmConfiguredProvider]。
+@Deprecated('改用 llmConfiguredProvider（语义已从「有 API Key」升级为「供应商域配置齐备」）')
+final llmKeyConfiguredProvider = llmConfiguredProvider;
 
 /// 待确认段数（侧栏/底栏「归置」徽标）。
 final pendingCountProvider = StreamProvider.autoDispose<int>((ref) {

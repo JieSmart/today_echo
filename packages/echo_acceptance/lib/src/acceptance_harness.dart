@@ -156,6 +156,7 @@ final class AcceptanceApp {
     final generator = ClaudeSummaryGenerator(
       config: LlmConfig(
         baseUrl: server.baseUrl,
+        // ignore: deprecated_member_use // 验收直接喂假服务端与模型名，不走供应商域装配。
         model: settings.llmModel,
         apiKey: 'acceptance-key',
       ),

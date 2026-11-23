@@ -27,8 +27,6 @@ enum AppThemeVariant {
 final class AppSettings {
   const AppSettings({
     this.silenceTimeoutMinutes = 3,
-    this.summaryHour = 22,
-    this.summaryMinute = 0,
     this.glossary = const [],
     this.llmBaseUrl = '',
     this.llmModel = '',
@@ -55,23 +53,18 @@ final class AppSettings {
   /// 连续无人声多久结束本段录音（1–30 分钟）。
   final int silenceTimeoutMinutes;
 
-  /// 每日自动总结的预设时刻（本地时区，24 小时制）。
-  ///
-  /// 自动总结已于 2026-10-19 删除（红线：只在用户点击时生成），当前无
-  /// 运行时使用方；字段与 [SummaryScheduler] 一并保留（含既有测试与历史
-  /// 存档的兼容），若确认不做定时总结可连同调度器一起移除。
-  final int summaryHour;
-
-  /// 同 [summaryHour] 的分钟部分。
-  final int summaryMinute;
-
   /// 术语表：纠正转写中的专有名词拼写，随文字稿一起发给大模型。
   final List<String> glossary;
 
   /// 大模型（Claude 协议 / Anthropic Messages API 兼容接口）的 baseUrl 与模型名；
   /// 均由用户自行填入（baseUrl 需带 `/v1`），不预填任何厂商端点；API key 存 SecretStore。
+  ///
+  /// 已迁 LLM 供应商域（`config/llm.json` 的 `LlmProviderConfig`），UI 不再读写；
+  /// 字段保留供 v5 迁移回滚兜底（旧设置 JSON 里的值仍可读出），新代码勿用。
+  @Deprecated('已迁 LLM 供应商域 llm.json，保留供 v5 迁移回滚兜底，UI 不再读写')
   final String llmBaseUrl;
 
+  @Deprecated('已迁 LLM 供应商域 llm.json，保留供 v5 迁移回滚兜底，UI 不再读写')
   final String llmModel;
 
   /// 录音片段的正式转写是否优先走远程 ASR 服务（用户自部署的 Qwen3-ASR）。
@@ -135,8 +128,6 @@ final class AppSettings {
 
   AppSettings copyWith({
     int? silenceTimeoutMinutes,
-    int? summaryHour,
-    int? summaryMinute,
     List<String>? glossary,
     String? llmBaseUrl,
     String? llmModel,
@@ -160,8 +151,6 @@ final class AppSettings {
     bool? onboardingDone,
   }) => AppSettings(
     silenceTimeoutMinutes: silenceTimeoutMinutes ?? this.silenceTimeoutMinutes,
-    summaryHour: summaryHour ?? this.summaryHour,
-    summaryMinute: summaryMinute ?? this.summaryMinute,
     glossary: glossary ?? this.glossary,
     llmBaseUrl: llmBaseUrl ?? this.llmBaseUrl,
     llmModel: llmModel ?? this.llmModel,
@@ -191,8 +180,6 @@ final class AppSettings {
     final g = json['glossary'];
     return AppSettings(
       silenceTimeoutMinutes: pick('silenceTimeoutMinutes', d.silenceTimeoutMinutes),
-      summaryHour: pick('summaryHour', d.summaryHour),
-      summaryMinute: pick('summaryMinute', d.summaryMinute),
       glossary: g is List
           ? [
               for (final item in g)
@@ -224,8 +211,6 @@ final class AppSettings {
 
   Map<String, Object?> toJson() => {
     'silenceTimeoutMinutes': silenceTimeoutMinutes,
-    'summaryHour': summaryHour,
-    'summaryMinute': summaryMinute,
     'glossary': glossary,
     'llmBaseUrl': llmBaseUrl,
     'llmModel': llmModel,
@@ -253,8 +238,6 @@ final class AppSettings {
   bool operator ==(Object other) =>
       other is AppSettings &&
       other.silenceTimeoutMinutes == silenceTimeoutMinutes &&
-      other.summaryHour == summaryHour &&
-      other.summaryMinute == summaryMinute &&
       other.llmBaseUrl == llmBaseUrl &&
       other.llmModel == llmModel &&
       other.asrRemoteEnabled == asrRemoteEnabled &&
@@ -280,8 +263,6 @@ final class AppSettings {
   @override
   int get hashCode => Object.hashAll([
     silenceTimeoutMinutes,
-    summaryHour,
-    summaryMinute,
     Object.hashAll(glossary),
     llmBaseUrl,
     llmModel,

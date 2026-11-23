@@ -9,9 +9,16 @@ class MainFlutterWindow: NSWindow {
   private static let frameAutosaveName = "MainFlutterWindow"
 
   /// 首次启动（无记忆 frame）时的默认内容尺寸。
-  /// 宽度 1024 ≥ 840 宽屏断点（见 lib/ui/widgets/page_layout.dart
+  /// 宽度 1536 ≥ 840 宽屏断点（见 lib/ui/widgets/page_layout.dart
   /// 的 desktopWindowContentWidth / desktopWindowContentHeight，两处需保持一致）。
-  private static let defaultContentSize = NSSize(width: 1024, height: 700)
+  private static let defaultContentSize = NSSize(width: 1536, height: 1050)
+
+  /// 上一版默认内容尺寸（1024×700）。仅用于把「从未手动调整过窗口」的老用户
+  /// 的记忆 frame 一次性迁到新默认——用户自己调过尺寸的 frame 不动。
+  private static let legacyDefaultContentSize = NSSize(width: 1024, height: 700)
+
+  /// 记忆 frame 尺寸与旧默认比对的容差（pt）。
+  private static let legacyFrameTolerance: CGFloat = 4
 
   /// 允许缩小的最小内容尺寸（可缩小到手机版式）。
   private static let minContentSize = NSSize(width: 520, height: 480)
@@ -33,11 +40,15 @@ class MainFlutterWindow: NSWindow {
 
     // 设置 frameAutosaveName 时，若 UserDefaults 里已有保存过的 frame，
     // AppKit 会自动恢复它。据此判断是否「首次启动」：
-    // 有记忆 → 尊重恢复的窗口位置/尺寸；无记忆 → 应用默认 1024×700。
+    // 有记忆 → 尊重恢复的窗口位置/尺寸；无记忆 → 应用默认 1536×1050。
     self.setFrameAutosaveName(Self.frameAutosaveName)
-    let hasSavedFrame =
-      UserDefaults.standard.string(forKey: "NSWindow Frame \(Self.frameAutosaveName)") != nil
-    if !hasSavedFrame {
+    let frameKey = "NSWindow Frame \(Self.frameAutosaveName)"
+    if let savedFrame = UserDefaults.standard.string(forKey: frameKey) {
+      // 一次性迁移：旧默认 1024×700（±4pt 容差，外框口径换算见方法注释）
+      // → 新默认 1536×1050。用户自己调整过尺寸的 frame（不在容差内）原样
+      // 保留，只迁旧默认；命中后对当前窗口立即生效（无需重启）。
+      Self.migrateLegacyFrame(savedFrame, forKey: frameKey, of: self)
+    } else {
       self.setContentSize(Self.defaultContentSize)
     }
 
@@ -112,5 +123,59 @@ class MainFlutterWindow: NSWindow {
     }
 
     super.awakeFromNib()
+  }
+
+  /// 把记忆 frame 从旧默认尺寸一次性迁到新默认尺寸。
+  ///
+  /// **尺寸口径**：UserDefaults 里 "NSWindow Frame <name>" 的格式是
+  /// "x y width height"（四个空格分隔的数字，AppKit 自动保存），存的是
+  /// **外框 frame**（含标题栏 chrome 高度，标准标题栏约 28pt）；而
+  /// legacyDefaultContentSize / defaultContentSize 是**内容尺寸**。所以：
+  /// - 比对只看宽度（宽度不受 chrome 影响）+ 外框高度 ≈ 内容高 + chrome；
+  /// - 命中后回写外框尺寸（高度要加回 chrome），并对当前窗口立即
+  ///   setContentSize，让本次启动就生效（只改 UserDefaults 要重启才可见）。
+  /// 解析失败（格式意外）不动，绝不因迁移逻辑把用户的窗口记忆弄丢。
+  private static func migrateLegacyFrame(_ frame: String, forKey key: String, of window: NSWindow) {
+    // AppKit 的 frame 字符串是 8 段："x y w h sx sy sw sh"（后 4 段是所在
+    // 屏幕的 frame，真机实测 "612 214 1024 732 0 0 1920 1050"）。只取前 4
+    // 段解析；回写时保留原字符串后 4 段，不丢屏幕信息。
+    let parts = frame.split(separator: " ")
+    guard parts.count == 8,
+      let x = Double(parts[0]),
+      let y = Double(parts[1]),
+      let width = Double(parts[2]),
+      let height = Double(parts[3])
+    else {
+      return
+    }
+    // chrome 高度用当前窗口现算（frame - 内容区），不写死 28。
+    let chromeHeight = window.frame.height - window.contentRect(forFrameRect: window.frame).height
+    // 宽度不受标题栏影响，直接比内容口径；外框高度 = 内容高 + chrome。
+    let matchesLegacy =
+      abs(width - legacyDefaultContentSize.width) <= legacyFrameTolerance
+      && abs(height - (legacyDefaultContentSize.height + chromeHeight)) <= legacyFrameTolerance
+    guard matchesLegacy else {
+      return
+    }
+    // 不手动写 UserDefaults：awakeFromNib 时 setFrameAutosaveName 的恢复
+    // 尚未完成、autosave 通道未激活，手动写入会被 AppKit 随后的恢复/回写
+    // 覆盖（真机实证：写 1536 1082 后 1 秒内被旧值 1024 732 覆盖）。改为
+    // 延迟到 runloop 下一拍再 setContentSize——此时恢复已完成，AppKit 的
+    // frame autosave 会自动把新外框落盘，无需手写。
+    // 目标内容尺寸按屏幕可见区钳制：外框高超过屏幕时 AppKit 的
+    // constrainFrameRect 会把窗口压回屏幕高并贴底（真机实证：1920×1050
+    // 外接屏上外框 1082 被钳到 1050、y 归 0），故先按 workArea 算出放得下
+    // 的内容尺寸再设。
+    DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) {
+      let screen = window.screen ?? NSScreen.main
+      let workHeight = screen?.visibleFrame.height ?? Self.defaultContentSize.height
+      let fitHeight = max(
+        Self.minContentSize.height,
+        min(Self.defaultContentSize.height, workHeight - chromeHeight))
+      let fitWidth = max(
+        Self.minContentSize.width,
+        min(Self.defaultContentSize.width, (screen?.visibleFrame.width ?? Self.defaultContentSize.width)))
+      window.setContentSize(NSSize(width: fitWidth, height: fitHeight))
+    }
   }
 }

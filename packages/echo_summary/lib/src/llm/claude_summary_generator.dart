@@ -18,6 +18,7 @@ import 'package:echo_core/echo_core.dart';
 import '../prompt/prompt_builder.dart';
 import '../summary_exceptions.dart';
 import 'claude_sse.dart';
+import 'endpoint.dart';
 
 /// 总结链路的日志标签。
 const _logTag = '总结';
@@ -154,7 +155,7 @@ class ClaudeSummaryGenerator implements SummaryGenerator {
     required String user,
     required int budget,
   }) async {
-    final uri = _messagesUri();
+    final uri = buildEndpoint(config.baseUrl, '/messages');
     echoLog(_logTag, '总结请求发出：模型 ${config.model} @ ${echoLogOrigin(config.baseUrl)}');
     Response<String> response;
     try {
@@ -186,16 +187,6 @@ class ClaudeSummaryGenerator implements SummaryGenerator {
       throw _mapDioException(error);
     }
     return _parseResponse(response);
-  }
-
-  /// baseUrl + `/v1/messages`。尾斜杠安全；baseUrl 已含 `/v1` 结尾时直接追加 `/messages`。
-  Uri _messagesUri() {
-    var base = config.baseUrl.trim();
-    while (base.endsWith('/')) {
-      base = base.substring(0, base.length - 1);
-    }
-    final path = base.endsWith('/v1') ? '$base/messages' : '$base/v1/messages';
-    return Uri.parse(path);
   }
 
   /// 解析 Claude 协议响应：流式走 SSE 事件拼接，否则 `content` 数组里 text 块拼接。

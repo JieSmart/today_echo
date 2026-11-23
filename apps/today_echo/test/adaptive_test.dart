@@ -59,16 +59,19 @@ void main() {
     setWindowSize(tester, const Size(1200, 800));
     await pumpApp(tester, backend);
 
-    // 进入设置 → 模型子页（分支内 push）。
+    // 进入设置：桌面宽屏点侧栏「设置」弹设置弹窗（不走 /settings tab）。
     await tester.tap(find.byKey(const Key('side-nav-设置')));
     await tester.pumpAndSettle();
+    expect(find.byKey(const Key('settings-dialog-content')), findsOneWidget);
     expect(find.text('静音停止时长'), findsOneWidget);
 
-    // 重按「设置」tab：回到分支根（模型入口页应仍可见——设置页本身有入口，
-    // 断言核心契约：不抛错且导航仍在设置分支）。
+    // 关闭弹窗回到分支根；重按「设置」再弹一次（核心契约：不抛错、
+    // 弹窗可反复打开）。
+    await tester.tap(find.byKey(const Key('settings-dialog-close')));
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('side-nav-设置')));
     await tester.pumpAndSettle();
-    expect(find.text('静音停止时长'), findsOneWidget);
+    expect(find.byKey(const Key('settings-dialog-content')), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 

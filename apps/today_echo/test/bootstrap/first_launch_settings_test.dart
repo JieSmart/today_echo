@@ -23,9 +23,9 @@ void main() {
   });
 
   test('以已有设置为基底只覆盖目标字段', () {
-    const base = AppSettings(processOnlyWhenCharging: false, summaryHour: 21);
+    const base = AppSettings(processOnlyWhenCharging: false, rawRetentionDays: 14);
     final android = firstLaunchSettings(isAndroid: true, base: base);
     expect(android.processOnlyWhenCharging, isTrue);
-    expect(android.summaryHour, 21);
+    expect(android.rawRetentionDays, 14);
   });
 }

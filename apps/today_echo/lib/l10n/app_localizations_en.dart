@@ -211,6 +211,134 @@ class AppLocalizationsEn extends AppLocalizations {
   String get llmApiKeyDesc => 'Kept in the local database on this device';
 
   @override
+  String get llmProviderSectionDesc =>
+      'Used for triage and summaries; only text is sent; credentials stay on this device';
+
+  @override
+  String get llmAddProvider => 'Add provider';
+
+  @override
+  String get llmProviderEmpty =>
+      'No providers yet. Tap \"Add provider\" to enter your own LLM endpoint and key.';
+
+  @override
+  String get llmProviderName => 'Provider name';
+
+  @override
+  String get llmProviderNameHint => 'Optional; shows the host when empty';
+
+  @override
+  String get llmProtocol => 'Protocol';
+
+  @override
+  String get llmProtocolAnthropic => 'Anthropic';
+
+  @override
+  String get llmProtocolOpenAi => 'OpenAI compatible';
+
+  @override
+  String get llmProviderBaseUrl => 'Base URL';
+
+  @override
+  String get llmProviderBaseUrlDesc =>
+      'Anthropic protocol needs /v1; it will be added automatically if missing';
+
+  @override
+  String get llmProviderApiKey => 'API Key';
+
+  @override
+  String get llmProviderApiKeyDesc => 'Kept on this device only';
+
+  @override
+  String llmProviderApiKeyMasked(String tail) {
+    return 'Saved (••••$tail)';
+  }
+
+  @override
+  String get llmShowKey => 'Show key';
+
+  @override
+  String get llmHideKey => 'Hide key';
+
+  @override
+  String get llmTestConnection => 'Test connection';
+
+  @override
+  String get llmTestNeedFields => 'Fill in the base URL and API key, and pick a model first';
+
+  @override
+  String get llmTestRunning => 'Testing…';
+
+  @override
+  String get llmTestOk => 'Connection OK';
+
+  @override
+  String get llmFetchModels => 'Fetch models';
+
+  @override
+  String get llmFetchRunning => 'Fetching…';
+
+  @override
+  String llmFetchOk(int count) {
+    return 'Fetched $count models, merged into the list';
+  }
+
+  @override
+  String get llmModelsTitle => 'Models';
+
+  @override
+  String get llmAddModel => 'Add model manually';
+
+  @override
+  String get llmModelIdHint => 'Model id (e.g. claude-sonnet-4)';
+
+  @override
+  String get llmModelNameHint => 'Display name (optional)';
+
+  @override
+  String llmModelContext(int tokens) {
+    return 'Context $tokens';
+  }
+
+  @override
+  String get llmModelsEmpty => 'No models yet. Fetch the list or add one manually.';
+
+  @override
+  String get llmDeleteProvider => 'Delete provider';
+
+  @override
+  String get llmDeleteProviderConfirmTitle => 'Delete this provider?';
+
+  @override
+  String llmDeleteProviderConfirmBody(String name) {
+    return 'The configuration and model list of \"$name\" will be removed; if it is assigned to summaries or triage, that assignment will be cleared.';
+  }
+
+  @override
+  String get llmAssignSummary => 'Summary model';
+
+  @override
+  String get llmAssignJudge => 'Triage model';
+
+  @override
+  String get llmAssignPick => 'Pick provider · model';
+
+  @override
+  String get llmAssignNone => 'Not assigned';
+
+  @override
+  String get llmAssignDisabledProvider => ' (provider disabled)';
+
+  @override
+  String get llmProviderEnabled => 'Enabled';
+
+  @override
+  String get llmBackToList => 'Back to providers';
+
+  @override
+  String get llmEnabledTag => 'Off';
+
+  @override
   String get sectionFeishu => 'Feishu';
 
   @override
@@ -248,18 +376,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get delete => 'Delete';
-
-  @override
-  String get llmBaseUrl => 'Base URL';
-
-  @override
-  String get llmBaseUrlDesc => 'Anthropic Messages protocol-compatible endpoint (must include /v1)';
-
-  @override
-  String get llmModel => 'Model';
-
-  @override
-  String get llmApiKey => 'API Key';
 
   @override
   String get sectionAsrRemote => 'Remote Transcription';

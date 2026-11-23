@@ -209,6 +209,131 @@ class AppLocalizationsZh extends AppLocalizations {
   String get llmApiKeyDesc => '保存在本机数据库，只在本机读取';
 
   @override
+  String get llmProviderSectionDesc => '判定与总结共用，只发送文字；凭据只存在本机';
+
+  @override
+  String get llmAddProvider => '添加供应商';
+
+  @override
+  String get llmProviderEmpty => '还没有供应商。点「添加供应商」填入你自己配置的大模型接口地址与密钥。';
+
+  @override
+  String get llmProviderName => '供应商名称';
+
+  @override
+  String get llmProviderNameHint => '可选，留空显示地址域名';
+
+  @override
+  String get llmProtocol => '协议';
+
+  @override
+  String get llmProtocolAnthropic => 'Anthropic';
+
+  @override
+  String get llmProtocolOpenAi => 'OpenAI 兼容';
+
+  @override
+  String get llmProviderBaseUrl => '服务地址';
+
+  @override
+  String get llmProviderBaseUrlDesc => 'Anthropic 协议需带 /v1；漏写会自动补';
+
+  @override
+  String get llmProviderApiKey => 'API Key';
+
+  @override
+  String get llmProviderApiKeyDesc => '保存在本机，只在本机读取';
+
+  @override
+  String llmProviderApiKeyMasked(String tail) {
+    return '已保存（••••$tail）';
+  }
+
+  @override
+  String get llmShowKey => '显示明文';
+
+  @override
+  String get llmHideKey => '隐藏明文';
+
+  @override
+  String get llmTestConnection => '测试连接';
+
+  @override
+  String get llmTestNeedFields => '先填好服务地址、API Key，并选一个模型再测试';
+
+  @override
+  String get llmTestRunning => '正在测试…';
+
+  @override
+  String get llmTestOk => '连接成功';
+
+  @override
+  String get llmFetchModels => '拉取模型列表';
+
+  @override
+  String get llmFetchRunning => '正在拉取…';
+
+  @override
+  String llmFetchOk(int count) {
+    return '已拉到 $count 个模型，已并入列表';
+  }
+
+  @override
+  String get llmModelsTitle => '模型';
+
+  @override
+  String get llmAddModel => '手动添加模型';
+
+  @override
+  String get llmModelIdHint => '模型 id（如 claude-sonnet-4）';
+
+  @override
+  String get llmModelNameHint => '显示名（可选）';
+
+  @override
+  String llmModelContext(int tokens) {
+    return '上下文 $tokens';
+  }
+
+  @override
+  String get llmModelsEmpty => '还没有模型。点「拉取模型列表」自动获取，或手动添加。';
+
+  @override
+  String get llmDeleteProvider => '删除供应商';
+
+  @override
+  String get llmDeleteProviderConfirmTitle => '删除这个供应商？';
+
+  @override
+  String llmDeleteProviderConfirmBody(String name) {
+    return '「$name」的配置与模型列表会一并删除；若它正被总结或判定使用，对应指派会清空。';
+  }
+
+  @override
+  String get llmAssignSummary => '总结模型';
+
+  @override
+  String get llmAssignJudge => '判定模型';
+
+  @override
+  String get llmAssignPick => '选择供应商 · 模型';
+
+  @override
+  String get llmAssignNone => '未指派';
+
+  @override
+  String get llmAssignDisabledProvider => '（供应商已停用）';
+
+  @override
+  String get llmProviderEnabled => '启用';
+
+  @override
+  String get llmBackToList => '返回供应商列表';
+
+  @override
+  String get llmEnabledTag => '停用';
+
+  @override
   String get sectionFeishu => '飞书';
 
   @override
@@ -245,18 +370,6 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get delete => '删除';
-
-  @override
-  String get llmBaseUrl => '服务地址';
-
-  @override
-  String get llmBaseUrlDesc => 'Anthropic Messages 协议兼容端点，地址需带 /v1';
-
-  @override
-  String get llmModel => '模型名';
-
-  @override
-  String get llmApiKey => 'API Key';
 
   @override
   String get sectionAsrRemote => '远程转写';

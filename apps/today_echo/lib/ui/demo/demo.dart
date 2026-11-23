@@ -3,8 +3,10 @@
 library;
 
 import 'dart:async';
+import 'dart:io' show Directory;
 
 import 'package:echo_core/echo_core.dart';
+import 'package:echo_data/echo_data.dart';
 import 'package:echo_speech/echo_speech.dart'
     show kLiveAsrOptions, kPseudoLiveAsrOptionId, liveAsrOptionById;
 // Riverpod 3 把 Override 类型放在 misc.dart 里。
@@ -257,6 +259,41 @@ final class DemoPipelineController implements PipelineController {
   }
 
   /// 测试辅助：关闭流。
+  Future<void> dispose() => _controller.close();
+}
+
+/// 内存版 LLM 供应商域配置仓储：语义对齐 `LlmConfigRepository`
+///（load / save / watch 先当前值后变更），测试注入预置配置与断言落盘值。
+base class DemoLlmConfigRepository extends LlmConfigRepository {
+  DemoLlmConfigRepository([LlmConfigFile? initial]) : super(EchoPaths(Directory.systemTemp)) {
+    _config = initial ?? const LlmConfigFile.empty();
+  }
+
+  late LlmConfigFile _config;
+  final _controller = StreamController<LlmConfigFile>.broadcast();
+
+  /// 测试辅助：预置配置。
+  void put(LlmConfigFile config) {
+    _config = config;
+    _controller.add(config);
+  }
+
+  @override
+  Future<LlmConfigFile> load() async => _config;
+
+  @override
+  Future<void> save(LlmConfigFile config) async {
+    _config = config;
+    _controller.add(config);
+  }
+
+  @override
+  Stream<LlmConfigFile> watch() async* {
+    yield _config;
+    yield* _controller.stream;
+  }
+
+  @override
   Future<void> dispose() => _controller.close();
 }
 
@@ -1005,6 +1042,27 @@ const demoGeneratedMarkdown = '''
 - 决定下周开始联调语音链路
 ''';
 
+/// 演示态的 LLM 供应商域种子：一个启用的端点 + 总结/判定指派齐备——
+/// 总结页不弹「还没有配置大模型」引导卡（原 llmConfiguredProvider 强制
+/// true 的演示语义改由这份配置自然满足）。
+final _demoLlmConfig = LlmConfigFile(
+  providers: [
+    LlmProviderConfig(
+      id: 'demo',
+      name: '演示端点',
+      baseUrl: 'https://demo.example.com/v1',
+      apiKey: 'demo-key',
+      models: const [LlmModelEntry(id: 'demo-model', displayName: '演示模型')],
+    ),
+  ],
+  assignments: const LlmAssignments(
+    summaryProviderId: 'demo',
+    summaryModelId: 'demo-model',
+    judgeProviderId: 'demo',
+    judgeModelId: 'demo-model',
+  ),
+);
+
 /// 组装全部演示假实现，并生成演示数据。
 ///
 /// 测试可以通过构造参数注入自定义实现，避免对同一 provider 重复 override。
@@ -1012,11 +1070,13 @@ final class DemoBackend {
   DemoBackend({
     AppSettings? initialSettings,
     SettingsRepository? settingsRepository,
+    LlmConfigRepository? llmConfigRepository,
     AudioPlaybackFactory? audioFactory,
     SummaryController? summaryController,
     DemoModelManager? models,
     Future<void> Function(String recordingId)? retranscribe,
   }) : settings = settingsRepository ?? DemoSettingsRepository(initialSettings),
+       llmConfig = llmConfigRepository ?? DemoLlmConfigRepository(_demoLlmConfig),
        models = models ?? DemoModelManager(),
        _customAudioFactory = audioFactory,
        _customSummaryController = summaryController,
@@ -1025,6 +1085,9 @@ final class DemoBackend {
   }
 
   final SettingsRepository settings;
+
+  /// LLM 供应商域配置（内存版，测试可注入）。
+  final LlmConfigRepository llmConfig;
   final AudioPlaybackFactory? _customAudioFactory;
   final SummaryController? _customSummaryController;
   final Future<void> Function(String recordingId)? _customRetranscribe;
@@ -1232,6 +1295,7 @@ final class DemoBackend {
     summaryRepositoryProvider.overrideWithValue(summaries),
     settingsRepositoryProvider.overrideWithValue(settings),
     secretStoreProvider.overrideWithValue(secrets),
+    llmConfigRepositoryProvider.overrideWithValue(llmConfig),
     modelManagerProvider.overrideWithValue(models),
     permissionGatewayProvider.overrideWithValue(permissions),
     audioPlaybackFactoryProvider.overrideWithValue(playbackFactory),
