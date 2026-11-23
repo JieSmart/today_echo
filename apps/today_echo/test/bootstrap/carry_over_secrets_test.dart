@@ -87,9 +87,7 @@ void main() {
     // 上次落盘成功但清表失败：文件里已有 migrated 供应商，中转表残留。
     await repo.save(
       const LlmConfigFile(
-        providers: [
-          LlmProviderConfig(id: 'migrated', name: '已有配置', apiKey: 'sk-old'),
-        ],
+        providers: [LlmProviderConfig(id: 'migrated', name: '已有配置', apiKey: 'sk-old')],
         assignments: LlmAssignments(
           summaryProviderId: 'migrated',
           summaryModelId: 'glm-4.7',

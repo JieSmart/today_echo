@@ -614,14 +614,15 @@ final _llmConfigWatchProvider = StreamProvider<LlmConfigFile>((ref) {
   return repo.watch();
 });
 
-/// footer 目标接口：总结指派的「模型 @ host」；未指派给 null（显示 '-'）。
+/// footer 目标接口：总结指派的「模型 @ host」；未指派 / 供应商停用给 null
+///（显示 '-'：停用供应商不该在 footer 装作可用）。
 ({String model, String host})? _assignedTarget(LlmConfigFile? file) {
   if (file == null) {
     return null;
   }
   final provider = file.providerById(file.assignments.summaryProviderId);
   final modelId = file.assignments.summaryModelId;
-  if (provider == null || modelId.isEmpty) {
+  if (provider == null || !provider.enabled || modelId.isEmpty) {
     return null;
   }
   final host = Uri.tryParse(provider.baseUrl)?.host ?? '';

@@ -133,7 +133,8 @@ final class LlmModelCatalog implements ModelListFetcher, ConnectionTester {
       'authorization': 'Bearer $apiKey',
   };
 
-  /// 非 2xx 响应体 → [LlmConnectionException]（错误对象取 message，裸文本截断）。
+  /// 非 2xx 响应体 → [LlmConnectionException]（错误对象取 message，裸文本截断；
+  /// key 形态字符串打码，见 [maskKeyLike]）。
   LlmConnectionException _errorFor(int status, String body, String action) {
     String detail = 'HTTP $status';
     final dynamic decoded = _tryDecode(body);
@@ -147,7 +148,10 @@ final class LlmModelCatalog implements ModelListFetcher, ConnectionTester {
     } else if (body.trim().isNotEmpty) {
       detail = body.trim().length > 200 ? '${body.trim().substring(0, 200)}…' : body.trim();
     }
-    return LlmConnectionException('$action（HTTP $status）：$detail', statusCode: status);
+    return LlmConnectionException(
+      '$action（HTTP $status）：${maskKeyLike(detail)}',
+      statusCode: status,
+    );
   }
 
   LlmConnectionException _mapDioException(DioException error, String action) {

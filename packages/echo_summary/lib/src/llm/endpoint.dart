@@ -19,3 +19,14 @@ Uri buildEndpoint(String baseUrl, String path) {
   final full = base.endsWith('/v1') ? '$base$path' : '$base/v1$path';
   return Uri.parse(full);
 }
+
+/// `sk-` 形态 API key 的打码正则：8 位以上 base64url 字符即视为 key。
+final RegExp _skLikePattern = RegExp(r'sk-[A-Za-z0-9_-]{8,}');
+
+/// 对错误文案做 key 形态打码：`sk-…`（≥8 位）→ `sk-***`。
+///
+/// 用途：网关/端点的错误 message 有时会原样回显请求里的 Authorization
+/// key（如「Invalid API key provided: sk-abc123…」）。异常 message 会进
+/// UI 结果行与 echoLogError 日志，落盘前必须盖住。其他形态的 key 无法
+/// 穷举，至少盖住最常见的 `sk-` 家族。
+String maskKeyLike(String message) => message.replaceAll(_skLikePattern, 'sk-***');

@@ -76,10 +76,10 @@ void main() {
     await repo.save(
       configuredFile().copyWith(
         providers: [
-          configuredFile()
-              .providers
-              .first
-              .copyWith(baseUrl: ' ', models: const [LlmModelEntry(id: 'glm-5.3')]),
+          configuredFile().providers.first.copyWith(
+            baseUrl: ' ',
+            models: const [LlmModelEntry(id: 'glm-5.3')],
+          ),
         ],
       ),
     );

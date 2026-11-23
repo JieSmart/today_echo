@@ -11,6 +11,8 @@
 /// 掩码回显，绝不整段明文示人；保存仍是明文落本机 llm.json（数据层职责）。
 library;
 
+import 'dart:math';
+
 import 'package:echo_core/echo_core.dart';
 import 'package:echo_data/echo_data.dart' show LlmConfigRepository;
 import 'package:echo_summary/echo_summary.dart' show LlmModelCatalog;
@@ -68,11 +70,12 @@ final class LlmProvidersSectionState extends ConsumerState<LlmProvidersSection> 
   // ---------------------------------------------------------------------------
 
   Future<void> _addProvider(LlmConfigFile file) async {
-    // uuid 不引新依赖：时间戳（毫秒）+ 微秒尾数足够唯一（单机单用户）。
+    // uuid 不引新依赖：微秒时间戳全量 + 轻量随机后缀（毫秒粒度 + 3 位尾数
+    // 会在同一毫秒内连点两次「添加」时撞 id）。
     final now = DateTime.now();
     final id =
-        'p-${now.millisecondsSinceEpoch.toStringAsFixed(0)}-'
-        '${(now.microsecondsSinceEpoch % 1000).toString().padLeft(3, '0')}';
+        'p-${now.microsecondsSinceEpoch.toStringAsFixed(0)}-'
+        '${Random().nextInt(1 << 32).toRadixString(16).padLeft(8, '0')}';
     final updated = file.copyWith(
       providers: [
         ...file.providers,

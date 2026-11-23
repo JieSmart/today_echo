@@ -45,4 +45,22 @@ void main() {
       );
     });
   });
+
+  group('maskKeyLike', () {
+    test('sk- 形态 key 被打码（错误回显 key 的网关）', () {
+      expect(
+        maskKeyLike('Invalid API key provided: sk-abc123def456ghi789'),
+        'Invalid API key provided: sk-***',
+      );
+    });
+
+    test('多个 key、带下划线/连字符的 key 都盖住', () {
+      expect(maskKeyLike('sk-aaaaaaaa_bbbb-cccc and sk-0123456789abcdef'), 'sk-*** and sk-***');
+    });
+
+    test('短 sk- 片段（<8 位）与普通文本不动', () {
+      expect(maskKeyLike('sk-short ok'), 'sk-short ok');
+      expect(maskKeyLike('没有 key 的普通错误'), '没有 key 的普通错误');
+    });
+  });
 }

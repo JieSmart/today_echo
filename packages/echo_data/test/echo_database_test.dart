@@ -334,7 +334,7 @@ CREATE TABLE app_config (
 
   /// 建 v4 旧库（v3 DDL + app_config，同 v3→v4 用例口径），并按需预置
   /// secret.* 键与中转表残留（模拟「INSERT 后崩溃」的半迁移状态）。
-  Future<Directory> _createV4Db({
+  Future<Directory> createV4Db({
     Map<String, String> secretKeys = const {},
     bool presetMigratedSecrets = false,
   }) async {
@@ -391,7 +391,7 @@ CREATE TABLE app_config (
     if (presetMigratedSecrets) {
       // 模拟旧版非原子迁移的崩溃产物：INSERT 已跑、DELETE 未跑（或重跑）。
       oldDb.execute(
-        "CREATE TABLE migrated_secrets (id TEXT NOT NULL PRIMARY KEY, value TEXT NOT NULL)",
+        'CREATE TABLE migrated_secrets (id TEXT NOT NULL PRIMARY KEY, value TEXT NOT NULL)',
       );
       for (final entry in secretKeys.entries) {
         oldDb.execute(
@@ -405,12 +405,14 @@ CREATE TABLE app_config (
   }
 
   test('schema v4 → v5 迁移：secret.* 三键搬进 migrated_secrets 并从 app_config 删除', () async {
-    final dir = await _createV4Db(secretKeys: const {
-      'secret.llm.api_key': 'sk-old',
-      'secret.asr.api_key': 'asr-old',
-      'secret.feishu.app_secret': 'fs-old',
-      'model.tier': 'high', // 非 secret 键不搬。
-    });
+    final dir = await createV4Db(
+      secretKeys: const {
+        'secret.llm.api_key': 'sk-old',
+        'secret.asr.api_key': 'asr-old',
+        'secret.feishu.app_secret': 'fs-old',
+        'model.tier': 'high', // 非 secret 键不搬。
+      },
+    );
     addTearDown(() => dir.delete(recursive: true));
 
     final db = EchoDatabase(NativeDatabase(File('${dir.path}/echo.sqlite')));
@@ -433,7 +435,7 @@ CREATE TABLE app_config (
     // 模拟非原子迁移在 INSERT 后 DELETE 前崩溃：中转表已有同键数据、
     // app_config 原键还在。重跑迁移必须完成搬运（OR IGNORE 跳过重复），
     // 而不是撞主键 UNIQUE 异常导致库打不开。
-    final dir = await _createV4Db(
+    final dir = await createV4Db(
       secretKeys: const {'secret.llm.api_key': 'sk-old', 'secret.feishu.app_secret': 'fs-old'},
       presetMigratedSecrets: true,
     );

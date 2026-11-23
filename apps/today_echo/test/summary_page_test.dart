@@ -217,6 +217,25 @@ void main() {
     expect(find.textContaining('目标接口'), findsOneWidget);
     // 字数统计来自文字稿（10 个字）。
     expect(find.textContaining('约 10 字'), findsOneWidget);
+    // footer 目标接口：demo 种子供应商启用 → 显示 模型 @ host。
+    expect(find.textContaining('目标接口：demo-model @ demo.example.com'), findsOneWidget);
+  });
+
+  testWidgets('待生成：指派供应商停用时 footer 目标接口显示 -', (tester) async {
+    final backend = await onboardedBackend();
+    for (final recording in await backend.recordings.all()) {
+      await backend.recordings.delete(recording.id);
+    }
+    backend.summaries.debugClear();
+    _seedTriageClips(backend, DateTime.now());
+    // demo 种子供应商停用：指派仍在，footer 不该装作可用。
+    final file = await backend.llmConfig.load();
+    final demo = file.providerById('demo')!;
+    await backend.llmConfig.save(file.copyWith(providers: [demo.copyWith(enabled: false)]));
+
+    await pumpPage(tester, const SummaryPage(), backend.overrides);
+
+    expect(find.textContaining('目标接口：- @ -'), findsOneWidget);
   });
 
   testWidgets('生成中：三步依次点亮，完成后渲染总结', (tester) async {
