@@ -44,9 +44,10 @@ class MainFlutterWindow: NSWindow {
     self.setFrameAutosaveName(Self.frameAutosaveName)
     let frameKey = "NSWindow Frame \(Self.frameAutosaveName)"
     if let savedFrame = UserDefaults.standard.string(forKey: frameKey) {
-      // 一次性迁移：旧默认 1024×700（±4pt 容差）→ 新默认 1536×1050。
-      // 用户自己调整过尺寸的 frame（不在容差内）原样保留，只迁旧默认。
-      Self.migrateLegacyFrame(savedFrame, forKey: frameKey)
+      // 一次性迁移：旧默认 1024×700（±4pt 容差，外框口径换算见方法注释）
+      // → 新默认 1536×1050。用户自己调整过尺寸的 frame（不在容差内）原样
+      // 保留，只迁旧默认；命中后对当前窗口立即生效（无需重启）。
+      Self.migrateLegacyFrame(savedFrame, forKey: frameKey, of: self)
     } else {
       self.setContentSize(Self.defaultContentSize)
     }
@@ -126,26 +127,42 @@ class MainFlutterWindow: NSWindow {
 
   /// 把记忆 frame 从旧默认尺寸一次性迁到新默认尺寸。
   ///
-  /// UserDefaults 里 "NSWindow Frame <name>" 的格式是 "x y width height"
-  /// （四个空格分隔的数字，AppKit 自动保存）。仅当解析出的内容尺寸 ≈
-  /// 旧默认 1024×700（±4pt 容差）时改写 width/height 两个字段——用户
-  /// 自己调整过尺寸的 frame 不动；解析失败（格式意外）也不动，绝不因
-  /// 迁移逻辑把用户的窗口记忆弄丢。
-  private static func migrateLegacyFrame(_ frame: String, forKey key: String) {
+  /// **尺寸口径**：UserDefaults 里 "NSWindow Frame <name>" 的格式是
+  /// "x y width height"（四个空格分隔的数字，AppKit 自动保存），存的是
+  /// **外框 frame**（含标题栏 chrome 高度，标准标题栏约 28pt）；而
+  /// legacyDefaultContentSize / defaultContentSize 是**内容尺寸**。所以：
+  /// - 比对只看宽度（宽度不受 chrome 影响）+ 外框高度 ≈ 内容高 + chrome；
+  /// - 命中后回写外框尺寸（高度要加回 chrome），并对当前窗口立即
+  ///   setContentSize，让本次启动就生效（只改 UserDefaults 要重启才可见）。
+  /// 解析失败（格式意外）不动，绝不因迁移逻辑把用户的窗口记忆弄丢。
+  private static func migrateLegacyFrame(_ frame: String, forKey key: String, of window: NSWindow) {
     let parts = frame.split(separator: " ")
     guard parts.count == 4,
+      let x = Double(parts[0]),
+      let y = Double(parts[1]),
       let width = Double(parts[2]),
       let height = Double(parts[3])
     else {
       return
     }
+    // chrome 高度用当前窗口现算（frame - 内容区），不写死 28。
+    let chromeHeight = window.frame.height - window.contentRect(forFrameRect: window.frame).height
+    // 宽度不受标题栏影响，直接比内容口径；外框高度 = 内容高 + chrome。
     let matchesLegacy =
       abs(width - legacyDefaultContentSize.width) <= legacyFrameTolerance
-      && abs(height - legacyDefaultContentSize.height) <= legacyFrameTolerance
+      && abs(height - (legacyDefaultContentSize.height + chromeHeight)) <= legacyFrameTolerance
     guard matchesLegacy else {
       return
     }
-    let migrated = "\(parts[0]) \(parts[1]) \(Int(defaultContentSize.width)) \(Int(defaultContentSize.height))"
-    UserDefaults.standard.set(migrated, forKey: key)
+    // 回写外框口径的 UserDefaults（x/y 原样保留），再对当前窗口生效。
+    let migratedFrame = NSRect(
+      x: x, y: y,
+      width: defaultContentSize.width,
+      height: defaultContentSize.height + chromeHeight)
+    UserDefaults.standard.set(
+      "\(Int(migratedFrame.origin.x)) \(Int(migratedFrame.origin.y)) "
+        + "\(Int(migratedFrame.size.width)) \(Int(migratedFrame.size.height))",
+      forKey: key)
+    window.setContentSize(defaultContentSize)
   }
 }
