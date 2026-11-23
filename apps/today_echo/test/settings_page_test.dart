@@ -442,10 +442,24 @@ void main() {
       // 掩码尾巴 = 后 4 位。
       expect(find.text('已保存（••••3456）'), findsOneWidget);
 
-      // 眼睛切换明文：输入框不再遮挡。
+      // 眼睛切换明文：输入框不再遮挡，且回显已存 key（controller 灌入已存值）。
       await tester.tap(find.byKey(const Key('llm-toggle-key-visibility')));
       await tester.pumpAndSettle();
       expect(tester.widget<TextField>(field).obscureText, isFalse);
+      expect(tester.widget<TextField>(field).controller!.text, 'sk-test-123456');
+    });
+
+    testWidgets('切明文但无已存 key：输入框保持空', (tester) async {
+      final backend = await onboardedBackend();
+      await pumpHarness(tester, backend);
+
+      await tester.tap(find.byKey(const Key('llm-add-provider')));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byKey(const Key('llm-toggle-key-visibility')));
+      await tester.pumpAndSettle();
+      final field = find.byKey(const Key('llm-provider-api-key'));
+      expect(tester.widget<TextField>(field).controller!.text, isEmpty);
     });
 
     testWidgets('协议切换：两档分段控件写入 protocol', (tester) async {

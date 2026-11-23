@@ -338,6 +338,16 @@ final class InlineTextFieldState extends State<InlineTextField> {
   }
 
   @override
+  void didUpdateWidget(covariant InlineTextField oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    // initialValue 变化（如掩码回显：切「显示明文」时把已存 key 灌进输入框）
+    // 同步到 controller——未聚焦时才灌（聚焦中是用户正在输入的内容，不覆盖）。
+    if (widget.initialValue != oldWidget.initialValue && !_focus.hasFocus) {
+      _controller.text = widget.initialValue ?? '';
+    }
+  }
+
+  @override
   void dispose() {
     _controller.dispose();
     _focus.dispose();
