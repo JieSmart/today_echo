@@ -136,8 +136,11 @@ class MainFlutterWindow: NSWindow {
   ///   setContentSize，让本次启动就生效（只改 UserDefaults 要重启才可见）。
   /// 解析失败（格式意外）不动，绝不因迁移逻辑把用户的窗口记忆弄丢。
   private static func migrateLegacyFrame(_ frame: String, forKey key: String, of window: NSWindow) {
+    // AppKit 的 frame 字符串是 8 段："x y w h sx sy sw sh"（后 4 段是所在
+    // 屏幕的 frame，真机实测 "612 214 1024 732 0 0 1920 1050"）。只取前 4
+    // 段解析；回写时保留原字符串后 4 段，不丢屏幕信息。
     let parts = frame.split(separator: " ")
-    guard parts.count == 4,
+    guard parts.count == 8,
       let x = Double(parts[0]),
       let y = Double(parts[1]),
       let width = Double(parts[2]),
@@ -154,15 +157,25 @@ class MainFlutterWindow: NSWindow {
     guard matchesLegacy else {
       return
     }
-    // 回写外框口径的 UserDefaults（x/y 原样保留），再对当前窗口生效。
-    let migratedFrame = NSRect(
-      x: x, y: y,
-      width: defaultContentSize.width,
-      height: defaultContentSize.height + chromeHeight)
-    UserDefaults.standard.set(
-      "\(Int(migratedFrame.origin.x)) \(Int(migratedFrame.origin.y)) "
-        + "\(Int(migratedFrame.size.width)) \(Int(migratedFrame.size.height))",
-      forKey: key)
-    window.setContentSize(defaultContentSize)
+    // 不手动写 UserDefaults：awakeFromNib 时 setFrameAutosaveName 的恢复
+    // 尚未完成、autosave 通道未激活，手动写入会被 AppKit 随后的恢复/回写
+    // 覆盖（真机实证：写 1536 1082 后 1 秒内被旧值 1024 732 覆盖）。改为
+    // 延迟到 runloop 下一拍再 setContentSize——此时恢复已完成，AppKit 的
+    // frame autosave 会自动把新外框落盘，无需手写。
+    // 目标内容尺寸按屏幕可见区钳制：外框高超过屏幕时 AppKit 的
+    // constrainFrameRect 会把窗口压回屏幕高并贴底（真机实证：1920×1050
+    // 外接屏上外框 1082 被钳到 1050、y 归 0），故先按 workArea 算出放得下
+    // 的内容尺寸再设。
+    DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) {
+      let screen = window.screen ?? NSScreen.main
+      let workHeight = screen?.visibleFrame.height ?? Self.defaultContentSize.height
+      let fitHeight = max(
+        Self.minContentSize.height,
+        min(Self.defaultContentSize.height, workHeight - chromeHeight))
+      let fitWidth = max(
+        Self.minContentSize.width,
+        min(Self.defaultContentSize.width, (screen?.visibleFrame.width ?? Self.defaultContentSize.width)))
+      window.setContentSize(NSSize(width: fitWidth, height: fitHeight))
+    }
   }
 }
