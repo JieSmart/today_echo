@@ -9,9 +9,16 @@ class MainFlutterWindow: NSWindow {
   private static let frameAutosaveName = "MainFlutterWindow"
 
   /// 首次启动（无记忆 frame）时的默认内容尺寸。
-  /// 宽度 1024 ≥ 840 宽屏断点（见 lib/ui/widgets/page_layout.dart
+  /// 宽度 1536 ≥ 840 宽屏断点（见 lib/ui/widgets/page_layout.dart
   /// 的 desktopWindowContentWidth / desktopWindowContentHeight，两处需保持一致）。
-  private static let defaultContentSize = NSSize(width: 1024, height: 700)
+  private static let defaultContentSize = NSSize(width: 1536, height: 1050)
+
+  /// 上一版默认内容尺寸（1024×700）。仅用于把「从未手动调整过窗口」的老用户
+  /// 的记忆 frame 一次性迁到新默认——用户自己调过尺寸的 frame 不动。
+  private static let legacyDefaultContentSize = NSSize(width: 1024, height: 700)
+
+  /// 记忆 frame 尺寸与旧默认比对的容差（pt）。
+  private static let legacyFrameTolerance: CGFloat = 4
 
   /// 允许缩小的最小内容尺寸（可缩小到手机版式）。
   private static let minContentSize = NSSize(width: 520, height: 480)
@@ -33,11 +40,14 @@ class MainFlutterWindow: NSWindow {
 
     // 设置 frameAutosaveName 时，若 UserDefaults 里已有保存过的 frame，
     // AppKit 会自动恢复它。据此判断是否「首次启动」：
-    // 有记忆 → 尊重恢复的窗口位置/尺寸；无记忆 → 应用默认 1024×700。
+    // 有记忆 → 尊重恢复的窗口位置/尺寸；无记忆 → 应用默认 1536×1050。
     self.setFrameAutosaveName(Self.frameAutosaveName)
-    let hasSavedFrame =
-      UserDefaults.standard.string(forKey: "NSWindow Frame \(Self.frameAutosaveName)") != nil
-    if !hasSavedFrame {
+    let frameKey = "NSWindow Frame \(Self.frameAutosaveName)"
+    if let savedFrame = UserDefaults.standard.string(forKey: frameKey) {
+      // 一次性迁移：旧默认 1024×700（±4pt 容差）→ 新默认 1536×1050。
+      // 用户自己调整过尺寸的 frame（不在容差内）原样保留，只迁旧默认。
+      Self.migrateLegacyFrame(savedFrame, forKey: frameKey)
+    } else {
       self.setContentSize(Self.defaultContentSize)
     }
 
@@ -112,5 +122,30 @@ class MainFlutterWindow: NSWindow {
     }
 
     super.awakeFromNib()
+  }
+
+  /// 把记忆 frame 从旧默认尺寸一次性迁到新默认尺寸。
+  ///
+  /// UserDefaults 里 "NSWindow Frame <name>" 的格式是 "x y width height"
+  /// （四个空格分隔的数字，AppKit 自动保存）。仅当解析出的内容尺寸 ≈
+  /// 旧默认 1024×700（±4pt 容差）时改写 width/height 两个字段——用户
+  /// 自己调整过尺寸的 frame 不动；解析失败（格式意外）也不动，绝不因
+  /// 迁移逻辑把用户的窗口记忆弄丢。
+  private static func migrateLegacyFrame(_ frame: String, forKey key: String) {
+    let parts = frame.split(separator: " ")
+    guard parts.count == 4,
+      let width = Double(parts[2]),
+      let height = Double(parts[3])
+    else {
+      return
+    }
+    let matchesLegacy =
+      abs(width - legacyDefaultContentSize.width) <= legacyFrameTolerance
+      && abs(height - legacyDefaultContentSize.height) <= legacyFrameTolerance
+    guard matchesLegacy else {
+      return
+    }
+    let migrated = "\(parts[0]) \(parts[1]) \(Int(defaultContentSize.width)) \(Int(defaultContentSize.height))"
+    UserDefaults.standard.set(migrated, forKey: key)
   }
 }

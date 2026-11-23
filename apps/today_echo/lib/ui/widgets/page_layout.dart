@@ -13,9 +13,10 @@ const maxContentWidth = 1120.0;
 /// 常规页面的统一水平留白。
 const pageGutter = 24.0;
 
-/// 桌面窗口的默认内容尺寸（macOS 首次启动）。
-const desktopWindowContentWidth = 1024.0;
-const desktopWindowContentHeight = 700.0;
+/// 桌面窗口的默认内容尺寸（macOS 首次启动；与 MainFlutterWindow.swift 的
+/// defaultContentSize 保持一致，旧 1024×700 记忆由原生侧一次性迁移）。
+const desktopWindowContentWidth = 1536.0;
+const desktopWindowContentHeight = 1050.0;
 
 /// 当前是否用宽屏版式（≥ 840 侧边栏 + 多栏内容）。
 bool isWideContent(BuildContext context) =>

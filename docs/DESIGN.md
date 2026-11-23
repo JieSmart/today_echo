@@ -146,7 +146,7 @@
 | `wideContentBreakpoint` / `wideLayoutBreakpoint` | **840** | 进入宽屏版式的最小宽度（侧栏 + 多栏内容），两处断点刻意保持一致 |
 | `maxContentWidth` | **1120** | 页面内容最大宽度；更宽的屏幕两侧留白，阅读行宽不膨胀（`PageFrame` 居中限宽） |
 | `pageGutter` | 24（宽屏）/ 16（窄屏） | `PagePadding` 统一水平留白 |
-| `desktopWindowContentWidth/Height` | 1024 × 700 | macOS 首次启动默认窗口内容尺寸 |
+| `desktopWindowContentWidth/Height` | 1536 × 1050 | macOS 首次启动默认窗口内容尺寸（旧默认 1024×700 的窗口记忆由原生侧一次性迁移） |
 
 ### 3.2 宽屏骨架（≥ 840）
 
