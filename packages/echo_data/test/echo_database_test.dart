@@ -331,4 +331,124 @@ CREATE TABLE app_config (
 
     expect(await DriftConfigStore(db).read(ConfigKeys.modelTier), 'high');
   });
+
+  /// 建 v4 旧库（v3 DDL + app_config，同 v3→v4 用例口径），并按需预置
+  /// secret.* 键与中转表残留（模拟「INSERT 后崩溃」的半迁移状态）。
+  Future<Directory> _createV4Db({
+    Map<String, String> secretKeys = const {},
+    bool presetMigratedSecrets = false,
+  }) async {
+    final dir = await Directory.systemTemp.createTemp('echo_migration_v5_test');
+    final file = File('${dir.path}/echo.sqlite');
+    final oldDb = sqlite3.open(file.path);
+    oldDb.execute('''
+CREATE TABLE recordings (
+  id TEXT NOT NULL PRIMARY KEY,
+  started_at_ms INTEGER NOT NULL,
+  duration_ms INTEGER NOT NULL,
+  raw_path TEXT NOT NULL,
+  denoised_path TEXT NULL,
+  status INTEGER NOT NULL,
+  error TEXT NULL,
+  triage INTEGER NOT NULL DEFAULT 0,
+  triage_note TEXT NULL,
+  trashed_at_ms INTEGER NULL,
+  trash_retention_days INTEGER NULL,
+  title TEXT NULL
+);
+CREATE TABLE utterances (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  recording_id TEXT NOT NULL REFERENCES recordings(id) ON DELETE CASCADE,
+  idx INTEGER NOT NULL,
+  start_ms INTEGER NOT NULL,
+  end_ms INTEGER NOT NULL,
+  body TEXT NOT NULL,
+  speaker INTEGER NULL,
+  UNIQUE(recording_id, idx)
+);
+CREATE TABLE summaries (
+  day TEXT NOT NULL PRIMARY KEY,
+  markdown TEXT NOT NULL,
+  generated_at_ms INTEGER NOT NULL,
+  model TEXT NOT NULL,
+  local_path TEXT NULL,
+  feishu_doc_url TEXT NULL
+);
+CREATE TABLE settings (
+  id INTEGER NOT NULL PRIMARY KEY,
+  payload TEXT NOT NULL
+);
+CREATE TABLE app_config (
+  key TEXT NOT NULL PRIMARY KEY,
+  value TEXT NOT NULL
+);
+''');
+    for (final entry in secretKeys.entries) {
+      oldDb.execute(
+        "INSERT INTO app_config (key, value) VALUES ('${entry.key}', '${entry.value}')",
+      );
+    }
+    if (presetMigratedSecrets) {
+      // 模拟旧版非原子迁移的崩溃产物：INSERT 已跑、DELETE 未跑（或重跑）。
+      oldDb.execute(
+        "CREATE TABLE migrated_secrets (id TEXT NOT NULL PRIMARY KEY, value TEXT NOT NULL)",
+      );
+      for (final entry in secretKeys.entries) {
+        oldDb.execute(
+          "INSERT INTO migrated_secrets (id, value) VALUES ('${entry.key}', '${entry.value}')",
+        );
+      }
+    }
+    oldDb.execute('PRAGMA user_version = 4');
+    oldDb.close();
+    return dir;
+  }
+
+  test('schema v4 → v5 迁移：secret.* 三键搬进 migrated_secrets 并从 app_config 删除', () async {
+    final dir = await _createV4Db(secretKeys: const {
+      'secret.llm.api_key': 'sk-old',
+      'secret.asr.api_key': 'asr-old',
+      'secret.feishu.app_secret': 'fs-old',
+      'model.tier': 'high', // 非 secret 键不搬。
+    });
+    addTearDown(() => dir.delete(recursive: true));
+
+    final db = EchoDatabase(NativeDatabase(File('${dir.path}/echo.sqlite')));
+    addTearDown(db.close);
+
+    final carried = await SecretCarryover(db).readCarriedSecrets();
+    expect(carried.llmApiKey, 'sk-old');
+    expect(carried.asrApiKey, 'asr-old');
+    expect(carried.feishuAppSecret, 'fs-old');
+
+    // 原键已删，非 secret 键保留。
+    expect(await DriftConfigStore(db).read(ConfigKeys.modelTier), 'high');
+    final leftover = await db
+        .customSelect("SELECT COUNT(*) AS n FROM app_config WHERE key LIKE 'secret.%'")
+        .getSingle();
+    expect(leftover.read<int>('n'), 0);
+  });
+
+  test('schema v4 → v5 迁移幂等：中转表已有残留（崩溃产物）时重跑不炸且数据不丢', () async {
+    // 模拟非原子迁移在 INSERT 后 DELETE 前崩溃：中转表已有同键数据、
+    // app_config 原键还在。重跑迁移必须完成搬运（OR IGNORE 跳过重复），
+    // 而不是撞主键 UNIQUE 异常导致库打不开。
+    final dir = await _createV4Db(
+      secretKeys: const {'secret.llm.api_key': 'sk-old', 'secret.feishu.app_secret': 'fs-old'},
+      presetMigratedSecrets: true,
+    );
+    addTearDown(() => dir.delete(recursive: true));
+
+    final db = EchoDatabase(NativeDatabase(File('${dir.path}/echo.sqlite')));
+    addTearDown(db.close);
+
+    final carried = await SecretCarryover(db).readCarriedSecrets();
+    expect(carried.llmApiKey, 'sk-old');
+    expect(carried.feishuAppSecret, 'fs-old');
+
+    final leftover = await db
+        .customSelect("SELECT COUNT(*) AS n FROM app_config WHERE key LIKE 'secret.%'")
+        .getSingle();
+    expect(leftover.read<int>('n'), 0);
+  });
 }

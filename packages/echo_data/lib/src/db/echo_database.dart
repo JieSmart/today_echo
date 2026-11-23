@@ -99,12 +99,20 @@ class EchoDatabase extends _$EchoDatabase {
         // migrated_secrets 中转表，再从 app_config 删除原键——写 JSON 文件
         // 不在迁移里做（文件 IO 依赖 EchoPaths，测试性与失败语义都不适合
         // 放在表迁移里），第二段由 app 装配层经 SecretCarryover 落盘后清空。
+        //
+        // 原子性与幂等：三条语句包进显式事务（drift 的 onUpgrade 回调本身
+        // 不在事务里，进程在 INSERT 后 DELETE 前崩溃会让中转表留下部分数据、
+        // 重启重跑迁移时 INSERT 撞主键 UNIQUE 异常导致库打不开）；
+        // INSERT OR IGNORE 保证即使中转表已有同键残留（旧崩溃产物），重跑
+        // 也只是跳过已搬运行，数据不丢、迁移可完成。
         await m.createTable(migratedSecrets);
-        await customStatement(
-          'INSERT INTO migrated_secrets (id, value) '
-          "SELECT key, value FROM app_config WHERE key LIKE 'secret.%'",
-        );
-        await customStatement("DELETE FROM app_config WHERE key LIKE 'secret.%'");
+        await transaction(() async {
+          await customStatement(
+            'INSERT OR IGNORE INTO migrated_secrets (id, value) '
+            "SELECT key, value FROM app_config WHERE key LIKE 'secret.%'",
+          );
+          await customStatement("DELETE FROM app_config WHERE key LIKE 'secret.%'");
+        });
       }
       assert(to == 5, '未知的目标 schema 版本 $to，请补充迁移逻辑');
     },
