@@ -210,7 +210,7 @@ void main() {
     expect(find.text('周会讨论'), findsOneWidget);
     expect(find.text('闲聊片段'), findsNothing);
     expect(find.text('环境噪声'), findsNothing);
-    // 琥珀生成按钮 + 术语表小字。
+    // 蓝生成按钮 + 术语表小字。
     expect(find.byKey(const Key('generate-now')), findsOneWidget);
     expect(find.textContaining('术语表会随文字稿一起发送'), findsOneWidget);
     // 隐私面板四项。
@@ -436,7 +436,13 @@ void main() {
       expect(themeData.h5!.color, scheme.onSurface);
       expect(themeData.h6!.color, scheme.onSurface);
       expect(themeData.hrLineColor, scheme.outline);
-      expect(themeData.linkColor, scheme.primary);
+      // 链接 = 蓝文本：亮色走 recordingInk 档保正文 AA（§2.4#6，scheme.primary
+      // 即种子本色 3.18:1），暗色用 recording 本色。
+      expect(
+        themeData.linkColor,
+        dark ? EchoColors.recording : EchoColors.recordingInk,
+        reason: '亮色链接须走 Ink 档（P2a）',
+      );
       expect(themeData.inlineCode.color, scheme.onSurface);
       expect(themeData.inlineCode.backgroundColor, scheme.surfaceContainerHigh);
       expect(themeData.inlineCode.borderColor, scheme.outlineVariant);
@@ -464,14 +470,18 @@ void main() {
       expect(themeData.styleSheet.table!.borderWidth, 1);
       expect(themeData.styleSheet.table!.headerBackground, scheme.surfaceContainerHigh);
       expect(themeData.styleSheet.table!.headerTextStyle!.fontWeight, FontWeight.w600);
-      // alert 逐型映射语义色通道：note=青灰、tip=青瓷、important=primary、
-      // warning/caution=dangerInk（§2.2a 明暗配对）。
+      // alert 逐型映射语义色通道：note=青灰、tip=青瓷、important=蓝（亮色
+      // Ink 档）、warning/caution=dangerInk（§2.2a 明暗配对）。
       expect(
         themeData.styleSheet.alert!.note!.color,
         dark ? EchoColors.slate : EchoColors.slateInk,
       );
       expect(themeData.styleSheet.alert!.tip!.color, dark ? EchoColors.jade : EchoColors.jadeDeep);
-      expect(themeData.styleSheet.alert!.important!.color, scheme.primary);
+      expect(
+        themeData.styleSheet.alert!.important!.color,
+        dark ? EchoColors.recording : EchoColors.recordingInk,
+        reason: '亮色 important 提醒标题须走 Ink 档（P2a）',
+      );
       expect(
         themeData.styleSheet.alert!.warning!.color,
         dark ? EchoColors.danger : EchoColors.dangerInk,
@@ -484,7 +494,7 @@ void main() {
       final markdown = tester.widget<GptMarkdown>(mdFinder);
       expect(markdown.style!.color, scheme.onSurface);
       expect(markdown.style!.fontFamily, EchoFonts.serif);
-      // 无 M3 紫色回落：scheme 由琥珀种子生成，primary 不可能是 M3 基线紫。
+      // 无 M3 紫色回落：scheme 由蓝种子生成，primary 不可能是 M3 基线紫。
       expect(scheme.primary, isNot(const Color(0xFF6750A4)));
     }
   });

@@ -126,7 +126,7 @@ void main() {
       expect(
         expected,
         isNot(equals(const Color(0xFF6750A4))),
-        reason: 'Prism 主题 primary 应为琥珀档而非 M3 fallback 紫',
+        reason: 'Prism 主题 primary 应为蓝档而非 M3 fallback 紫',
       );
 
       // 推入的子页：时间轴片段卡 → SegmentDetailPage（CardPageRoute）。

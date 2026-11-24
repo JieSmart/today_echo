@@ -300,6 +300,53 @@ void main() {
     expect(label.top < plus.bottom && plus.top < label.bottom, isTrue);
   });
 
+  testWidgets('实时字幕引擎行分段控件宽度有界，标题与说明正常横排（ListRow trailing 回归）', (tester) async {
+    final backend = await onboardedBackend();
+    setWindowSize(tester, const Size(600, 6000));
+    await pumpPage(tester, const SettingsPage(), backend.overrides);
+
+    // SegmentedControl 的 intrinsic 宽是极小值（内部 Stack + Row(全
+    // Expanded)，tight flex 子在 intrinsic 测量里贡献近 0），ListRow 的
+    // trailing 槽据此误判为「小控件」并按宽松约束布局 → 撑满整行、标题拿
+    // 0 宽（用户报障：说明文字竖排成一列）。修复 = SizedBox 给确定宽 220，
+    // 回归断言：控件宽不超过设定值、标题段落有正宽。
+    final control = find.descendant(
+      of: find.byKey(const Key('live-asr-source')),
+      matching: find.byType(prism.SegmentedControl<String>),
+    );
+    expect(control, findsOneWidget);
+    expect(tester.getSize(control).width, lessThanOrEqualTo(220));
+
+    final title = tester.renderObject<RenderParagraph>(find.text('实时字幕引擎'));
+    expect(title.size.width, greaterThan(0));
+    // 说明在标题列内按宽换行（不是被压成 0 宽的竖排）。
+    final desc = tester.renderObject<RenderParagraph>(find.textContaining('录制中字幕的识别来源'));
+    expect(desc.size.width, greaterThan(200));
+  });
+
+  testWidgets('实时字幕引擎行窄宽度 + textScaler 1.6：分段控件收缩省略、不溢出', (tester) async {
+    final backend = await onboardedBackend();
+    setWindowSize(tester, const Size(360, 6000));
+    // 系统 2.0 → PrismApp 钳到 1.6（与 text_scale 验收同口径）。
+    tester.platformDispatcher.textScaleFactorTestValue = 2.0;
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    await pumpPage(tester, const SettingsPage(), backend.overrides);
+    await tester.pumpAndSettle();
+
+    // 窄屏下行宽不够 220：控件按 ListRow 的半行规则收缩（标签省略），
+    // 标题仍拿得到正宽，整行不溢出。
+    expect(tester.takeException(), isNull);
+    final control = find.descendant(
+      of: find.byKey(const Key('live-asr-source')),
+      matching: find.byType(prism.SegmentedControl<String>),
+    );
+    final controlSize = tester.getSize(control);
+    expect(controlSize.width, greaterThan(0));
+    expect(controlSize.width, lessThanOrEqualTo(220));
+    final title = tester.renderObject<RenderParagraph>(find.text('实时字幕引擎'));
+    expect(title.size.width, greaterThan(0));
+  });
+
   group('总结只在点击时发生', () {
     testWidgets('总结分组不再提供「总结时间」定时入口', (tester) async {
       final backend = DemoBackend(settingsRepository: _CaptureRepo(saved));
@@ -530,6 +577,23 @@ void main() {
       await tester.pumpAndSettle();
       file = await backend.llmConfig.load();
       expect(file.providers.last.protocol, LlmProtocol.anthropic);
+    });
+
+    testWidgets('供应商详情协议行分段控件宽度有界，标题不被压塌（ListRow trailing 回归）', (tester) async {
+      final backend = await onboardedBackend();
+      await pumpHarness(tester, backend);
+
+      await tester.tap(find.byKey(const Key('llm-add-provider')));
+      await tester.pumpAndSettle();
+
+      // 同「实时字幕引擎」行：SegmentedControl intrinsic 极小，裸放 trailing
+      // 槽会撑满整行把标题压到 0 宽；修复 = SizedBox 给确定宽 300（两段标签
+      // 「Anthropic」「OpenAI 兼容」在 1× 字号下不省略）。
+      final control = find.byType(prism.SegmentedControl<LlmProtocol>);
+      expect(control, findsOneWidget);
+      expect(tester.getSize(control).width, lessThanOrEqualTo(300));
+      final title = tester.renderObject<RenderParagraph>(find.text('协议'));
+      expect(title.size.width, greaterThan(0));
     });
 
     testWidgets('手动添加模型与删除模型写入配置', (tester) async {

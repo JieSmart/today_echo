@@ -73,7 +73,7 @@ void main() {
     expect(find.text('${nextMonth.year}年${nextMonth.month}月'), findsOneWidget);
   });
 
-  testWidgets('有数据的日期打琥珀点；选中日不显示点（选中样式已表达）', (tester) async {
+  testWidgets('有数据的日期打蓝点；选中日不显示点（选中样式已表达）', (tester) async {
     _tallWindow(tester);
     final backend = DemoBackend();
     final now = DateTime.now();

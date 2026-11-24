@@ -1,4 +1,4 @@
-/// LiveHud 组件测试：状态行（青瓷监听点 / 琥珀录制点 + 等宽计时递增）、
+/// LiveHud 组件测试：状态行（青瓷监听点 / 蓝录制点 + 等宽计时递增）、
 /// 波形、最近两行转写（LiveUtterance 契约）渲染与空态占位、点击恢复主
 /// 窗口回调、暂停原因、「结束本段」按钮（仅录制中）、HUD 不提供「停止
 /// 监听」（防误触回归）、整窗拖动手势（pan 起手触发 onStartDrag，tap
@@ -61,6 +61,10 @@ Future<void> _pump(
           AppUiLocalizations.delegate,
           GlobalWidgetsLocalizations.delegate,
         ],
+        // 与生产 hud_sub_app.dart 同构：覆盖 WidgetsApp 诊断 fallback
+        // （红字黄双下划线），裸手写样式文本（计时等）走暗色主题 body。
+        builder: (context, child) =>
+            DefaultTextStyle(style: prism.AppTextStyle.body.of(context), child: child!),
         home: LiveHud(onRestoreMain: onRestoreMain ?? () {}, onStartDrag: onStartDrag),
       ),
     ),
@@ -106,7 +110,7 @@ void main() {
     expect(find.text('检测到人声会自动开始录音，实时字幕随录音显示'), findsNothing);
   });
 
-  testWidgets('录制态：琥珀点 + 等宽计时随秒递增', (tester) async {
+  testWidgets('录制态：蓝点 + 等宽计时随秒递增', (tester) async {
     final backend = DemoBackend();
     await _pump(tester, backend);
 

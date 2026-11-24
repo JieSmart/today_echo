@@ -49,11 +49,20 @@ Future<void> pumpApp(
   await tester.pumpAndSettle();
 }
 
-/// PrismApp 的 builder（与 app.dart 一致，环 13 起无 Material 桥）：只注入
-/// 840 断点（ViewScope）——树内组件全部走 prism.ColorScheme.of / AppTextStyle，
-/// 无 Material ThemeData 依赖。
-Widget _viewScopeBuilder(BuildContext context, Widget? child) =>
-    LayoutBuilder(builder: (context, constraints) => AppViewScope(child: child!));
+/// PrismApp 的 builder（与 app.dart 一致，环 13 起无 Material 桥）：注入
+/// 840 断点（ViewScope）与按钮主题档（P2b + 换蓝复检 P2a：ButtonTheme
+/// filled = recordingDeep 实心底、text = 亮色 recordingInk / 暗色
+/// recording，亮度按当前 Theme 取）——树内组件全部走 prism.ColorScheme.of /
+/// AppTextStyle，无 Material ThemeData 依赖。
+Widget _viewScopeBuilder(BuildContext context, Widget? child) => prism.ButtonTheme.merge(
+  data: EchoPrismTheme.buttonTheme(prism.Theme.brightnessOf(context)),
+  // 与 app.dart 同构：覆盖 PrismApp 的 WidgetsApp 诊断 fallback 样式
+  // （红字黄双下划线——裸手写样式文本会继承），裸文本走主题 body 默认。
+  child: DefaultTextStyle(
+    style: prism.AppTextStyle.body.of(context),
+    child: LayoutBuilder(builder: (context, constraints) => AppViewScope(child: child!)),
+  ),
+);
 
 /// pump 单个页面（带 l10n），默认中文。PrismApp 包装（TECH §6.1）：
 /// theme=EchoPrismTheme.light、darkTheme=dark、delegates 全套含

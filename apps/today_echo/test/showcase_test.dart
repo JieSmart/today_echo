@@ -106,10 +106,10 @@ const _sectionTitles = [
 ];
 
 /// P1 修复断言：日历三态真实渲染——
-/// 今日环 = 日历内唯一带描边的格子；选中实心 = 唯一填充 primary 的格子；
-/// 青瓷点 = 三个样本录音日各一个（明暗两套颜色不同，jadeDotColor 传入）。
+/// 今日环 = 日历内唯一带描边的格子；选中实心 = 唯一填充 recordingDeep 的
+/// 格子（P2b：白字 5.0:1）；青瓷点 = 三个样本录音日各一个（明暗两套颜色
+/// 不同，jadeDotColor 传入）。
 void expectCalendarThreeStates(WidgetTester tester, {required Color jadeDotColor}) {
-  final scheme = prism.ColorScheme.of(tester.element(find.byType(ShowcasePage)));
   final calendar = find.byKey(const Key('showcase-calendar'));
 
   expect(
@@ -123,7 +123,7 @@ void expectCalendarThreeStates(WidgetTester tester, {required Color jadeDotColor
       ),
     ),
     findsOneWidget,
-    reason: '今日 primary 描边环未渲染（P1：零点日期比较修复）',
+    reason: '今日蓝描边环未渲染（P1：零点日期比较修复）',
   );
   expect(
     find.descendant(
@@ -132,11 +132,11 @@ void expectCalendarThreeStates(WidgetTester tester, {required Color jadeDotColor
         (w) =>
             w is Container &&
             w.decoration is BoxDecoration &&
-            (w.decoration as BoxDecoration).color == scheme.primary,
+            (w.decoration as BoxDecoration).color == EchoColors.recordingDeep,
       ),
     ),
     findsOneWidget,
-    reason: '选中 primary 实心未渲染（P1）',
+    reason: '选中 recordingDeep 实心未渲染（P1 / P2b）',
   );
   expect(
     find.descendant(

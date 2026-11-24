@@ -61,14 +61,14 @@ void main() {
     final backend = await onboardedBackend();
     await pumpApp(tester, backend);
 
-    // 默认亮色：Prism 主题（环 13 起无 Material 桥），主色是琥珀 seed 族。
+    // 默认亮色：Prism 主题（环 13 起无 Material 桥），主色是蓝 seed 族。
     final lampContext = tester.element(find.byType(TodayPage));
     var scheme = prism.ColorScheme.of(lampContext);
     expect(scheme.brightness, Brightness.light);
     expect(
       scheme.primary,
       EchoPrismTheme.light().colorScheme.primary,
-      reason: '页面取色应解析到 Prism 主题（tinted 琥珀）',
+      reason: '页面取色应解析到 Prism 主题（tinted 蓝）',
     );
 
     // 即便设置里仍存有旧变体值（moon），主题也不变——月浸靛青已随

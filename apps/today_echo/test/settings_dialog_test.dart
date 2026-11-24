@@ -2,8 +2,10 @@
 /// 「本机语音模型」入口先关弹窗再 push /models。
 library;
 
+import 'package:flutter/rendering.dart' show RenderParagraph;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:prism_ui/prism_ui.dart' as prism;
 import 'package:today_echo/ui/models/models_page.dart';
 import 'package:today_echo/ui/pages/settings/settings_dialog.dart';
 import 'package:today_echo/ui/pages/settings/settings_sections.dart';
@@ -46,6 +48,29 @@ void main() {
     expect(find.byKey(const Key('llm-provider-demo')), findsOneWidget);
     // 不是默认组的内容。
     expect(find.text('静音停止时长'), findsNothing);
+  });
+
+  testWidgets('远程转写分组：实时字幕引擎行标题横排，分段控件不撑满行宽（用户报障回归）', (tester) async {
+    // 用户截图报障点：弹窗「远程转写」分组说明文字被压成竖排一列。根因是
+    // SegmentedControl intrinsic 极小、裸放 ListRow trailing 槽会撑满整行。
+    await pumpPanel(
+      tester,
+      size: const Size(1536, 1050),
+      initialSection: SettingsGroupId.asrRemote,
+    );
+
+    final control = find.descendant(
+      of: find.byKey(const Key('live-asr-source')),
+      matching: find.byType(prism.SegmentedControl<String>),
+    );
+    expect(control, findsOneWidget);
+    expect(tester.getSize(control).width, lessThanOrEqualTo(220));
+    // 标题（「实时字幕引擎」）与说明都拿得到正宽，正常横向换行。
+    final title = tester.renderObject<RenderParagraph>(find.text('实时字幕引擎'));
+    expect(title.size.width, greaterThan(0));
+    final desc = tester.renderObject<RenderParagraph>(find.textContaining('录制中字幕的识别来源'));
+    expect(desc.size.width, greaterThan(200));
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('切换分组：点左列「存储」右栏换内容', (tester) async {

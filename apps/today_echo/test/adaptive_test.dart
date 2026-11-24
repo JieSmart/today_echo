@@ -4,8 +4,10 @@
 /// textScaler 2.0（钳制上限 1.6）下壳层不溢出。
 library;
 
+import 'package:flutter/rendering.dart' show RenderParagraph;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:prism_ui/icons/icons.dart' show GlyphIcon;
 import 'package:prism_ui/prism_ui.dart' as prism;
 
@@ -33,6 +35,14 @@ void main() {
     // 品牌区与底部常驻隐私注记保留。
     expect(find.text('今日回响'), findsOneWidget);
     expect(find.text('降噪与说话人分离在本机完成；正式转写默认本机，可选发你自部署的服务，不出第三方。'), findsOneWidget);
+    // 用户报障回归（品牌名黄色双下划线）：品牌名是裸手写 TextStyle，
+    // 原先继承 PrismApp 的 WidgetsApp 诊断 fallback（红字 + 黄双下划线）。
+    // app.dart builder 现以主题 body 样式覆盖默认文本样式，渲染出的
+    // 样式须无下划线、非警示色。
+    final brandStyle = tester.renderObject<RenderParagraph>(find.text('今日回响')).text.style;
+    expect(brandStyle?.decoration, TextDecoration.none, reason: '品牌名不得继承诊断 fallback 的黄双下划线');
+    expect(brandStyle?.decorationStyle, isNull);
+    expect(brandStyle?.decorationColor, isNot(const Color(0xFFFFFF00)));
   });
 
   testWidgets('840 临界宽度：839 走 dock、840 走侧栏', (tester) async {
@@ -65,6 +75,87 @@ void main() {
     expect(find.text('今日回响'), findsNothing, reason: '收缩态品牌文字隐藏');
     expect(find.byType(prism.NavigationSidebar), findsOneWidget);
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('收缩态侧栏宽度与库同口径 max(48, windowControls.width)，品牌图标完整可见（用户报障回归）', (tester) async {
+    // 用户真机报障：外层宽度动画收缩端仍按 48，而库内收缩宽是
+    // max(48, windowControls.width)=70（macOS 红绿灯占位 70 宽，
+    // sidebar.dart:280）→ 库内容被外层裁掉右侧 22px，图标只剩左半。
+    final backend = await onboardedBackend();
+    setWindowSize(tester, const Size(1200, 800));
+    await pumpApp(tester, backend);
+
+    await tester.tap(find.byTooltip('收起'));
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+
+    // 测试跑在 macOS host（本项目 flutter test 只在 macOS 跑）：
+    // AppViewScope 喂 windowControls=Size(70,28) → 收缩宽 = max(48, 70) = 70。
+    final sidebarRect = tester.getRect(find.byType(prism.NavigationSidebar));
+    expect(sidebarRect.width, 70, reason: '收缩态外层宽应等于 max(48, windowControls.width)=70');
+
+    // 库内容按收缩宽 70 布局：导航图标（切换钮 + 目的地行）中心应与侧栏
+    // 中心重合。旧实现外层只给 48，库内 Padding/ClipRect 仍按 70 算
+    // （左 inset 12 → 图标 23..47，可见区只到 36），图标中心右偏约 11px、
+    // 右半被裁——用户报障「所有图标只剩左半」。
+    final navIconCenter = tester.getCenter(find.byType(GlyphIcon).first).dx;
+    expect(
+      navIconCenter,
+      closeTo(sidebarRect.center.dx, 2),
+      reason: '收缩态导航图标应居中于侧栏（旧实现被外层窄宽裁右半、中心偏右）',
+    );
+
+    // 品牌图标（自绘、按实际宽居中）同样完整可见。
+    final brandIcon = find.byIcon(LucideIcons.audioWaveform);
+    expect(brandIcon, findsOneWidget);
+    final brandRect = tester.getRect(brandIcon);
+    expect(brandRect.left, greaterThanOrEqualTo(sidebarRect.left), reason: '品牌图标左缘不得越出侧栏');
+    expect(brandRect.right, lessThanOrEqualTo(sidebarRect.right), reason: '品牌图标右缘不得越出侧栏');
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('展开动画任意中间帧不溢出：首帧（收缩宽）品牌区只留图标', (tester) async {
+    // 真机启动日志回归：动画首帧侧栏宽仍是收缩宽 max(48,
+    // windowControls.width)（macOS 70，padding 14×2 后内容宽 42；无窗口
+    // 控件 48 / 20），而 expanded 标志已翻转——旧实现按布尔渲染 30px 的
+    // 图标+间距在 48 档即右溢出 10px。修复后按 LayoutBuilder 实际宽度决定：
+    // 内容宽 <90 只渲染居中图标（无文字），任意中间宽度都不溢出。
+    final backend = await onboardedBackend();
+    setWindowSize(tester, const Size(1200, 800));
+    await pumpApp(tester, backend);
+
+    // 收缩再展开，让侧栏从收缩宽 max(48, windowControls.width)（macOS 70）
+    // 动画到 220（启动即展开的首帧直接是 220，只有收缩→展开路径会经过
+    // 收缩宽起点帧）。
+    await tester.tap(find.byTooltip('收起'));
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+
+    await tester.tap(find.byTooltip('展开'));
+    // 首帧：动画起点，侧栏宽仍 ≈70（macOS，max(48, windowControls.width)）
+    // ——旧实现在 48 档此帧即溢出。
+    await tester.pump(Duration.zero);
+    expect(tester.takeException(), isNull, reason: '展开动画首帧（收缩宽）不得 RenderFlex overflow');
+    expect(find.text('今日回响'), findsNothing, reason: '首帧宽度不足，品牌文字应隐藏');
+    expect(
+      find.text('降噪与说话人分离在本机完成；正式转写默认本机，可选发你自部署的服务，不出第三方。'),
+      findsNothing,
+      reason: '首帧宽度不足，隐私注记文字应隐藏（避免「每行一个字」）',
+    );
+
+    // 逐帧推进动画（250ms / standard），任一时间点都不得溢出。
+    for (var i = 0; i < 8; i++) {
+      await tester.pump(const Duration(milliseconds: 32));
+      expect(tester.takeException(), isNull, reason: '展开动画第 ${i + 1} 帧不得溢出');
+    }
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    expect(find.text('今日回响'), findsOneWidget, reason: '展开完成后品牌文字恢复');
+    expect(
+      find.text('降噪与说话人分离在本机完成；正式转写默认本机，可选发你自部署的服务，不出第三方。'),
+      findsOneWidget,
+      reason: '展开完成后隐私注记文字恢复',
+    );
   });
 
   testWidgets('宽屏点侧栏「设置」弹设置弹窗；可反复打开（桌面分流保留）', (tester) async {
