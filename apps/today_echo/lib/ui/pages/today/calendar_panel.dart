@@ -6,8 +6,7 @@
 /// 实心 + 白字、今天 = 蓝细环 + 淡底（亮色走 recordingInk 档，§2.4#6）、
 /// 有录音的日子在数字下方打 3px 点、未来日期置灰禁用；星期缩写与月年
 /// 标题走 intl DateFormat（`initializeDateFormatting` 显式加载，中英各验，
-/// M11 提前闭环——口径与样张 self_drawn_section 7.1 一致）。数字统一
-/// tabular figures。
+/// M11 提前闭环）。数字统一 tabular figures。
 library;
 
 import 'package:flutter/widgets.dart';
@@ -58,7 +57,7 @@ final class _EchoCalendarPanelState extends ConsumerState<EchoCalendarPanel> {
     final locale = Localizations.localeOf(context).toString();
     if (!_ready.contains(locale) && _initializing.add(locale)) {
       // intl 的 date_symbol_data_local.dart 内置全 locale 数据，加载是
-      // 同步的，Future 只跨一个微任务；完成后重建网格（样张同口径）。
+      // 同步的，Future 只跨一个微任务；完成后重建网格。
       initializeDateFormatting(locale).then((_) {
         _ready.add(locale);
         if (mounted) {
@@ -99,7 +98,7 @@ final class _EchoCalendarPanelState extends ConsumerState<EchoCalendarPanel> {
     final scheme = prism.ColorScheme.of(context);
     final locale = Localizations.localeOf(context);
     if (!_ready.contains(locale.toString())) {
-      // intl 符号数据就绪前的首帧占位（不产生可见闪烁，样张同口径）。
+      // intl 符号数据就绪前的首帧占位（不产生可见闪烁）。
       return const SizedBox.shrink();
     }
 
@@ -109,7 +108,7 @@ final class _EchoCalendarPanelState extends ConsumerState<EchoCalendarPanel> {
     final firstDay = DateTime(_month.year, _month.month, 1);
     final daysInMonth = DateTime(_month.year, _month.month + 1, 0).day;
     // 星期标题行：intl 'E'（zh=周一…周日 / en=Mon…），列序从周一开始
-    // （Dart weekday 1=周一，与样张 7.1 口径一致）；1 号前面补空格对齐。
+    // （Dart weekday 1=周一）；1 号前面补空格对齐。
     final weekdayLabels = <String>[];
     for (var day = 1; day <= 7; day++) {
       weekdayLabels.add(

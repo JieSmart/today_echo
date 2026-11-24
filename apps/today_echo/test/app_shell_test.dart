@@ -141,10 +141,10 @@ void main() {
         reason: '推入子页不得落 fallback 紫（暗=$dark）',
       );
 
-      // 弹窗：桌面侧栏「设置」→ 设置弹窗。
+      // 弹窗：桌面侧栏左下角「设置」→ 设置弹窗。
       Navigator.of(pageCtx).pop();
       await tester.pumpAndSettle();
-      await tester.tap(find.byKey(const ValueKey('设置')));
+      await tester.tap(find.byKey(const Key('sidebar-settings')));
       await tester.pumpAndSettle();
       final dialogCtx = tester.element(find.byKey(const Key('settings-dialog-content')));
       final dialogPrimary = prism.ColorScheme.of(dialogCtx).primary;

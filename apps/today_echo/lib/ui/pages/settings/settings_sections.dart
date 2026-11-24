@@ -253,7 +253,7 @@ Widget _feishuSection(
             ),
           ),
           // 接收目标类型：DropdownButtonFormField 退役 → PopupAnchor + PopupMenu
-          // 自组（UI.md §4.4；环 4 样张 §3.8 同款：行式锚点 + caretDown，4 选项）。
+          // 自组（UI.md §4.4：行式锚点 + caretDown，4 选项）。
           SettingsRow(
             title: l10n.feishuReceiveIdType,
             trailing: _ReceiveTargetDropdown(

@@ -268,7 +268,7 @@ final class _TodayHead extends StatelessWidget {
                     message: l10n.pickDate,
                     child: prism.PressSurface(
                       // 字面透明（本文件不 import material，Colors 不在
-                      // widgets 导出；样张页同口径）。
+                      // widgets 导出）。
                       fill: const Color(0x00000000),
                       shape: prism.AppShape.all(prism.AppCorner.sm),
                       look: prism.PressLook.tint,
