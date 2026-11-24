@@ -22,9 +22,11 @@
 `<dataRoot>/state.json`、`.first_launch_done` 与系统钥匙串条目由 app 层的
 `LegacyConfigImporter` 在启动装配时一次性迁移并清理（迁移完成后写
 `flags.configMigrated=true`，不再触碰旧载体）。新增配置一律用 `ConfigKeys` 常量，
-不再引入新的小文件或系统安全存储依赖（唯一例外是数据根指针 `data-root.json`——
+不再引入新的小文件或系统安全存储依赖（两个例外：数据根指针 `data-root.json`——
 它是装配期引导信息而非应用配置，必须放在数据根之外才能在被换掉后仍可读，
-见下方「数据存储位置备注」）。设置表单（`AppSettings`）含远程转写字段：
+见下方「数据存储位置备注」；以及 UI 外观偏好 `config/ui_prefs.json`——玻璃档位
+与文字大小由 UI 层 `UiPrefsService` 读写，原子写、缺失/损坏回落默认，语义与
+`ConfigStore` 无重叠，见 DESIGN.md §4.10）。设置表单（`AppSettings`）含远程转写字段：
 `asrRemoteEnabled`（默认关）、`asrBaseUrl`（默认空，由用户自行填入）与
 `liveAsrSource`（录制中实时字幕的识别来源 `local` / `remote`，默认 `local`，
 未知值按 `local` 口径处理）；设置表单另有
@@ -113,12 +115,20 @@ API Key、远程 ASR key、飞书 App Secret 三类密钥连同供应商域配�
 - 每个 Dart 文件顶部用 `///` + `library;` 写明本文件职责。
 - 优先使用成熟开源库，不重复造轮子。
 - 每个公开类都要有测试；音频相关逻辑用 WAV 文件或合成采样做确定性测试。
-- 根目录执行：`flutter pub get`、`dart analyze`（零告警）、`dart format .`、各包跑测试。**测试运行器按包分（2026-11 复核）**：纯 Dart 包 `dart test`——只有 **echo_core 与 echo_summary** 两个（pubspec 无 flutter 依赖、测试只 import `package:test`）；其余包一律 `flutter test`——echo_data / echo_audio / echo_speech / echo_platform / echo_acceptance / apps/today_echo（这些包的测试 import `package:flutter_test`，`dart test` 编译失败：`dart:ui` 不可用）。
+- 根目录执行：`flutter pub get`、`dart analyze`（零告警）、`dart format .`、各包跑测试。**测试运行器按包分（2026-11 复核）**：纯 Dart 包 `dart test`——只有 **echo_core 与 echo_summary** 两个（pubspec 无 flutter 依赖、测试只 import `package:test`）；其余包一律 `flutter test`——echo_data / echo_audio / echo_speech / echo_platform / echo_acceptance / apps/today_echo（这些包的测试 import `package:flutter_test`，`dart test` 编译失败：`dart:ui` 不可用）。**运行目录也固定（2026-11-24，Prism 迁移轮实测）**：flutter 系包测试必须在**包目录内**运行——workspace 根跑 `flutter test` 会构建空资产束，prism_ui 的 shader 资产（`ink_sparkle.frag`）缺失会让按钮按压系用例误红（today_page_test 从根跑红、从 `apps/today_echo` 跑全绿）；纯 Dart 包 `dart test` 不受影响。
 - **新功能开发与问题修复一律在 git worktree 里进行**（详见根目录 `AGENTS.md` 的标准流程）：`git worktree add ../today_echo_wt_<主题> -b feat|fix|restyle/<主题>`；主仓 main 只做验收合并与 WIP 清理。子 agent 完成后在 worktree 分支 commit，不自行合并回 main，由主 agent 统一验收（merge → 全量验证）；合并后删除 worktree 与已合并分支。只改自己负责的目录；需要改 `echo_core` 契约时在汇报里说明，由主分支统一合并。例外：纯文档改动、单行级 trivial 修正可直接在 main 上做。
 - 根 `pubspec.lock` 由主分支合并时重新生成，合并冲突时以 `flutter pub get` 结果为准。
-- 本机工具链（2026-11-09 复核）：stable `Flutter` 在 PATH（version-fox 管理）即可完成全部本地开发与 macOS 构建——仓库已不依赖 windowing 实验特性（见「多窗口备注」）；`Xcode.app` 与 CocoaPods 已安装。nativeapi 补丁已 vendor 进仓库 `third_party/nativeapi`（见「CI 与发版」），不再依赖 `~/development/patches/nativeapi` 本机目录。`pub get` / `analyze` / `test` / `build macos` 均可本机直接执行。
+- 本机工具链（2026-11-24 复核）：**Flutter 必须 ≥3.50.0**（Prism 迁移轮：prism_ui 锁 ref 6c47901 引用 `ScrollCacheExtent`，3.47.9 实测编不过——`flutter test` 全部用例在 loading 阶段编译失败；vfox 装有 `3.50.0-arm64`，切换后 483 用例全绿）。stable `Flutter` 在 PATH（version-fox 管理）即可完成全部本地开发与 macOS 构建——仓库已不依赖 windowing 实验特性（见「多窗口备注」）；`Xcode.app` 与 CocoaPods 已安装。nativeapi 补丁已 vendor 进仓库 `third_party/nativeapi`（见「CI 与发版」），不再依赖 `~/development/patches/nativeapi` 本机目录。`pub get` / `analyze` / `test` / `build macos` 均可本机直接执行。
 - 不提交模型文件、录音文件和生成目录。
 - 项目文档在 `docs/`：PRODUCT.md（产品事实）、DESIGN.md（视觉设计）、CONTRIBUTING.md（本文件，开发约定）；面向 AI agent 的流程铁律与陷阱清单在根目录 `AGENTS.md`，常用子 agent 定义在 `.zcode/agents/`。
+
+### UI 测试与视觉纪律（Prism 迁移后，2026-11-24）
+
+- **页面测试一律走 `test/helpers.dart` 的 `pumpPage` 壳**：包装 `prism.PrismApp`（theme=EchoPrismTheme.light、darkTheme=dark、delegates 全套含 `AppUiLocalizations`、builder 内 `AppViewScope` 840 断点、min/maxTextScale 0.85/1.6 与 app.dart 对齐）。**不要用裸 MaterialApp 包页面**——Prism 树下的组件（尤其按钮）在 Material 壳里断言/时序行为与生产不符；pumpPage 壳同时规避 prism 按钮 disabled 翻转的框架级断言脆弱点（BACKLOG 环 5 P3）。
+- **textScaler 测试口径**：PrismApp 的 `_TextScale` 在 textScale==null 时读 `platformDispatcher.textScaleFactor`（**不读继承的 MediaQuery**，且会重新注入 `TextScaler.linear` 覆盖外层）——外层包 MediaQuery textScaler 是假绿，用例必须设 `tester.platformDispatcher.textScaleFactorTestValue = 2.0`（addTearDown 复位）；系统 2.0 输入 → 实际渲染 1.6（钳制）。应用级「文字大小」档位 × 系统 2.0 的最坏组合单独覆盖。
+- **明暗各跑一遍**：gpt_markdown 显式配色（M5）、玻璃弹层等明暗相关用例用 `themeMode: prism.ThemeMode.dark` 各跑一次。
+- **语义色纪律**（DESIGN.md §2.3）：青瓷/青灰/dangerInk 一律页面显式传色（TonalChip 显式 color/foregroundColor、危险按钮 style 传 dangerInk）；Banner 成功/处理中只用 `BannerLevel.info`；**断言里不许出现库默认绿/橙**（`BannerLevel.success/warning`、`AlertDialog(destructive: true)` 禁用）；页面取色不出现裸 `Color(0x…)`（自绘件深/亮档、透明底、文件级命名常量例外）。
+- **finders**：Material 特有 finder（`find.byType(Switch)` 等）已随清零失效，改 `find.byType(prism.Switch)` 或 Key；「无 Material Dialog」回归断言 `find.byType(Dialog) findsNothing` 保留在弹窗测试里。
 
 ### 数据存储位置（macOS）备注 —— `feat/storage-path`
 
@@ -225,8 +235,8 @@ HUD 独立小窗使用 `desktop_multi_window`（MixinNetwork，hosted 0.3.1）�
   一次配齐 HUD 样式。
 - **HUD 窗口样式（原生回调，一次到位）**：`styleMask = .borderless`（去系统边框）、
   `isOpaque = false` + `backgroundColor = .clear`（窗口透明）、
-  **`controller.backgroundColor = .clear`（关键！）**、`hasShadow = false`（灯下誊写
-  无投影）、`level = .floating`（置顶）、`collectionBehavior = canJoinAllSpaces +
+  **`controller.backgroundColor = .clear`（关键！）**、`hasShadow = false`（HUD 不用玻璃、
+  自绘描边块无投影，DESIGN.md §4.10/§5.2）、`level = .floating`（置顶）、`collectionBehavior = canJoinAllSpaces +
   fullScreenAuxiliary`（全屏应用之上可见）、`setContentSize` 300×250、默认摆主屏
   右上角。**透明窗口的根因**：Flutter 3.7.0 起 `FlutterViewController.backgroundColor`
   默认黑色，只清窗口层压不住（scene 透明像素被烤成不透明黑）——
@@ -273,8 +283,10 @@ HUD 独立小窗使用 `desktop_multi_window`（MixinNetwork，hosted 0.3.1）�
   「打开主窗口」统一走 `showMainWindow()`（先恢复 Dock 再调窗），托盘与 HUD
   「恢复主窗」共用；app 直接依赖 vendored nativeapi（apps pubspec 有 path 声明）。
 - **入口分流**：`main.dart` 里 `WindowController.fromCurrentEngine()` 读窗口参数，
-  `hud:<主色调>` = HUD 子窗（`runHudSubApp`），空参数 = 主窗；Android 用
-  `Platform.isMacOS` 门控（desktop_multi_window 无 Android 实现）。
+  `hud:<变体名>` = HUD 子窗（`runHudSubApp`），空参数 = 主窗；Android 用
+  `Platform.isMacOS` 门控（desktop_multi_window 无 Android 实现）。注：主色调变体
+  已随 2026-11-23 拍板 3 退役，参数恒为 `hud:lamp`，HUD 端固定暗色 Prism、不再消费
+  变体流；通道与协议保留（不动窗口机制），去留评估见 BACKLOG（环 12 P3）。
 
 ### CI 与发版（Gitea Actions）
 
