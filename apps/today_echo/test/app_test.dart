@@ -2,10 +2,12 @@
 library;
 
 import 'package:echo_core/echo_core.dart';
-import 'package:flutter/material.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:prism_ui/prism_ui.dart' as prism;
 
 import 'package:today_echo/ui/demo/demo.dart';
+import 'package:today_echo/ui/pages/today/today_page.dart';
 import 'package:today_echo/ui/theme/theme.dart';
 
 import 'helpers.dart';
@@ -26,7 +28,10 @@ void main() {
     await tester.pumpAndSettle();
     // 下载内容清单较长，开始/完成按钮可能要滚动后才能点到。
     await tapVisible(tester, find.byKey(const Key('model-start')));
-    await tester.pumpAndSettle();
+    // 环 11 起进度条为 prism.LinearProgressIndicator（确定态无动画），
+    // 无隐式动画替 pumpAndSettle 推进假时钟——显式给足时间收尾
+    //（同 models_page_test「下载中间进度」口径）。
+    await tester.pumpAndSettle(const Duration(seconds: 5));
     await tapVisible(tester, find.byKey(const Key('onboarding-finish')));
     await tester.pumpAndSettle();
 
@@ -51,28 +56,32 @@ void main() {
     expect(find.text('今天的站会先过一遍进展。'), findsOneWidget);
   });
 
-  testWidgets('设置里的主色调选择贯穿到整个 App 主题', (tester) async {
+  testWidgets('设置里残留的旧主题变体不再影响主题（拍板 3：旧主题全删）', (tester) async {
     setWindowSize(tester, const Size(1280, 900));
     final backend = await onboardedBackend();
     await pumpApp(tester, backend);
 
-    // 默认灯下誊写：MaterialApp 主题扩展解析出 lamp，强调色是琥珀。
-    final lampContext = tester.element(find.byType(Scaffold).first);
-    var palette = EchoPalette.of(lampContext);
-    expect(palette.variant, AppThemeVariant.lamp);
-    expect(palette.accent, EchoColors.recording);
+    // 默认亮色：Prism 主题（环 13 起无 Material 桥），主色是琥珀 seed 族。
+    final lampContext = tester.element(find.byType(TodayPage));
+    var scheme = prism.ColorScheme.of(lampContext);
+    expect(scheme.brightness, Brightness.light);
+    expect(
+      scheme.primary,
+      EchoPrismTheme.light().colorScheme.primary,
+      reason: '页面取色应解析到 Prism 主题（tinted 琥珀）',
+    );
 
-    // 切换设置后 MaterialApp 重建：整棵树（含侧栏、卡片）改用月浸靛青 token。
+    // 即便设置里仍存有旧变体值（moon），主题也不变——月浸靛青已随
+    // 拍板 3 删除，Prism 主题无变体参数，只出灯下誊写一套。
     await backend.settings.save(
       (await backend.settings.load()).copyWith(themeVariant: AppThemeVariant.moon),
     );
     await tester.pumpAndSettle();
 
-    final moonContext = tester.element(find.byType(Scaffold).first);
-    palette = EchoPalette.of(moonContext);
-    expect(palette.variant, AppThemeVariant.moon);
-    expect(palette.accent, EchoColors.moonAccent);
-    expect(Theme.of(moonContext).colorScheme.primary, EchoColors.moonAccentInk);
+    final afterContext = tester.element(find.byType(TodayPage));
+    scheme = prism.ColorScheme.of(afterContext);
+    expect(scheme.primary, EchoPrismTheme.light().colorScheme.primary);
+    expect(scheme.brightness, Brightness.light);
 
     await backend.recorder.dispose();
     await tester.pump();

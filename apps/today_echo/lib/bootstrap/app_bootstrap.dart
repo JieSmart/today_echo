@@ -47,9 +47,11 @@ import '../services/streak_reminder_scheduler.dart';
 import '../services/summary_assembly.dart';
 import '../services/tiered_speech.dart';
 import '../services/triage_service.dart';
+import '../services/ui_prefs.dart';
 import '../ui/hud/hud_window_keeper.dart';
 import '../ui/playback/just_audio_playback.dart';
 import '../ui/providers/providers.dart';
+import '../ui/providers/ui_prefs_provider.dart';
 
 /// 纯函数：首次启动（无任何设置痕迹）时的平台默认值。
 ///
@@ -138,6 +140,9 @@ final class AppBootstrap {
     final settingsRepo = DriftSettingsRepository(db);
     final localState = AppLocalState(configStore);
     final llmConfigRepo = LlmConfigRepository(paths);
+    // UI 外观偏好（玻璃档位 / 文字大小）：落 `config/ui_prefs.json`，
+    // provider 首次 build 同步读文件（TECH §2.6）。
+    final uiPrefsService = UiPrefsService(paths);
 
     // ------------------------------------------------------------------
     // 旧版配置一次性迁移：系统钥匙串与数据目录小文件 → SQLite
@@ -615,6 +620,7 @@ final class AppBootstrap {
       triageReprocessProvider.overrideWithValue(triageRunner.processCompleted),
       retranscribeProvider.overrideWithValue(processor.retranscribe),
       storageLocationServiceProvider.overrideWithValue(storageLocationService),
+      uiPrefsServiceProvider.overrideWithValue(uiPrefsService),
     ];
 
     echoLog('启动', '装配完成（总耗时 ${(watch.elapsedMilliseconds / 1000).toStringAsFixed(1)}s）');

@@ -32,7 +32,6 @@ dependencies:
   # 仅用于旧版钥匙串配置的一次性迁移（LegacyConfigImporter）；
   # 新配置一律走 SQLite，确认无旧安装需迁移后可在下个版本移除。
   flutter_secure_storage: ^11.2.0
-  go_router: ^18.0.2
   gpt_markdown: ^1.3.4
   intl: ^0.20.3
   just_audio: ^0.10.6

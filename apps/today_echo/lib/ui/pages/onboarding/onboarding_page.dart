@@ -3,15 +3,17 @@
 ///
 /// 版式对齐原型 screens-onboard.jsx（.ob-steps / .ob-body / .ob-foot）：页头只有
 /// 三步指示（已完成 = 青瓷对勾、当前 = 琥珀数字），「上一步」在正文底部的
-/// ob-foot 里；整页跟随系统亮暗的标准 EchoTheme。
+/// ob-foot 里；整页跟随系统亮暗的 Prism 主题（环 13 清零：本页已全 Prism，
+/// 无 Material 壳）。
 library;
 
 import 'dart:async';
 
 import 'package:echo_core/echo_core.dart';
-import 'package:flutter/material.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
+import 'package:prism_ui/prism_ui.dart' as prism;
 
 import '../../../l10n/app_localizations.dart';
 import '../../models/model_setup_controller.dart';
@@ -72,12 +74,12 @@ final class _OnboardingPageState extends ConsumerState<OnboardingPage> {
           Text(l10n.onboardingModelLead, style: _leadStyle(context)),
           const SizedBox(height: 24),
           ModelSetupPanel(
-            leading: TextButton(
+            leading: prism.TextButton(
               onPressed: () => setState(() => _step = 1),
               child: Text(l10n.onboardingBack),
             ),
             footer: setup.installed != null
-                ? FilledButton.icon(
+                ? prism.FilledButton.icon(
                     key: const Key('onboarding-finish'),
                     onPressed: _finish,
                     icon: const Icon(LucideIcons.arrowRight, size: 18),
@@ -89,34 +91,32 @@ final class _OnboardingPageState extends ConsumerState<OnboardingPage> {
       ),
     };
 
-    return Scaffold(
-      body: SafeArea(
-        child: Column(
-          children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(32, 16, 32, 16),
-              child: _StepHeader(steps: steps, current: _step),
-            ),
-            Expanded(
-              // 内容不足一屏时垂直居中，超出时可滚动。
-              child: LayoutBuilder(
-                builder: (context, viewport) => SingleChildScrollView(
-                  padding: const EdgeInsets.fromLTRB(32, 0, 32, 40),
-                  child: ConstrainedBox(
-                    // 减去页头步骤指示（16 + 20 + 16）后的可用高度。
-                    constraints: BoxConstraints(minHeight: viewport.maxHeight - 52),
-                    child: Center(
-                      child: ConstrainedBox(
-                        constraints: const BoxConstraints(maxWidth: 720),
-                        child: AnimatedSwitcher(
-                          duration: const Duration(milliseconds: 250),
-                          switchInCurve: Curves.easeOutCubic,
-                          // 步切换的过渡帧里 Stack 给新子级的约束是松的，
-                          // 撑满可用宽，避免行式内容（perm-row 等）按窄约束布局。
-                          child: KeyedSubtree(
-                            key: ValueKey(_step),
-                            child: SizedBox(width: double.infinity, child: body),
-                          ),
+    return SafeArea(
+      child: Column(
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(32, 16, 32, 16),
+            child: _StepHeader(steps: steps, current: _step),
+          ),
+          Expanded(
+            // 内容不足一屏时垂直居中，超出时可滚动。
+            child: LayoutBuilder(
+              builder: (context, viewport) => SingleChildScrollView(
+                padding: const EdgeInsets.fromLTRB(32, 0, 32, 40),
+                child: ConstrainedBox(
+                  // 减去页头步骤指示（16 + 20 + 16）后的可用高度。
+                  constraints: BoxConstraints(minHeight: viewport.maxHeight - 52),
+                  child: Center(
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 720),
+                      child: AnimatedSwitcher(
+                        duration: const Duration(milliseconds: 250),
+                        switchInCurve: Curves.easeOutCubic,
+                        // 步切换的过渡帧里 Stack 给新子级的约束是松的，
+                        // 撑满可用宽，避免行式内容（perm-row 等）按窄约束布局。
+                        child: KeyedSubtree(
+                          key: ValueKey(_step),
+                          child: SizedBox(width: double.infinity, child: body),
                         ),
                       ),
                     ),
@@ -124,25 +124,27 @@ final class _OnboardingPageState extends ConsumerState<OnboardingPage> {
                 ),
               ),
             ),
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }
 }
 
-/// 原型 .ob-body h1：衬线 24px w600，亮暗同用 onSurface。
-TextStyle _titleStyle(BuildContext context) => Theme.of(context).textTheme.headlineSmall!.copyWith(
-  color: Theme.of(context).colorScheme.onSurface,
-  fontFamily: EchoFonts.serif,
-  fontFamilyFallback: EchoFonts.serifFallback,
-  fontWeight: FontWeight.w600,
-);
+/// 原型 .ob-body h1：衬线 24px w600，亮暗同用 onSurface（Prism pageTitle 档）。
+TextStyle _titleStyle(BuildContext context) => prism.AppTextStyle.pageTitle
+    .of(context)
+    .copyWith(
+      color: prism.ColorScheme.of(context).onSurface,
+      fontFamily: EchoFonts.serif,
+      fontFamilyFallback: EchoFonts.serifFallback,
+      fontWeight: FontWeight.w600,
+    );
 
 /// 原型 .ob-body .lead：次要文字一行。
-TextStyle _leadStyle(BuildContext context) =>
-    Theme.of(context).textTheme.bodyMedium!
-        .copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant);
+TextStyle _leadStyle(BuildContext context) => prism.AppTextStyle.body
+    .of(context)
+    .copyWith(color: prism.ColorScheme.of(context).onSurfaceVariant);
 
 /// 页头步骤指示（原型 .ob-steps）：20px 圆圈 + 步骤名，步骤间 1px 发丝线；
 /// 已完成 = 青瓷对勾 + 淡底，当前 = 琥珀描边数字，未来 = 灰。
@@ -158,9 +160,8 @@ final class _StepHeader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    final text = Theme.of(context).textTheme;
-    final dark = Theme.of(context).brightness == Brightness.dark;
+    final scheme = prism.ColorScheme.of(context);
+    final dark = prism.Theme.brightnessOf(context) == Brightness.dark;
     final jade = dark ? EchoColors.jade : EchoColors.jadeDeep;
     return Semantics(
       label: '${current + 1} / ${steps.length}：${steps[current]}',
@@ -213,10 +214,11 @@ final class _StepHeader extends StatelessWidget {
                       const SizedBox(width: 8),
                       Text(
                         steps[i],
-                        style: text.bodySmall?.copyWith(
-                          fontSize: 11.5,
-                          color: i == current ? scheme.onSurface : scheme.onSurfaceVariant,
-                        ),
+                        style: prism.AppTextStyle.caption1
+                            .of(context)
+                            .copyWith(
+                              color: i == current ? scheme.onSurface : scheme.onSurfaceVariant,
+                            ),
                       ),
                     ],
                   ),
@@ -284,37 +286,38 @@ final class _PrivacyStep extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
-    final text = Theme.of(context).textTheme;
-    final scheme = Theme.of(context).colorScheme;
+    final scheme = prism.ColorScheme.of(context);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Text(
           l10n.onboardingPrivacyTitle,
-          style: text.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
+          style: prism.AppTextStyle.caption1.of(context).copyWith(color: scheme.onSurfaceVariant),
         ),
         const SizedBox(height: 8),
         Text(AppIdentity.nameZh, style: _titleStyle(context)),
         const SizedBox(height: 10),
         Text(
           l10n.onboardingAppTagline,
-          style: text.bodyMedium?.copyWith(color: scheme.onSurfaceVariant),
+          style: prism.AppTextStyle.body.of(context).copyWith(color: scheme.onSurfaceVariant),
         ),
         const SizedBox(height: 20),
         const PrivacyFlowWidget(),
         const SizedBox(height: 20),
         Text(
           l10n.onboardingTrashNote,
-          style: text.bodySmall?.copyWith(color: scheme.onSurfaceVariant, height: 1.7),
+          style: prism.AppTextStyle.caption1
+              .of(context)
+              .copyWith(color: scheme.onSurfaceVariant, height: 1.7),
         ),
         const SizedBox(height: 28),
         _ObFoot(
           hint: Text(
             l10n.onboardingTimeHint,
-            style: text.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
+            style: prism.AppTextStyle.caption1.of(context).copyWith(color: scheme.onSurfaceVariant),
           ),
           trailing: [
-            FilledButton.icon(
+            prism.FilledButton.icon(
               key: const Key('onboarding-next'),
               onPressed: onNext,
               icon: const Icon(LucideIcons.arrowRight, size: 18),
@@ -382,8 +385,7 @@ final class _PermissionsStep extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context)!;
-    final text = Theme.of(context).textTheme;
-    final scheme = Theme.of(context).colorScheme;
+    final scheme = prism.ColorScheme.of(context);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -391,7 +393,7 @@ final class _PermissionsStep extends ConsumerWidget {
         const SizedBox(height: 10),
         Text(
           l10n.onboardingPermIntro,
-          style: text.bodyMedium?.copyWith(color: scheme.onSurfaceVariant),
+          style: prism.AppTextStyle.body.of(context).copyWith(color: scheme.onSurfaceVariant),
         ),
         const SizedBox(height: 18),
         _PermRow(
@@ -412,19 +414,17 @@ final class _PermissionsStep extends ConsumerWidget {
         const SizedBox(height: 14),
         Text(
           l10n.onboardingWindowNote,
-          style: text.bodySmall?.copyWith(
-            color: scheme.onSurfaceVariant,
-            fontSize: 12,
-            height: 1.6,
-          ),
+          style: prism.AppTextStyle.caption1
+              .of(context)
+              .copyWith(color: scheme.onSurfaceVariant, fontSize: 12, height: 1.6),
         ),
         const SizedBox(height: 28),
         _ObFoot(
-          leading: TextButton(onPressed: onBack, child: Text(l10n.onboardingBack)),
+          leading: prism.TextButton(onPressed: onBack, child: Text(l10n.onboardingBack)),
           trailing: [
             // 未授权麦克风时按钮仍渲染但禁用（key 不变，旧测试断言
             // 「授权前找不到可点的下一步」靠 onPressed=null 表达）。
-            FilledButton.icon(
+            prism.FilledButton.icon(
               key: const Key('onboarding-next'),
               // 麦克风必选；通知可跳过（原型 disabled={!perm.mic}）。
               onPressed: micGranted ? onNext : null,
@@ -435,7 +435,7 @@ final class _PermissionsStep extends ConsumerWidget {
         ),
         if (error != null) ...[
           const SizedBox(height: 12),
-          Text(error!, style: text.bodyMedium?.copyWith(color: scheme.error)),
+          Text(error!, style: prism.AppTextStyle.body.of(context).copyWith(color: scheme.error)),
         ],
       ],
     );
@@ -465,9 +465,8 @@ final class _PermRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
-    final text = Theme.of(context).textTheme;
-    final scheme = Theme.of(context).colorScheme;
-    final dark = Theme.of(context).brightness == Brightness.dark;
+    final scheme = prism.ColorScheme.of(context);
+    final dark = prism.Theme.brightnessOf(context) == Brightness.dark;
     final jade = dark ? EchoColors.jade : EchoColors.jadeDeep;
     return Container(
       padding: const EdgeInsets.symmetric(vertical: 13),
@@ -484,15 +483,16 @@ final class _PermRow extends StatelessWidget {
               children: [
                 Text(
                   title,
-                  style: text.bodyMedium?.copyWith(
-                    color: scheme.onSurface,
-                    fontWeight: FontWeight.w600,
-                  ),
+                  style: prism.AppTextStyle.body
+                      .of(context)
+                      .copyWith(color: scheme.onSurface, fontWeight: FontWeight.w600),
                 ),
                 const SizedBox(height: 2),
                 Text(
                   desc,
-                  style: text.bodySmall?.copyWith(color: scheme.onSurfaceVariant, height: 1.5),
+                  style: prism.AppTextStyle.caption1
+                      .of(context)
+                      .copyWith(color: scheme.onSurfaceVariant, height: 1.5),
                 ),
               ],
             ),
@@ -512,12 +512,12 @@ final class _PermRow extends StatelessWidget {
                           l10n.onboardingMicGranted,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: text.bodySmall?.copyWith(color: jade),
+                          style: prism.AppTextStyle.caption1.of(context).copyWith(color: jade),
                         ),
                       ),
                     ],
                   )
-                : OutlinedButton(
+                : prism.OutlinedButton(
                     key: isMic ? const Key('request-mic') : const Key('request-notif'),
                     onPressed: onGrant,
                     child: Text(

@@ -1,96 +1,64 @@
-/// 主题测试：亮暗两套、两套主色调变体、品牌色与录音状态色、去绿无渐变的承诺。
+/// 主题测试（环 3a + 环 13 清零）：Prism 主题（琥珀 seed、tinted、暖纸/夜墨底）
+/// 与语义色 token 的迁入（UI.md §3 迁移表、拍板 3）。混排期 Material 主题桥
+/// 已删（环 13），不再有 EchoPalette/EchoTheme/buildMaterialBridgeTheme。
 library;
 
-import 'package:echo_core/echo_core.dart';
-import 'package:flutter/material.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:prism_ui/prism_ui.dart' as prism;
 
 import 'package:today_echo/ui/theme/theme.dart';
 
 void main() {
-  test('亮色主题为暖纸灰底，暗色主题为深夜蓝黑底', () {
-    expect(EchoTheme.light().brightness, Brightness.light);
-    expect(EchoTheme.dark().brightness, Brightness.dark);
-    expect(EchoTheme.light().scaffoldBackgroundColor, EchoColors.paper);
-    expect(EchoTheme.dark().scaffoldBackgroundColor, EchoColors.night);
+  test('Prism 主题：亮色暖纸底 / 暗色夜墨底，brightness 正确', () {
+    final light = EchoPrismTheme.light();
+    final dark = EchoPrismTheme.dark();
+    expect(light.colorScheme.brightness, Brightness.light);
+    expect(dark.colorScheme.brightness, Brightness.dark);
+    expect(light.scaffoldBackgroundColor, EchoColors.paper);
+    expect(dark.scaffoldBackgroundColor, EchoColors.night);
   });
 
-  test('默认变体两套主题都启用 Material 3 且主色系为琥珀（不是绿色、也不是旧靛紫）', () {
-    for (final theme in [EchoTheme.light(), EchoTheme.dark()]) {
-      expect(theme.useMaterial3, isTrue);
+  test('琥珀 seed：两套主题主色都落在琥珀区间（不是绿色、也不是旧靛紫）', () {
+    for (final theme in [EchoPrismTheme.light(), EchoPrismTheme.dark()]) {
       final hsl = HSLColor.fromColor(theme.colorScheme.primary);
-      // 琥珀：色相 30–50；明确排除绿色（60–180）与靛紫（220–280）。
+      // 琥珀：色相 30–50；明确排除绿色（60–180）与靛紫/月色蓝（200–280）。
       expect(hsl.hue, inInclusiveRange(30, 50), reason: '主色应落在琥珀区间');
     }
   });
 
-  test('月浸靛青变体：主色换成月色靛青 #8FAEDC，结构色走月色冷调', () {
-    // 暗色用原型 accent 本色；亮色用 Ink 档保对比度。
-    expect(
-      EchoTheme.dark(variant: AppThemeVariant.moon).colorScheme.primary,
-      EchoColors.moonAccent,
-    );
-    expect(
-      EchoTheme.light(variant: AppThemeVariant.moon).colorScheme.primary,
-      EchoColors.moonAccentInk,
-    );
-    expect(
-      EchoTheme.dark(variant: AppThemeVariant.moon).scaffoldBackgroundColor,
-      EchoColors.moonNight,
-    );
-    expect(
-      EchoTheme.light(variant: AppThemeVariant.moon).scaffoldBackgroundColor,
-      EchoColors.moonPaper,
-    );
-
-    // 月色靛青是蓝紫调（色相 200–240）——这是用户要的第二套主题，
-    // 与「不要旧靛紫做交互态」的灯下誊写默认不冲突。
-    final hsl = HSLColor.fromColor(EchoColors.moonAccent);
-    expect(hsl.hue, inInclusiveRange(200, 240), reason: '月色靛青应落在蓝紫区间');
-  });
-
-  test('两套变体都注册 EchoPalette 扩展，accent 随变体切换、青瓷不变', () {
-    final lampDark = EchoTheme.dark().extension<EchoPalette>()!;
-    final moonDark = EchoTheme.dark(variant: AppThemeVariant.moon).extension<EchoPalette>()!;
-    expect(lampDark.variant, AppThemeVariant.lamp);
-    expect(moonDark.variant, AppThemeVariant.moon);
-    expect(lampDark.accent, EchoColors.recording);
-    expect(moonDark.accent, EchoColors.moonAccent);
-    // 状态色（青瓷/青灰/红）不随变体走。
-    expect(EchoColors.jade, const Color(0xFF8FBBA9));
-  });
-
-  test('青瓷确认色是低饱和灰青（用户 2026-10-14 裁决：按原型保留）', () {
-    final hsl = HSLColor.fromColor(EchoColors.jade);
-    // 色相约 160（灰青）、饱和度低（< 0.3），不是鲜艳绿色。
-    expect(hsl.saturation, lessThan(0.3), reason: '青瓷应为低饱和');
-    expect(hsl.lightness, greaterThan(0.5), reason: '青瓷应足够亮（暗底上对比度 ≥ 7:1）');
-  });
-
-  test('录音/主动色与交互主色同为琥珀 #E2A75C，确认色为青瓷 #8FBBA9', () {
-    expect(EchoColors.recording, const Color(0xFFE2A75C));
-    expect(EchoColors.seed, const Color(0xFFE2A75C));
-    expect(EchoColors.jade, const Color(0xFF8FBBA9));
-  });
-
-  test('暗色描边对齐原型 --line / --line-soft：卡片明显浮在夜底之上', () {
-    // 结构断言：outlineVariant = --line-soft（卡片/发丝线）、outline = --line
-    // （主描边），不再用 8% 透明度的旧 hairline（「黑上贴灰」）。
-    expect(EchoColors.lineSoft, const Color(0xFF232933));
-    expect(EchoColors.line, const Color(0xFF2B323E));
-    expect(EchoTheme.dark().colorScheme.outlineVariant, EchoColors.lineSoft);
-    expect(EchoTheme.dark().colorScheme.outline, EchoColors.line);
-    // primary 显式指向琥珀一族，开关/滑块/选中态无紫残留。
-    expect(EchoTheme.dark().colorScheme.primary, EchoColors.recording);
-    expect(EchoTheme.light().colorScheme.primary, EchoColors.recordingInk);
-  });
-
-  test('accentOnSurface：暗色用本色、亮色用 Ink 档（两套变体都如此）', () {
-    for (final variant in AppThemeVariant.values) {
-      final dark = EchoTheme.dark(variant: variant).extension<EchoPalette>()!;
-      final light = EchoTheme.light(variant: variant).extension<EchoPalette>()!;
-      expect(dark.accentOnSurface, dark.accent);
-      expect(light.accentOnSurface, light.accentInk);
+  test('ColorStyle.tinted：与 tinted 种子方案一致、与默认 soft 不同', () {
+    for (final brightness in [Brightness.light, Brightness.dark]) {
+      final theme = brightness == Brightness.light ? EchoPrismTheme.light() : EchoPrismTheme.dark();
+      final tinted = prism.seededColorScheme(
+        seedColor: EchoColors.seed,
+        brightness: brightness,
+        style: prism.ColorStyle.tinted,
+      );
+      final soft = prism.seededColorScheme(
+        seedColor: EchoColors.seed,
+        brightness: brightness,
+        style: prism.ColorStyle.soft,
+      );
+      expect(theme.colorScheme.primary, tinted.primary, reason: '主题应走 tinted 取色通道');
+      expect(theme.colorScheme.primary, isNot(soft.primary), reason: '不是 fromSeed 默认 soft');
     }
+  });
+
+  test('迁入项 token 保留定义（UI.md §3.1）：青瓷/青灰/危险/纸墨底/说话人五色', () {
+    expect(EchoColors.seed, const Color(0xFFE2A75C));
+    expect(EchoColors.recording, const Color(0xFFE2A75C));
+    expect(EchoColors.jade, const Color(0xFF8FBBA9));
+    expect(EchoColors.slate, const Color(0xFF97A1B2));
+    expect(EchoColors.danger, const Color(0xFFB58585));
+    expect(EchoColors.dangerInk, const Color(0xFF945151));
+    expect(EchoColors.paper, const Color(0xFFF1EEE8));
+    expect(EchoColors.night, const Color(0xFF0D1015));
+    expect(EchoColors.speakerPalette, hasLength(5));
+    expect(EchoColors.recordingDeep, const Color(0xFFC98F45));
+    expect(EchoColors.recordingInk, const Color(0xFF8A5F26));
+    expect(EchoColors.recordingOn, const Color(0xFF221809));
+    expect(EchoColors.jadeDeep, const Color(0xFF477462));
+    expect(EchoColors.slateInk, const Color(0xFF626C7D));
   });
 }

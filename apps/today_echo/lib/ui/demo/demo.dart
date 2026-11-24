@@ -13,8 +13,10 @@ import 'package:echo_speech/echo_speech.dart'
 import 'package:flutter_riverpod/misc.dart' show Override;
 
 import '../../services/triage_service.dart';
+import '../../services/ui_prefs.dart';
 import '../playback/audio_playback.dart';
 import '../providers/providers.dart';
+import '../providers/ui_prefs_provider.dart';
 
 // ---------------------------------------------------------------------------
 // 契约的假实现。
@@ -1108,6 +1110,13 @@ final class DemoBackend {
   final DemoModelManager models;
   final permissions = DemoPermissionGateway();
 
+  /// 外观偏好（玻璃档位 / 文字大小）服务：演示态用临时目录落盘，与生产
+  /// 同实现（装配层注入 EchoPaths 数据根；演示/测试没有装配层，环 3b 起
+  /// TodayEchoApp 会 watch glassModeProvider / uiTextScaleProvider）。
+  late final UiPrefsService uiPrefsService = UiPrefsService(
+    EchoPaths(Directory.systemTemp.createTempSync('today_echo_demo_prefs')),
+  );
+
   AudioPlayback playbackFactory() =>
       _customAudioFactory != null ? _customAudioFactory() : DemoAudioPlayback();
 
@@ -1308,5 +1317,7 @@ final class DemoBackend {
             await Future<void>.delayed(const Duration(milliseconds: 600));
           },
     ),
+    // 外观偏好：演示态临时目录服务（环 3b 起 PrismApp 装配依赖）。
+    uiPrefsServiceProvider.overrideWithValue(uiPrefsService),
   ];
 }

@@ -291,6 +291,12 @@ abstract class AppLocalizations {
   /// **'降噪版'**
   String get denoisedAudio;
 
+  /// No description provided for @noDenoisedHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'此片段无降噪版，已用原始录音'**
+  String get noDenoisedHint;
+
   /// No description provided for @playbackSpeed.
   ///
   /// In zh, this message translates to:
@@ -1064,6 +1070,114 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'取消'**
   String get cancel;
+
+  /// No description provided for @back.
+  ///
+  /// In zh, this message translates to:
+  /// **'返回'**
+  String get back;
+
+  /// No description provided for @clearSearch.
+  ///
+  /// In zh, this message translates to:
+  /// **'清除搜索'**
+  String get clearSearch;
+
+  /// No description provided for @copy.
+  ///
+  /// In zh, this message translates to:
+  /// **'复制'**
+  String get copy;
+
+  /// No description provided for @cut.
+  ///
+  /// In zh, this message translates to:
+  /// **'剪切'**
+  String get cut;
+
+  /// No description provided for @dialog.
+  ///
+  /// In zh, this message translates to:
+  /// **'对话框'**
+  String get dialog;
+
+  /// No description provided for @hidePassword.
+  ///
+  /// In zh, this message translates to:
+  /// **'隐藏密码'**
+  String get hidePassword;
+
+  /// No description provided for @more.
+  ///
+  /// In zh, this message translates to:
+  /// **'更多'**
+  String get more;
+
+  /// No description provided for @noSearchResults.
+  ///
+  /// In zh, this message translates to:
+  /// **'无搜索结果'**
+  String get noSearchResults;
+
+  /// No description provided for @paste.
+  ///
+  /// In zh, this message translates to:
+  /// **'粘贴'**
+  String get paste;
+
+  /// No description provided for @reset.
+  ///
+  /// In zh, this message translates to:
+  /// **'重置'**
+  String get reset;
+
+  /// No description provided for @select.
+  ///
+  /// In zh, this message translates to:
+  /// **'选择'**
+  String get select;
+
+  /// No description provided for @search.
+  ///
+  /// In zh, this message translates to:
+  /// **'搜索'**
+  String get search;
+
+  /// No description provided for @selectAll.
+  ///
+  /// In zh, this message translates to:
+  /// **'全选'**
+  String get selectAll;
+
+  /// No description provided for @showLess.
+  ///
+  /// In zh, this message translates to:
+  /// **'收起'**
+  String get showLess;
+
+  /// No description provided for @showMore.
+  ///
+  /// In zh, this message translates to:
+  /// **'展开'**
+  String get showMore;
+
+  /// No description provided for @showPassword.
+  ///
+  /// In zh, this message translates to:
+  /// **'显示密码'**
+  String get showPassword;
+
+  /// No description provided for @sort.
+  ///
+  /// In zh, this message translates to:
+  /// **'排序'**
+  String get sort;
+
+  /// No description provided for @submit.
+  ///
+  /// In zh, this message translates to:
+  /// **'提交'**
+  String get submit;
 
   /// No description provided for @ok.
   ///
@@ -2403,23 +2517,77 @@ abstract class AppLocalizations {
   /// **'主色调'**
   String get themeVariant;
 
-  /// No description provided for @themeVariantDesc.
+  /// No description provided for @glassModeTitle.
   ///
   /// In zh, this message translates to:
-  /// **'换主色调不换版式；亮暗仍跟随系统'**
-  String get themeVariantDesc;
+  /// **'玻璃档位'**
+  String get glassModeTitle;
 
-  /// No description provided for @themeLamp.
+  /// No description provided for @glassModeDesc.
   ///
   /// In zh, this message translates to:
-  /// **'灯下誊写'**
-  String get themeLamp;
+  /// **'液态玻璃效果的强度；关闭可提升兼容性'**
+  String get glassModeDesc;
 
-  /// No description provided for @themeMoon.
+  /// No description provided for @glassModeOff.
   ///
   /// In zh, this message translates to:
-  /// **'月浸靛青'**
-  String get themeMoon;
+  /// **'关'**
+  String get glassModeOff;
+
+  /// No description provided for @glassModeStandard.
+  ///
+  /// In zh, this message translates to:
+  /// **'标准'**
+  String get glassModeStandard;
+
+  /// No description provided for @glassModeUltra.
+  ///
+  /// In zh, this message translates to:
+  /// **'超清'**
+  String get glassModeUltra;
+
+  /// No description provided for @textSizeTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'文字大小'**
+  String get textSizeTitle;
+
+  /// No description provided for @textSizeDesc.
+  ///
+  /// In zh, this message translates to:
+  /// **'放大全应用文字；「跟随系统」则用系统字号'**
+  String get textSizeDesc;
+
+  /// No description provided for @textSizeFollowSystem.
+  ///
+  /// In zh, this message translates to:
+  /// **'跟随系统'**
+  String get textSizeFollowSystem;
+
+  /// No description provided for @textSizeSmall.
+  ///
+  /// In zh, this message translates to:
+  /// **'较小'**
+  String get textSizeSmall;
+
+  /// No description provided for @textSizeStandard.
+  ///
+  /// In zh, this message translates to:
+  /// **'标准'**
+  String get textSizeStandard;
+
+  /// No description provided for @textSizeLarge.
+  ///
+  /// In zh, this message translates to:
+  /// **'较大'**
+  String get textSizeLarge;
+
+  /// No description provided for @textSizeExtraLarge.
+  ///
+  /// In zh, this message translates to:
+  /// **'特大'**
+  String get textSizeExtraLarge;
 
   /// No description provided for @settingsStoragePath.
   ///

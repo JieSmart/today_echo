@@ -2,14 +2,26 @@
 library;
 
 import 'package:echo_core/echo_core.dart';
-import 'package:flutter/material.dart';
+import 'package:flutter/widgets.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
+import 'package:prism_ui/prism_ui.dart' as prism;
 
 import 'package:today_echo/l10n/app_localizations.dart';
+import 'package:today_echo/ui/adaptive/app_view_scope.dart';
 import 'package:today_echo/ui/app.dart';
 import 'package:today_echo/ui/demo/demo.dart';
+import 'package:today_echo/ui/l10n/app_ui_localizations.dart';
+import 'package:today_echo/ui/theme/theme.dart';
+
+/// PrismApp 全套委托（与 app.dart 一致；环 13 起无 Material 本地化委托）。
+const _appDelegates = [
+  AppLocalizations.delegate,
+  AppUiLocalizations.delegate,
+  GlobalWidgetsLocalizations.delegate,
+];
 
 /// 构造一个已完成引导的演示 backend（可直接进入主界面）。
 Future<DemoBackend> onboardedBackend({AppSettings? settings}) async {
@@ -18,7 +30,8 @@ Future<DemoBackend> onboardedBackend({AppSettings? settings}) async {
   return backend;
 }
 
-/// pump 完整 App（TodayEchoApp）。语言跟随系统的设置在测试里固定为中文。
+/// pump 完整 App（TodayEchoApp，内部已是 PrismApp）。语言跟随系统的设置在
+/// 测试里固定为中文。
 Future<void> pumpApp(
   WidgetTester tester,
   DemoBackend backend, {
@@ -36,12 +49,30 @@ Future<void> pumpApp(
   await tester.pumpAndSettle();
 }
 
-/// pump 单个页面（带 l10n），默认中文。
+/// PrismApp 的 builder（与 app.dart 一致，环 13 起无 Material 桥）：只注入
+/// 840 断点（ViewScope）——树内组件全部走 prism.ColorScheme.of / AppTextStyle，
+/// 无 Material ThemeData 依赖。
+Widget _viewScopeBuilder(BuildContext context, Widget? child) =>
+    LayoutBuilder(builder: (context, constraints) => AppViewScope(child: child!));
+
+/// pump 单个页面（带 l10n），默认中文。PrismApp 包装（TECH §6.1）：
+/// theme=EchoPrismTheme.light、darkTheme=dark、delegates 全套含
+/// AppUiLocalizations、builder 内 AppViewScope 840。`themeMode` 用于明暗
+/// 各验一次的用例（如 gpt_markdown 显式配色 M5 验收）。
+///
+/// textScaler 验收口径与 adaptive_test 一致（「系统 2.0 输入 → 实际渲染
+/// 1.6」）：PrismApp 的 `_TextScale` 在 textScale==null 时读
+/// `platformDispatcher.textScaleFactor`（**不读继承的 MediaQuery**，且
+/// `_TextScaler` 会重新注入 `TextScaler.linear(factor)` 覆盖外层，见 prism
+/// app.dart）——外层包 MediaQuery textScaler 是假绿，用例必须设
+/// `tester.platformDispatcher.textScaleFactorTestValue = 2.0`（addTearDown
+/// 复位）；min/max 钳制 0.85/1.6 与 app.dart 对齐（TECH §2.1）。
 Future<void> pumpPage(
   WidgetTester tester,
   Widget page,
   List<Override> overrides, {
   Locale locale = const Locale('zh'),
+  prism.ThemeMode themeMode = prism.ThemeMode.light,
 }) async {
   tester.platformDispatcher.accessibilityFeaturesTestValue = const FakeAccessibilityFeatures(
     disableAnimations: true,
@@ -50,10 +81,16 @@ Future<void> pumpPage(
   await tester.pumpWidget(
     ProviderScope(
       overrides: overrides,
-      child: MaterialApp(
+      child: prism.PrismApp(
         locale: locale,
+        theme: EchoPrismTheme.light(),
+        darkTheme: EchoPrismTheme.dark(),
+        themeMode: themeMode,
         supportedLocales: AppLocalizations.supportedLocales,
-        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        localizationsDelegates: _appDelegates,
+        minTextScale: 0.85,
+        maxTextScale: 1.6,
+        builder: _viewScopeBuilder,
         home: page,
       ),
     ),
@@ -75,10 +112,17 @@ Future<void> pumpPageNoSettle(
   await tester.pumpWidget(
     ProviderScope(
       overrides: overrides,
-      child: MaterialApp(
+      child: prism.PrismApp(
         locale: locale,
+        theme: EchoPrismTheme.light(),
+        darkTheme: EchoPrismTheme.dark(),
         supportedLocales: AppLocalizations.supportedLocales,
-        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        localizationsDelegates: _appDelegates,
+        // 与 pumpPage 同口径 0.85/1.6（BACKLOG 环 6 P3：原缺 min/max，
+        // 未来该路径做 textScale 测试会与真 app 行为不符）。
+        minTextScale: 0.85,
+        maxTextScale: 1.6,
+        builder: _viewScopeBuilder,
         home: page,
       ),
     ),
