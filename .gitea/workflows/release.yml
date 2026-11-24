@@ -203,6 +203,23 @@ jobs:
           fi
           for file in today_echo-"$VERSION"-*; do
             [ -f "$file" ] || { echo "产物缺失：$file"; exit 1; }
+            # 幂等补传：同名资产先删再传（本地手工补发过 macOS 版、或重跑场景，
+            # 直接 POST 同名资产会被 Gitea 拒绝，导致补传失败）。
+            EXIST_ASSET_ID=$(curl -sS -H "Authorization: token ${{ secrets.GITEA_TOKEN }}" \
+              "$BASE/releases/$RELEASE_ID/assets" | python3 -c "
+import json, sys
+name = sys.argv[1]
+for a in json.load(sys.stdin):
+    if a.get('name') == name:
+        print(a['id'])
+        break
+" "$file")
+            if [ -n "$EXIST_ASSET_ID" ]; then
+              echo "同名资产已存在（id=$EXIST_ASSET_ID），先删除再上传：$file"
+              curl -sS -o /dev/null -X DELETE \
+                -H "Authorization: token ${{ secrets.GITEA_TOKEN }}" \
+                "$BASE/releases/assets/$EXIST_ASSET_ID"
+            fi
             # --retry：反代与 Gitea 之间偶发 5xx 抖动（v0.1.0 发版实测撞过一次 502）
             HTTP_CODE=$(curl -sS -o /tmp/upload_resp.json -w '%{http_code}' -X POST \
               --retry 3 --retry-delay 10 --retry-all-errors \
