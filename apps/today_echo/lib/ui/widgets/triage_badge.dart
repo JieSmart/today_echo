@@ -1,10 +1,17 @@
 /// 三分类状态徽标：录制中（琥珀）/ 处理中（青灰）/ 待确认（琥珀）/
 /// 已确认·正事（青瓷）/ 最近删除（红）。
 /// 对应原型 ui-core.jsx 的 StatusChip + styles.css .st-* 色板。
+///
+/// 环 5 起内部改由 Prism TonalChip 实现（UI.md §4.8）：状态色语义的
+/// 唯一下沉点——待确认/录制中 = primary 族（scheme 角色）、处理中 =
+/// 青灰显式色、已确认 = 青瓷显式色、最近删除 = dangerInk 显式色，
+/// 不取 ColorSchemeExtension（success 库绿 / warning 库橙 / destructive
+/// iOS 红）。对外 API 不变，页面零改动。
 library;
 
 import 'package:echo_core/echo_core.dart';
-import 'package:flutter/material.dart';
+import 'package:flutter/widgets.dart';
+import 'package:prism_ui/prism_ui.dart' as prism;
 
 import '../../l10n/app_localizations.dart';
 import '../theme/theme.dart';
@@ -14,80 +21,59 @@ final class TriageBadge extends StatelessWidget {
   const TriageBadge({super.key, required this.status, this.small = false});
 
   final TriageStatus status;
+
+  /// 更紧凑的变体（TonalChip 已是 caption 紧凑形态，两档一致）。
   final bool small;
 
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
-    final text = Theme.of(context).textTheme;
+    final scheme = prism.ColorScheme.of(context);
+    final dark = prism.Theme.brightnessOf(context) == Brightness.dark;
     final label = switch (status) {
       TriageStatus.processing => l10n.statusProcessing,
       TriageStatus.pending => l10n.statusPending,
       TriageStatus.confirmed => l10n.statusConfirmed,
       TriageStatus.rejected => l10n.statusTrashed,
     };
-    // 状态色语义（DESIGN.md §2 / 原型 .st-*）：
-    // accent=录制与主动（pending 也属「需要你动手」；随主题变体换成琥珀/靛青），
-    // 青瓷=确认，青灰=处理中，红=最近删除。
-    final palette = context.echo;
-    final (fg, bg) = switch (status) {
-      TriageStatus.processing => (EchoColors.slate, EchoColors.slate.withValues(alpha: 0.13)),
-      TriageStatus.pending => (palette.accentOnSurface, palette.accent.withValues(alpha: 0.13)),
-      TriageStatus.confirmed => (
-        Theme.of(context).brightness == Brightness.dark ? EchoColors.jade : EchoColors.jadeDeep,
-        EchoColors.jade.withValues(alpha: 0.12),
+    // 状态色语义（UI.md §4.8 / §2.2a）：
+    // 待确认 = primary 族（需你动手）、处理中 = 青灰、已确认 = 青瓷、
+    // 最近删除 = dangerInk；亮色用 Deep/Ink 档保对比度，暗色用本色。
+    final (Color color, Color foreground) = switch (status) {
+      TriageStatus.processing => (
+        EchoColors.slate.withValues(alpha: 0.15),
+        dark ? EchoColors.slate : EchoColors.slateInk,
       ),
-      TriageStatus.rejected => (EchoColors.danger, EchoColors.danger.withValues(alpha: 0.12)),
+      TriageStatus.pending => (scheme.primaryContainer, scheme.onPrimaryContainer),
+      TriageStatus.confirmed => (
+        EchoColors.jade.withValues(alpha: 0.15),
+        dark ? EchoColors.jade : EchoColors.jadeDeep,
+      ),
+      TriageStatus.rejected => (
+        EchoColors.danger.withValues(alpha: 0.15),
+        dark ? EchoColors.danger : EchoColors.dangerInk,
+      ),
     };
+    // 语义 label 由辅助技术读取（与旧自绘版的 Semantics 包装同语义）。
     return Semantics(
       label: label,
-      child: Container(
-        padding: EdgeInsets.symmetric(horizontal: small ? 6 : 8, vertical: small ? 1 : 1.5),
-        decoration: BoxDecoration(color: bg, borderRadius: BorderRadius.circular(6)),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Container(
-              width: 5,
-              height: 5,
-              decoration: BoxDecoration(color: fg, shape: BoxShape.circle),
-            ),
-            const SizedBox(width: 5),
-            Text(label, style: (small ? text.labelSmall : text.labelSmall)?.copyWith(color: fg)),
-          ],
-        ),
-      ),
+      child: prism.TonalChip(label: label, color: color, foregroundColor: foreground),
     );
   }
 }
 
-/// 录制中徽标（LiveClip 用，accent + 呼吸点由父级动画实现）。
+/// 录制中徽标（LiveClip 用，琥珀实心底 = primary + onPrimary）。
 final class LiveBadge extends StatelessWidget {
   const LiveBadge({super.key});
 
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
-    final text = Theme.of(context).textTheme;
-    final palette = context.echo;
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 1.5),
-      decoration: BoxDecoration(
-        color: palette.accent.withValues(alpha: 0.13),
-        borderRadius: BorderRadius.circular(6),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Container(
-            width: 5,
-            height: 5,
-            decoration: BoxDecoration(color: palette.accent, shape: BoxShape.circle),
-          ),
-          const SizedBox(width: 5),
-          Text(l10n.statusLive, style: text.labelSmall?.copyWith(color: palette.accentOnSurface)),
-        ],
-      ),
+    final scheme = prism.ColorScheme.of(context);
+    return prism.TonalChip(
+      label: l10n.statusLive,
+      color: scheme.primary,
+      foregroundColor: scheme.onPrimary,
     );
   }
 }

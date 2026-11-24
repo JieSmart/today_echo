@@ -5,21 +5,25 @@
 /// 迁移由 StorageLocationService 完成（停录音 → VACUUM INTO 快照数据库
 /// → isolate 复制其余目录 → 校验 → 写指针）；失败绝不写指针，旧数据不动，
 /// 应用全程可用（不关库）。切换后需重启生效。
+///
+/// 环 10（TECH §3.7）：全部弹窗换 `prism.showFloatingDialog` +
+/// `prism.AlertDialog`（进度弹窗 `dismissible: false` + `LinearProgressIndicator`）；
+/// 轻提示走顶部 `BannerHost`（失败 = error 级）。
 library;
 
 import 'dart:async';
 
 import 'package:echo_core/echo_core.dart';
 import 'package:file_selector/file_selector.dart';
-import 'package:flutter/material.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:prism_ui/prism_ui.dart' as prism;
 
 import '../../../l10n/app_localizations.dart';
 import '../../../platform/process_restart.dart';
 import '../../../services/storage_location_service.dart';
 import '../../providers/providers.dart';
 import '../../theme/theme.dart';
-import '../../widgets/split_row.dart';
 
 /// 确认对话框的三选结果。
 enum _StorageChoice { migrate, switchOnly }
@@ -40,7 +44,6 @@ final class _StoragePathRowState extends ConsumerState<StoragePathRow> {
       return;
     }
     setState(() => _busy = true);
-    final messenger = ScaffoldMessenger.maybeOf(context);
     final service = ref.read(storageLocationServiceProvider);
     final l10n = AppLocalizations.of(context)!;
     try {
@@ -56,7 +59,7 @@ final class _StoragePathRowState extends ConsumerState<StoragePathRow> {
       if (!report.allPassed) {
         final failure = report.firstFailure!;
         echoLog('数据', '存储位置预检未通过：$failure');
-        _showInfoSnackBar(messenger, switch (failure.failure!) {
+        _showBanner(context, switch (failure.failure!) {
           PreflightFailureKind.pathRelation => l10n.storageTargetInvalid,
           PreflightFailureKind.targetNotEmpty => l10n.storageTargetNotEmpty,
           PreflightFailureKind.notWritable => l10n.storageTargetNotWritable,
@@ -70,7 +73,9 @@ final class _StoragePathRowState extends ConsumerState<StoragePathRow> {
     } catch (error, stackTrace) {
       // 选目录插件异常 / 写指针失败等：兜底提示，不让异常悬空。
       echoLogError('后台错误', '更改存储位置失败', error, stackTrace);
-      _showInfoSnackBar(messenger, l10n.storageChangeFailed);
+      if (mounted) {
+        _showBanner(context, l10n.storageChangeFailed);
+      }
     } finally {
       if (mounted) {
         setState(() => _busy = false);
@@ -80,11 +85,24 @@ final class _StoragePathRowState extends ConsumerState<StoragePathRow> {
 
   Future<void> _confirm(StorageLocationService service, String target) async {
     final l10n = AppLocalizations.of(context)!;
-    final choice = await showDialog<_StorageChoice>(
+    final choice = await prism.showFloatingDialog<_StorageChoice>(
       context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: Text(l10n.storageMigrateTitle),
-        content: Column(
+      child: prism.AlertDialog(
+        title: l10n.storageMigrateTitle,
+        actions: [
+          prism.TextButton(onPressed: () => Navigator.of(context).pop(), child: Text(l10n.cancel)),
+          prism.TextButton(
+            key: const Key('storage-confirm-switch'),
+            onPressed: () => Navigator.of(context).pop(_StorageChoice.switchOnly),
+            child: Text(l10n.storageSwitchOnly),
+          ),
+          prism.FilledButton(
+            key: const Key('storage-confirm-migrate'),
+            onPressed: () => Navigator.of(context).pop(_StorageChoice.migrate),
+            child: Text(l10n.storageMigrateAndSwitch),
+          ),
+        ],
+        child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -93,19 +111,6 @@ final class _StoragePathRowState extends ConsumerState<StoragePathRow> {
             Text(l10n.storageMigrateQuestion),
           ],
         ),
-        actions: [
-          TextButton(onPressed: () => Navigator.of(dialogContext).pop(), child: Text(l10n.cancel)),
-          TextButton(
-            key: const Key('storage-confirm-switch'),
-            onPressed: () => Navigator.of(dialogContext).pop(_StorageChoice.switchOnly),
-            child: Text(l10n.storageSwitchOnly),
-          ),
-          FilledButton(
-            key: const Key('storage-confirm-migrate'),
-            onPressed: () => Navigator.of(dialogContext).pop(_StorageChoice.migrate),
-            child: Text(l10n.storageMigrateAndSwitch),
-          ),
-        ],
       ),
     );
     if (choice == null || !mounted) {
@@ -125,9 +130,10 @@ final class _StoragePathRowState extends ConsumerState<StoragePathRow> {
   /// 弹窗带具体原因。
   Future<void> _migrateWithProgress(StorageLocationService service, String target) async {
     final l10n = AppLocalizations.of(context)!;
-    // 弹窗都走根 Navigator（showDialog 默认 useRootNavigator: true）；设置页
-    // 在 StatefulShellRoute 的嵌套 Navigator 里，用 Navigator.of(context)
-    // 关弹窗会弹掉页面路由、留下进度框（实测发生过）。
+    // 弹窗都走根 Navigator（环 3 起主壳为单 Navigator：PrismApp 的
+    // WidgetsApp Navigator + IndexedStack，无嵌套 Navigator——旧 StatefulShellRoute
+    // 陷阱已随环 3 重写消失；rootNavigator 取法保持，单 Navigator 下即同一
+    // 实例，pop 关闭进度框不会弹掉页面路由）。
     final rootNavigator = Navigator.of(context, rootNavigator: true);
     final progress = ValueNotifier<double?>(null);
     final phase = ValueNotifier<MigrationPhase?>(null);
@@ -139,11 +145,11 @@ final class _StoragePathRowState extends ConsumerState<StoragePathRow> {
       },
     );
     unawaited(
-      showDialog<void>(
+      prism.showFloatingDialog<void>(
         context: context,
-        barrierDismissible: false,
-        builder: (dialogContext) =>
-            _MigrationProgressDialog(notifier: progress, phaseNotifier: phase),
+        // 迁移进行中不可点外关闭（避免进度框被关、后台仍迁移的错位）。
+        dismissible: false,
+        child: _MigrationProgressDialog(notifier: progress, phaseNotifier: phase),
       ),
     );
     Object? error;
@@ -166,11 +172,14 @@ final class _StoragePathRowState extends ConsumerState<StoragePathRow> {
         final StorageMigrationException e => e.reason,
         _ => error.toString(),
       };
-      await showDialog<void>(
+      await prism.showFloatingDialog<void>(
         context: context,
-        builder: (dialogContext) => AlertDialog(
-          title: Text(l10n.storageMigrateFailedTitle),
-          content: Column(
+        child: prism.AlertDialog(
+          title: l10n.storageMigrateFailedTitle,
+          actions: [
+            prism.TextButton(onPressed: () => Navigator.of(context).pop(), child: Text(l10n.ok)),
+          ],
+          child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -179,9 +188,6 @@ final class _StoragePathRowState extends ConsumerState<StoragePathRow> {
               _monoReason(reason),
             ],
           ),
-          actions: [
-            TextButton(onPressed: () => Navigator.of(dialogContext).pop(), child: Text(l10n.ok)),
-          ],
         ),
       );
     }
@@ -190,33 +196,32 @@ final class _StoragePathRowState extends ConsumerState<StoragePathRow> {
   /// 完成提示 + 「立即重启」；拉起失败降级为提示手动重启。
   Future<void> _showDoneDialog() async {
     final l10n = AppLocalizations.of(context)!;
-    final messenger = ScaffoldMessenger.maybeOf(context);
-    await showDialog<void>(
+    await prism.showFloatingDialog<void>(
       context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: Text(l10n.storageMigrateDoneTitle),
-        content: Text(l10n.storageMigrateDone),
+      child: prism.AlertDialog(
+        title: l10n.storageMigrateDoneTitle,
         actions: [
-          FilledButton(
+          prism.FilledButton(
             key: const Key('storage-restart-now'),
             onPressed: () async {
               final restarted = await restartApp();
-              if (!restarted && dialogContext.mounted) {
-                Navigator.of(dialogContext).pop();
-                _showInfoSnackBar(messenger, l10n.storageRestartManually);
+              if (!restarted && mounted) {
+                Navigator.of(context).pop();
+                _showBanner(context, l10n.storageRestartManually);
               }
             },
             child: Text(l10n.storageRestartNow),
           ),
         ],
+        child: Text(l10n.storageMigrateDone),
       ),
     );
   }
 
-  void _showInfoSnackBar(ScaffoldMessengerState? messenger, String message) {
-    messenger
-      ?..hideCurrentSnackBar()
-      ..showSnackBar(SnackBar(content: Text(message)));
+  /// 轻提示：失败一律 error 级（UI.md §2.2a——成功/处理中才 info 中性，
+  /// 本行全部是失败提示）。顶部 Banner 由 PrismApp 的 BannerHost 承载。
+  void _showBanner(BuildContext context, String message) {
+    prism.BannerHost.maybeOf(context)?.show(message, level: prism.BannerLevel.error);
   }
 
   /// 路径中段省略：留头部与尾部，中间一长串截断。
@@ -229,50 +234,50 @@ final class _StoragePathRowState extends ConsumerState<StoragePathRow> {
 
   Widget _monoText(String text) => Text(
     text,
-    style: Theme.of(context).textTheme.labelSmall
-        ?.copyWith(fontFamily: EchoFonts.mono, fontFamilyFallback: EchoFonts.monoFallback),
+    style: prism.AppTextStyle.caption1
+        .of(context)
+        .copyWith(fontFamily: EchoFonts.mono, fontFamilyFallback: EchoFonts.monoFallback),
   );
 
   /// 失败弹窗里的具体原因（mono 小字，可长文本换行）。
   Widget _monoReason(String text) => Text(
     text,
-    style: Theme.of(context).textTheme.labelSmall?.copyWith(
-      fontFamily: EchoFonts.mono,
-      fontFamilyFallback: EchoFonts.monoFallback,
-      color: Theme.of(context).colorScheme.onSurfaceVariant,
-    ),
+    style: prism.AppTextStyle.caption1
+        .of(context)
+        .copyWith(
+          fontFamily: EchoFonts.mono,
+          fontFamilyFallback: EchoFonts.monoFallback,
+          color: prism.ColorScheme.of(context).onSurfaceVariant,
+        ),
   );
 
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
-    final text = Theme.of(context).textTheme;
     final currentPath = ref.watch(storageLocationServiceProvider).currentRootPath;
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 13),
-      decoration: BoxDecoration(
-        border: Border(bottom: BorderSide(color: context.echo.hairline)),
-      ),
-      child: SplitRow(
-        spacing: 14,
-        runSpacing: 10,
-        leading: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              l10n.settingsStoragePath,
-              style: text.bodyMedium?.copyWith(fontWeight: FontWeight.w500),
-            ),
-            const SizedBox(height: 1),
-            _monoText(_ellipsis(currentPath)),
-          ],
+    return Column(
+      children: [
+        prism.ListRow(
+          title: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                l10n.settingsStoragePath,
+                style: prism.AppTextStyle.body.of(context, emphasized: true),
+              ),
+              const SizedBox(height: 1),
+              _monoText(_ellipsis(currentPath)),
+            ],
+          ),
+          trailing: prism.OutlinedButton(
+            key: const Key('storage-path-change'),
+            onPressed: _busy ? null : _pickAndConfirm,
+            child: Text(l10n.settingsStoragePathChange),
+          ),
+          padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 13),
         ),
-        trailing: OutlinedButton(
-          key: const Key('storage-path-change'),
-          onPressed: _busy ? null : _pickAndConfirm,
-          child: Text(l10n.settingsStoragePathChange),
-        ),
-      ),
+        prism.Divider(height: 1, thickness: 1),
+      ],
     );
   }
 }
@@ -298,9 +303,10 @@ final class _MigrationProgressDialog extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
-    return AlertDialog(
-      title: Text(l10n.storageMigrateProgress),
-      content: ValueListenableBuilder<double?>(
+    final scheme = prism.ColorScheme.of(context);
+    return prism.AlertDialog(
+      title: l10n.storageMigrateProgress,
+      child: ValueListenableBuilder<double?>(
         valueListenable: notifier,
         builder: (context, value, _) {
           final progress = value;
@@ -308,14 +314,8 @@ final class _MigrationProgressDialog extends StatelessWidget {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              SizedBox(
-                height: 4,
-                child: LinearProgressIndicator(
-                  // null = 非复制阶段，不定态；有值后为定态。
-                  value: progress,
-                  borderRadius: BorderRadius.circular(2),
-                ),
-              ),
+              // null = 非复制阶段，不定态；有值后为定态（prism 版自带圆角）。
+              prism.LinearProgressIndicator(value: progress),
               const SizedBox(height: 10),
               ValueListenableBuilder<MigrationPhase?>(
                 valueListenable: phaseNotifier,
@@ -323,8 +323,9 @@ final class _MigrationProgressDialog extends StatelessWidget {
                   final label = phase == null ? '' : _phaseLabel(phase, l10n);
                   return Text(
                     label,
-                    style: Theme.of(context).textTheme.labelMedium
-                        ?.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant),
+                    style: prism.AppTextStyle.caption1
+                        .of(context)
+                        .copyWith(color: scheme.onSurfaceVariant),
                   );
                 },
               ),
@@ -332,12 +333,14 @@ final class _MigrationProgressDialog extends StatelessWidget {
               Text(
                 progress == null ? '--' : '${(progress * 100).round()}%',
                 textAlign: TextAlign.end,
-                style: Theme.of(context).textTheme.labelMedium?.copyWith(
-                  fontFamily: EchoFonts.mono,
-                  fontFamilyFallback: EchoFonts.monoFallback,
-                  fontFeatures: const [FontFeature.tabularFigures()],
-                  color: Theme.of(context).colorScheme.onSurfaceVariant,
-                ),
+                style: prism.AppTextStyle.caption1
+                    .of(context)
+                    .copyWith(
+                      fontFamily: EchoFonts.mono,
+                      fontFamilyFallback: EchoFonts.monoFallback,
+                      fontFeatures: const [FontFeature.tabularFigures()],
+                      color: scheme.onSurfaceVariant,
+                    ),
               ),
             ],
           );

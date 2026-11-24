@@ -6,8 +6,9 @@ library;
 import 'dart:async';
 
 import 'package:echo_core/echo_core.dart';
-import 'package:flutter/material.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:prism_ui/prism_ui.dart' as prism;
 
 import 'package:today_echo/ui/demo/demo.dart';
 import 'package:today_echo/ui/pages/today/today_page.dart';
@@ -60,7 +61,7 @@ void main() {
     expect(calls, ['demo-20260101-090000-000']);
     // 运行中：按钮禁用、文案换成「转写中…」。
     expect(
-      tester.widget<OutlinedButton>(find.byKey(const Key('retranscribe-clip'))).onPressed,
+      tester.widget<prism.OutlinedButton>(find.byKey(const Key('retranscribe-clip'))).onPressed,
       isNull,
     );
     expect(find.text('转写中…'), findsOneWidget);
@@ -69,7 +70,7 @@ void main() {
     gate.complete();
     await tester.pumpAndSettle();
     expect(
-      tester.widget<OutlinedButton>(find.byKey(const Key('retranscribe-clip'))).onPressed,
+      tester.widget<prism.OutlinedButton>(find.byKey(const Key('retranscribe-clip'))).onPressed,
       isNotNull,
     );
     expect(find.text('重新转写'), findsOneWidget);
@@ -96,7 +97,7 @@ void main() {
     expect(find.textContaining('Bad state'), findsNothing);
     // 按钮恢复可点（可以再试）。
     expect(
-      tester.widget<OutlinedButton>(find.byKey(const Key('retranscribe-clip'))).onPressed,
+      tester.widget<prism.OutlinedButton>(find.byKey(const Key('retranscribe-clip'))).onPressed,
       isNotNull,
     );
   });

@@ -2,14 +2,18 @@
 library;
 
 import 'package:echo_core/echo_core.dart';
-import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart' show RenderParagraph;
+import 'package:flutter/widgets.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:lucide_icons_flutter/lucide_icons.dart';
+import 'package:prism_ui/prism_ui.dart' as prism;
+import 'package:today_echo/services/ui_prefs.dart';
 import 'package:today_echo/ui/demo/demo.dart';
 import 'package:today_echo/ui/pages/settings/settings_page.dart';
 import 'package:today_echo/ui/providers/providers.dart';
+import 'package:today_echo/ui/providers/ui_prefs_provider.dart';
 
 import 'helpers.dart';
 
@@ -23,8 +27,9 @@ void main() {
     DemoBackend backend, {
     ({ConnectionTester tester, ModelListFetcher fetcher})? clientActions,
   }) async {
-    // 很高的窗口让 ListView 全部子项都构建出来。
-    setWindowSize(tester, const Size(600, 4000));
+    // 很高的窗口让 ListView 全部子项都构建出来（行式列表换 ListRow 后
+    // 行高略增，6000 保证最深的「隐私」分组也在视口内）。
+    setWindowSize(tester, const Size(600, 6000));
     await pumpPage(tester, const SettingsPage(), [
       ...backend.overrides,
       if (clientActions != null) llmClientActionsProvider.overrideWithValue(clientActions),
@@ -117,7 +122,7 @@ void main() {
 
     // 到顶后加号禁用。
     expect(
-      tester.widget<IconButton>(find.byKey(const Key('trash-retention-plus'))).onPressed,
+      tester.widget<prism.IconButton>(find.byKey(const Key('trash-retention-plus'))).onPressed,
       isNull,
     );
   });
@@ -134,7 +139,7 @@ void main() {
 
     // 到底后减号禁用。
     expect(
-      tester.widget<IconButton>(find.byKey(const Key('trash-retention-minus'))).onPressed,
+      tester.widget<prism.IconButton>(find.byKey(const Key('trash-retention-minus'))).onPressed,
       isNull,
     );
   });
@@ -189,8 +194,9 @@ void main() {
 
   testWidgets('窄屏隐私流向图纵向版式：向下箭头 + 紧凑文案，无横向裁切', (tester) async {
     final backend = await onboardedBackend();
-    // 600 宽下通栏可用约 536 < 716：改纵向堆叠。
-    setWindowSize(tester, const Size(600, 4000));
+    // 600 宽下通栏可用约 536 < 716：改纵向堆叠（行高换 ListRow 后整体更高，
+    // 6000 保证通栏隐私分组在视口内）。
+    setWindowSize(tester, const Size(600, 6000));
     await pumpPage(tester, const SettingsPage(), backend.overrides);
 
     expect(find.byKey(const Key('privacy-flow')), findsOneWidget);
@@ -249,8 +255,8 @@ void main() {
     expect(saved.last.glossary, contains('GLM-5'));
     expect(find.text('GLM-5'), findsOneWidget);
 
-    // 删除 chip（点击 chip 的删除图标）。
-    await tester.tap(find.byTooltip('删除'));
+    // 删除 chip（prism.Chip 整颗即删除目标，无独立删除图标 tooltip）。
+    await tester.tap(find.byKey(const Key('glossary-term-GLM-5')));
     await tester.pumpAndSettle();
     expect(saved.last.glossary, isNot(contains('GLM-5')));
   });
@@ -262,16 +268,16 @@ void main() {
     await pumpHarness(tester, backend);
 
     expect(find.text('sherpa-onnx'), findsOneWidget);
-    await tester.tap(find.byTooltip('删除'));
+    await tester.tap(find.byKey(const Key('glossary-term-sherpa-onnx')));
     await tester.pumpAndSettle();
     expect(saved.last.glossary, isEmpty);
   });
 
-  testWidgets('设置行窄宽度与大字号下折行，不右溢出（_SettingsRow SplitRow 回归）', (tester) async {
+  testWidgets('设置行窄宽度与大字号下折行，不右溢出（_SettingsRow ListRow 回归）', (tester) async {
     final backend = await onboardedBackend();
     // 窄宽度 + 1.4 倍字号：LLM 行的 240px 输入框与长 label 同行放不下，
     // 应折为上下两行而不是 RenderFlex 溢出。
-    setWindowSize(tester, const Size(360, 4000));
+    setWindowSize(tester, const Size(360, 6000));
     tester.platformDispatcher.textScaleFactorTestValue = 1.4;
     addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
     await pumpPage(tester, const SettingsPage(), backend.overrides);
@@ -307,34 +313,75 @@ void main() {
     });
   });
 
-  group('外观 · 主色调', () {
-    testWidgets('默认选中「灯下誊写」，切换「月浸靛青」后写入设置', (tester) async {
+  group('外观 · 玻璃档位与文字大小', () {
+    testWidgets('玻璃档位默认 standard；切「超清」即时生效并落盘', (tester) async {
       final backend = DemoBackend(settingsRepository: _CaptureRepo(saved));
       await pumpHarness(tester, backend);
 
-      // 两档都在，默认灯下誊写。
-      expect(find.text('灯下誊写'), findsOneWidget);
-      expect(find.text('月浸靛青'), findsOneWidget);
-      expect((await backend.settings.load()).themeVariant, AppThemeVariant.lamp);
+      // 三档都在，默认 standard（拍板 2：双端默认标准）。
+      expect(find.text('关'), findsOneWidget);
+      expect(find.text('标准'), findsWidgets); // 玻璃「标准」+ 文字大小「标准」两处
+      expect(find.text('超清'), findsOneWidget);
+      final container = ProviderScope.containerOf(
+        tester.element(find.byKey(const Key('glass-mode'))),
+      );
+      expect(container.read(glassModeProvider), GlassMode.standard);
 
-      await tester.tap(find.byKey(const Key('theme-moon')));
+      await tester.tap(find.text('超清'));
       await tester.pumpAndSettle();
 
-      expect(saved.last.themeVariant, AppThemeVariant.moon);
-      expect((await backend.settings.load()).themeVariant, AppThemeVariant.moon);
+      expect(container.read(glassModeProvider), GlassMode.ultra);
+      // 落盘（save 是 fire-and-forget 异步写：轮询等文件 IO 完成）。
+      await _waitForSaved(
+        tester,
+        () => backend.uiPrefsService.loadSync().glassMode == GlassMode.ultra,
+      );
     });
 
-    testWidgets('切回「灯下誊写」同样写入设置', (tester) async {
-      final backend = DemoBackend(
-        settingsRepository: _CaptureRepo(saved)
-          ..put(const AppSettings(themeVariant: AppThemeVariant.moon)),
-      );
+    testWidgets('文字大小默认跟随系统；选「较大」即时生效并落盘', (tester) async {
+      final backend = DemoBackend(settingsRepository: _CaptureRepo(saved));
       await pumpHarness(tester, backend);
 
-      await tester.tap(find.byKey(const Key('theme-lamp')));
+      // 锚点显示当前值「跟随系统」。
+      expect(
+        find.descendant(of: find.byKey(const Key('text-size-anchor')), matching: find.text('跟随系统')),
+        findsOneWidget,
+      );
+      await tester.tap(find.byKey(const Key('text-size-anchor')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('较大').last);
       await tester.pumpAndSettle();
 
-      expect(saved.last.themeVariant, AppThemeVariant.lamp);
+      final container = ProviderScope.containerOf(
+        tester.element(find.byKey(const Key('text-size'))),
+      );
+      expect(container.read(uiTextScaleProvider), 1.25);
+      await _waitForSaved(tester, () => backend.uiPrefsService.loadSync().textScale == 1.25);
+    });
+
+    testWidgets('文字大小重置：再选「跟随系统」回 null 并持久化（不残留旧值）', (tester) async {
+      final backend = DemoBackend(settingsRepository: _CaptureRepo(saved));
+      await pumpHarness(tester, backend);
+      final container = ProviderScope.containerOf(
+        tester.element(find.byKey(const Key('text-size'))),
+      );
+      // 先设成「较大」并等落盘成功，再重置回跟随系统（copyWith null 语义
+      // 绕开：provider 直接构造 UiPrefs(glassMode:…, textScale: null) 落盘）。
+      container.read(uiTextScaleProvider.notifier).set(1.25);
+      await _waitForSaved(tester, () => backend.uiPrefsService.loadSync().textScale == 1.25);
+
+      await tester.tap(find.byKey(const Key('text-size-anchor')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('跟随系统').last);
+      await tester.pumpAndSettle();
+
+      expect(container.read(uiTextScaleProvider), isNull);
+      await _waitForSaved(
+        tester,
+        () =>
+            backend.uiPrefsService.loadSync().textScale == null &&
+            backend.uiPrefsService.loadSync().glassMode == GlassMode.standard,
+      );
     });
   });
 
@@ -429,9 +476,10 @@ void main() {
       await tester.tap(find.byKey(const Key('llm-add-provider')));
       await tester.pumpAndSettle();
 
-      // 默认掩码（obscureText），说明行显示掩码回显提示。
+      // 默认掩码（SecretTextFormField 内部 TextField obscureText）。
       final field = find.byKey(const Key('llm-provider-api-key'));
-      expect(tester.widget<TextField>(field).obscureText, isTrue);
+      Finder innerField() => find.descendant(of: field, matching: find.byType(prism.TextField));
+      expect(tester.widget<prism.TextField>(innerField()).obscureText, isTrue);
 
       await tester.enterText(field, 'sk-test-123456');
       await tester.testTextInput.receiveAction(TextInputAction.done);
@@ -442,11 +490,13 @@ void main() {
       // 掩码尾巴 = 后 4 位。
       expect(find.text('已保存（••••3456）'), findsOneWidget);
 
-      // 眼睛切换明文：输入框不再遮挡，且回显已存 key（controller 灌入已存值）。
-      await tester.tap(find.byKey(const Key('llm-toggle-key-visibility')));
+      // 眼睛切换明文（SecretTextFormField 内置，tooltip 来自
+      // UiLocalizations.showPassword = 「显示密码」；飞书 Secret 同款字段
+      // 也有该 tooltip，作用域限定到本字段）：输入框不再遮挡，且回显已存 key。
+      await tester.tap(find.descendant(of: field, matching: find.byTooltip('显示密码')));
       await tester.pumpAndSettle();
-      expect(tester.widget<TextField>(field).obscureText, isFalse);
-      expect(tester.widget<TextField>(field).controller!.text, 'sk-test-123456');
+      expect(tester.widget<prism.TextField>(innerField()).obscureText, isFalse);
+      expect(tester.widget<prism.TextField>(innerField()).controller!.text, 'sk-test-123456');
     });
 
     testWidgets('切明文但无已存 key：输入框保持空', (tester) async {
@@ -456,10 +506,11 @@ void main() {
       await tester.tap(find.byKey(const Key('llm-add-provider')));
       await tester.pumpAndSettle();
 
-      await tester.tap(find.byKey(const Key('llm-toggle-key-visibility')));
-      await tester.pumpAndSettle();
       final field = find.byKey(const Key('llm-provider-api-key'));
-      expect(tester.widget<TextField>(field).controller!.text, isEmpty);
+      await tester.tap(find.descendant(of: field, matching: find.byTooltip('显示密码')));
+      await tester.pumpAndSettle();
+      final inner = find.descendant(of: field, matching: find.byType(prism.TextField));
+      expect(tester.widget<prism.TextField>(inner).controller!.text, isEmpty);
     });
 
     testWidgets('协议切换：两档分段控件写入 protocol', (tester) async {
@@ -469,13 +520,13 @@ void main() {
       await tester.tap(find.byKey(const Key('llm-add-provider')));
       await tester.pumpAndSettle();
 
-      await tester.tap(find.byKey(const Key('llm-protocol-openai')));
+      await tester.tap(find.text('OpenAI 兼容'));
       await tester.pumpAndSettle();
       var file = await backend.llmConfig.load();
       // demo 种子供应商在首位，新加的供应商在末尾。
       expect(file.providers.last.protocol, LlmProtocol.openaiCompatible);
 
-      await tester.tap(find.byKey(const Key('llm-protocol-anthropic')));
+      await tester.tap(find.text('Anthropic'));
       await tester.pumpAndSettle();
       file = await backend.llmConfig.load();
       expect(file.providers.last.protocol, LlmProtocol.anthropic);
@@ -704,6 +755,20 @@ void main() {
 /// 预置完成引导（onboardedBackend 的就地版：backend 已构造时用）。
 Future<void> onboard(DemoBackend backend) async {
   await backend.settings.save(const AppSettings().copyWith(onboardingDone: true));
+}
+
+/// 轮询直到落盘内容满足条件。落盘是 fire-and-forget 异步写且走真实文件
+/// IO——testWidgets 的 FakeAsync 不推进真实事件循环，必须 runAsync 让 IO
+/// 完成（storage_path_row_test 同款做法）。
+Future<void> _waitForSaved(WidgetTester tester, bool Function() ok) async {
+  for (var i = 0; i < 100; i++) {
+    if (ok()) {
+      return;
+    }
+    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 10)));
+    await tester.pump();
+  }
+  fail('ui_prefs.json 未在超时内落盘');
 }
 
 /// 测试 fake：连接测试（成功时打标）。

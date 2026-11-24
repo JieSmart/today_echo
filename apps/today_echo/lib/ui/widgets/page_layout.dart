@@ -2,7 +2,7 @@
 /// 宽屏吃满横向空间，窄屏维持单栏手机版式。
 library;
 
-import 'package:flutter/material.dart';
+import 'package:flutter/widgets.dart';
 
 /// 进入宽屏版式的最小宽度（与侧边栏 NavigationRail 的断点一致）。
 const wideContentBreakpoint = 840.0;

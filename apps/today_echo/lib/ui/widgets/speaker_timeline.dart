@@ -6,7 +6,8 @@
 library;
 
 import 'package:echo_core/echo_core.dart';
-import 'package:flutter/material.dart';
+import 'package:flutter/widgets.dart';
+import 'package:prism_ui/prism_ui.dart' as prism;
 
 import '../theme/theme.dart';
 
@@ -50,7 +51,7 @@ final class SpeakerTimeline extends StatelessWidget {
     if (span <= Duration.zero) {
       return const SizedBox.shrink();
     }
-    final scheme = Theme.of(context).colorScheme;
+    final scheme = prism.ColorScheme.of(context);
     return LayoutBuilder(
       builder: (context, constraints) {
         final width = constraints.maxWidth;

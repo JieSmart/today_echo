@@ -2,21 +2,28 @@
 /// 副标题 + 磁盘暂停横幅 + 过滤胶囊 + 内联监听状态卡 + 当天时间线（LiveCard
 /// 置顶 + ClipCard 依次排）+ 隐私说明。宽屏也是单列（内容 max-width ~720 居中），
 /// 与原型 screens-today.jsx 的 TodayScreen 同构。
+///
+/// 环 5 起全 Prism：页头日期/切换箭头 = prism.IconButton / PressSurface；
+/// 状态胶囊与警示横幅为自绘显式语义色（琥珀/青瓷/灰，UI.md §2.2a）；
+/// 过滤胶囊 = prism.Chip 系（排序胶囊显示当前态）；总结按钮 = FilledButton。
 library;
 
 import 'dart:async';
 import 'dart:io' show Platform;
 
 import 'package:echo_core/echo_core.dart';
-import 'package:flutter/material.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:go_router/go_router.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
+import 'package:prism_ui/prism_ui.dart' as prism;
 
 import '../../../l10n/app_localizations.dart';
+import '../../models/models_page.dart';
 import '../../pages/settings/settings_dialog.dart';
 import '../../pages/settings/settings_sections.dart';
+import '../../providers/nav_providers.dart';
 import '../../providers/providers.dart';
+import '../../providers/ui_prefs_provider.dart';
 import '../../theme/theme.dart';
 import '../../widgets/format.dart';
 import '../../widgets/live_waveform.dart';
@@ -27,13 +34,16 @@ import 'clip_card.dart';
 import 'recording_status_card.dart';
 
 /// 打开设置的统一入口：桌面宽屏弹设置弹窗（可直达 [section] 分组），
-/// Android / 窄屏 push /settings 全屏页。
+/// Android / 窄屏切 settings Tab（URL 路由退役后不再 push 路由，
+/// TECH §2.2.1）。
 /// （磁盘阈值横幅的「去调整」与总结页「去配置」共用。）
 void openSettingsEntry(BuildContext context, {SettingsGroupId? section}) {
   if (Platform.isMacOS && isWideContent(context)) {
     showSettingsDialog(context, initialSection: section);
   } else {
-    context.push('/settings');
+    ProviderScope.containerOf(context)
+        .read(currentTabIndexProvider.notifier)
+        .set(BranchIndex.settings);
   }
 }
 
@@ -94,7 +104,10 @@ final class _TodayPageState extends ConsumerState<TodayPage> {
 
     final timeline = recordingsAsync.when(
       loading: () => const Center(
-        child: Padding(padding: EdgeInsets.all(24), child: CircularProgressIndicator()),
+        child: Padding(
+          padding: EdgeInsets.all(24),
+          child: prism.ActivityIndicator(semanticLabel: '正在加载'),
+        ),
       ),
       error: (error, _) => Center(
         child: Padding(
@@ -131,8 +144,9 @@ final class _TodayPageState extends ConsumerState<TodayPage> {
         const SizedBox(height: 4),
         Text(
           AppLocalizations.of(context)!.todaySubConfirmed(confirmedCount, pendingCount),
-          style: Theme.of(context).textTheme.bodyMedium
-              ?.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant),
+          style: prism.AppTextStyle.subheadline
+              .of(context)
+              .copyWith(color: prism.ColorScheme.of(context).onSurfaceVariant),
         ),
         if (isToday) ...[const SizedBox(height: 2), const _StreakLine()],
         if (isToday && status.phase == RecorderPhase.paused && status.pauseReason != null) ...[
@@ -157,8 +171,9 @@ final class _TodayPageState extends ConsumerState<TodayPage> {
         // 底部隐私说明（原型 .count-line）。
         Text(
           AppLocalizations.of(context)!.privacyNote,
-          style: Theme.of(context).textTheme.bodySmall
-              ?.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant),
+          style: prism.AppTextStyle.caption1
+              .of(context)
+              .copyWith(color: prism.ColorScheme.of(context).onSurfaceVariant),
         ),
         const SizedBox(height: 16),
       ],
@@ -221,8 +236,7 @@ final class _TodayHead extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
-    final scheme = Theme.of(context).colorScheme;
-    final palette = context.echo;
+    final scheme = prism.ColorScheme.of(context);
     // 页头（原型 .today-head：日期/胶囊左、按钮推到行尾，flex-wrap 兜底）。
     // 关键结构：ConstrainedBox(minWidth: 可用宽) 让 min Row 至少撑满一行，
     // spaceBetween 把按钮推到行尾；FittedBox 在 1× 时子级恰好等于可用宽、
@@ -243,58 +257,63 @@ final class _TodayHead extends StatelessWidget {
               Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  IconButton(
+                  prism.IconButton(
                     tooltip: l10n.prevDay,
-                    visualDensity: VisualDensity.compact,
                     onPressed: onPrevDay,
-                    icon: const Icon(LucideIcons.chevronLeft, semanticLabel: 'prev', size: 18),
+                    icon: const Icon(LucideIcons.chevronLeft, size: 18, semanticLabel: 'prev'),
                   ),
                   // 大号衬线日期 =「选择日期」的锚点（tooltip 提示可点）。
-                  // 页头不在 Material 里（FittedBox→Row 直接排），InkWell
-                  // 自备透明 Material，否则点击静默失效（无水波也无 onTap）。
-                  Tooltip(
+                  // 按压反馈走 Prism tint（PressSurface 自带焦点环与命中区）。
+                  prism.Tooltip(
                     message: l10n.pickDate,
-                    child: Material(
-                      color: Colors.transparent,
-                      child: InkWell(
-                        onTap: onPickDate,
-                        borderRadius: BorderRadius.circular(8),
-                        child: Padding(
-                          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
-                          child: Text(
-                            l10n.todayHeadDate(day.month, day.day),
-                            style: TextStyle(
-                              fontFamily: EchoFonts.serif,
-                              fontFamilyFallback: EchoFonts.serifFallback,
-                              fontSize: 22,
-                              height: 1.3,
-                              fontWeight: FontWeight.w600,
-                              color: scheme.onSurface,
-                              fontFeatures: const [FontFeature.tabularFigures()],
-                            ),
+                    child: prism.PressSurface(
+                      // 字面透明（本文件不 import material，Colors 不在
+                      // widgets 导出；样张页同口径）。
+                      fill: const Color(0x00000000),
+                      shape: prism.AppShape.all(prism.AppCorner.sm),
+                      look: prism.PressLook.tint,
+                      // 触控下限 44×44（UI.md §6；FittedBox 只缩不放）。
+                      minimum: const BoxConstraints(minWidth: 44, minHeight: 44),
+                      onPressed: onPickDate,
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
+                        child: Text(
+                          l10n.todayHeadDate(day.month, day.day),
+                          // 页头大标题走衬线页面级显式样式（UI.md §2.3）。
+                          style: TextStyle(
+                            fontFamily: EchoFonts.serif,
+                            fontFamilyFallback: EchoFonts.serifFallback,
+                            fontSize: 22,
+                            height: 1.3,
+                            fontWeight: FontWeight.w600,
+                            color: scheme.onSurface,
+                            fontFeatures: const [FontFeature.tabularFigures()],
                           ),
                         ),
                       ),
                     ),
                   ),
-                  IconButton(
+                  prism.IconButton(
                     tooltip: l10n.nextDay,
-                    visualDensity: VisualDensity.compact,
                     onPressed: onNextDay,
-                    icon: const Icon(LucideIcons.chevronRight, semanticLabel: 'next', size: 18),
+                    icon: const Icon(LucideIcons.chevronRight, size: 18, semanticLabel: 'next'),
                   ),
                   const SizedBox(width: 12),
                   // 状态胶囊是实时状态：切到历史日期时隐藏（录音仍在后台）。
                   if (isToday) _StatusPill(status: status),
                 ],
               ),
-              FilledButton(
+              prism.FilledButton(
                 key: const Key('summary-today'),
-                style: FilledButton.styleFrom(
-                  backgroundColor: palette.accent,
-                  foregroundColor: palette.onAccent,
-                ),
-                onPressed: () => context.push('/summary'),
+                // 切到总结 Tab（P2-2，2026-11-24）：与归置/搜索入口语义统一
+                // 为 Tab 切换——总结页只有 Tab 内一个实例，页内「去归置/
+                // 返回今天」切 Tab 即生效（push 独立实例时按钮在卡片底下
+                // 切换、用户看不到变化）。selectedDayProvider 两页共用，
+                // 总结 Tab 显示的就是当前所看日期的总结，语义不变。
+                onPressed: () =>
+                    ProviderScope.containerOf(context)
+                        .read(currentTabIndexProvider.notifier)
+                        .set(BranchIndex.summary),
                 child: Text(
                   // 历史日期不再写「总结今天」：那天的按钮是看/补生成那天的总结。
                   !isToday
@@ -324,7 +343,7 @@ final class _StreakLine extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context)!;
-    final scheme = Theme.of(context).colorScheme;
+    final scheme = prism.ColorScheme.of(context);
     final now = DateTime.now();
     final today = DateTime(now.year, now.month, now.day);
     final streak = ref.watch(streakDaysProvider(today)).value ?? 0;
@@ -343,10 +362,12 @@ final class _StreakLine extends ConsumerWidget {
             l10n.todayStreakDays(streak),
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
-            style: Theme.of(context).textTheme.bodySmall?.copyWith(
-              color: scheme.onSurfaceVariant,
-              fontFeatures: const [FontFeature.tabularFigures()],
-            ),
+            style: prism.AppTextStyle.caption1
+                .of(context)
+                .copyWith(
+                  color: scheme.onSurfaceVariant,
+                  fontFeatures: const [FontFeature.tabularFigures()],
+                ),
           ),
         ),
       ],
@@ -355,6 +376,8 @@ final class _StreakLine extends ConsumerWidget {
 }
 
 /// 监听状态胶囊（原型 .pill）：录制=琥珀、监听=青瓷、暂停/停止=灰。
+/// 自绘显式语义色（UI.md §2.2a）：琥珀 = primary 族 Ink 档、青瓷 = jade 族、
+/// 灰 = onSurfaceVariant。
 final class _StatusPill extends StatelessWidget {
   const _StatusPill({required this.status});
 
@@ -363,12 +386,14 @@ final class _StatusPill extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
-    final scheme = Theme.of(context).colorScheme;
-    final dark = Theme.of(context).brightness == Brightness.dark;
-    final palette = context.echo;
+    final scheme = prism.ColorScheme.of(context);
+    final dark = prism.Theme.brightnessOf(context) == Brightness.dark;
     final (String label, Color fg) = switch (status.phase) {
       // 复用 LiveBadge 的完整文案（录制中 · 实时转写），与原型 pill.rec 一致。
-      RecorderPhase.recording => (l10n.statusLive, palette.accentOnSurface),
+      RecorderPhase.recording => (
+        l10n.statusLive,
+        dark ? EchoColors.recording : EchoColors.recordingInk,
+      ),
       RecorderPhase.listening => (
         l10n.recorderListening,
         dark ? EchoColors.jade : EchoColors.jadeDeep,
@@ -398,7 +423,7 @@ final class _StatusPill extends StatelessWidget {
               label,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: Theme.of(context).textTheme.labelSmall?.copyWith(color: fg),
+              style: prism.AppTextStyle.caption2.of(context).copyWith(color: fg),
             ),
           ),
         ],
@@ -451,7 +476,9 @@ final class _PauseBanner extends ConsumerWidget {
         title: l10n.modelPausedTitle,
         body: l10n.modelPausedBody,
         actionLabel: l10n.goModels,
-        onAction: () => context.push('/models'),
+        onAction: () =>
+            Navigator.of(context)
+                .push(prism.CardPageRoute<void>(builder: (_) => const ModelsPage())),
       );
     }
     return _WarnBanner(
@@ -465,6 +492,7 @@ final class _PauseBanner extends ConsumerWidget {
 }
 
 /// 警示横幅（原型 .banner.warn）：琥珀描边块 + 图标 + 标题/正文 + 可选按钮。
+/// 琥珀 = primary 族（scheme 角色），图标/文字用 Ink 档保亮色对比度。
 final class _WarnBanner extends StatelessWidget {
   const _WarnBanner({
     required this.icon,
@@ -482,31 +510,39 @@ final class _WarnBanner extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    final text = Theme.of(context).textTheme;
-    final palette = context.echo;
+    final scheme = prism.ColorScheme.of(context);
+    final dark = prism.Theme.brightnessOf(context) == Brightness.dark;
+    final accent = dark ? EchoColors.recording : EchoColors.recordingInk;
     return Container(
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
-        color: palette.accent.withValues(alpha: 0.07),
+        color: scheme.primary.withValues(alpha: 0.07),
         borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: palette.accent.withValues(alpha: 0.35)),
+        border: Border.all(color: scheme.primary.withValues(alpha: 0.35)),
       ),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Icon(icon, size: 15, color: palette.accentOnSurface),
+          Icon(icon, size: 15, color: accent),
           const SizedBox(width: 10),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(title, style: text.bodyMedium?.copyWith(fontWeight: FontWeight.w500)),
+                Text(
+                  title,
+                  style: prism.AppTextStyle.body.of(context).copyWith(fontWeight: FontWeight.w500),
+                ),
                 const SizedBox(height: 2),
-                Text(body, style: text.bodySmall?.copyWith(color: scheme.onSurfaceVariant)),
+                Text(
+                  body,
+                  style: prism.AppTextStyle.caption1
+                      .of(context)
+                      .copyWith(color: scheme.onSurfaceVariant),
+                ),
                 if (actionLabel != null) ...[
                   const SizedBox(height: 8),
-                  OutlinedButton(
+                  prism.OutlinedButton(
                     key: const Key('go-settings'),
                     onPressed: onAction,
                     child: Text(actionLabel!),
@@ -545,9 +581,10 @@ final class _FilterChips extends StatelessWidget {
     final l10n = AppLocalizations.of(context)!;
     return Wrap(
       spacing: 8,
+      runSpacing: 8,
       children: [
         for (final filter in _TodayFilter.values)
-          _FilterChip(
+          prism.Chip(
             key: Key('filter-${filter.name}'),
             label: switch (filter) {
               _TodayFilter.all => l10n.todayFilterAll,
@@ -556,68 +593,16 @@ final class _FilterChips extends StatelessWidget {
               _TodayFilter.trash => l10n.todayFilterTrash,
             },
             selected: filter == selected,
-            onTap: () => onSelected(filter),
+            onPressed: () => onSelected(filter),
           ),
-        _FilterChip(
+        // 排序胶囊显示当前态（最近在前/最早在前），点击翻转。
+        prism.Chip(
           key: const Key('toggle-order'),
           label: latestFirst ? l10n.todayOrderLatest : l10n.todayOrderEarliest,
           selected: false,
-          onTap: onToggleOrder,
-          icon: LucideIcons.arrowDownUp,
+          onPressed: onToggleOrder,
         ),
       ],
-    );
-  }
-}
-
-final class _FilterChip extends StatelessWidget {
-  const _FilterChip({
-    super.key,
-    required this.label,
-    required this.selected,
-    required this.onTap,
-    this.icon,
-  });
-
-  final String label;
-  final bool selected;
-  final VoidCallback onTap;
-  final IconData? icon;
-
-  @override
-  Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    return Material(
-      color: Colors.transparent,
-      child: InkWell(
-        borderRadius: BorderRadius.circular(999),
-        onTap: onTap,
-        child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
-          decoration: BoxDecoration(
-            // 选中 = surfaceContainerHigh 底（原型 .fchip.on 的 raised）。
-            color: selected ? scheme.surfaceContainerHigh : Colors.transparent,
-            borderRadius: BorderRadius.circular(999),
-            border: Border.all(color: scheme.outlineVariant),
-          ),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              if (icon != null) ...[
-                Icon(icon, size: 12, color: scheme.onSurfaceVariant),
-                const SizedBox(width: 5),
-              ],
-              Text(
-                label,
-                style: Theme.of(context).textTheme.labelMedium?.copyWith(
-                  color: selected ? scheme.onSurface : scheme.onSurfaceVariant,
-                  fontWeight: selected ? FontWeight.w600 : FontWeight.w400,
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
     );
   }
 }
@@ -644,6 +629,7 @@ final class _Timeline extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
+    final scheme = prism.ColorScheme.of(context);
     final live =
         isToday && status.phase == RecorderPhase.recording && status.segmentStartedAt != null;
 
@@ -654,11 +640,13 @@ final class _Timeline extends StatelessWidget {
         child: Center(
           child: Column(
             children: [
-              Icon(LucideIcons.mic, size: 40, color: Theme.of(context).colorScheme.outline),
+              Icon(LucideIcons.mic, size: 40, color: scheme.outline),
               const SizedBox(height: 8),
               Text(
                 l10n.emptyDay,
-                style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant),
+                style: prism.AppTextStyle.subheadline
+                    .of(context)
+                    .copyWith(color: scheme.onSurfaceVariant),
               ),
             ],
           ),
@@ -719,8 +707,8 @@ final class _LiveClipState extends ConsumerState<_LiveClip> {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
-    final scheme = Theme.of(context).colorScheme;
-    final text = Theme.of(context).textTheme;
+    final scheme = prism.ColorScheme.of(context);
+    final dark = prism.Theme.brightnessOf(context) == Brightness.dark;
     final elapsed = DateTime.now().difference(widget.startedAt);
     final lines = ref.watch(liveTranscriptProvider).value ?? const <LiveUtterance>[];
     // 行数无上限（一个片段可以说很久）：只展示最近几行，完整文字稿在片段
@@ -732,12 +720,12 @@ final class _LiveClipState extends ConsumerState<_LiveClip> {
     // 已有行（demo 脚本 / 真实识别）则保持「正在实时转写」。
     final liveAsrReady = ref.watch(liveAsrReadyProvider).value ?? true;
     final showUnavailable = !liveAsrReady && visible.isEmpty;
-    final palette = context.echo;
+    final accent = dark ? EchoColors.recording : EchoColors.recordingInk;
     return Container(
       decoration: BoxDecoration(
-        color: palette.accent.withValues(alpha: 0.06),
+        color: scheme.primary.withValues(alpha: 0.06),
         borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: palette.accent.withValues(alpha: 0.45)),
+        border: Border.all(color: scheme.primary.withValues(alpha: 0.45)),
       ),
       child: Padding(
         padding: const EdgeInsets.fromLTRB(17, 13, 17, 15),
@@ -754,12 +742,14 @@ final class _LiveClipState extends ConsumerState<_LiveClip> {
                     formatClock(widget.startedAt),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: text.labelMedium?.copyWith(
-                      color: palette.accentOnSurface,
-                      fontFamily: EchoFonts.mono,
-                      fontFamilyFallback: EchoFonts.monoFallback,
-                      fontFeatures: const [FontFeature.tabularFigures()],
-                    ),
+                    style: prism.AppTextStyle.caption1
+                        .of(context)
+                        .copyWith(
+                          color: accent,
+                          fontFamily: EchoFonts.mono,
+                          fontFamilyFallback: EchoFonts.monoFallback,
+                          fontFeatures: const [FontFeature.tabularFigures()],
+                        ),
                   ),
                 ),
                 const LiveBadge(),
@@ -768,13 +758,16 @@ final class _LiveClipState extends ConsumerState<_LiveClip> {
             const SizedBox(height: 6),
             Row(
               children: [
-                Icon(LucideIcons.clock, size: 12, color: palette.accentOnSurface),
+                Icon(LucideIcons.clock, size: 12, color: accent),
                 const SizedBox(width: 5),
                 Text(
                   formatDuration(elapsed),
-                  style: text.titleMedium?.copyWith(
-                    color: palette.accentOnSurface,
+                  // 计时数字：等宽 + tabular，页面级显式样式（UI.md §2.3）。
+                  style: TextStyle(
+                    fontSize: 20,
+                    height: 1.2,
                     fontWeight: FontWeight.w600,
+                    color: accent,
                     fontFamily: EchoFonts.mono,
                     fontFamilyFallback: EchoFonts.monoFallback,
                     fontFeatures: const [FontFeature.tabularFigures()],
@@ -800,7 +793,9 @@ final class _LiveClipState extends ConsumerState<_LiveClip> {
                 Expanded(
                   child: Text(
                     showUnavailable ? l10n.liveTranscriptUnavailable : l10n.liveTranscribing,
-                    style: text.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
+                    style: prism.AppTextStyle.caption1
+                        .of(context)
+                        .copyWith(color: scheme.onSurfaceVariant),
                   ),
                 ),
               ],
@@ -823,8 +818,7 @@ final class _LiveTranscriptLine extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final text = Theme.of(context).textTheme;
-    final scheme = Theme.of(context).colorScheme;
+    final scheme = prism.ColorScheme.of(context);
     final speakerColor = EchoColors.speakerPalette[(line.speaker - 1).clamp(0, 4) % 5];
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 3),
@@ -833,11 +827,13 @@ final class _LiveTranscriptLine extends StatelessWidget {
         children: [
           Text(
             formatClock(startedAt.add(line.start)),
-            style: text.labelSmall?.copyWith(
-              color: scheme.onSurfaceVariant,
-              fontFamily: EchoFonts.mono,
-              fontFeatures: const [FontFeature.tabularFigures()],
-            ),
+            style: prism.AppTextStyle.caption2
+                .of(context)
+                .copyWith(
+                  color: scheme.onSurfaceVariant,
+                  fontFamily: EchoFonts.mono,
+                  fontFeatures: const [FontFeature.tabularFigures()],
+                ),
           ),
           const SizedBox(width: 10),
           Container(
@@ -849,7 +845,9 @@ final class _LiveTranscriptLine extends StatelessWidget {
             ),
             child: Text(
               AppLocalizations.of(context)!.speakerLabel(line.speaker),
-              style: text.labelSmall?.copyWith(color: speakerColor, fontSize: 10.5),
+              style: prism.AppTextStyle.caption2
+                  .of(context)
+                  .copyWith(color: speakerColor, fontSize: 10.5),
             ),
           ),
           const SizedBox(width: 10),
@@ -872,7 +870,7 @@ final class _LiveTranscriptLine extends StatelessWidget {
                     ),
                 ],
               ),
-              style: text.bodySmall?.copyWith(height: 1.75),
+              style: prism.AppTextStyle.caption1.of(context).copyWith(height: 1.75),
             ),
           ),
         ],
@@ -916,11 +914,13 @@ class _BlinkingCaretState extends State<_BlinkingCaret> with SingleTickerProvide
   @override
   Widget build(BuildContext context) {
     final reduce = MediaQuery.maybeDisableAnimationsOf(context) ?? false;
+    final dark = prism.Theme.brightnessOf(context) == Brightness.dark;
     final caret = Container(
       width: 1.5,
       height: 14,
       margin: const EdgeInsets.only(left: 2),
-      color: context.echo.accentOnSurface,
+      // 琥珀 = primary 族 Ink 档（UI.md §2.2a 显式色）。
+      color: dark ? EchoColors.recording : EchoColors.recordingInk,
     );
     if (reduce) {
       return caret;

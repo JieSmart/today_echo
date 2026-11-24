@@ -1,9 +1,14 @@
 /// 片段处理状态徽标：待处理 / 已降噪 / 已转写 / 失败。
 /// 文字徽标为主，已转写才带一点主色底。
+///
+/// 环 5 起内部改由 Prism Chip 系实现（UI.md §4.8）：中性态 = MetaChip，
+/// 语义态 = TonalChip 显式传色（转写完成 = primaryContainer 族、失败 =
+/// dangerInk 族）；对外 API 不变，页面零改动。
 library;
 
 import 'package:echo_core/echo_core.dart';
-import 'package:flutter/material.dart';
+import 'package:flutter/widgets.dart';
+import 'package:prism_ui/prism_ui.dart' as prism;
 
 import '../../l10n/app_localizations.dart';
 import '../theme/theme.dart';
@@ -17,46 +22,24 @@ final class StatusBadge extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
-    final scheme = Theme.of(context).colorScheme;
-    // 中性徽标：surface 底 + 细描边，不用 surfaceContainerHighest 的紫灰 tint；
-    // 已转写仍用主色底做「完成」信号，失败用红。
-    final (String label, Color bg, Color fg, Color? border) = switch (status) {
-      ProcessingStatus.recorded => (
-        l10n.statusRecorded,
-        scheme.surface,
-        scheme.onSurfaceVariant,
-        scheme.outlineVariant,
+    final scheme = prism.ColorScheme.of(context);
+    final dark = prism.Theme.brightnessOf(context) == Brightness.dark;
+    return switch (status) {
+      // 中性态：MetaChip（抬高表面、caption 字号、单行省略）。
+      ProcessingStatus.recorded => prism.MetaChip(label: l10n.statusRecorded),
+      ProcessingStatus.denoised => prism.MetaChip(label: l10n.statusDenoised),
+      // 完成 = primaryContainer 族（琥珀语义：主动完成）。
+      ProcessingStatus.completed => prism.TonalChip(
+        label: l10n.statusTranscribed,
+        color: scheme.primaryContainer,
+        foregroundColor: scheme.onPrimaryContainer,
       ),
-      ProcessingStatus.denoised => (
-        l10n.statusDenoised,
-        scheme.surface,
-        scheme.onSurfaceVariant,
-        scheme.outlineVariant,
-      ),
-      ProcessingStatus.completed => (
-        l10n.statusTranscribed,
-        scheme.primaryContainer,
-        scheme.onPrimaryContainer,
-        null,
-      ),
-      ProcessingStatus.failed => (
-        l10n.statusFailed,
-        EchoColors.error.withValues(alpha: 0.12),
-        EchoColors.error,
-        null,
+      // 失败 = dangerInk 族显式色（§2.2a，不走 error 库红）。
+      ProcessingStatus.failed => prism.TonalChip(
+        label: l10n.statusFailed,
+        color: EchoColors.danger.withValues(alpha: 0.15),
+        foregroundColor: dark ? EchoColors.danger : EchoColors.dangerInk,
       ),
     };
-    return Semantics(
-      label: label,
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-        decoration: BoxDecoration(
-          color: bg,
-          borderRadius: BorderRadius.circular(999),
-          border: border == null ? null : Border.all(color: border),
-        ),
-        child: Text(label, style: Theme.of(context).textTheme.labelSmall?.copyWith(color: fg)),
-      ),
-    );
   }
 }

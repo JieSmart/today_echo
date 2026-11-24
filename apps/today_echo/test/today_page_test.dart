@@ -3,8 +3,9 @@
 library;
 
 import 'package:echo_core/echo_core.dart';
-import 'package:flutter/material.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:prism_ui/prism_ui.dart' as prism;
 
 import 'package:today_echo/services/triage_service.dart' show triageRetryExhaustedNote;
 import 'package:today_echo/ui/demo/demo.dart';
@@ -237,7 +238,7 @@ void main() {
     final button = find.byKey(const Key('go-settings'));
     expect(button, findsOneWidget);
     // 按钮可点：onPressed 已接（指向 /settings 的跳转）。
-    expect(tester.widget<OutlinedButton>(button).onPressed, isNotNull);
+    expect(tester.widget<prism.OutlinedButton>(button).onPressed, isNotNull);
     // 状态胶囊切到「已暂停」。
     expect(find.text('已暂停'), findsWidgets);
   });

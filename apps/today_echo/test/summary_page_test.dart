@@ -5,13 +5,17 @@ library;
 import 'dart:async';
 
 import 'package:echo_core/echo_core.dart';
-import 'package:flutter/material.dart';
+import 'package:flutter/services.dart' show SystemChannels;
+import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:gpt_markdown/gpt_markdown.dart';
 import 'package:mocktail/mocktail.dart';
+import 'package:prism_ui/prism_ui.dart' as prism;
 
 import 'package:today_echo/ui/demo/demo.dart';
 import 'package:today_echo/ui/pages/summary/summary_page.dart';
 import 'package:today_echo/ui/providers/providers.dart';
+import 'package:today_echo/ui/theme/theme.dart';
 
 import 'helpers.dart';
 
@@ -153,7 +157,7 @@ void main() {
     // 历史日期仍可补生成，按钮文案与「今天」区分。
     final generate = find.byKey(const Key('generate-now'));
     expect(generate, findsOneWidget);
-    expect(tester.widget<FilledButton>(generate).onPressed, isNotNull);
+    expect(tester.widget<prism.FilledButton>(generate).onPressed, isNotNull);
     expect(find.text('补生成这天的总结'), findsOneWidget);
     // 没有「正在生成」三步动画（还没点）。
     expect(find.byKey(const Key('sum-steps')), findsNothing);
@@ -335,6 +339,33 @@ void main() {
     expect(find.textContaining('feishu.cn'), findsWidgets);
   });
 
+  testWidgets('复制飞书链接：顶部 Banner「已复制」提示（info 中性级，环 10 起）', (tester) async {
+    final backend = await onboardedBackend();
+    await pumpPage(tester, const SummaryPage(), backend.overrides);
+
+    // Clipboard 走 platform channel：FakeAsync 里未 mock 的通道调用挂起，
+    // 注册空 handler 让 await Clipboard.setData 完成。
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+      SystemChannels.platform,
+      (call) async => null,
+    );
+    addTearDown(
+      () => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        SystemChannels.platform,
+        null,
+      ),
+    );
+
+    await tester.tap(find.byKey(const Key('feishu-link')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('复制链接'));
+    // Clipboard 通道 await 在微任务完成，Banner 入场还有动画帧。
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(find.text('已复制到剪贴板'), findsOneWidget, reason: '复制反馈走顶部 Banner');
+    expect(tester.takeException(), isNull);
+    await tester.pumpAndSettle();
+  });
+
   testWidgets('周视图：切到「本周回响」显示周标题与生成按钮，点击后渲染周总结', (tester) async {
     final backend = await onboardedBackend();
     await pumpPage(tester, const SummaryPage(), backend.overrides);
@@ -365,5 +396,96 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('generate-weekly')), findsNothing);
     expect(find.byKey(const Key('summary-markdown')), findsOneWidget);
+  });
+
+  testWidgets('Markdown 显式配色接线（M5）：明暗各验一次，配色逐项取 Prism 主题（无紫色回落）', (tester) async {
+    // 用覆盖标题/代码块/链接/引用的富文本替换种子总结：显式配色字段全走查。
+    final backend = await onboardedBackend();
+    await backend.summaries.save(
+      DailySummary(
+        day: DateTime.now(),
+        markdown:
+            '# 大标题\n\n正文段落。\n\n> 引用段落\n\n'
+            '```dart\nfinal x = 1;\n```\n\n[示例链接](https://example.com)\n\n- 列表项\n',
+        createdAt: DateTime.now(),
+      ),
+    );
+
+    for (final dark in [false, true]) {
+      await pumpPage(
+        tester,
+        const SummaryPage(),
+        backend.overrides,
+        themeMode: dark ? prism.ThemeMode.dark : prism.ThemeMode.light,
+      );
+
+      final mdFinder = find.byKey(const Key('summary-markdown'));
+      expect(mdFinder, findsOneWidget);
+      // GptMarkdownTheme 必须显式存在（不接线会落 Material 回落主题）。
+      expect(find.byType(GptMarkdownTheme), findsOneWidget);
+      final themeData = tester.widget<GptMarkdownTheme>(find.byType(GptMarkdownTheme)).gptThemeData;
+      final scheme = prism.ColorScheme.of(tester.element(mdFinder));
+      // 明暗确实生效（主题数据按当前亮度解析）。
+      expect(scheme.brightness, dark ? Brightness.dark : Brightness.light);
+
+      // 标题/分割线/链接/行内代码/代码块/引用：逐项 == Prism ColorScheme。
+      expect(themeData.h1!.color, scheme.onSurface);
+      expect(themeData.h2!.color, scheme.onSurface);
+      expect(themeData.h3!.color, scheme.onSurface);
+      expect(themeData.h4!.color, scheme.onSurface);
+      expect(themeData.h5!.color, scheme.onSurface);
+      expect(themeData.h6!.color, scheme.onSurface);
+      expect(themeData.hrLineColor, scheme.outline);
+      expect(themeData.linkColor, scheme.primary);
+      expect(themeData.inlineCode.color, scheme.onSurface);
+      expect(themeData.inlineCode.backgroundColor, scheme.surfaceContainerHigh);
+      expect(themeData.inlineCode.borderColor, scheme.outlineVariant);
+      expect(themeData.inlineCode.fontFamily, EchoFonts.mono);
+      expect(themeData.styleSheet.codeBlock!.backgroundColor, scheme.surfaceContainerHigh);
+      expect(themeData.styleSheet.codeBlock!.borderColor, scheme.outlineVariant);
+      expect(themeData.styleSheet.codeBlock!.textColor, scheme.onSurface);
+      expect(themeData.styleSheet.codeBlock!.fontFamily, EchoFonts.mono);
+      expect(themeData.styleSheet.blockQuote!.barColor, scheme.outline);
+      expect(themeData.styleSheet.blockQuote!.textStyle!.color, scheme.onSurfaceVariant);
+      // 环 13 前置（BACKLOG P2）：checkbox/table/alert 显式色，删桥后
+      // 不落 M3 紫、不出现库默认绿/橙——逐项 == Prism 语义色通道。
+      expect(
+        themeData.styleSheet.checkbox!.checkedColor,
+        dark ? EchoColors.jade : EchoColors.jadeDeep,
+        reason: '勾选 = 青瓷确认语义，明暗配对 jade/jadeDeep',
+      );
+      expect(
+        themeData.styleSheet.checkbox!.checkColor,
+        dark ? EchoColors.night : EchoColors.paper,
+        reason: '勾子与填充对比（夜墨/暖纸白）',
+      );
+      expect(themeData.styleSheet.checkbox!.uncheckedColor, scheme.outlineVariant);
+      expect(themeData.styleSheet.table!.borderColor, scheme.outlineVariant);
+      expect(themeData.styleSheet.table!.borderWidth, 1);
+      expect(themeData.styleSheet.table!.headerBackground, scheme.surfaceContainerHigh);
+      expect(themeData.styleSheet.table!.headerTextStyle!.fontWeight, FontWeight.w600);
+      // alert 逐型映射语义色通道：note=青灰、tip=青瓷、important=primary、
+      // warning/caution=dangerInk（§2.2a 明暗配对）。
+      expect(
+        themeData.styleSheet.alert!.note!.color,
+        dark ? EchoColors.slate : EchoColors.slateInk,
+      );
+      expect(themeData.styleSheet.alert!.tip!.color, dark ? EchoColors.jade : EchoColors.jadeDeep);
+      expect(themeData.styleSheet.alert!.important!.color, scheme.primary);
+      expect(
+        themeData.styleSheet.alert!.warning!.color,
+        dark ? EchoColors.danger : EchoColors.dangerInk,
+      );
+      expect(
+        themeData.styleSheet.alert!.caution!.color,
+        dark ? EchoColors.danger : EchoColors.dangerInk,
+      );
+      // 正文基底：GptMarkdown 的 style 参数显式接 onSurface + 衬线。
+      final markdown = tester.widget<GptMarkdown>(mdFinder);
+      expect(markdown.style!.color, scheme.onSurface);
+      expect(markdown.style!.fontFamily, EchoFonts.serif);
+      // 无 M3 紫色回落：scheme 由琥珀种子生成，primary 不可能是 M3 基线紫。
+      expect(scheme.primary, isNot(const Color(0xFF6750A4)));
+    }
   });
 }

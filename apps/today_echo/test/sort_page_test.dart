@@ -1,19 +1,29 @@
-/// 「归置」页与 ClipCard 按钮接线测试：最近删除的恢复/彻底删除按钮、
-/// 今日片段卡的三分类按钮（确认/判非正事/反悔）到 TriageActions 的绑定。
+/// 「归置」页（环 6 起 Prism 行式列表）与 ClipCard 按钮接线测试：
+/// 最近删除的恢复/彻底删除按钮、SegmentedControl Tab 行（标签带计数）、
+/// 三分类流转（疑似确认/恢复/彻底删除二次确认）、最新在前排序、
+/// textScaler 2.0 不溢出；今日片段卡的三分类按钮（确认/判非正事/反悔）
+/// 到 TriageActions 的绑定。
 library;
 
 import 'package:echo_core/echo_core.dart';
-import 'package:flutter/material.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:today_echo/services/triage_service.dart';
 import 'package:today_echo/ui/demo/demo.dart';
+import 'package:today_echo/ui/pages/segment/segment_detail_page.dart';
 import 'package:today_echo/ui/pages/sort/sort_page.dart';
 import 'package:today_echo/ui/pages/today/today_page.dart';
 
 import 'helpers.dart';
 
 void _tallWindow(WidgetTester tester) => setWindowSize(tester, const Size(1000, 2400));
+
+/// 切到「最近删除」tab（种子数据 trash=1 时标签带计数「最近删除 1」）。
+Future<void> _openTrashTab(WidgetTester tester) async {
+  await tester.tap(find.text('最近删除 1'));
+  await tester.pumpAndSettle();
+}
 
 void main() {
   group('SortPage 最近删除接线', () {
@@ -22,13 +32,10 @@ void main() {
       final backend = DemoBackend();
       await pumpPage(tester, const SortPage(), backend.overrides);
 
-      // 切到「最近删除」tab。
-      final trashTab = find.text('最近删除');
-      expect(trashTab, findsOneWidget);
-      await tester.tap(trashTab);
-      await tester.pumpAndSettle();
+      // 切到「最近删除」tab（SegmentedControl 标签带计数）。
+      await _openTrashTab(tester);
 
-      // 种子数据里有一段最近删除（标题「楼下装修噪音，没法工作」类）。
+      // 种子数据里有一段最近删除（标题「茶水间闲聊（判定：不是正事）」类）。
       final recover = find.byKey(const Key('recover-clip'));
       expect(recover, findsOneWidget);
       await tester.tap(recover);
@@ -46,8 +53,7 @@ void main() {
       final backend = DemoBackend();
       await pumpPage(tester, const SortPage(), backend.overrides);
 
-      await tester.tap(find.text('最近删除'));
-      await tester.pumpAndSettle();
+      await _openTrashTab(tester);
 
       final before = await backend.recordings.byTriage({TriageStatus.rejected});
       expect(before, hasLength(1));
@@ -68,8 +74,7 @@ void main() {
       final backend = DemoBackend();
       await pumpPage(tester, const SortPage(), backend.overrides);
 
-      await tester.tap(find.text('最近删除'));
-      await tester.pumpAndSettle();
+      await _openTrashTab(tester);
 
       // 种子：2 天前进的最近删除、保留 30 天 → 剩 28 天。
       expect(find.textContaining('28'), findsWidgets);
@@ -80,23 +85,24 @@ void main() {
       final backend = DemoBackend();
       await pumpPage(tester, const SortPage(), backend.overrides);
 
-      await tester.tap(find.text('最近删除'));
-      await tester.pumpAndSettle();
+      await _openTrashTab(tester);
 
-      // 折叠态：只显示首句预览，第二句（说话人 2）不显示。
-      expect(find.textContaining('楼下新开了家面馆'), findsNothing);
+      // 折叠态：只显示首句预览（「中午吃什么？」），第二句不显示。
+      expect(find.text('楼下新开了家面馆，要不要去试试。'), findsNothing);
 
       await tester.tap(find.text('查看文字稿'));
       await tester.pumpAndSettle();
-      expect(find.textContaining('说话人 1：中午吃什么？'), findsOneWidget);
-      expect(find.textContaining('说话人 2：楼下新开了家面馆，要不要去试试。'), findsOneWidget);
+      // 展开：说话人标签与文本分行（与 ClipCard 展开行同构）。
+      expect(find.text('说话人 1'), findsOneWidget);
+      expect(find.text('中午吃什么？'), findsWidgets);
+      expect(find.text('楼下新开了家面馆，要不要去试试。'), findsOneWidget);
       // 按钮翻转为「收起文字稿」。
       expect(find.text('收起文字稿'), findsOneWidget);
       expect(find.text('查看文字稿'), findsNothing);
 
       await tester.tap(find.text('收起文字稿'));
       await tester.pumpAndSettle();
-      expect(find.textContaining('楼下新开了家面馆'), findsNothing);
+      expect(find.text('楼下新开了家面馆，要不要去试试。'), findsNothing);
       expect(find.text('查看文字稿'), findsOneWidget);
     });
 
@@ -105,17 +111,17 @@ void main() {
       final backend = DemoBackend();
       await pumpPage(tester, const SortPage(), backend.overrides);
 
-      // 两个 tab 各显示数字 1。
-      expect(find.text('1'), findsNWidgets(2));
+      // 两个 tab 标签各带计数 1（SegmentedControl 标签拼计数）。
+      expect(find.text('待确认 1'), findsOneWidget);
+      expect(find.text('最近删除 1'), findsOneWidget);
 
       // 恢复唯一的 rejected 片段 → 最近删除计数消失。
-      await tester.tap(find.text('最近删除'));
-      await tester.pumpAndSettle();
+      await _openTrashTab(tester);
       await tester.tap(find.byKey(const Key('recover-clip')));
       await tester.pumpAndSettle();
       // 此刻只有 pending tab 有计数（种子 1 + 恢复回来的 1 = 2），trash 计数消失。
-      expect(find.text('1'), findsNothing);
-      expect(find.text('2'), findsOneWidget);
+      expect(find.text('最近删除 1'), findsNothing);
+      expect(find.text('待确认 2'), findsOneWidget);
     });
 
     testWidgets('待确认列表最新在前：较晚开始的片段排在上面（降序）', (tester) async {
@@ -153,7 +159,7 @@ void main() {
     testWidgets('两个 tab 的空态文案', (tester) async {
       _tallWindow(tester);
       final backend = DemoBackend();
-      // 清掉全部种子片段 → 两 tab 都空。
+      // 清掉全部种子片段 → 两 tab 都空（SegmentedControl 标签不带计数）。
       final all = await backend.recordings.all();
       for (final r in all) {
         await backend.recordings.delete(r.id);
@@ -165,6 +171,60 @@ void main() {
       await tester.tap(find.text('最近删除'));
       await tester.pumpAndSettle();
       expect(find.text('最近删除是空的'), findsOneWidget);
+    });
+
+    testWidgets('textScaler 2.0（PrismApp 钳制 1.6）下两列表不溢出（宽 1000 与窄 600 各一遍）', (tester) async {
+      final backend = DemoBackend();
+      // 口径与 adaptive_test 一致：PrismApp 的 _TextScale 读
+      // platformDispatcher.textScaleFactor（不读继承的 MediaQuery——外层
+      // 包 textScaler 会被 _TextScaler 覆盖成假绿），pumpPage 的 PrismApp
+      // 与 app.dart 同配 min/max 0.85/1.6——系统 2.0 输入实际渲染 1.6。
+      tester.platformDispatcher.textScaleFactorTestValue = 2.0;
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      for (final size in const [Size(1000, 2400), Size(600, 2400)]) {
+        setWindowSize(tester, size);
+        await pumpPage(tester, const SortPage(), backend.overrides);
+        expect(tester.takeException(), isNull, reason: '待确认列表 $size 溢出');
+
+        await tester.tap(find.text('最近删除 1'));
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull, reason: '最近删除列表 $size 溢出');
+      }
+    });
+
+    testWidgets('待确认行展开区行内播放条：存在、可播放、不跳详情页', (tester) async {
+      _tallWindow(tester);
+      final players = <DemoAudioPlayback>[];
+      final backend = DemoBackend(
+        audioFactory: () {
+          final player = DemoAudioPlayback();
+          players.add(player);
+          return player;
+        },
+      );
+      await pumpPage(tester, const SortPage(), backend.overrides);
+
+      // 展开种子待确认片段（客户访谈 · 数字人展厅需求，时长 5 分钟）。
+      await tester.tap(find.text('客户访谈 · 数字人展厅需求'));
+      await tester.pumpAndSettle();
+
+      // 播放条存在：播放/暂停键 + 等宽「进度 / 总时间」。
+      expect(find.byKey(const Key('pending-play-toggle')), findsOneWidget);
+      expect(find.text('0:00 / 5:00'), findsOneWidget);
+      // 「回放」进详情页按钮已移除（就地播放为主，2026-10-23 用户走查）。
+      expect(find.text('回放'), findsNothing);
+
+      // 点播放：就地装载降噪音频并播放，不跳详情页。
+      await tester.tap(find.byKey(const Key('pending-play-toggle')));
+      // 播放起周期计时器，不能 pumpAndSettle。
+      await tester.pump(const Duration(milliseconds: 300));
+
+      expect(find.byType(SegmentDetailPage), findsNothing);
+      expect(players, hasLength(1));
+      expect(players.single.lastLoadedPath, '/demo/demo-20251122-150000-000.denoised.wav');
+      expect(players.single.lastSeekedTo, Duration.zero);
+      // 播放中：键翻转为暂停。
+      expect(find.byTooltip('暂停'), findsOneWidget);
     });
   });
 

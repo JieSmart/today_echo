@@ -3,12 +3,10 @@
 library;
 
 import 'package:echo_core/echo_core.dart';
-import 'package:flutter/material.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:today_echo/l10n/app_localizations.dart';
 import 'package:today_echo/ui/demo/demo.dart';
 import 'package:today_echo/ui/pages/today/recording_status_card.dart';
 import 'package:today_echo/ui/providers/providers.dart';
@@ -30,25 +28,17 @@ Future<void> _pump(
     // 文字放大口径：手机窄宽 + textScaler 2.0（验收硬标准）。
     setWindowSize(tester, const Size(360, 800));
   }
-  Widget home = const Scaffold(body: RecordingStatusCard());
+  final overrides = overridesOnly ?? [...backend.overrides, ...extra];
+  // 卡片是 Prism 组件树：用 PrismApp 测试壳（TECH §6.1）pump，
+  // 不裸 MaterialApp（环 5 起卡片不再依赖 Material 主题桥）。
+  Widget home = const RecordingStatusCard();
   if (textScaler != null) {
     home = MediaQuery(
       data: MediaQueryData(textScaler: textScaler),
       child: home,
     );
   }
-  await tester.pumpWidget(
-    ProviderScope(
-      overrides: overridesOnly ?? [...backend.overrides, ...extra],
-      child: MaterialApp(
-        locale: const Locale('zh'),
-        localizationsDelegates: AppLocalizations.localizationsDelegates,
-        supportedLocales: AppLocalizations.supportedLocales,
-        home: home,
-      ),
-    ),
-  );
-  await tester.pumpAndSettle();
+  await pumpPage(tester, home, overrides);
 }
 
 void main() {

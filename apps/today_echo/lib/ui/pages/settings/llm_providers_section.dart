@@ -9,6 +9,14 @@
 /// 动作（测试连接 / 拉模型）走装配层注入的 [ConnectionTester] /
 /// [ModelListFetcher]（echo_summary 的 LlmModelCatalog）。隐私红线：密钥
 /// 掩码回显，绝不整段明文示人；保存仍是明文落本机 llm.json（数据层职责）。
+///
+/// 环 9 起全 Prism（TECH §3.6）：供应商行 / 指派行 / 密钥行 / 模型行 =
+/// `prism.ListRow` 插槽（旧 SplitRow 消费点退役）；开关 = `prism.Switch`；
+/// 协议分段 = `prism.SegmentedControl`；指派选择器 = `PopupAnchor` +
+/// `PopupMenu` 自组（同 UI.md §4.4 下拉口径）；密钥 = `prism.SecretTextFormField`
+/// （自带显隐切换）；动作忙态 = `prism.ActivityIndicator`。删除供应商确认
+/// 弹窗（环 10 起）= `showFloatingDialog` + `AlertDialog`，危险按钮 style
+/// 传明暗配对 dangerInk/danger 显式色。
 library;
 
 import 'dart:math';
@@ -16,14 +24,15 @@ import 'dart:math';
 import 'package:echo_core/echo_core.dart';
 import 'package:echo_data/echo_data.dart' show LlmConfigRepository;
 import 'package:echo_summary/echo_summary.dart' show LlmModelCatalog;
-import 'package:flutter/material.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
+import 'package:prism_ui/icons/icons.dart' as icons;
+import 'package:prism_ui/prism_ui.dart' as prism;
 
 import '../../../l10n/app_localizations.dart';
 import '../../providers/providers.dart';
 import '../../theme/theme.dart';
-import '../../widgets/split_row.dart';
 import 'settings_widgets.dart';
 
 /// 客户端动作注入：测试连接与拉模型（生产 = LlmModelCatalog，测试可换 fake）。
@@ -100,21 +109,27 @@ final class LlmProvidersSectionState extends ConsumerState<LlmProvidersSection> 
   Future<void> _deleteProvider(LlmConfigFile file, LlmProviderConfig provider) async {
     final l10n = AppLocalizations.of(context)!;
     final name = provider.name.isNotEmpty ? provider.name : _hostOf(provider.baseUrl);
-    final confirmed = await showDialog<bool>(
+    final dark = prism.Theme.brightnessOf(context) == Brightness.dark;
+    final dangerFg = dark ? EchoColors.danger : EchoColors.dangerInk;
+    final confirmed = await prism.showFloatingDialog<bool>(
       context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: Text(l10n.llmDeleteProviderConfirmTitle),
-        content: Text(l10n.llmDeleteProviderConfirmBody(name.isEmpty ? '-' : name)),
+      child: prism.AlertDialog(
+        title: l10n.llmDeleteProviderConfirmTitle,
         actions: [
-          TextButton(
-            onPressed: () => Navigator.of(dialogContext).pop(false),
+          prism.TextButton(
+            onPressed: () => Navigator.of(context).pop(false),
             child: Text(l10n.cancel),
           ),
-          FilledButton(
-            onPressed: () => Navigator.of(dialogContext).pop(true),
+          // 删除供应商是危险动作：style 传 dangerInk 显式色（UI.md §2.2a，
+          // 不用 AlertDialog(destructive: true) 库 iOS 红）。
+          prism.TextButton(
+            key: const Key('llm-delete-provider-confirm'),
+            onPressed: () => Navigator.of(context).pop(true),
+            style: prism.ButtonStyle.from(foregroundColor: dangerFg),
             child: Text(l10n.delete),
           ),
         ],
+        child: Text(l10n.llmDeleteProviderConfirmBody(name.isEmpty ? '-' : name)),
       ),
     );
     if (confirmed != true) {
@@ -244,8 +259,7 @@ final class _ProviderList extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context)!;
-    final scheme = Theme.of(context).colorScheme;
-    final text = Theme.of(context).textTheme;
+    final scheme = prism.ColorScheme.of(context);
 
     return SettingsSection(
       title: l10n.sectionLlm,
@@ -284,7 +298,9 @@ final class _ProviderList extends ConsumerWidget {
             child: Text(
               l10n.llmProviderEmpty,
               key: const Key('llm-provider-empty'),
-              style: text.bodySmall?.copyWith(color: scheme.onSurfaceVariant, height: 1.5),
+              style: prism.AppTextStyle.body
+                  .of(context)
+                  .copyWith(color: scheme.onSurfaceVariant, height: 1.5),
             ),
           )
         else
@@ -304,7 +320,7 @@ final class _ProviderList extends ConsumerWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              OutlinedButton.icon(
+              prism.OutlinedButton.icon(
                 key: const Key('llm-add-provider'),
                 onPressed: () => onAdd(),
                 icon: const Icon(LucideIcons.plus, size: 16),
@@ -313,7 +329,7 @@ final class _ProviderList extends ConsumerWidget {
               const SizedBox(height: 8),
               // 本机语音模型入口：与供应商管理同在「大模型接口」组（本机模型
               // 与云端大模型是两件事，但都属「模型配置」语义）。
-              TextButton.icon(
+              prism.TextButton.icon(
                 key: const Key('llm-open-models'),
                 onPressed: onOpenModels,
                 icon: const Icon(LucideIcons.audioWaveform, size: 15),
@@ -344,63 +360,66 @@ final class _ProviderRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
-    final scheme = Theme.of(context).colorScheme;
-    final text = Theme.of(context).textTheme;
-    return Material(
-      color: Colors.transparent,
-      child: InkWell(
-        key: Key('llm-provider-${provider.id}'),
-        onTap: onOpen,
-        child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 11),
-          decoration: BoxDecoration(
-            border: isLast ? null : Border(bottom: BorderSide(color: context.echo.hairline)),
-          ),
-          child: SplitRow(
-            spacing: 12,
-            runSpacing: 8,
-            leading: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Flexible(
-                      child: Text(
-                        providerDisplayName(provider),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: text.bodyMedium?.copyWith(fontWeight: FontWeight.w500),
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    _ProtocolBadge(protocol: provider.protocol),
-                  ],
-                ),
-                if (!provider.enabled)
-                  Padding(
-                    padding: const EdgeInsets.only(top: 1),
+    final scheme = prism.ColorScheme.of(context);
+    final row = Column(
+      children: [
+        prism.ListRow(
+          title: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Flexible(
                     child: Text(
-                      l10n.llmEnabledTag,
-                      style: text.labelSmall?.copyWith(color: scheme.onSurfaceVariant),
+                      providerDisplayName(provider),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: prism.AppTextStyle.body.of(context, emphasized: true),
                     ),
                   ),
-              ],
-            ),
-            trailing: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                EchoSwitch(
-                  switchKey: Key('llm-provider-enabled-${provider.id}'),
-                  value: provider.enabled,
-                  onChanged: onToggle,
+                  const SizedBox(width: 8),
+                  _ProtocolBadge(protocol: provider.protocol),
+                ],
+              ),
+              if (!provider.enabled)
+                Padding(
+                  padding: const EdgeInsets.only(top: 1),
+                  child: Text(
+                    l10n.llmEnabledTag,
+                    style: prism.AppTextStyle.caption1
+                        .of(context)
+                        .copyWith(color: scheme.onSurfaceVariant),
+                  ),
                 ),
-                Icon(LucideIcons.chevronRight, size: 16, color: scheme.onSurfaceVariant),
-              ],
-            ),
+            ],
           ),
+          trailing: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              prism.Switch(
+                key: Key('llm-provider-enabled-${provider.id}'),
+                value: provider.enabled,
+                // semanticLabel 必填（UI.md §4.4，读屏）。
+                semanticLabel: l10n.llmProviderEnabled,
+                onChanged: onToggle,
+              ),
+              const SizedBox(width: 4),
+              Icon(LucideIcons.chevronRight, size: 16, color: scheme.onSurfaceVariant),
+            ],
+          ),
+          padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 11),
         ),
-      ),
+        if (!isLast) prism.Divider(height: 1, thickness: 1),
+      ],
+    );
+    // 整行按压进详情（开关自带按压，行级按压不与之冲突）。
+    return prism.PressRegion(
+      key: Key('llm-provider-${provider.id}'),
+      onTap: onOpen,
+      shape: prism.AppShape.all(prism.AppCorner.none),
+      overlay: prism.PressRegion.pressOverlay,
+      child: row,
     );
   }
 }
@@ -414,7 +433,7 @@ final class _ProtocolBadge extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
-    final scheme = Theme.of(context).colorScheme;
+    final scheme = prism.ColorScheme.of(context);
     final label = protocol == LlmProtocol.anthropic
         ? l10n.llmProtocolAnthropic
         : l10n.llmProtocolOpenAi;
@@ -428,8 +447,9 @@ final class _ProtocolBadge extends StatelessWidget {
       ),
       child: Text(
         label,
-        style: Theme.of(context).textTheme.labelSmall
-            ?.copyWith(color: scheme.onSurfaceVariant, fontSize: 10.5, height: 1.1),
+        style: prism.AppTextStyle.caption2
+            .of(context)
+            .copyWith(color: scheme.onSurfaceVariant, height: 1.1),
       ),
     );
   }
@@ -456,8 +476,7 @@ final class _AssignRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
-    final scheme = Theme.of(context).colorScheme;
-    final text = Theme.of(context).textTheme;
+    final scheme = prism.ColorScheme.of(context);
 
     // 聚合所有启用供应商的模型（显示「供应商 · 模型名」）。
     final options = <_AssignOption>[
@@ -480,59 +499,42 @@ final class _AssignRow extends StatelessWidget {
             ? l10n.llmAssignNone
             : '${_assignedLabelFallback()}${l10n.llmAssignDisabledProvider}');
 
-    return SplitRow(
-      spacing: 12,
-      runSpacing: 6,
-      leading: Text(label, style: text.bodyMedium?.copyWith(fontWeight: FontWeight.w500)),
-      trailing: PopupMenuButton<_AssignOption>(
-        key: assignKey,
-        tooltip: l10n.llmAssignPick,
-        enabled: options.isNotEmpty,
-        position: PopupMenuPosition.under,
-        color: scheme.surface,
-        elevation: 0,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(12),
-          side: BorderSide(color: scheme.outlineVariant),
-        ),
-        onSelected: (option) => onAssign(providerId: option.providerId, modelId: option.modelId),
-        itemBuilder: (context) => [
-          for (final option in options)
-            PopupMenuItem(
-              value: option,
-              height: 40,
-              child: Text(
-                option.label,
-                style: text.labelMedium?.copyWith(
-                  color: option == current ? scheme.primary : scheme.onSurface,
-                  fontWeight: option == current ? FontWeight.w600 : FontWeight.w400,
-                ),
-              ),
-            ),
-        ],
-        child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
-          constraints: const BoxConstraints(minHeight: 34),
-          decoration: BoxDecoration(
-            border: Border.all(
-              color: context.echo.isDark ? context.echo.line : scheme.outlineVariant,
-            ),
-            borderRadius: BorderRadius.circular(8),
-            color: context.echo.isDark ? context.echo.bg : scheme.surface,
-          ),
+    return prism.ListRow(
+      title: Text(label, style: prism.AppTextStyle.body.of(context, emphasized: true)),
+      trailing: prism.PopupAnchor(
+        targetBuilder: (open) => DropdownAnchor(
+          key: assignKey,
+          onTap: options.isEmpty ? () {} : open,
+          // 值文本 Flexible：窄宽 / 大字号下省略而非溢出（M8 口径）。
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Text(
-                selectedLabel,
-                style: text.labelMedium?.copyWith(
-                  color: current == null ? scheme.onSurfaceVariant : scheme.onSurface,
+              Flexible(
+                child: Text(
+                  selectedLabel,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: prism.AppTextStyle.footnote
+                      .of(context)
+                      .copyWith(
+                        color: current == null ? scheme.onSurfaceVariant : scheme.onSurface,
+                      ),
                 ),
               ),
               const SizedBox(width: 6),
-              Icon(LucideIcons.chevronDown, size: 14, color: scheme.onSurfaceVariant),
+              icons.GlyphIcon(icons.Glyphs.caretDown, size: 14, color: scheme.onSurfaceVariant),
             ],
           ),
+        ),
+        popupBuilder: (_) => prism.PopupMenu(
+          items: [
+            for (final option in options)
+              prism.PopupMenuItem(
+                label: option.label,
+                checked: option == current,
+                onPressed: () => onAssign(providerId: option.providerId, modelId: option.modelId),
+              ),
+          ],
         ),
       ),
     );
@@ -590,10 +592,41 @@ final class _ProviderDetailState extends ConsumerState<_ProviderDetail> {
   /// 结果是否失败（失败红色、成功青瓷）。
   bool _resultIsError = false;
 
-  /// 密钥是否明文显示（默认掩码回显）。
-  bool _showKey = false;
+  /// 密钥输入（SecretTextFormField：掩码回显 + 自带显隐切换）。
+  final TextEditingController _keyController = TextEditingController();
+  final FocusNode _keyFocus = FocusNode();
 
   bool get _busyNow => _busy != null;
+
+  @override
+  void initState() {
+    super.initState();
+    _keyController.text = widget.provider.apiKey;
+    // 失焦提交（与 InlineTextField 同语义）：只有内容偏离已存值才写回，
+    // 避免「点进又点出」把密钥清空。
+    _keyFocus.addListener(() {
+      if (!_keyFocus.hasFocus && _keyController.text != widget.provider.apiKey) {
+        _update(widget.provider.copyWith(apiKey: _keyController.text.trim()));
+      }
+    });
+  }
+
+  @override
+  void didUpdateWidget(covariant _ProviderDetail oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    // provider 流更新（如失焦写回后重推）时同步 controller——未聚焦才灌
+    // （聚焦中是用户正在输入的内容，不覆盖）。
+    if (widget.provider.apiKey != oldWidget.provider.apiKey && !_keyFocus.hasFocus) {
+      _keyController.text = widget.provider.apiKey;
+    }
+  }
+
+  @override
+  void dispose() {
+    _keyController.dispose();
+    _keyFocus.dispose();
+    super.dispose();
+  }
 
   Future<void> _update(LlmProviderConfig provider) => widget.onUpdate(provider);
 
@@ -776,8 +809,8 @@ final class _ProviderDetailState extends ConsumerState<_ProviderDetail> {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
-    final scheme = Theme.of(context).colorScheme;
-    final text = Theme.of(context).textTheme;
+    final scheme = prism.ColorScheme.of(context);
+    final dark = prism.Theme.brightnessOf(context) == Brightness.dark;
     final provider = widget.provider;
 
     return SettingsSection(
@@ -788,7 +821,7 @@ final class _ProviderDetailState extends ConsumerState<_ProviderDetail> {
           padding: const EdgeInsets.fromLTRB(12, 10, 18, 0),
           child: Align(
             alignment: Alignment.centerLeft,
-            child: TextButton.icon(
+            child: prism.TextButton.icon(
               key: const Key('llm-back-to-list'),
               onPressed: widget.onBack,
               icon: const Icon(LucideIcons.chevronLeft, size: 16),
@@ -813,24 +846,13 @@ final class _ProviderDetailState extends ConsumerState<_ProviderDetail> {
               ),
               SettingsRow(
                 title: l10n.llmProtocol,
-                trailing: EchoSegmented(
-                  children: [
-                    SegmentedOption(
-                      key: const Key('llm-protocol-anthropic'),
-                      label: l10n.llmProtocolAnthropic,
-                      selected: provider.protocol == LlmProtocol.anthropic,
-                      showDivider: true,
-                      onTap: () => _update(provider.copyWith(protocol: LlmProtocol.anthropic)),
-                    ),
-                    SegmentedOption(
-                      key: const Key('llm-protocol-openai'),
-                      label: l10n.llmProtocolOpenAi,
-                      selected: provider.protocol == LlmProtocol.openaiCompatible,
-                      showDivider: false,
-                      onTap: () =>
-                          _update(provider.copyWith(protocol: LlmProtocol.openaiCompatible)),
-                    ),
+                trailing: prism.SegmentedControl<LlmProtocol>(
+                  segments: [
+                    (LlmProtocol.anthropic, l10n.llmProtocolAnthropic),
+                    (LlmProtocol.openaiCompatible, l10n.llmProtocolOpenAi),
                   ],
+                  value: provider.protocol,
+                  onChanged: (v) => _update(provider.copyWith(protocol: v)),
                 ),
               ),
               SettingsRow(
@@ -846,16 +868,17 @@ final class _ProviderDetailState extends ConsumerState<_ProviderDetail> {
               ),
               _ApiKeyRow(
                 provider: provider,
-                showKey: _showKey,
-                onToggleShow: () => setState(() => _showKey = !_showKey),
+                controller: _keyController,
+                focusNode: _keyFocus,
                 onSubmit: (v) => _update(provider.copyWith(apiKey: v.trim())),
               ),
               SettingsRow(
                 title: l10n.llmProviderEnabled,
                 isLast: true,
-                trailing: EchoSwitch(
-                  switchKey: Key('llm-provider-enabled-${provider.id}'),
+                trailing: prism.Switch(
+                  key: Key('llm-provider-enabled-${provider.id}'),
                   value: provider.enabled,
+                  semanticLabel: l10n.llmProviderEnabled,
                   onChanged: (v) => _update(provider.copyWith(enabled: v)),
                 ),
               ),
@@ -873,27 +896,21 @@ final class _ProviderDetailState extends ConsumerState<_ProviderDetail> {
                 runSpacing: 8,
                 crossAxisAlignment: WrapCrossAlignment.center,
                 children: [
-                  OutlinedButton.icon(
+                  prism.OutlinedButton.icon(
                     key: const Key('llm-test-connection'),
                     onPressed: _busyNow ? null : _testConnection,
                     icon: _busy == _BusyAction.test
-                        ? const SizedBox.square(
-                            dimension: 12,
-                            child: CircularProgressIndicator(strokeWidth: 1.6),
-                          )
+                        ? prism.ActivityIndicator(size: 12, semanticLabel: l10n.loading)
                         : const Icon(LucideIcons.plug, size: 14),
                     label: Text(
                       _busy == _BusyAction.test ? l10n.llmTestRunning : l10n.llmTestConnection,
                     ),
                   ),
-                  OutlinedButton.icon(
+                  prism.OutlinedButton.icon(
                     key: const Key('llm-fetch-models'),
                     onPressed: _busyNow ? null : _fetchModels,
                     icon: _busy == _BusyAction.fetch
-                        ? const SizedBox.square(
-                            dimension: 12,
-                            child: CircularProgressIndicator(strokeWidth: 1.6),
-                          )
+                        ? prism.ActivityIndicator(size: 12, semanticLabel: l10n.loading)
                         : const Icon(LucideIcons.list, size: 14),
                     label: Text(
                       _busy == _BusyAction.fetch ? l10n.llmFetchRunning : l10n.llmFetchModels,
@@ -907,13 +924,16 @@ final class _ProviderDetailState extends ConsumerState<_ProviderDetail> {
                   child: Text(
                     _testResult ?? _fetchResult!,
                     key: const Key('llm-action-result'),
-                    style: text.bodySmall?.copyWith(
-                      color: _resultIsError
-                          ? scheme.error
-                          : (context.echo.isDark ? EchoColors.jade : EchoColors.jadeDeep),
-                      fontSize: 12,
-                      height: 1.5,
-                    ),
+                    style: prism.AppTextStyle.body
+                        .of(context)
+                        .copyWith(
+                          color: _resultIsError
+                              ? scheme.error
+                              // 成功 = 青瓷语义显式色（UI.md §2.2a，不走库绿）。
+                              : (dark ? EchoColors.jade : EchoColors.jadeDeep),
+                          fontSize: 12,
+                          height: 1.5,
+                        ),
                   ),
                 ),
             ],
@@ -924,11 +944,9 @@ final class _ProviderDetailState extends ConsumerState<_ProviderDetail> {
           padding: const EdgeInsets.fromLTRB(18, 16, 18, 0),
           child: Text(
             l10n.llmModelsTitle,
-            style: text.labelLarge?.copyWith(
-              color: scheme.onSurfaceVariant,
-              fontWeight: FontWeight.w600,
-              letterSpacing: 0.08,
-            ),
+            style: prism.AppTextStyle.subheadline
+                .of(context, emphasized: true)
+                .copyWith(color: scheme.onSurfaceVariant),
           ),
         ),
         Padding(
@@ -944,11 +962,13 @@ final class _ProviderDetailState extends ConsumerState<_ProviderDetail> {
           padding: const EdgeInsets.fromLTRB(18, 0, 18, 16),
           child: Align(
             alignment: Alignment.centerLeft,
-            child: OutlinedButton.icon(
+            child: prism.OutlinedButton.icon(
               key: const Key('llm-delete-provider'),
               onPressed: () => widget.onDelete(),
-              style: OutlinedButton.styleFrom(
-                foregroundColor: context.echo.isDark ? EchoColors.danger : EchoColors.dangerInk,
+              // 危险动作 style 传 dangerInk 前景色（UI.md §2.2a/§4.5，
+              // 不用 AlertDialog destructive 库 iOS 红）。
+              style: prism.ButtonStyle.from(
+                foregroundColor: dark ? EchoColors.danger : EchoColors.dangerInk,
               ),
               icon: const Icon(LucideIcons.trash2, size: 14),
               label: Text(l10n.llmDeleteProvider),
@@ -963,72 +983,67 @@ final class _ProviderDetailState extends ConsumerState<_ProviderDetail> {
 /// 进行中的客户端动作。
 enum _BusyAction { test, fetch }
 
-/// API Key 行：掩码回显（默认「•••• + 后 4 位」），眼睛图标切换明文输入。
+/// API Key 行：SecretTextFormField 掩码回显（默认遮挡，眼睛图标切换明文，
+/// 本地化来自 UiLocalizations.showPassword/hidePassword）+ 说明小字
+/// （已存密钥显示掩码尾巴，绝不全段示人）。
 final class _ApiKeyRow extends StatelessWidget {
   const _ApiKeyRow({
     required this.provider,
-    required this.showKey,
-    required this.onToggleShow,
+    required this.controller,
+    required this.focusNode,
     required this.onSubmit,
   });
 
   final LlmProviderConfig provider;
-  final bool showKey;
-  final VoidCallback onToggleShow;
+  final TextEditingController controller;
+  final FocusNode focusNode;
   final Future<void> Function(String value) onSubmit;
 
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
-    final scheme = Theme.of(context).colorScheme;
-    final text = Theme.of(context).textTheme;
+    final scheme = prism.ColorScheme.of(context);
     final hasKey = provider.apiKey.isNotEmpty;
 
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 13),
-      decoration: BoxDecoration(
-        border: Border(bottom: BorderSide(color: context.echo.hairline)),
-      ),
-      child: SplitRow(
-        spacing: 14,
-        runSpacing: 10,
-        leading: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              l10n.llmProviderApiKey,
-              style: text.bodyMedium?.copyWith(fontWeight: FontWeight.w500),
+    return Column(
+      children: [
+        prism.ListRow(
+          title: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                l10n.llmProviderApiKey,
+                style: prism.AppTextStyle.body.of(context, emphasized: true),
+              ),
+              const SizedBox(height: 1),
+              Text(
+                hasKey
+                    ? l10n.llmProviderApiKeyMasked(_maskTail(provider.apiKey))
+                    : l10n.llmProviderApiKeyDesc,
+                style: prism.AppTextStyle.caption1
+                    .of(context)
+                    .copyWith(color: scheme.onSurfaceVariant),
+              ),
+            ],
+          ),
+          trailing: SizedBox(
+            width: 150,
+            child: prism.SecretTextFormField(
+              key: const Key('llm-provider-api-key'),
+              controller: controller,
+              focusNode: focusNode,
+              decoration: prism.InputDecoration(
+                isDense: true,
+                hintText: l10n.llmProviderApiKey,
+                contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
+              ),
+              onFieldSubmitted: (v) => onSubmit(v),
             ),
-            const SizedBox(height: 1),
-            Text(
-              hasKey && !showKey
-                  ? l10n.llmProviderApiKeyMasked(_maskTail(provider.apiKey))
-                  : l10n.llmProviderApiKeyDesc,
-              style: text.labelSmall?.copyWith(color: scheme.onSurfaceVariant),
-            ),
-          ],
+          ),
+          padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 13),
         ),
-        trailing: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            InlineTextField(
-              textFieldKey: const Key('llm-provider-api-key'),
-              label: l10n.llmProviderApiKey,
-              initialValue: showKey ? provider.apiKey : null,
-              obscureText: !showKey,
-              width: 150,
-              onSubmit: onSubmit,
-            ),
-            IconButton(
-              key: const Key('llm-toggle-key-visibility'),
-              tooltip: showKey ? l10n.llmHideKey : l10n.llmShowKey,
-              onPressed: onToggleShow,
-              icon: Icon(showKey ? LucideIcons.eyeOff : LucideIcons.eye, size: 16),
-              color: scheme.onSurfaceVariant,
-            ),
-          ],
-        ),
-      ),
+        prism.Divider(height: 1, thickness: 1),
+      ],
     );
   }
 
@@ -1057,8 +1072,7 @@ final class _ModelList extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
-    final scheme = Theme.of(context).colorScheme;
-    final text = Theme.of(context).textTheme;
+    final scheme = prism.ColorScheme.of(context);
     final models = provider.models;
 
     return Container(
@@ -1075,7 +1089,9 @@ final class _ModelList extends StatelessWidget {
               child: Text(
                 l10n.llmModelsEmpty,
                 key: const Key('llm-models-empty'),
-                style: text.bodySmall?.copyWith(color: scheme.onSurfaceVariant, height: 1.5),
+                style: prism.AppTextStyle.body
+                    .of(context)
+                    .copyWith(color: scheme.onSurfaceVariant, height: 1.5),
               ),
             )
           else
@@ -1090,7 +1106,7 @@ final class _ModelList extends StatelessWidget {
             padding: const EdgeInsets.all(8),
             child: Align(
               alignment: Alignment.centerLeft,
-              child: TextButton.icon(
+              child: prism.TextButton.icon(
                 key: const Key('llm-add-model'),
                 onPressed: () => onAdd(),
                 icon: const Icon(LucideIcons.plus, size: 14),
@@ -1121,56 +1137,58 @@ final class _ModelRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
-    final scheme = Theme.of(context).colorScheme;
-    final text = Theme.of(context).textTheme;
-    return Material(
-      color: Colors.transparent,
-      child: InkWell(
-        onTap: onEdit,
-        child: Container(
+    final scheme = prism.ColorScheme.of(context);
+    final row = Column(
+      children: [
+        prism.ListRow(
+          title: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                model.displayName.isNotEmpty ? model.displayName : model.id,
+                style: prism.AppTextStyle.body.of(context, emphasized: true),
+              ),
+              Text(
+                model.id,
+                style: prism.AppTextStyle.caption2
+                    .of(context)
+                    .copyWith(
+                      color: scheme.onSurfaceVariant,
+                      fontFamily: EchoFonts.mono,
+                      fontFamilyFallback: EchoFonts.monoFallback,
+                    ),
+              ),
+              if (model.contextLength != null || model.reasoningNote != null)
+                Text(
+                  [
+                    if (model.contextLength != null) l10n.llmModelContext(model.contextLength!),
+                    if (model.reasoningNote != null && model.reasoningNote!.isNotEmpty)
+                      model.reasoningNote!,
+                  ].join(' · '),
+                  style: prism.AppTextStyle.caption2
+                      .of(context)
+                      .copyWith(color: scheme.onSurfaceVariant),
+                ),
+            ],
+          ),
+          trailing: prism.IconButton(
+            key: Key('llm-delete-model-${model.id}'),
+            tooltip: l10n.delete,
+            onPressed: onDelete,
+            icon: const Icon(LucideIcons.trash2, size: 15),
+            style: prism.ButtonStyle.from(iconSize: 15),
+          ),
           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
-          decoration: BoxDecoration(
-            border: isLast ? null : Border(bottom: BorderSide(color: context.echo.hairline)),
-          ),
-          child: SplitRow(
-            spacing: 12,
-            runSpacing: 6,
-            leading: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  model.displayName.isNotEmpty ? model.displayName : model.id,
-                  style: text.bodyMedium?.copyWith(fontWeight: FontWeight.w500),
-                ),
-                Text(
-                  model.id,
-                  style: text.labelSmall?.copyWith(
-                    color: scheme.onSurfaceVariant,
-                    fontFamily: EchoFonts.mono,
-                    fontFamilyFallback: EchoFonts.monoFallback,
-                  ),
-                ),
-                if (model.contextLength != null || model.reasoningNote != null)
-                  Text(
-                    [
-                      if (model.contextLength != null) l10n.llmModelContext(model.contextLength!),
-                      if (model.reasoningNote != null && model.reasoningNote!.isNotEmpty)
-                        model.reasoningNote!,
-                    ].join(' · '),
-                    style: text.labelSmall?.copyWith(color: scheme.onSurfaceVariant, fontSize: 11),
-                  ),
-              ],
-            ),
-            trailing: IconButton(
-              key: Key('llm-delete-model-${model.id}'),
-              tooltip: l10n.delete,
-              onPressed: onDelete,
-              icon: const Icon(LucideIcons.trash2, size: 15),
-              color: scheme.onSurfaceVariant,
-            ),
-          ),
         ),
-      ),
+        if (!isLast) prism.Divider(height: 1, thickness: 1),
+      ],
+    );
+    // 整行按压编辑显示名。
+    return prism.PressRegion(
+      onTap: onEdit,
+      shape: prism.AppShape.all(prism.AppCorner.none),
+      overlay: prism.PressRegion.pressOverlay,
+      child: row,
     );
   }
 }

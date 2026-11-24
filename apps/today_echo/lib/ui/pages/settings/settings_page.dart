@@ -5,15 +5,22 @@
 /// 分组内容与桌面设置弹窗共用同一批构建函数（settings_sections.dart）——
 /// 这里只负责全屏版式（双列 + 通栏隐私）与「已保存」反馈；桌面宽屏走
 /// settings_dialog.dart 的弹窗形态。
+///
+/// 环 9 起全 Prism（TECH §3.6）：页面壳 = SafeArea + 页面标题（衬线，与
+/// 今天/归置/搜索页同构）；分组行全部走 settings_sections.dart 的 Prism
+/// 形态；加载态 = `prism.ActivityIndicator`。「已保存」轻提示（环 10 起）
+/// 走顶部 `BannerHost`（info 中性级，UI.md §2.2a）。
 library;
 
 import 'package:echo_core/echo_core.dart';
-import 'package:flutter/material.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:go_router/go_router.dart';
+import 'package:prism_ui/prism_ui.dart' as prism;
 
 import '../../../l10n/app_localizations.dart';
+import '../../models/models_page.dart';
 import '../../providers/providers.dart';
+import '../../theme/theme.dart';
 import '../../widgets/page_layout.dart';
 import 'settings_sections.dart';
 
@@ -25,15 +32,48 @@ final class SettingsPage extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final settingsAsync = ref.watch(settingsProvider);
     final l10n = AppLocalizations.of(context)!;
+    final scheme = prism.ColorScheme.of(context);
 
-    return Scaffold(
-      appBar: AppBar(title: Text(l10n.tabSettings)),
-      body: settingsAsync.when(
-        loading: () => const Center(child: CircularProgressIndicator()),
-        error: (error, _) => Center(child: Text('${l10n.loadFailed}: $error')),
-        data: (settings) => SafeArea(
-          child: PageFrame(
-            child: PagePadding(child: _SettingsForm(settings: settings)),
+    // 环 10 起无 Scaffold 壳（旧 SnackBar「已保存」宿主已随 Banner 步退役，
+    // 与搜索页同构：页面壳 = SafeArea + PageFrame）。
+    return SafeArea(
+      child: PageFrame(
+        child: PagePadding(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              // 页面标题（原型 .screen-head h2）：衬线页面级显式样式
+              // （UI.md §2.3，与今天/归置/搜索页一致）。
+              Text(
+                l10n.tabSettings,
+                style: TextStyle(
+                  fontFamily: EchoFonts.serif,
+                  fontFamilyFallback: EchoFonts.serifFallback,
+                  fontSize: 22,
+                  height: 1.3,
+                  fontWeight: FontWeight.w600,
+                  color: scheme.onSurface,
+                ),
+              ),
+              const SizedBox(height: 16),
+              Expanded(
+                child: settingsAsync.when(
+                  loading: () => Center(
+                    child: Padding(
+                      padding: const EdgeInsets.all(24),
+                      child: prism.ActivityIndicator(size: 24, semanticLabel: l10n.loading),
+                    ),
+                  ),
+                  error: (error, _) => Center(
+                    child: Text(
+                      '${l10n.loadFailed}: $error',
+                      style: prism.AppTextStyle.body.of(context).copyWith(color: scheme.error),
+                    ),
+                  ),
+                  data: (settings) => _SettingsForm(settings: settings),
+                ),
+              ),
+            ],
           ),
         ),
       ),
@@ -87,24 +127,11 @@ final class _SettingsFormState extends ConsumerState<_SettingsForm> {
     await repo.save(config.copyWith(feishuAppSecret: value));
   }
 
-  ScaffoldMessengerState? _messenger;
-
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    _messenger = ScaffoldMessenger.maybeOf(context);
-  }
-
-  /// 保存成功提示（不跨 async gap 使用 BuildContext）。
+  /// 保存成功提示（不跨 async gap 使用 BuildContext）：顶部 Banner，
+  /// 成功一律 info 中性级（UI.md §2.2a）。
   void _showSaved() {
-    final messenger = _messenger;
-    if (messenger == null) {
-      return;
-    }
     final l10n = AppLocalizations.of(context)!;
-    messenger
-      ..hideCurrentSnackBar()
-      ..showSnackBar(SnackBar(content: Text(l10n.settingsSaved)));
+    prism.BannerHost.maybeOf(context)?.show(l10n.settingsSaved, level: prism.BannerLevel.info);
   }
 
   @override
@@ -120,7 +147,8 @@ final class _SettingsFormState extends ConsumerState<_SettingsForm> {
         if (mounted) _showSaved();
       }),
       onSaveFeishuSecret: _saveFeishuSecret,
-      onOpenModels: () => context.push('/models'),
+      onOpenModels: () =>
+          Navigator.of(context).push(prism.CardPageRoute<void>(builder: (_) => const ModelsPage())),
       onReplayOnboarding: () async {
         final settings = await ref.read(settingsRepositoryProvider).load();
         await ref.read(settingsRepositoryProvider).save(settings.copyWith(onboardingDone: false));

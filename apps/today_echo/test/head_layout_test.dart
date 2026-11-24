@@ -4,7 +4,7 @@
 /// （均为 2026-10-15 截图反馈）
 library;
 
-import 'package:flutter/material.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:today_echo/ui/pages/today/today_page.dart';

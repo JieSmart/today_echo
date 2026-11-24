@@ -1,26 +1,36 @@
 /// 搜索页：搜索框 → 文字稿全文检索（300ms 防抖），命中词琥珀高亮；
 /// 空态给「试一试」建议 chips（点击填入搜索）；结果对齐原型 screens-search.jsx：
 /// 按天分组，组内按片段聚合卡片（片段标题 + 时长/说话人 + 命中句预览 +
-/// 展开全部 + 「N 处命中」），点击命中句进片段详情并定位（?t=positionMs）。
+/// 展开全部 + 「N 处命中」），点击命中句进片段详情并定位（构造参数直传，
+/// ?t= 已随 URL 路由退役）。
 /// 单列版式（内容 max-width ~720 居中），与今天页同构。
 ///
 /// 结果不再一刀切截断：按 [searchPageSize] 一页增量「加载更多」；
 /// 「包含最近删除」开关（默认关）控制是否检索最近删除的片段。
+///
+/// 环 8 起全 Prism：搜索输入 = `prism.SearchField`（UI.md §4.4，清除按钮
+/// 本地化来自 UiLocalizations.clearSearch）；「包含最近删除」行 =
+/// `prism.ListRow` 插槽 + `prism.Switch`（semanticLabel 必填，旧 SplitRow
+/// 消费点退役，BACKLOG）；结果卡 = `prism.Card(inert: true)` + `ListRow`
+/// 行（UI.md §4.2/§4.3，命中句行可点定位）；空态 = `prism.NullStatus` +
+/// `Illustration.search`（UI.md §4.3）；分页脚 = `prism.OutlinedButton` +
+/// `ActivityIndicator`；琥珀语义色走页面显式 Ink 档（UI.md §2.2a/§3.1）。
+/// 命中高亮、按天分组、翻页逻辑不动，只换皮。
 library;
 
 import 'dart:async';
 
 import 'package:echo_core/echo_core.dart';
-import 'package:flutter/material.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:go_router/go_router.dart';
+import 'package:prism_ui/prism_ui.dart' as prism;
 
 import '../../../l10n/app_localizations.dart';
 import '../../providers/providers.dart';
 import '../../theme/theme.dart';
 import '../../widgets/format.dart';
 import '../../widgets/page_layout.dart';
-import '../../widgets/split_row.dart';
+import '../segment/segment_detail_page.dart';
 
 /// 搜索防抖时长。
 const searchDebounce = Duration(milliseconds: 300);
@@ -70,36 +80,15 @@ final class _SearchPageState extends ConsumerState<SearchPage> {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
-    final scheme = Theme.of(context).colorScheme;
-    final palette = context.echo;
+    final scheme = prism.ColorScheme.of(context);
 
-    // 一体化胶囊搜索框（原型 .searchbox）：大圆角、描边、聚焦 accent 描边、
-    // 前置搜索图标，无浮动 label。
-    final field = TextField(
+    // 一体化胶囊搜索框（原型 .searchbox）：Prism SearchField 自带搜索
+    // glyph、聚焦描边与清除按钮（UiLocalizations.clearSearch）。
+    final field = prism.SearchField(
       key: const Key('search-field'),
       controller: _fieldController,
-      style: Theme.of(context).textTheme.bodyMedium,
-      decoration: InputDecoration(
-        hintText: l10n.searchHint,
-        prefixIcon: const Icon(Icons.search, semanticLabel: 'search', size: 18),
-        prefixIconColor: scheme.onSurfaceVariant,
-        isDense: true,
-        filled: true,
-        fillColor: palette.isDark ? palette.bg : palette.surface,
-        contentPadding: const EdgeInsets.symmetric(horizontal: 15, vertical: 13),
-        border: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(12),
-          borderSide: BorderSide(color: palette.isDark ? palette.line : scheme.outlineVariant),
-        ),
-        enabledBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(12),
-          borderSide: BorderSide(color: palette.isDark ? palette.line : scheme.outlineVariant),
-        ),
-        focusedBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(12),
-          borderSide: BorderSide(color: palette.accent),
-        ),
-      ),
+      hintText: l10n.searchHint,
+      fill: scheme.surfaceContainerLow,
       onChanged: _onChanged,
     );
 
@@ -116,11 +105,12 @@ final class _SearchPageState extends ConsumerState<SearchPage> {
           children: [
             Text(
               l10n.searchTryLabel,
-              style: Theme.of(context).textTheme.labelSmall
-                  ?.copyWith(color: scheme.onSurfaceVariant),
+              style: prism.AppTextStyle.caption1
+                  .of(context)
+                  .copyWith(color: scheme.onSurfaceVariant),
             ),
             for (final term in l10n.searchSuggestions.split(RegExp('[、,]')))
-              _SuggestionChip(label: term, onTap: () => _applySuggestion(term)),
+              prism.Chip(label: term, onPressed: () => _applySuggestion(term)),
           ],
         ),
       );
@@ -128,67 +118,51 @@ final class _SearchPageState extends ConsumerState<SearchPage> {
       results = _SearchResults(query: _query, includeTrashed: _includeTrashed);
     }
 
-    return Scaffold(
-      appBar: AppBar(title: Text(l10n.tabSearch)),
-      body: SafeArea(
-        child: PageFrame(
-          maxWidth: 720,
-          child: PagePadding(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                field,
-                // 「包含最近删除」开关：找刚删的内容时打开，默认不打扰。
-                Padding(
-                  padding: const EdgeInsets.only(top: 8),
-                  child: SplitRow(
-                    leading: Text(
-                      l10n.searchIncludeTrashed,
-                      style: Theme.of(context).textTheme.labelMedium
-                          ?.copyWith(color: scheme.onSurfaceVariant),
-                    ),
-                    trailing: Switch(
-                      key: const Key('search-include-trashed'),
-                      value: _includeTrashed,
-                      onChanged: (value) => setState(() => _includeTrashed = value),
-                    ),
+    return SafeArea(
+      child: PageFrame(
+        maxWidth: 720,
+        child: PagePadding(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              // 页面标题（原型 .screen-head h2）：衬线页面级显式样式
+              // （UI.md §2.3，与归置页一致）。
+              Text(
+                l10n.tabSearch,
+                style: TextStyle(
+                  fontFamily: EchoFonts.serif,
+                  fontFamilyFallback: EchoFonts.serifFallback,
+                  fontSize: 22,
+                  height: 1.3,
+                  fontWeight: FontWeight.w600,
+                  color: scheme.onSurface,
+                ),
+              ),
+              const SizedBox(height: 4),
+              field,
+              // 「包含最近删除」开关：找刚删的内容时打开，默认不打扰。
+              // ListRow 插槽左右分置（旧 SplitRow 消费点退役，UI.md §4.2）。
+              Padding(
+                padding: const EdgeInsets.only(top: 4),
+                child: prism.ListRow(
+                  title: Text(
+                    l10n.searchIncludeTrashed,
+                    style: prism.AppTextStyle.caption1
+                        .of(context)
+                        .copyWith(color: scheme.onSurfaceVariant),
+                  ),
+                  trailing: prism.Switch(
+                    key: const Key('search-include-trashed'),
+                    value: _includeTrashed,
+                    // semanticLabel 必填（UI.md §4.4，读屏）。
+                    semanticLabel: l10n.searchIncludeTrashed,
+                    onChanged: (value) => setState(() => _includeTrashed = value),
                   ),
                 ),
-                const SizedBox(height: 8),
-                Expanded(child: results),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-/// 「试一试」建议 chip（原型 .sugg .fchip）：描边圆角胶囊，点击填入搜索。
-final class _SuggestionChip extends StatelessWidget {
-  const _SuggestionChip({required this.label, required this.onTap});
-
-  final String label;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    return Material(
-      color: Colors.transparent,
-      child: InkWell(
-        borderRadius: BorderRadius.circular(999),
-        onTap: onTap,
-        child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(999),
-            border: Border.all(color: scheme.outlineVariant),
-          ),
-          child: Text(
-            label,
-            style: Theme.of(context).textTheme.labelSmall?.copyWith(color: scheme.onSurfaceVariant),
+              ),
+              const SizedBox(height: 8),
+              Expanded(child: results),
+            ],
           ),
         ),
       ),
@@ -291,14 +265,26 @@ final class _SearchResultsState extends ConsumerState<_SearchResults> {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
+    final scheme = prism.ColorScheme.of(context);
     if (_entries.isEmpty) {
       if (_loading) {
-        return const Center(child: CircularProgressIndicator());
+        return Center(
+          child: Padding(
+            padding: const EdgeInsets.all(24),
+            child: prism.ActivityIndicator(size: 24, semanticLabel: l10n.loading),
+          ),
+        );
       }
       if (_error != null) {
-        return Center(child: Text('${l10n.loadFailed}: $_error'));
+        return Center(
+          child: Text(
+            '${l10n.loadFailed}: $_error',
+            style: prism.AppTextStyle.body.of(context).copyWith(color: scheme.error),
+          ),
+        );
       }
-      return Center(child: Text(l10n.searchEmpty));
+      // 无结果空态（UI.md §4.3：NullStatus + Illustration）。
+      return prism.NullStatus(illustration: prism.Illustration.search, label: l10n.searchEmpty);
     }
     return _GroupedResults(
       entries: _entries,
@@ -331,15 +317,14 @@ final class _ResultListFooter extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
-    final text = Theme.of(context).textTheme;
-    final scheme = Theme.of(context).colorScheme;
+    final scheme = prism.ColorScheme.of(context);
     if (!hasMore) {
       return Padding(
         padding: const EdgeInsets.only(top: 4, bottom: 8),
         child: Center(
           child: Text(
             l10n.searchNoMore,
-            style: text.labelSmall?.copyWith(color: scheme.onSurfaceVariant),
+            style: prism.AppTextStyle.caption2.of(context).copyWith(color: scheme.onSurfaceVariant),
           ),
         ),
       );
@@ -353,18 +338,14 @@ final class _ResultListFooter extends StatelessWidget {
               padding: const EdgeInsets.only(bottom: 4),
               child: Text(
                 '${l10n.loadFailed}: $error',
-                style: text.labelSmall?.copyWith(color: scheme.error),
+                style: prism.AppTextStyle.caption2.of(context).copyWith(color: scheme.error),
               ),
             ),
-          OutlinedButton(
+          prism.OutlinedButton(
             key: const Key('search-load-more'),
             onPressed: loading ? null : onLoadMore,
             child: loading
-                ? const SizedBox(
-                    width: 16,
-                    height: 16,
-                    child: CircularProgressIndicator(strokeWidth: 2),
-                  )
+                ? prism.ActivityIndicator(size: 16, semanticLabel: l10n.loading)
                 : Text(l10n.searchLoadMore),
           ),
         ],
@@ -441,18 +422,20 @@ final class _DayHeader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
+    final scheme = prism.ColorScheme.of(context);
     return Padding(
       padding: const EdgeInsets.only(top: 8, bottom: 4),
       child: Semantics(
         header: true,
         child: Text(
           formatDate(day, locale: Localizations.localeOf(context).toString()),
-          style: Theme.of(context).textTheme.titleSmall?.copyWith(
-            color: scheme.onSurfaceVariant,
-            fontWeight: FontWeight.w600,
-            fontFeatures: const [FontFeature.tabularFigures()],
-          ),
+          style: prism.AppTextStyle.subheadline
+              .of(context)
+              .copyWith(
+                color: scheme.onSurfaceVariant,
+                fontWeight: FontWeight.w600,
+                fontFeatures: const [FontFeature.tabularFigures()],
+              ),
         ),
       ),
     );
@@ -461,6 +444,8 @@ final class _DayHeader extends StatelessWidget {
 
 /// 片段命中卡片：头部（标题 + 时长/说话人 + N 处命中）+ 命中句预览
 /// （前 2 句，点击展开全部）+ 每句可点进片段详情定位。
+/// 卡片 = `prism.Card(inert: true)`（纯展示卡，onPressed 省略会灰化内容
+/// 文字——inert 保持启用配色；按压由卡内行各自应答）。
 final class _ClipHitCard extends ConsumerStatefulWidget {
   const _ClipHitCard({required this.clip, required this.query});
 
@@ -477,19 +462,24 @@ final class _ClipHitCardState extends ConsumerState<_ClipHitCard> {
   /// 预览的命中句数（原型 hit-preview：先看 2 句）。
   static const _previewCount = 2;
 
+  /// 进片段详情定位：`?t=` 参数已随 URL 路由退役，改为构造参数直传
+  /// （TECH §2.2.3；clip_card / 本页已有 positionMs 值）。
   void _openSegment(BuildContext context, int? positionMs) {
-    var uri = '/segment/${Uri.encodeComponent(widget.clip.recording.id)}';
-    if (positionMs != null) {
-      uri = '$uri?t=$positionMs';
-    }
-    context.push(uri);
+    Navigator.of(context).push(
+      prism.CardPageRoute<void>(
+        builder: (_) => SegmentDetailPage(
+          recordingId: widget.clip.recording.id,
+          initialSeek: Duration(milliseconds: positionMs ?? 0),
+        ),
+      ),
+    );
   }
 
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
-    final text = Theme.of(context).textTheme;
-    final scheme = Theme.of(context).colorScheme;
+    final scheme = prism.ColorScheme.of(context);
+    final dark = prism.Theme.brightnessOf(context) == Brightness.dark;
     final recording = widget.clip.recording;
     final hits = widget.clip.entries;
     final transcript = ref.watch(transcriptProvider(recording.id)).value;
@@ -498,127 +488,104 @@ final class _ClipHitCardState extends ConsumerState<_ClipHitCard> {
         recording.title ??
         transcript?.utterances.firstOrNull?.text ??
         hits.first.hit.utterance.text;
-    final amber = context.echo.accentOnSurface;
+    // 琥珀语义文本：亮色暖纸底用 Ink 档保对比度（UI.md §3.1 recordingInk）。
+    final amber = dark ? EchoColors.recording : EchoColors.recordingInk;
     final shown = _expanded ? hits : hits.take(_previewCount);
 
-    return Container(
-      margin: const EdgeInsets.only(bottom: 12),
-      decoration: BoxDecoration(
-        color: scheme.surfaceContainerLow,
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: scheme.outlineVariant),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          // 头部：标题 + 元信息；点击进片段详情（不定位到具体句）。
-          Material(
-            color: Colors.transparent,
-            child: InkWell(
-              borderRadius: const BorderRadius.vertical(top: Radius.circular(14)),
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: prism.Card(
+        inert: true,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            // 头部行：标题 + 元信息 + 「N 处命中」；点击进片段详情
+            // （不定位到具体句）。PressRegion 行内按压（UI.md §4.2）。
+            prism.PressRegion(
               onTap: () => _openSegment(context, null),
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(14, 12, 14, 8),
-                child: Row(
+              shape: prism.AppShape.top(prism.AppCorner.md),
+              overlay: prism.PressRegion.pressOverlay,
+              child: prism.ListRow(
+                title: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            title,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            // 片段标题用衬线（与今天页 ClipCard 统一）。
-                            style: text.bodyMedium?.copyWith(
-                              fontWeight: FontWeight.w500,
-                              fontFamily: EchoFonts.serif,
-                              fontFamilyFallback: EchoFonts.serifFallback,
-                            ),
-                          ),
-                          const SizedBox(height: 2),
-                          Text(
-                            speakers == null
-                                ? formatDuration(recording.duration)
-                                : '${l10n.speakerCount(speakers)} · ${formatDuration(recording.duration)}',
-                            style: text.labelSmall?.copyWith(
-                              color: scheme.onSurfaceVariant,
-                              fontFeatures: const [FontFeature.tabularFigures()],
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    const SizedBox(width: 12),
-                    // 「N 处命中」：琥珀数字（tabular figures）。
                     Text(
-                      l10n.searchHitCount(hits.length),
-                      style: text.labelSmall?.copyWith(
+                      title,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      // 片段标题用衬线（与今天页 ClipCard 统一）。
+                      style: prism.AppTextStyle.body
+                          .of(context, emphasized: true)
+                          .copyWith(
+                            fontFamily: EchoFonts.serif,
+                            fontFamilyFallback: EchoFonts.serifFallback,
+                          ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      speakers == null
+                          ? formatDuration(recording.duration)
+                          : '${l10n.speakerCount(speakers)} · ${formatDuration(recording.duration)}',
+                      style: prism.AppTextStyle.caption2
+                          .of(context)
+                          .copyWith(
+                            color: scheme.onSurfaceVariant,
+                            fontFeatures: const [FontFeature.tabularFigures()],
+                          ),
+                    ),
+                  ],
+                ),
+                trailing: Text(
+                  l10n.searchHitCount(hits.length),
+                  style: prism.AppTextStyle.caption2
+                      .of(context)
+                      .copyWith(
                         color: amber,
                         fontWeight: FontWeight.w600,
                         fontFeatures: const [FontFeature.tabularFigures()],
                       ),
-                    ),
-                  ],
                 ),
               ),
             ),
-          ),
-          // 命中句行：等宽时间戳 + 高亮句（发丝线分隔），点击定位到该句。
-          for (final (index, entry) in shown.indexed)
-            Material(
-              color: Colors.transparent,
-              child: InkWell(
+            // 命中句行：等宽时间戳 + 高亮句（发丝线分隔），点击定位到该句。
+            for (final (index, entry) in shown.indexed) ...[
+              if (index > 0) const prism.Divider(height: 1, thickness: 1),
+              prism.PressRegion(
                 onTap: () => _openSegment(context, entry.hit.utterance.start.inMilliseconds),
-                child: Container(
-                  padding: const EdgeInsets.fromLTRB(14, 8, 14, 8),
-                  decoration: BoxDecoration(
-                    border: Border(
-                      top: BorderSide(color: scheme.outlineVariant),
-                      bottom: index == shown.length - 1 && hits.length <= _previewCount
-                          ? BorderSide(color: scheme.outlineVariant)
-                          : BorderSide.none,
-                    ),
-                  ),
-                  child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Padding(
-                        padding: const EdgeInsets.only(top: 1),
-                        child: Text(
-                          formatClock(recording.startedAt.add(entry.hit.utterance.start)),
-                          style: text.labelSmall?.copyWith(
+                shape: prism.AppShape.all(prism.AppCorner.none),
+                overlay: prism.PressRegion.pressOverlay,
+                child: prism.ListRow(
+                  leading: Padding(
+                    padding: const EdgeInsets.only(top: 1),
+                    child: Text(
+                      formatClock(recording.startedAt.add(entry.hit.utterance.start)),
+                      style: prism.AppTextStyle.caption2
+                          .of(context)
+                          .copyWith(
                             color: scheme.onSurfaceVariant,
                             fontFamily: EchoFonts.mono,
                             fontFeatures: const [FontFeature.tabularFigures()],
                           ),
-                        ),
-                      ),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: _HighlightedText(
-                          text: entry.hit.utterance.text,
-                          query: widget.query,
-                        ),
-                      ),
-                    ],
+                    ),
+                  ),
+                  title: _HighlightedText(text: entry.hit.utterance.text, query: widget.query),
+                ),
+              ),
+            ],
+            // 命中句多于预览数：展开全部 / 收起。
+            if (hits.length > _previewCount)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(8, 2, 8, 4),
+                child: prism.TextButton(
+                  onPressed: () => setState(() => _expanded = !_expanded),
+                  child: Text(
+                    _expanded ? l10n.searchCollapseHits : l10n.searchExpandHits(hits.length),
+                    style: prism.AppTextStyle.caption2.of(context).copyWith(color: amber),
                   ),
                 ),
               ),
-            ),
-          // 命中句多于预览数：展开全部 / 收起。
-          if (hits.length > _previewCount)
-            Padding(
-              padding: const EdgeInsets.fromLTRB(8, 2, 8, 4),
-              child: TextButton(
-                onPressed: () => setState(() => _expanded = !_expanded),
-                child: Text(
-                  _expanded ? l10n.searchCollapseHits : l10n.searchExpandHits(hits.length),
-                  style: text.labelMedium?.copyWith(color: amber),
-                ),
-              ),
-            ),
-        ],
+          ],
+        ),
       ),
     );
   }
@@ -633,14 +600,16 @@ final class _HighlightedText extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final scheme = prism.ColorScheme.of(context);
+    final dark = prism.Theme.brightnessOf(context) == Brightness.dark;
     final lowerText = text.toLowerCase();
     final lowerQuery = query.toLowerCase();
-    // 命中高亮（原型 mark）：accent 淡底 + accent 字加粗，不再用主色纯字。
-    final palette = context.echo;
+    // 命中高亮（原型 mark）：琥珀淡底 + 琥珀字加粗（UI.md §2.2a 页面显式
+    // Ink 档：亮色 recordingInk / 暗色 recording）。
     final highlightStyle = TextStyle(
-      color: palette.accentOnSurface,
+      color: dark ? EchoColors.recording : EchoColors.recordingInk,
       fontWeight: FontWeight.bold,
-      backgroundColor: palette.accent.withValues(alpha: palette.isDark ? 0.28 : 0.18),
+      backgroundColor: EchoColors.recording.withValues(alpha: dark ? 0.28 : 0.18),
     );
     final spans = <TextSpan>[];
     var start = 0;
@@ -657,7 +626,12 @@ final class _HighlightedText extends StatelessWidget {
       start = index + query.length;
     }
     return RichText(
-      text: TextSpan(style: DefaultTextStyle.of(context).style, children: spans),
+      text: TextSpan(
+        // 命中句正文显式 body + onSurface：卡片 inert 的 DefaultTextStyle
+        // 是 onSurfaceVariant，正文不应随行元数据一起灰化。
+        style: prism.AppTextStyle.body.of(context).copyWith(color: scheme.onSurface),
+        children: spans,
+      ),
     );
   }
 }

@@ -7,8 +7,9 @@
 /// 还有内容。隐私承诺必须任何尺寸下都完整可见，所以这里自适应横 / 纵两版。
 library;
 
-import 'package:flutter/material.dart';
+import 'package:flutter/widgets.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
+import 'package:prism_ui/prism_ui.dart' as prism;
 
 import '../../l10n/app_localizations.dart';
 import '../theme/theme.dart';
@@ -49,12 +50,11 @@ final class PrivacyFlowWidget extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
-    final text = Theme.of(context).textTheme;
-    final scheme = Theme.of(context).colorScheme;
-    final dark = Theme.of(context).brightness == Brightness.dark;
+    final scheme = prism.ColorScheme.of(context);
+    final dark = prism.Theme.brightnessOf(context) == Brightness.dark;
     final jade = dark ? EchoColors.jade : EchoColors.jadeDeep;
     final muted = scheme.onSurfaceVariant;
-    final tinyStyle = text.labelSmall?.copyWith(color: muted) ?? const TextStyle(fontSize: 10);
+    final tinyStyle = prism.AppTextStyle.caption2.of(context).copyWith(color: muted);
 
     // 节点本体（宽度由版式给定）。
     Widget node({required Widget title, required String desc, Color? borderColor, Color? tint}) =>
@@ -70,11 +70,16 @@ final class PrivacyFlowWidget extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               DefaultTextStyle.merge(
-                style: text.labelLarge?.copyWith(fontWeight: FontWeight.w500),
+                style: prism.AppTextStyle.subheadline
+                    .of(context)
+                    .copyWith(fontWeight: FontWeight.w500),
                 child: title,
               ),
               const SizedBox(height: 4),
-              Text(desc, style: text.bodySmall?.copyWith(color: muted, height: 1.65)),
+              Text(
+                desc,
+                style: prism.AppTextStyle.caption1.of(context).copyWith(color: muted, height: 1.65),
+              ),
             ],
           ),
         );
@@ -96,10 +101,7 @@ final class PrivacyFlowWidget extends StatelessWidget {
       title: titleRow(
         LucideIcons.lock,
         l10n.privacyFlowLocalTitle,
-        trailing: Text(
-          l10n.privacyFlowAudioOnlyHere,
-          style: text.labelSmall?.copyWith(color: jade),
-        ),
+        trailing: Text(l10n.privacyFlowAudioOnlyHere, style: tinyStyle.copyWith(color: jade)),
       ),
       desc: horizontal ? l10n.privacyFlowLocalDesc : l10n.privacyFlowLocalDescCompact,
       borderColor: EchoColors.jade.withValues(alpha: 0.35),
@@ -109,7 +111,8 @@ final class PrivacyFlowWidget extends StatelessWidget {
     Widget remoteNode() => node(
       title: titleRow(LucideIcons.cloud, l10n.privacyFlowRemoteTitle),
       desc: l10n.privacyFlowRemoteDesc,
-      borderColor: context.echo.accent.withValues(alpha: 0.3),
+      // 琥珀描边（§2.2a：亮色用 Ink 档保对比，暗色用本色）。
+      borderColor: (dark ? EchoColors.recording : EchoColors.recordingInk).withValues(alpha: 0.3),
     );
 
     // 横排箭头：图标在上、标签在下，整列垂直居中。
@@ -146,7 +149,7 @@ final class PrivacyFlowWidget extends StatelessWidget {
       Text(
         l10n.privacyFlowOnlyText,
         textAlign: TextAlign.center,
-        style: text.labelSmall?.copyWith(color: jade),
+        style: tinyStyle.copyWith(color: jade),
       ),
       Text(l10n.privacyFlowWhenSummary, textAlign: TextAlign.center, style: tinyStyle),
     ];
@@ -168,7 +171,9 @@ final class PrivacyFlowWidget extends StatelessWidget {
         // 一根高柱，所以再实测三段说明各自占几行，超限同样改纵向。
         if (horizontal) {
           const nodePadding = 14.0 * 2;
-          final descStyle = text.bodySmall?.copyWith(color: muted, height: 1.65);
+          final descStyle = prism.AppTextStyle.caption1
+              .of(context)
+              .copyWith(color: muted, height: 1.65);
           final pairs = [
             (l10n.privacyFlowMicDesc, micWidth),
             (l10n.privacyFlowLocalDesc, localWidth),
