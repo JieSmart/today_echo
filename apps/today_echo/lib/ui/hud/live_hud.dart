@@ -5,12 +5,16 @@
 /// performWindowDragWithEvent:，去边框后无标题栏的替代移动方式）。
 ///
 /// 环 12 起视觉重贴 Prism token（TECH §3.9 / UI.md §2.2a、§3.1、§4.9）：
-/// HUD 永远暗色（PrismApp themeMode: dark），悬浮块 = SurfaceLevel.card
-/// 表面 + outlineVariant 描边（悬停抬到 outline），圆角 AppCorner.md；
-/// 语义色显式走 §2.2a 通道——蓝（录制·主动）只出现在录制点呼吸 /
-/// 录制计时（recording / recordingDeep 档），青瓷（监听·确认）只出现在
-/// 监听点；无库默认绿/橙。自绘波形保留（换 token，见 live_waveform.dart）。
-/// 不用玻璃：透明窗口采不到壁纸（M3），维持自绘描边块。
+/// HUD 永远暗色（PrismApp themeMode: dark），悬浮块 = Prism 玻璃 pane
+/// （`LiquidGlass` + `LiquidGlassStyle.regular`，圆角 AppCorner.md）；透明
+/// 窗采不到桌面壁纸（M3），无真模糊，壁纸经半透明 tint 透出（DESIGN
+/// §5.2）。语义色显式走 §2.2a 通道——蓝（录制·主动）出现在录制点呼吸 /
+/// 录制计时 / 置顶态 pin，青瓷（监听·确认）只出现在监听点；无库默认
+/// 绿/橙。自绘波形保留（换 token，见 live_waveform.dart）。
+///
+/// 状态行最右的置顶开关（pin / pinOff）：默认置顶 = 现状行为，点击经
+/// [onPinnedChanged] 回调原生窗口 level（浮在普通窗之上 ↔ 普通层）。本地
+/// 状态会话内保持（窗口一次创建 + show/hide 复用），重启回默认。
 ///
 /// 「最近两行转写」：数据来自 [liveTranscriptProvider]（引擎的流式识别，
 /// 末尾一条 partial 行随说话逐字更新），空时显示占位文案；HUD 单行省略，
@@ -19,10 +23,11 @@
 /// 窗口形态（2026-11-09 重写）：本组件渲染进 desktop_multi_window 的
 /// 独立 HUD 子窗（同进程独立 engine，见 ui/hud/hud_sub_app.dart 与
 /// platform/desktop 的守护/协议），不再是主窗收起形态。窗口无边框、
-/// 背景透明、置顶（floating level），整窗可拖。
+/// 背景透明、默认置顶（floating level，pin 可切）、整窗可拖。
 library;
 
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:clock/clock.dart';
 import 'package:echo_core/echo_core.dart';
@@ -40,9 +45,44 @@ import '../widgets/live_waveform.dart';
 /// HUD 状态点的尺寸（比状态卡的 10px 再小一号，适配紧凑窗）。
 const _dotSize = 8.0;
 
+/// HUD 玻璃档：透明窗采不到壁纸，玻璃 shader 只能采样「透明」——regular
+/// 档的 rim 暗线 / 端部压暗会直接把 pane 边缘画成一圈暗色环（真机肉眼
+/// 可见，用户反馈），而且 blur/折射/饱和度对透明背景都是空操作。
+///
+/// 注意：`hairline` / `hairlineSide` 不是亮描边——shader 里它们就是
+/// uEdge.x / uRim.w 的「iOS 27 深色描边线」（宽 0.67dp、压暗背景），
+/// 留任何非 0 值都会在透明背景上显出暗圈，必须一并清零。边界只靠半透明
+/// tint 与桌面本身的色差表达。
+prism.LiquidGlassStyle _hudGlassStyle(prism.ColorScheme scheme) {
+  final regular = prism.LiquidGlassStyle.regular(scheme);
+  return prism.LiquidGlassStyle(
+    tint: regular.tint.withValues(alpha: 0.52),
+    contrast: regular.contrast,
+    blur: regular.blur,
+    haze: regular.haze,
+    hazeBlur: regular.hazeBlur,
+    // 透明背景没有可折射的内容；bevel/折射只会在 pane 边缘采样到「透明」
+    // 并可能把窗边压出一圈异常暗带，收到极小值。
+    refraction: 0,
+    bevel: 4,
+    saturation: regular.saturation,
+    brightness: regular.brightness,
+    rim: 0,
+    rimWidth: 0,
+    rimTail: 0,
+    rimFocus: 0,
+    rimAdded: 0,
+    endShade: 0,
+    dispersion: regular.dispersion,
+    rimBlur: regular.rimBlur,
+    hairline: 0,
+    hairlineSide: 0,
+  );
+}
+
 /// 录制 HUD 小窗。
 final class LiveHud extends ConsumerStatefulWidget {
-  const LiveHud({super.key, required this.onRestoreMain, this.onStartDrag});
+  const LiveHud({super.key, required this.onRestoreMain, this.onStartDrag, this.onPinnedChanged});
 
   /// 右下「打开主窗口」按钮恢复主窗口的回调。
   final VoidCallback onRestoreMain;
@@ -51,6 +91,10 @@ final class LiveHud extends ConsumerStatefulWidget {
   /// （整窗可拖是唯一的移动方式，原生接线见 macos/Runner/
   /// MainFlutterWindow.swift 的 startDrag handler）。
   final VoidCallback? onStartDrag;
+
+  /// 置顶开关翻转回调：true = 浮在普通窗口之上（默认），false = 普通层。
+  /// 生产接线经窗口私有通道改 NSWindow.level（见 hud_sub_app.dart）。
+  final ValueChanged<bool>? onPinnedChanged;
 
   @override
   ConsumerState<LiveHud> createState() => _LiveHudState();
@@ -62,13 +106,21 @@ final class LiveHud extends ConsumerStatefulWidget {
 final class _LiveHudState extends ConsumerState<LiveHud> with TickerProviderStateMixin {
   Timer? _ticker;
   AnimationController? _breath;
-  bool _hovered = false;
+
+  /// 置顶开关（默认置顶 = 现状行为；窗口一次创建 + show/hide 复用，
+  /// 会话内保持，重启回默认）。
+  bool _pinned = true;
 
   @override
   void dispose() {
     _ticker?.cancel();
     _breath?.dispose();
     super.dispose();
+  }
+
+  void _togglePinned() {
+    setState(() => _pinned = !_pinned);
+    widget.onPinnedChanged?.call(_pinned);
   }
 
   /// 同步录制期的驱动：计时每秒 tick，蓝点呼吸循环。
@@ -170,41 +222,39 @@ final class _LiveHudState extends ConsumerState<LiveHud> with TickerProviderStat
     final recent = utterances.length > 2 ? utterances.sublist(utterances.length - 2) : utterances;
     final lines = [for (final u in recent) u.text];
 
-    final borderColor = _hovered ? scheme.outline : scheme.outlineVariant;
-
     return MouseRegion(
       // 本体只剩整窗拖动手感：点按不再挂动作，click 光标只留给按钮
-      // （TextButton 自带）。
+      // （TextButton / IconButton 自带）。
       cursor: SystemMouseCursors.move,
-      onEnter: (_) => setState(() => _hovered = true),
-      onExit: (_) => setState(() => _hovered = false),
       child: GestureDetector(
         key: const Key('live-hud'),
+        // 玻璃 pane 是 RenderProxyBox（不自行命中，只透传命中的子级）——
+        // 默认 deferToChild 会让 pane 空白处的拖动落空；opaque 让整个
+        // HUD 区域都能起手拖动（整窗可拖），不改下方 tap/pan 竞技场。
+        behavior: HitTestBehavior.opaque,
         // 竞技场语义：no-op tap 必须在场。原地松手时竞技场没有胜者，sweep
         // 把胜利判给第一个成员——tap 不在场时 pan 会被判胜，点一下本体
         // 也会触发一次拖动通道（2026-11-11 门禁实测）。tap 在场保证原地
         // 松手 = 无动作；位移超 slop 后 pan 照常抢在 up 前胜出拖窗；
         // 恢复主窗只走右下「打开主窗口」按钮（2026-11-11 用户定：别
-        // 「点哪儿都回主窗」）；按钮自身的 tap（结束本段 / 打开主窗口）
-        // 在无位移时照常胜出，从按钮上起手拖动也会拖窗——整窗可拖。
+        // 「点哪儿都回主窗」）；按钮自身的 tap（结束本段 / 打开主窗口 /
+        // 置顶开关）在无位移时照常胜出，从按钮上起手拖动也会拖窗——
+        // 整窗可拖。
         onTap: () {},
         onPanStart: (_) => widget.onStartDrag?.call(),
-        child: AnimatedContainer(
-          duration: const Duration(milliseconds: 150),
-          margin: const EdgeInsets.all(6),
-          decoration: BoxDecoration(
-            // 无边框悬浮块视觉（UI.md §3.2 surfaceDark 退役口径）：
-            // SurfaceLevel.card 表面 + outlineVariant 描边，无投影。
-            color: prism.SurfaceLevel.card.colorOf(scheme),
-            borderRadius: prism.AppRadius.all(prism.AppCorner.md),
-            border: Border.all(color: borderColor),
-          ),
+        // 玻璃 pane 直接铺满窗口（不留外边距）：此前 6px 透明边距会在深色
+        // 壁纸/截图合成下看起来像 pane 四周「一圈暗色背景」（用户反馈），
+        // 铺满后窗口四角只由圆角裁切、pane 边缘即窗口边缘。
+        child: prism.LiquidGlass(
+          style: _hudGlassStyle(scheme),
+          borderRadius: prism.AppRadius.all(prism.AppCorner.md),
           child: Padding(
             padding: const EdgeInsets.fromLTRB(14, 12, 14, 8),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                // ① 状态行：状态点 + 标题 + （录制中的）等宽大号计时。
+                // ① 状态行：状态点 + 标题 + （录制中的）等宽大号计时
+                // + 最右置顶开关。
                 Row(
                   children: [
                     dot,
@@ -237,6 +287,32 @@ final class _LiveHudState extends ConsumerState<LiveHud> with TickerProviderStat
                           fontFeatures: const [FontFeature.tabularFigures()],
                         ),
                       ),
+                    const SizedBox(width: 4),
+                    // 置顶开关（DESIGN §4.10 HUD）：默认置顶，点击切换
+                    // 窗口 level。蓝 = 置顶中（主动语义），灰 = 未置顶。
+                    prism.IconButton(
+                      key: const Key('hud-pin-toggle'),
+                      tooltip: _pinned ? l10n.hudPinOffTooltip : l10n.hudPinOnTooltip,
+                      onPressed: _togglePinned,
+                      style: prism.ButtonStyle.from(
+                        iconSize: 13,
+                        padding: const EdgeInsets.all(3),
+                        minimumSize: const Size.square(28),
+                        maximumSize: const Size.square(28),
+                        shape: prism.AppShape.all(prism.AppCorner.xs),
+                        foregroundColor: _pinned ? scheme.primary : scheme.onSurfaceVariant,
+                      ),
+                      icon: Transform.rotate(
+                        // 斜 45°（头朝右上、尖朝左下）的置顶图标更符合
+                        // 「钉住」的直觉（用户 2026-11-24 反馈：竖放怪）。
+                        angle: math.pi / 4,
+                        child: Icon(
+                          _pinned ? LucideIcons.pin : LucideIcons.pinOff,
+                          size: 13,
+                          semanticLabel: _pinned ? l10n.hudPinOffTooltip : l10n.hudPinOnTooltip,
+                        ),
+                      ),
+                    ),
                   ],
                 ),
                 const SizedBox(height: 8),

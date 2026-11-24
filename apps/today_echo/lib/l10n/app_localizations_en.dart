@@ -86,6 +86,12 @@ class AppLocalizationsEn extends AppLocalizations {
       'Recording starts on speech; live captions appear while recording';
 
   @override
+  String get hudPinOnTooltip => 'Float on top';
+
+  @override
+  String get hudPinOffTooltip => 'Stop floating on top';
+
+  @override
   String get emptyDay => 'No recordings on this day';
 
   @override

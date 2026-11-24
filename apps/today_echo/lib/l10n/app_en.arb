@@ -43,6 +43,14 @@
   "nextMonth": "Next month",
   "openMainWindow": "Open main window",
   "hudTranscriptPlaceholder": "Recording starts on speech; live captions appear while recording",
+  "hudPinOnTooltip": "Float on top",
+  "@hudPinOnTooltip": {
+    "description": "HUD window pin button tooltip when not floating on top (tap to float above other windows)."
+  },
+  "hudPinOffTooltip": "Stop floating on top",
+  "@hudPinOffTooltip": {
+    "description": "HUD window pin button tooltip while floating on top (tap to return to the normal window level)."
+  },
   "emptyDay": "No recordings on this day",
   "statusRecorded": "Pending",
   "statusDenoised": "Denoised",

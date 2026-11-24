@@ -231,6 +231,18 @@ abstract class AppLocalizations {
   /// **'检测到人声会自动开始录音，实时字幕随录音显示'**
   String get hudTranscriptPlaceholder;
 
+  /// HUD 窗口未置顶时右上角 pin 图标的悬停提示（点击后浮在其它窗口之上）。
+  ///
+  /// In zh, this message translates to:
+  /// **'悬浮置顶'**
+  String get hudPinOnTooltip;
+
+  /// HUD 窗口置顶中时右上角 pin 图标的悬停提示（点击后回到普通窗口层）。
+  ///
+  /// In zh, this message translates to:
+  /// **'取消置顶'**
+  String get hudPinOffTooltip;
+
   /// No description provided for @emptyDay.
   ///
   /// In zh, this message translates to:

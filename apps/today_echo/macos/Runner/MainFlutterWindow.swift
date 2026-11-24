@@ -116,6 +116,11 @@ class MainFlutterWindow: NSWindow {
             window?.performDrag(with: event)
           }
           result(nil)
+        case "setAlwaysOnTop":
+          // HUD 右上角 pin 开关（DESIGN §4.10 HUD）：true = 浮在普通窗
+          // 之上（floating，默认）/ false = 普通层，其余窗口配置不动。
+          window?.level = (call.arguments as? Bool ?? true) ? .floating : .normal
+          result(nil)
         default:
           result(FlutterMethodNotImplemented)
         }
