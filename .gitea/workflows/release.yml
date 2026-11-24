@@ -65,6 +65,9 @@ jobs:
           # 依次探测候选路径，命中第一个即写入 FLUTTER_BIN；全都找不到则明确报错。
           for F in \
             "$HOME/development/flutter_main/bin/flutter" \
+            "$HOME/development/flutter/bin/flutter" \
+            "$HOME/flutter/bin/flutter" \
+            "$HOME/fvm/default/bin/flutter" \
             "$HOME/.vfox/sdks/flutter/bin/flutter" \
             "/opt/homebrew/bin/flutter"; do
             if [ -x "$F" ]; then
