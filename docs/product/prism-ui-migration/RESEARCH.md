@@ -209,3 +209,7 @@
 - FlClash 玻璃只在 floating 底栏下有完整折射（注释：「docked bar stays a fill, over the list page」）——today_echo Android 已拍板浮动 NavigationDock（玻璃 dock），固定底栏仅作回退形态。
 - today_echo 侧 grep 计数（2026-11-23，子串出现次数）：showDialog×15、TextField×18、Switch×11、SnackBar×14、CircularProgressIndicator×20、Chip(×20 全仓（lib/ui 内 15 处，其余为 l10n 生成物与 platform 探测，含 FilterChip/SuggestionChip 等调用点）、Badge×9（导航计数角标仅 adaptive_scaffold 1 处真 Material Badge，其余为 ProtocolBadge/LiveBadge/StatusBadge/TriageBadge 自绘徽章）、Tooltip×8（`Tooltip(` 6 处）、MaterialLocalizations×4 用点（calendar_panel.dart：narrowWeekdays/firstDayOfWeekIndex/formatMonthYear/currentDateLabel）、DropdownButtonFormField×1、Slider×1、SelectableText×1、PopupMenuButton×1；go_router 引用 9 个 lib 文件（另有测试文件引用）；lib/ui 下 dart 文件 42 个；lucide 不同图标 55 个。
 - 关键文件落点：`apps/today_echo/lib/ui/app.dart`（根节点）、`lib/ui/theme/theme.dart`（443 行主题）、`lib/ui/adaptive/adaptive_scaffold.dart`（壳）、`lib/ui/router.dart`（go_router）、`lib/ui/hud/hud_sub_app.dart`（HUD 根）、`lib/ui/pages/today/calendar_panel.dart`（日历+MaterialLocalizations）、`lib/ui/pages/settings/settings_sections.dart`（下拉）。
+
+## 2026-11-24 变更注记（第 2 轮）
+
+- 本文「HUD 玻璃默认关 / HUD 维持现状自绘描边块」等下结论仅反映调研当时状态；2026-11-24 起 HUD 改用 Prism 玻璃 pane（固定 standard，透明窗无真模糊），并新增置顶开关。其余调研结论（组件映射、选型理由）仍有效。

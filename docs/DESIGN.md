@@ -123,12 +123,12 @@ prism.ThemeData(
 
 ### 3.2 宽屏骨架（≥ 840）
 
-- **常驻侧栏 = `prism.NavigationSidebar`**（`adaptive_scaffold.dart`）：可收缩（展开 220px 标签列表 ↔ 收缩 48px 图标条，250ms / `prism.Easing.standard`，与库内 `_expandDuration` 对齐）；macOS 把红绿灯占位传 `windowControls`（`AppViewScope` 喂 `Size(70, 28)` 量级）。侧栏是固定表面，**不玻璃**。顶部是品牌区（`audioWaveform` 图标 + 衬线产品名 w600），下方 5 个 `SidebarDestination`（Glyph + label），底部常驻隐私注记（lock 图标 + 两行小字）。
+- **常驻侧栏 = `prism.NavigationSidebar`**（`adaptive_scaffold.dart`）：可收缩（展开 220px 标签列表 ↔ 收缩 48px 图标条，250ms / `prism.Easing.standard`，与库内 `_expandDuration` 对齐）；macOS 把红绿灯占位传 `windowControls`（`AppViewScope` 喂 `Size(70, 28)` 量级）。侧栏是固定表面，**不玻璃**。顶部是品牌区（`audioWaveform` 图标 + 衬线产品名 w600），下方 4 个 `SidebarDestination`（今天 / 归置 / 总结 / 搜索，Glyph + label），左下角常驻设置入口（`TextButton.icon`，图标 + 文字，点开设置弹窗；收缩态只留居中图标），底部常驻隐私注记（lock 图标 + 两行小字）。
 - **计数角标**（§4.8）：归置 tab = 待确认数，总结 tab = 已确认段数（仅当天还没有总结时）；`SidebarDestination` 的 glyph 行右侧叠自绘小角标（dangerInk 底 + 白字，两位及以上显示「9+」，尺寸随 textScaler 不撑破导航项；位置按锁 ref 的 sidebar.dart 常量推算，升级 ref 前先核对）。
 - **内容区单列**：与原型一致，宽屏内容区也是一列、限宽居中——
   - 今天页：内容 `maxWidth: 720`（`PageFrame`），页头一行（衬线日期 22px w600 + 日期切换小箭头 + 状态胶囊 + 总结按钮推到行尾；实现是 `FittedBox.scaleDown > ConstrainedBox(minWidth: 可用宽) > min Row(spaceBetween)`——1× 字号下缩放比为 1 日期不缩小，textScaler 2.0 时整行收缩不溢出；不要用定宽 `SizedBox`（恒定缩小）或 `Spacer`（FittedBox 子级无界约束断言））→ 副标题 → 连续记录行（仅今天、N>0 时，见 §4.10）→ 横幅 → 过滤胶囊 → 内联状态卡 → 时间线（`today_page.dart`）；
   - 搜索页：内容 `maxWidth: 720`，搜索框 → 「包含最近删除」开关行 → 建议行 / 结果列表（结果列表底部有「加载更多」分页脚，`search_page.dart`）；
-  - 设置页（全屏形态）：两组分栏，左右各一个 `Expanded`，中缝 32px（`settings_page.dart` 的 `_SettingsColumns`），分栏之后是**通栏**的隐私分组；桌面宽屏（macOS ≥840）点「设置」走弹窗（§4.10 设置弹窗），Android / 窄屏保持全屏 tab 页；
+  - 设置页（全屏形态）：两组分栏，左右各一个 `Expanded`，中缝 32px（`settings_page.dart` 的 `_SettingsColumns`），分栏之后是**通栏**的隐私分组；桌面宽屏（macOS ≥840）点侧栏左下角「设置」入口走弹窗（§4.10 设置弹窗），Android / 窄屏保持全屏 tab 页（dock 第 5 项）；
   - 首启引导 / 「设置 → 本机语音模型」页：内容 `maxWidth: 720` 限宽居中（`onboarding_page.dart`、`models_page.dart`；模型页为 `PrismScaffold` + `ScaffoldBar` + `AppBar`，跟随系统亮暗）。
 - **阅读行宽**：Markdown 正文限制 680px 居中（`summary_page.dart` `_markdownHost`）；片段详情整页限宽 760px（`segment_detail_page.dart`）。
 
@@ -149,7 +149,7 @@ prism.ThemeData(
 
 ### 3.5 导航目标
 
-五个 Tab（今天 / 归置 / 总结 / 搜索 / 设置，`BranchIndex` 0–4）。壳层导航结构图标用 Prism `Glyphs`（pin / sort / check / search / picker，20 个静态符号）；页面内容图标用 Lucide（55 个应用语义图标，`lucide_icons_flutter`）。每个图标按钮/导航图标都带 `semanticLabel` 或 tooltip。Tab 切换 = 写 `currentTabIndexProvider`（页面容器 `IndexedStack` 保各 Tab 的 State，等价旧路由 indexedStack 语义）；**无 URL 路由**（go_router 已退役，本机应用无深链需求）。
+导航目标：**桌面侧栏 4 个 Tab**（今天 / 归置 / 总结 / 搜索，`BranchIndex` 0–3）+ 左下角设置入口（直开设置弹窗，不占 Tab）；**窄屏 dock 5 项**（追加设置 = `BranchIndex.settings` 0–4，全屏设置页）。壳层导航结构图标用 Prism `Glyphs`（pin / sort / check / search / picker，20 个静态符号）；页面内容图标用 Lucide（55 个应用语义图标，`lucide_icons_flutter`）。每个图标按钮/导航图标都带 `semanticLabel` 或 tooltip。Tab 切换 = 写 `currentTabIndexProvider`（页面容器 `IndexedStack` 保各 Tab 的 State，等价旧路由 indexedStack 语义）；**无 URL 路由**（go_router 已退役，本机应用无深链需求）。
 
 ---
 
@@ -161,7 +161,7 @@ prism.ThemeData(
 
 | 形态 | 组件 | 关键参数与约定 |
 |---|---|---|
-| 桌面侧栏（≥840px） | `prism.NavigationSidebar` | `destinations/selectedIndex/onSelected/expanded/onToggle`；macOS 传 `windowControls`；收缩态图标条 + 展开态标签列表；不玻璃（固定表面） |
+| 桌面侧栏（≥840px） | `prism.NavigationSidebar` | `destinations/selectedIndex/onSelected/expanded/onToggle`；4 个 destination（设置不占导航位，左下角独立入口直开弹窗）；macOS 传 `windowControls`；收缩态图标条 + 展开态标签列表；不玻璃（固定表面） |
 | Android 底栏 | `prism.NavigationDock`（浮动玻璃 dock） | `NavigationDockDestination`（glyph + 标签）；正文底部避让 `NavigationDock.insetOf(context)`；浮动 dock 为默认形态（拍板 1），固定 `NavigationBar` 仅作异常回退 |
 | 页面顶栏 | `prism.PrismScaffold` + `ScaffoldBar` 包 `AppBar` | AppBar 无独立表面；动作区用 `AppBarActionButton`；模型页/片段详情页用它 |
 | 页面到达 | `CardPageRoute` 栈 | Prism 卡片转场：子页（片段详情 / 本机语音模型）`Navigator.push(CardPageRoute(...))`；弹窗内跳子页先 pop 再 push（弹窗压住子页的旧坑不重踩） |
@@ -192,7 +192,7 @@ prism.ThemeData(
 | 滑条 | `prism.Slider(value:, min:, max:, divisions:, label:)` | 片段详情定位按秒吸附（`divisions`）；拖动出标签 |
 | 分段控制 | `prism.SegmentedControl<T>(segments:, value:, onChanged:)` | 高度固定 44；总结页日/周切换、归置页 Tab 行（标签带计数）、设置玻璃档位三档、供应商协议二选一 |
 | 复选 | `prism.Checkbox` | 含混合态；「包含最近删除」语义是布尔用 Switch |
-| **下拉（自组）** | `prism.PopupAnchor` + `prism.PopupMenu` | 替换唯一一处 DropdownButtonFormField（飞书接收目标 4 选项 open_id/user_id/chat_id/email）+ 文字大小档位 + 模型指派选择器；行式锚点显示当前值 + `icons.Glyphs.caretDown`，菜单项 `PopupMenuItem(label:, checked:, onPressed:)`，分组用 `PopupMenuSection`。**锚点值文本用普通 Text + Flexible，不用 `PopupValueText`**——其内部 AnimatedSize 在窗口尺寸变化 / 减少动效零时长下触发库内 RenderAnimatedSize 断言（BACKLOG 环 9 P3，设置页与样张都已分叉） |
+| **下拉（自组）** | `prism.PopupAnchor` + `prism.PopupMenu` | 替换唯一一处 DropdownButtonFormField（飞书接收目标 4 选项 open_id/user_id/chat_id/email）+ 文字大小档位 + 模型指派选择器；行式锚点显示当前值 + `icons.Glyphs.caretDown`，菜单项 `PopupMenuItem(label:, checked:, onPressed:)`，分组用 `PopupMenuSection`。**锚点值文本用普通 Text + Flexible，不用 `PopupValueText`**——其内部 AnimatedSize 在窗口尺寸变化 / 减少动效零时长下触发库内 RenderAnimatedSize 断言（BACKLOG 环 9 P3，设置页已分叉） |
 | 提示气泡 | `prism.Tooltip` / `HoverTooltip` / `TooltipText` | 桌面悬停、移动长按 |
 | 步进器 | `EchoStepper`（保留自绘） | 设置行数值微调；描边/禁用态走 outline/onSurfaceVariant（UI.md §4.9） |
 
@@ -281,12 +281,13 @@ prism.ThemeData(
 
 #### 录制 HUD 小窗（`ui/hud/live_hud.dart` + `hud_sub_app.dart`，独立窗口形态）
 
-开始监听后弹出的常驻迷你窗（300×250，desktop_multi_window 独立子窗；无边框、**窗口背景透明**、置顶、全屏应用之上可见；整窗可拖）。**视觉永远暗色**（子 engine 独立 `PrismApp`，`theme/darkTheme` 同用 `EchoPrismTheme.dark()` + `themeMode: dark`）；**不用玻璃**（透明窗口采不到桌面壁纸 M3，维持自绘描边块）：悬浮块 = `SurfaceLevel.card` 表面 + `outlineVariant` 描边（悬停抬到 outline），圆角 `AppCorner.md`，无投影。
+开始监听后弹出的常驻迷你窗（300×250，desktop_multi_window 独立子窗；无边框、**窗口背景透明**、默认置顶（右上角图标可切换）、全屏应用之上可见；整窗可拖）。**视觉永远暗色**（子 engine 独立 `PrismApp`，`theme/darkTheme` 同用 `EchoPrismTheme.dark()` + `themeMode: dark`），玻璃固定 `standard` 档（不跟设置档位：子 engine 读不到主窗偏好，超清对 300px 小窗无收益）。**玻璃 pane**（`live_hud.dart` 自定义 `_hudGlassStyle`）：悬浮块 = `prism.LiquidGlass` + `AppCorner.md` 圆角，**玻璃 pane 铺满窗口、无外边距**（留透明边距会在深色壁纸/截图下看起来像 pane 四周一圈暗色背景——用户反馈）；透明窗采不到桌面壁纸，无真模糊，壁纸经半透明 tint 透出（§5.2）。自定义档从 `LiquidGlassStyle.regular` 派生：**rim/rimWidth/rimTail/rimFocus/rimAdded/endShade 全 0，且 `hairline`/`hairlineSide` 必须同为 0**——注意这俩不是亮描边，shader 里就是 uEdge.x / uRim.w 的「iOS 27 深色描边线」（宽 0.67dp、压暗背景），留非 0 会在透明背景上画出一圈暗边；bevel/refraction 收到 4/0（透明背景无折射内容，省边界采样伪影）。
 
-- 结构：状态行（8px 状态点 + 标题 + 录制中的等宽大号计时）→ 26px 实时电平波形 → 最近两行转写（`LiveUtterance.text`，时间升序取末尾两条；单行省略、partial 行尾不加光标——完整时间线在主窗「今天」页；空时占位文案；暂停时改为暂停原因）→ 底部按钮行；点按本体无动作，恢复主窗只走右下「打开主窗口」按钮（2026-11-11 用户定：别「点哪儿都回主窗」），pan 起手整窗拖动。
-- 语义色走 §2.3 通道：蓝只出现在录制点呼吸（`recording` ↔ `recordingDeep` 900ms 循环，`TickerProviderStateMixin`——呼吸控制器随录制状态反复建/拆，Single 版一生只发一个 ticker，第二次建即抛 multiple tickers）与录制计时，青瓷只出现在监听点；**无库默认绿/橙**。
+- 结构：状态行（8px 状态点 + 标题 + 录制中的等宽大号计时 + **最右置顶图标**）→ 26px 实时电平波形 → 最近两行转写（`LiveUtterance.text`，时间升序取末尾两条；单行省略、partial 行尾不加光标——完整时间线在主窗「今天」页；空时占位文案；暂停时改为暂停原因）→ 底部按钮行；点按本体无动作，恢复主窗只走右下「打开主窗口」按钮（2026-11-11 用户定：别「点哪儿都回主窗」），pan 起手整窗拖动。
+- **置顶图标**（状态行最右，`Key('hud-pin-toggle')`）：默认置顶 = 现状行为；置顶中 `pin`（蓝 = 主动语义）、未置顶 `pinOff`（`onSurfaceVariant` 灰），均 **斜 45° 摆放（头朝右上、尖朝左下）**，tooltip 分别「取消置顶」/「悬浮置顶」；点击翻转本地状态并经窗口私有通道 `setAlwaysOnTop`（bool）改 `NSWindow.level`（floating ↔ normal），会话内保持、重启回默认。
+- 语义色走 §2.3 通道：蓝只出现在录制点呼吸（`recording` ↔ `recordingDeep` 900ms 循环，`TickerProviderStateMixin`——呼吸控制器随录制状态反复建/拆，Single 版一生只发一个 ticker，第二次建即抛 multiple tickers）、录制计时与置顶态 pin；青瓷只出现在监听点；**无库默认绿/橙**。
 - 底部按钮行：左侧「结束本段」（仅录制中，`square` 图标，收尾当前片段不打断监听）+ 右侧「打开主窗口」。**不放「停止监听」**（2026-10-21 移除：300px 窄窗按钮并排时一次误触 = 之后所有天静默无录音，代价过高——托盘菜单与主窗大开关均有入口）。
-- 窗口机制一律不动（AGENTS.md 红线）：一次创建 + show/hide 复用（上游 #484 句柄泄漏）、startDrag → performDrag 拖动手势链、`FlutterViewController.backgroundColor` 三处清黑、`isMovableByWindowBackground` 不开；主题变体通道保留推固定值（拍板 3 后变体已退役，HUD 端固定暗色 Prism）。
+- 窗口机制一律不动（AGENTS.md 红线）：一次创建 + show/hide 复用（上游 #484 句柄泄漏）、startDrag → performDrag 拖动手势链、`FlutterViewController.backgroundColor` 三处清黑、`isMovableByWindowBackground` 不开；置顶开关同走窗口私有通道（`setAlwaysOnTop` 只改 `NSWindow.level`，透明/边框/collectionBehavior/尺寸/位置一行不动）；主题变体通道保留推固定值（拍板 3 后变体已退役，HUD 端固定暗色 Prism）。
 
 #### 归置页（`sort_page.dart`）
 
@@ -363,6 +364,7 @@ prism.ThemeData(
 | 表面 | 说明 |
 |---|---|
 | Android 浮动 `NavigationDock` | 唯一常驻玻璃；dock 阴影随配色亮度 |
+| **HUD 子窗** | 玻璃 pane（Prism regular 档，固定暗色）——透明窗采不到桌面壁纸，**无真模糊**，壁纸经半透明 tint 透出；对话级可读性以玻璃 tint 为准（2026-11-24 起，含右上角置顶图标） |
 | `AlertDialog` / `showFloatingDialog` | 库内 alert 样式自带玻璃 |
 | `PopupMenu`（PopupMenuCard） | 菜单卡玻璃（含自组下拉的菜单层） |
 | Banner | 顶部轻提示玻璃 |
@@ -372,7 +374,6 @@ prism.ThemeData(
 
 | 表面 | 原因 |
 |---|---|
-| **HUD 子窗** | 透明窗口采不到桌面壁纸（M3），玻璃 pane 只会采到「透明」；HUD 维持自绘描边块 |
 | 桌面 NavigationSidebar | 固定表面；玻璃对静态侧栏只有成本没有收益 |
 | 页面背景、Card、行式列表 | 内容层玻璃会毁掉可读性；玻璃只给浮层 |
 | 日历面板、录音状态卡、波形 | 自绘件贴 token 即可，不裹玻璃 |
@@ -405,7 +406,7 @@ prism.ThemeData(
 7. **不要硬编码散落的 hex**——品牌色/状态色只允许在 `EchoColors`（`theme.dart`，含 `speakerPalette` 说话人五色）一处定义；页面代码一律取 `ColorScheme` 语义角色或 `EchoColors` 常量；裸 `Color(0x…)` 只允许在 §2.4 第 5 条例外里（自绘件深/亮档、透明底、文件级命名常量）。
 8. **不要让数字跳动**——所有随时间变化的数字必须加 `FontFeature.tabularFigures()`（见 §3.4）。
 9. **不要用暗色 token 直接上亮色**——主色/暗色族状态色（蓝/青瓷/青灰/红）对暖纸底对比度不足（蓝 3.2:1，青瓷/青灰/红 1.8–2.7:1），亮色一律用对应 Ink 档（`recordingInk`/`jadeDeep`/`slateInk`/`dangerInk`，均 ≥4.5:1）。
-10. **玻璃不要给固定表面**——玻璃只给浮层（浮动 dock、弹窗、菜单、Banner、浮动 sheet）；页面背景/卡片/行式列表/自绘件/HUD/桌面侧栏不玻璃（§5.2）。
+10. **玻璃不要给固定表面**——玻璃只给浮层（浮动 dock、弹窗、菜单、Banner、浮动 sheet、HUD 子窗）；页面背景/卡片/行式列表/自绘件/桌面侧栏不玻璃（§5.2）。
 
 ---
 

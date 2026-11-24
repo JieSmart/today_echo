@@ -19,7 +19,7 @@
   - `theme` / `darkTheme`：本文 §2.3 建的两套 `prism.ThemeData`；`themeMode` 跟随系统（Prism 自带 ThemeCrossFade 淡入淡出）。
   - `localizationsDelegates`：AppLocalizations + 新写 `AppUiLocalizations implements UiLocalizations`（20 条映射自有 ARB，中英两份）+ GlobalWidgetsLocalizations；**过渡期保留 GlobalMaterialLocalizations**，清零步删除。
   - `textScale` + `minTextScale` / `maxTextScale`：接设置页新增「文字大小」行（本轮唯一新增设置项）。
-  - `liquidGlass`：设置三档（关 / standard / ultra），**双端默认 standard**（2026-11-23 拍板）；`null` 即关。
+  - `liquidGlass`：设置三档（关 / standard / ultra），**双端默认 standard**（2026-11-23 拍板）；`null` 即关。**HUD 子窗固定 standard**（独立 engine 读不到主窗 glassModeProvider，不跟设置档位；见 §5.1）。
   - `stackedBanners` / `bannerTopInset`：按 FlClash 移动视图口径接。
   - `builder`：内挂 `ViewScope(size, isMobile, windowControls)`，断点沿用 **840**（`isMobile = width < 840`），macOS 喂 `windowControls` 红绿灯占位。
 
@@ -214,17 +214,16 @@ prism.ThemeData(
 | 表面 | 说明 |
 |---|---|
 | Android 浮动 `NavigationDock` | 唯一常驻玻璃；`dockShadows` 阴影随配色亮度 |
+| **HUD 子窗** | 玻璃 pane（固定暗色 + 固定 standard 档）——透明窗采不到桌面壁纸，无真模糊，壁纸经半透明 tint 透出；可读性以玻璃 tint 为准（档位对照走设置页「玻璃档位」行，即时生效） |
 | `AlertDialog` / `showFloatingDialog` | 库内 alert 样式自带玻璃 |
 | `PopupMenu`（PopupMenuCard） | 菜单卡玻璃（含自组下拉的菜单层） |
 | Banner | 顶部轻提示玻璃 |
 | 浮动 sheet / showFormSheet 移动态 | 浮层玻璃 |
-| 设置页玻璃档位预览 | 样张页提供 on/off 对照；全局默认双端 standard（拍板 2），ultra 仅可选档 |
 
 ### 5.2 不用玻璃（固定表面，慎用区）
 
 | 表面 | 原因 |
 |---|---|
-| **HUD 子窗** | 透明窗口采不到桌面壁纸（M3），玻璃 pane 只会采到「透明」；HUD 维持自绘描边块 |
 | 桌面 NavigationSidebar | 固定表面；玻璃对静态侧栏只有成本没有收益 |
 | 页面背景、Card、行式列表 | 内容层玻璃会毁掉可读性；玻璃只给浮层 |
 | 日历面板、录音状态卡、波形 | 自绘件贴 token 即可，不裹玻璃 |

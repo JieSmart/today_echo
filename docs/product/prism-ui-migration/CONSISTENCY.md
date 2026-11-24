@@ -107,3 +107,9 @@
 - M7 动画末帧（玻璃闪烁/外框消失）、明暗视觉走查。
 - M2 Android 真机：玻璃开启（standard）稳定性 + dock 误触观察项（拍板 1/2 必验）。
 - M1 降级观感（设备不支持 shader 时）。
+
+## 2026-11-24 变更注记（第 2 轮）
+
+- 环 4「建样张」记录作废：样张页、测试与规格已整体下线（用户手点反馈）。
+- 环 12「不传 liquidGlass = null 关玻璃」记录作废：HUD 现固定 `LiquidGlassQuality.standard`（透明窗无真模糊，壁纸经 tint 透出），并新增右上角置顶 pin（floating ↔ normal，默认置顶）。
+- 桌面侧栏导航改 4 项 + 左下角设置入口（Android dock 仍 5 项）。以上述变更后代码为准。
