@@ -69,6 +69,12 @@ final class HudWindowBridge {
   /// startDragging 同款手法）。
   Future<void> startDrag() => _dragChannel.invokeMethod<void>('startDrag');
 
+  /// 置顶开关：走同一私有原生通道（MainFlutterWindow.swift 的
+  /// setAlwaysOnTop handler 改 NSWindow.level），默认 true = 浮在普通窗
+  /// 之上（现状行为）；false = 普通层。
+  Future<void> setAlwaysOnTop(bool pinned) =>
+      _dragChannel.invokeMethod<void>(HudWindowMethod.setAlwaysOnTop, pinned);
+
   static const MethodChannel _dragChannel = MethodChannel('today_echo/hud_window');
 
   /// 主窗 controller：窗口参数非 hud 前缀的那一个（主窗参数为空）。

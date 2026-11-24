@@ -85,6 +85,12 @@ class AppLocalizationsZh extends AppLocalizations {
   String get hudTranscriptPlaceholder => '检测到人声会自动开始录音，实时字幕随录音显示';
 
   @override
+  String get hudPinOnTooltip => '悬浮置顶';
+
+  @override
+  String get hudPinOffTooltip => '取消置顶';
+
+  @override
   String get emptyDay => '这一天还没有录音';
 
   @override

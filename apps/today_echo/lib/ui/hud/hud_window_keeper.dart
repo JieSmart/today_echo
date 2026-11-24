@@ -75,6 +75,14 @@ final class HudWindowKeeper {
       return null;
     });
     _lastPhase = recorder.current.phase;
+    // 启动恢复监听的竞态补口（2026-11-24 真机走查实测）：恢复的
+    // startListening 可能早于本 init 生效，基线已是 listening/paused——
+    // 之后不会再有 stopped→listening 转移，HUD 永不浮出（用户得手动
+    // 停→启一次）。基线非 stopped 时主动补一次 show，让「重启后自动
+    // 恢复监听」也直接带上小窗；若恢复失败（相位仍 stopped）不显示。
+    if (_lastPhase != RecorderPhase.stopped) {
+      await _show(recorder.current);
+    }
     _statusSub = recorder.status.listen((status) => unawaited(_onStatus(status)));
     // 电平 / 转写是纯广播流，订阅一次随窗存在；子窗未创建时推送是
     // 空操作（电平约 10 Hz，转写只在录音中产生，开销可忽略）。

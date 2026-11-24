@@ -44,6 +44,14 @@
   "nextMonth": "下个月",
   "openMainWindow": "打开主窗口",
   "hudTranscriptPlaceholder": "检测到人声会自动开始录音，实时字幕随录音显示",
+  "hudPinOnTooltip": "悬浮置顶",
+  "@hudPinOnTooltip": {
+    "description": "HUD 窗口未置顶时右上角 pin 图标的悬停提示（点击后浮在其它窗口之上）。"
+  },
+  "hudPinOffTooltip": "取消置顶",
+  "@hudPinOffTooltip": {
+    "description": "HUD 窗口置顶中时右上角 pin 图标的悬停提示（点击后回到普通窗口层）。"
+  },
   "emptyDay": "这一天还没有录音",
   "statusRecorded": "待处理",
   "statusDenoised": "已降噪",

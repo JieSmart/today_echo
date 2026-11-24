@@ -46,6 +46,12 @@ final class HudWindowMethod {
 
   /// HUD → 主窗：打开主窗口。
   static const restoreMain = 'hud/restoreMain';
+
+  /// HUD → 原生（窗口私有通道 `today_echo/hud_window`，与 startDrag 同
+  /// 通道）：置顶开关。载荷 = bool（true 浮在普通窗之上 / false 普通层）。
+  /// 不经过主窗 engine——窗口 level 是原生侧 NSWindow 属性，主窗无状态。
+  /// 通道 handler 见 macos/Runner/MainFlutterWindow.swift。
+  static const setAlwaysOnTop = 'setAlwaysOnTop';
 }
 
 /// RecorderStatus → method channel 载荷。

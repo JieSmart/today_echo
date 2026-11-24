@@ -55,7 +55,6 @@
 |---|---|---|
 | textScale 档位外值无回落会整页红屏（P2） | settings_sections.dart:596 + ui_prefs.dart:46-50 | `_TextSizeDropdown` firstWhere 无 orElse；fromJson 对 textScale 不校验取值区间。修：firstWhere 加 orElse 回落跟随系统，或 fromJson 白名单/钳制（与 app.dart min/max 0.85/1.6 同口径） |
 | 飞书接收目标下拉无测试（P2） | settings_sections.dart:266-313 | 菜单打开/checked/选中写回 feishuReceiveIdType 全链路未覆盖（同族 assign/玻璃/文字下拉都有测试）；补一条 `_CaptureRepo` 模式用例 |
-| 样张 form_section 仍用 PopupValueText（P3 潜伏崩溃点） | showcase/sections/form_section.dart:262-285 | 探针实测复现 RenderAnimatedSize 断言；与设置页 Text+Flexible 分叉、注释失实。环 10 弹层步顺手换同构或更新注释 |
 | 指派选择器空选项时可按压无响应（P3） | llm_providers_section.dart:500 | 旧版 enabled:false 灰显禁用语义更明确；DropdownAnchor 加 enabled 分支或禁用 tooltip |
 | EchoStepper FittedBox 大字号下按钮可能 <44（P3 备案） | settings_widgets.dart:168-171 | 取舍合理（旧版溢出）；走查看大字号步进器难点则改「仅文字区收缩」 |
 | 测试名残留 SplitRow（P3） | settings_page_test.dart:276 | 改名「设置行窄宽度与大字号下折行不溢出（ListRow）」 |
@@ -64,7 +63,6 @@
 
 | 问题 | 位置 | 备注 |
 |---|---|---|
-| 堆叠测试与生产接线错位 | showcase_test.dart:436-453 + showcase_page.dart:77-78 | pumpShowcase 未传 stackedBanners（库默认 false），断言靠 ShowcasePage 硬编码演示宿主；生产 app.dart:118 `stackedBanners: !isMobile` 无测试锁定。补 pumpShowcase stackedBanners:true 或 app 级 839/840 断点堆叠切换断言 |
 | 进度弹窗 dismissible:false 无测试 | storage_path_row_test.dart | 进度框点 barrier 断言不关闭——防错关键行为无用例，改坏不红 |
 | textScaler 弹窗专项只覆盖设置弹窗 | text_scale_test.dart:119-131 | 确认/危险/输入/进度/失败弹窗无专项（低优先，库 AlertDialog 自带滚动兜底） |
 | 「无 Material Dialog」断言仅一处 | settings_dialog_test.dart:94 | sort/summary/storage/llm 弹窗补 `find.byType(Dialog) findsNothing` 回归防护 |
@@ -99,3 +97,12 @@
 | gen-l10n 模板 localizationsDelegates 惰性雷区 | app_localizations.dart:85-91 | 生成物不可手改；app.dart 显式清单旁加注释「勿用静态清单」防误用 |
 | 日历面板自建 intl 初始化与 format.dart 冗余 | calendar_panel.dart:44-62 | 改用 format.dart 的 initDateFormats/同步兜底，删面板自建状态降维护面 |
 | 显式配色测试未含 checkbox/alert/table 真实渲染 | summary_page_test.dart:401-490 | 富文本种子加三段并断言渲染不抛、关键色出现 |
+
+## 2026-11-24 追加（第 2 轮：HUD 玻璃/置顶 + 设置左下角 + 样张下线）
+
+| 问题 | 位置 | 备注 |
+|---|---|---|
+| stackedBanners 生产接线无测试锁定 | app.dart:110（原条目随样张删除被整行移除，此缺口仍有效） | `stackedBanners: !isMobile` 无断言；可补 839/840 断点切换用例 |
+| HUD pin 触控区 28×28 低于 §6 的 44 下限 | live_hud.dart pin 按钮 | HUD 300px 紧凑窗、macOS 鼠标点击，与「结束本段」等 HUD 按钮同口径豁免；如真机手感差再放大 |
+| 收缩态设置入口 tooltip 已补、自动化断言未加 | adaptive_scaffold.dart `_SidebarSettingsButton` | Tooltip 已包（收起态可读屏/悬停识别）；如需可在 adaptive_test 补收起态断言 |
+| ~~启动恢复监听时 HUD 不浮出（竞态）~~ **已修（2026-11-24）** | hud_window_keeper.dart init | keeper 基线非 stopped 时主动补一次 show；真机验证：`open` 启动后 HUD 自动浮出（window 6462 layer=3） |

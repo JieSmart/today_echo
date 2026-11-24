@@ -158,21 +158,44 @@ void main() {
     );
   });
 
-  testWidgets('宽屏点侧栏「设置」弹设置弹窗；可反复打开（桌面分流保留）', (tester) async {
+  testWidgets('宽屏点侧栏左下角「设置」弹设置弹窗；可反复打开（桌面分流保留）', (tester) async {
     final backend = await onboardedBackend();
     setWindowSize(tester, const Size(1200, 800));
     await pumpApp(tester, backend);
 
-    await tester.tap(find.byKey(const ValueKey('设置')));
+    await tester.tap(find.byKey(const Key('sidebar-settings')));
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('settings-dialog-content')), findsOneWidget);
     expect(find.text('静音停止时长'), findsOneWidget);
 
     await tester.tap(find.byKey(const Key('settings-dialog-close')));
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const ValueKey('设置')));
+    await tester.tap(find.byKey(const Key('sidebar-settings')));
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('settings-dialog-content')), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('桌面侧栏导航收为 4 个 destination（设置不占 Tab），左下角有设置入口', (tester) async {
+    final backend = await onboardedBackend();
+    setWindowSize(tester, const Size(1200, 800));
+    await pumpApp(tester, backend);
+
+    // 4 个 destination：今天 / 归置 / 总结 / 搜索；设置改为侧栏左下角
+    // 常驻入口（点开设置弹窗），不再是导航位。
+    for (final label in ['今天', '归置', '总结', '搜索']) {
+      expect(find.byKey(ValueKey(label)), findsOneWidget, reason: '侧栏应有「$label」destination');
+    }
+    expect(find.byKey(const ValueKey('设置')), findsNothing, reason: '桌面侧栏不再有设置 destination');
+
+    // 设置入口：图标 + 文字，位于导航列表之下的侧栏左下角。
+    final settingsButton = find.byKey(const Key('sidebar-settings'));
+    expect(settingsButton, findsOneWidget);
+    expect(find.descendant(of: settingsButton, matching: find.text('设置')), findsOneWidget);
+    final navRect = tester.getRect(find.byType(prism.NavigationSidebar));
+    final buttonRect = tester.getRect(settingsButton);
+    expect(buttonRect.top, greaterThanOrEqualTo(navRect.bottom - 0.01), reason: '设置入口应在导航列表之下');
+    expect(buttonRect.right, lessThanOrEqualTo(navRect.right), reason: '设置入口不应越出侧栏');
     expect(tester.takeException(), isNull);
   });
 

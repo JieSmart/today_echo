@@ -41,8 +41,8 @@ void main() {
     await switchTab('总结', SummaryPage);
     await switchTab('搜索', SearchPage);
     await switchTab('今天', TodayPage);
-    // 桌面 macOS「设置」走弹窗分流（不切 Tab），见 adaptive_test。
-    await tester.tap(find.byKey(const ValueKey('设置')));
+    // 桌面 macOS「设置」走侧栏左下角入口弹窗分流（不切 Tab），见 adaptive_test。
+    await tester.tap(find.byKey(const Key('sidebar-settings')));
     await tester.pumpAndSettle();
     expect(find.byType(SettingsPage), findsNothing);
     expect(find.byKey(const Key('settings-dialog-content')), findsOneWidget);

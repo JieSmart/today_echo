@@ -196,11 +196,7 @@ prism.ThemeData(
 
 ### 3.1 环 4 建样张（落点 `lib/ui/showcase/`）
 
-- **调试入口形态**：随环 3 壳层一起埋好——`kDebugMode` 下侧栏（桌面）/ dock（窄屏）末尾追加「样张」destination（仅 debug 构建可见，release 树里无此分支）；或按 showcase-spec 的快捷键方案。**不进用户导航**（PRODUCT 决策）。
-- 涉及：`lib/ui/showcase/showcase_page.dart` + `sections/`（按 showcase-spec §1–§8 分区：列表/卡片/表单/徽章/弹窗/加载/自绘保留件/玻璃对照）。
-- 要点：只用 `prism_ui` + 自绘保留件（日历/波形/时间轴/步进器），**样张页不 import material.dart**（showcase-spec 硬约束）；玻璃对照区 `LiquidGlassScope.quality` 显式传 standard/ultra（8.1/8.2 已核对）。
-- 验收：① 全部形态可见；② textScaler 2.0、明暗、玻璃三档逐项过；③ 后续每块走查引用样张对照。
-- 提交：1 个（可并入环 3 尾部提交或独立，建议独立）。
+**已下线（2026-11-24）**：样张页（`lib/ui/showcase/`、`test/showcase_test.dart`、`prototype/showcase/showcase-spec.md`）与其调试入口（kDebugMode 侧栏/dock 末尾「样张」destination）已随本轮删除；形态对照职能由 DESIGN.md §4 组件语言与各页面实装承接，不再保留独立对照页。历史要点（原文存档）：调试入口形态（kDebugMode 末尾 destination / 快捷键，不进用户导航）；只用 `prism_ui` + 自绘保留件、**不 import material.dart**（showcase-spec 硬约束）；玻璃对照区 `LiquidGlassScope.quality` 显式传 standard/ultra。
 
 ### 3.2 环 5 迁今天
 
@@ -271,11 +267,12 @@ prism.ThemeData(
 - 涉及：`ui/hud/hud_sub_app.dart`（MaterialApp → PrismApp，**子 engine 独立装配全套 delegates**）、`ui/hud/live_hud.dart`（控件换 Prism）、`hud_window_bridge.dart`（变体推送语义随主题退役调整，见下）。
 - 注意点：
   - delegates 全套：`AppLocalizations.delegate + AppUiLocalizations.delegate + GlobalWidgetsLocalizations.delegate`（HUD 树为 Prism 后无 Material 组件；GlobalMaterialLocalizations 可不注册——若 LiveHud 内还有 Material 依赖点则保留到清零，实现时核对）。
-  - 主题：`PrismApp(theme: EchoPrismTheme.dark(), darkTheme: 同, themeMode: dark)`（HUD 永远暗色）；`liquidGlass` **不传**（null=关，M3：透明窗口采不到壁纸，维持自绘描边块）。
+  - 主题：`PrismApp(theme: EchoPrismTheme.dark(), darkTheme: 同, themeMode: dark)`（HUD 永远暗色）；`liquidGlass: prism.LiquidGlassQuality.standard`（**固定 standard，不跟主窗设置档位**——独立 engine 读不到 glassModeProvider；悬浮块 = `LiquidGlass` + regular 档玻璃 pane，替代自绘描边块；透明窗采不到壁纸、无真模糊，见 DESIGN §5.2）。
+  - 置顶开关（2026-11-24 新增）：状态行最右 pin 图标（默认置顶、点击切换、会话内保持）；`hud_window_protocol.dart` 加 `setAlwaysOnTop`（bool）方法常量，bridge 走与 startDrag 同款的私有通道 `today_echo/hud_window`，原生 `MainFlutterWindow.swift` handler 改 `NSWindow.level`（floating ↔ normal）——只动 level，透明/边框/collectionBehavior/尺寸/位置一行不动。
   - 透明窗口机制（AGENTS.md 踩坑记录）**一律不动**：一次创建 + show/hide 复用、startDrag 通道、performDrag、FlutterViewController.backgroundColor 清黑、`isMovableByWindowBackground` 不开——只换 UI 树。
   - `themeVariant` 推送：环 3 起主窗不再有变体（拍板 3 全删）→ bridge 的变体流语义消失。处置：保留 bridge 通道（协议不动，避免动窗口机制），主窗侧不再推送新值（或推送固定值）；HUD 端主题固定暗色 Prism，不再消费变体流。
   - textScale：HUD 跟随系统或主窗偏好，不单独接设置（UI 走查口径：与主窗一致即可，实现时定）。
-- 验收：① 录制中 HUD 照常浮出、实时字幕与计时正常；② 整窗可拖、tap 不误触；③ show/hide 复用不重建、无句柄泄漏；④ 透明窗口无黑底。
+- 验收：① 录制中 HUD 照常浮出、实时字幕与计时正常；② 整窗可拖、tap 不误触；③ show/hide 复用不重建、无句柄泄漏；④ 透明窗口无黑底；⑤ 玻璃 pane 在透明窗上的观感与可读性（真机）；⑥ 置顶开关切换 `NSWindow.level`（真机）。
 - 提交：1 个。
 
 ### 3.10 环 13 清零（里程碑二）
@@ -326,12 +323,12 @@ HUD 子 engine (desktop_multi_window)
 
 | 编号 | 风险 | 技术兜底（实现侧） |
 |---|---|---|
-| M1 | 设备不支持玻璃 shader / shader 加载失败 | 库内自动降级「只磨砂不折射」，无代码；环 10 弹窗步与环 4 样张 8.4 走查确认降级观感；shader 失败进程内永久跳过属库行为，接受 |
+| M1 | 设备不支持玻璃 shader / shader 加载失败 | 库内自动降级「只磨砂不折射」，无代码；环 10 弹窗步与设置页玻璃档位走查确认降级观感；shader 失败进程内永久跳过属库行为，接受 |
 | M2 | Android Adreno Vulkan 崩溃（FlClash #2961 同类） | 双端默认 standard（拍板 2）但**设置里有「玻璃档位」三档可关**（环 9 落地 = 用户自救通道）；Android 真机走查专项（玻璃开启下稳定性）；若崩溃复现 → 引导改回关并记录 issue 上游（#2961 跟踪） |
-| M3 | HUD 子窗玻璃采不到桌面壁纸 | 环 12 HUD PrismApp **不传 liquidGlass**（null=关），维持自绘描边块；不开玻璃即无此问题 |
+| M3 | HUD 子窗玻璃采不到桌面壁纸 | 2026-11-24 起 HUD 用 Prism 玻璃质感（固定 standard，`LiquidGlassStyle.regular` pane）——无真模糊，壁纸经半透明 tint 透出，可读性以玻璃 tint 为准；真机走查验证（DESIGN §5.2） |
 | M4 | 迁移中途回退 / 某块后主链路断 | 每块一提交可独立 revert（环 3 拆 3 提交、环 10 拆 3 提交）；混排期壳 Prism + 未迁移页 Material（+ Material 主题桥）可正常渲染；回退该块即回旧形态 |
 | M5 | gpt_markdown 落 Material 回落主题（紫色 M3） | 显式 `GptMarkdownTheme` 包 `GptMarkdown`，`GptMarkdownThemeData(brightness, 配色字段)` 逐项接 Prism ColorScheme 与 AppTextStyle；验收明暗两套无紫色回落；**不许带紫上线**（PRODUCT 环 7 硬要求） |
-| M6 | 下拉选择、徽章无现成组件 | 下拉 = PopupAnchor+PopupMenu 自组（settings_sections 1 处）；计数角标 = glyph 叠自绘小角标；语义徽章 = MetaChip/TonalChip（StatusBadge/TriageBadge 对外 API 不变内实现重写，页面零改动）；样张页收录形态（§4 区） |
+| M6 | 下拉选择、徽章无现成组件 | 下拉 = PopupAnchor+PopupMenu 自组（settings_sections 1 处）；计数角标 = glyph 叠自绘小角标；语义徽章 = MetaChip/TonalChip（StatusBadge/TriageBadge 对外 API 不变内实现重写，页面零改动） |
 | M7 | 玻璃/弹层动画收尾闪烁或外框消失（#3077/#3080） | 环 10 逐个弹窗盯最后一帧；处置顺序：记录（弹层/明暗/档位）→ 该弹层局部 `LiquidGlassScope(enabled: false)` 兜底 → 不带闪烁合并；用户侧可调低玻璃档位自救 |
 | M8 | textScaler 2.0 第三方组件溢出/挤压 | 每块验收必跑 textScaler 2.0（沿用 helpers 的 pumpPage + textScaler 2.0 测试壳）；排查步骤：① 该块跑 text_scale 测试 → 定位溢出组件；② 自查布局（ListRow trailing 保半行、SegmentedControl 省略、弹窗按钮横转纵）→ 库内缺陷记 issue 并本地绕过（限高/换组件），**不许带溢出合并** |
 | M9 | prism_ui 0.1.x API 变动 | 锁 `6c47901` 不自动升级；任何升级单独提交、单独验收（analyze+测试+走查）；FlClash 指针移动作信号（RESEARCH：3.5 周一次）；升级前先读对应组件条目核对参数 |
@@ -362,8 +359,8 @@ HUD 子 engine (desktop_multi_window)
 | 壳/断点 | adaptive_test.dart | 改测 Prism 壳：桌面侧栏形态（840+）、窄屏 dock/回退栏、windowControls、计数角标 |
 | 页面测试（Material pump） | today/sort/summary/search/settings/settings_dialog/storage_path_row/llm_providers/segment_detail/models/onboarding/recording_status_card/clip_card/calendar/speaker_timeline/head_layout/widgets/l10n 等 | 随对应环（5–12）逐块改 pump 壳 + 断言微调（finders 大多不变；Material 特有 finder 如 `find.byType(Switch)` 改 `prism.Switch` 或加前缀）；**混排期 Material 页面测试仍需 Material 主题桥**，清零步后统一摘 |
 | SplitRow 测试 | split_row_test.dart | 随 SplitRow 退役删除（环 5–11 内），ListRow 插槽行为由页面测试覆盖 |
-| textScale 测试 | text_scale_test.dart | 保留 + 扩展：应用级 textScale 档位 × 系统 textScaler 2.0 最坏组合；壳/样张/弹窗逐块覆盖 |
-| HUD 测试 | test/hud/live_hud_test.dart、hud_window_root_test.dart | 环 12 改 Prism 包装（delegates 全套、暗色主题）；透明窗口/桥测试不动 |
+| textScale 测试 | text_scale_test.dart | 保留 + 扩展：应用级 textScale 档位 × 系统 textScaler 2.0 最坏组合；壳/弹窗/设置逐块覆盖 |
+| HUD 测试 | test/hud/live_hud_test.dart、hud_window_root_test.dart | 环 12 改 Prism 包装（delegates 全套、暗色主题）；2026-11-24 补玻璃 pane 与置顶通道（`setAlwaysOnTop` bool 载荷）用例；透明窗口机制测试不动 |
 | integration_test | app_smoke_test / all_pages_screenshot / models_screenshot | 随环更新截图基准；app_smoke 走真实装配不受影响 |
 
 ### 6.2 新增测试
@@ -372,7 +369,6 @@ HUD 子 engine (desktop_multi_window)
 |---|---|---|
 | AppUiLocalizations | 20 条 getter 中英两套非空、delegate isSupported/load/shouldReload | `test/l10n_test.dart` 扩展或新文件 |
 | 根切换冒烟 | PrismApp 三态（loading/onboarding/主壳）可渲染、5 Tab 切换保状态、子页 push/pop | 新 `test/app_shell_test.dart`（替代 router_test 主体） |
-| 样张页各形态 | 各 section 渲染、textScaler 2.0 无溢出异常、明暗两遍（glass 三档以结构断言为主，折射效果走真机走查） | 新 `test/showcase_test.dart` |
 | 外观偏好 provider | glassMode 默认 standard、三档映射到 liquidGlass 参数、textScale null/档位、持久化读写 | 新 `test/ui_prefs_test.dart`（临时目录注入 dataRoot） |
 
 ### 6.3 纪律

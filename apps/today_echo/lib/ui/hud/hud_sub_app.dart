@@ -7,16 +7,19 @@
 ///
 /// 环 12：`MaterialApp` → `prism.PrismApp`（子 engine 独立装配全套，TECH
 /// §3.9）。视觉永远暗色（DESIGN §4.2.1 浮窗风格）：theme/darkTheme 同用
-/// `EchoPrismTheme.dark()` + `themeMode: dark`；**不用玻璃**（UI.md §5.2 /
-/// M3：透明窗口采不到桌面壁纸，liquidGlass 不传 = null = 关，维持自绘
-/// 描边块）；主题变体流随拍板 3 退役——bridge 通道与协议保留（不动窗口
-/// 机制），HUD 端固定暗色 Prism、不再消费变体流。
+/// `EchoPrismTheme.dark()` + `themeMode: dark`；HUD 玻璃质感固定
+/// `LiquidGlassQuality.standard`（不跟设置档位——HUD 是独立 engine，读不
+/// 到主窗 glassModeProvider，且超清档对 300px 小窗无收益）；透明窗采不到
+/// 桌面壁纸（M3），玻璃 tint 之下无真模糊，壁纸经半透明 tint 透出，可读
+/// 性以玻璃 tint 为准（DESIGN §5.2）。主题变体流随拍板 3 退役——bridge
+/// 通道与协议保留（不动窗口机制），HUD 端固定暗色 Prism、不再消费变体流。
 ///
 /// 透明窗口机制一律不动（AGENTS.md 红线）：一次创建 + show/hide 复用、
 /// startDrag → performDrag 拖动手势链、`FlutterViewController.backgroundColor`
 /// 三处清黑、`isMovableByWindowBackground` 不开——全在原生侧与 keeper，
 /// 这里只换 UI 树。home 不包任何会画底的壳（PrismApp 是 WidgetsApp 底座，
-/// 无 Material/Scaffold 背景），LiveHud 自带 margin + 描边块，窗外即透明。
+/// 无 Material/Scaffold 背景），LiveHud 自带玻璃 pane（铺满窗口、无外边距），
+/// 窗外即透明。
 library;
 
 import 'dart:async';
@@ -50,7 +53,7 @@ Future<void> runHudSubApp(WindowController controller) async {
   );
 }
 
-/// HUD 窗内容壳：PrismApp（永远暗色、无玻璃）+ LiveHud。
+/// HUD 窗内容壳：PrismApp（永远暗色、固定 standard 玻璃）+ LiveHud。
 ///
 /// delegates 全套：AppLocalizations + AppUiLocalizations +
 /// GlobalWidgetsLocalizations（环 13 清零：Material 已全删，不注册
@@ -68,6 +71,9 @@ final class HudPrismApp extends StatelessWidget {
       theme: EchoPrismTheme.dark(),
       darkTheme: EchoPrismTheme.dark(),
       themeMode: prism.ThemeMode.dark,
+      // HUD 玻璃质感：独立 engine 固定 standard，不跟主窗设置档位
+      // （HUD 读不到 glassModeProvider；超清对 300px 小窗无收益）。
+      liquidGlass: prism.LiquidGlassQuality.standard,
       supportedLocales: AppLocalizations.supportedLocales,
       localizationsDelegates: const [
         AppLocalizations.delegate,
@@ -83,6 +89,7 @@ final class HudPrismApp extends StatelessWidget {
       home: LiveHud(
         onRestoreMain: () => unawaited(bridge.restoreMainCommand()),
         onStartDrag: () => unawaited(bridge.startDrag()),
+        onPinnedChanged: (pinned) => unawaited(bridge.setAlwaysOnTop(pinned)),
       ),
     );
   }
