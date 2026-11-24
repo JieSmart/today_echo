@@ -1,5 +1,5 @@
 /// 片段卡片：描边块 + 展开/收起文字稿 + 三分类操作。
-/// 状态徽标随 TriageStatus 变色（青瓷=确认、琥珀=待确认、青灰=处理中、红=最近删除）。
+/// 状态徽标随 TriageStatus 变色（青瓷=确认、蓝=待确认、青灰=处理中、红=最近删除）。
 /// 展开态的说话人进度带就地播放：点 / 拖任意位置从该时刻出声，不跳页
 /// （2026-10-23 用户走查：不要打开新页面，就在这里播放）；「回放」按钮仍进详情页。
 /// 交互基准：docs/今日回响 产品设计原型/app/screens-today.jsx 的 ClipCard。
@@ -536,7 +536,7 @@ final class _RetryingChip extends StatelessWidget {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
     final dark = prism.Theme.brightnessOf(context) == Brightness.dark;
-    // 重试中 = 青灰语义显式色；暂停重试 = 琥珀（需用户动手）。
+    // 重试中 = 青灰语义显式色；暂停重试 = 蓝（需用户动手）。
     final color = retrying
         ? (dark ? EchoColors.slate : EchoColors.slateInk)
         : (dark ? EchoColors.recording : EchoColors.recordingInk);

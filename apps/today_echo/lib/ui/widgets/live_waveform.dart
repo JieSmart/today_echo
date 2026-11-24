@@ -1,10 +1,10 @@
 /// 录音状态卡里的实时电平波形：订阅引擎的电平流，滚动显示最近几秒的声音起伏。
 ///
 /// - 监听中 / 录音中显示；停止 / 暂停时隐藏；
-/// - 监听中用主色（Prism primary 族，seed 琥珀派生），录音中用录制档琥珀
+/// - 监听中用主色（Prism primary 族，seed 蓝派生），录音中用录制档蓝
 ///   （暗色本色 / 亮色 Ink 档，UI.md §3.1 自绘处显式色）；
 /// - 无人声时也保持一条低矮的基线，让用户确认麦克风在工作。
-/// 保留自绘换 token（UI.md §4.9）：柱色 = 琥珀族，几何常量 48/3/2/0.04/0.92。
+/// 保留自绘换 token（UI.md §4.9）：柱色 = 蓝族，几何常量 48/3/2/0.04/0.92。
 library;
 
 import 'dart:async';
@@ -79,8 +79,8 @@ final class _LiveWaveformState extends ConsumerState<LiveWaveform> {
     final dark = prism.Theme.brightnessOf(context) == Brightness.dark;
     final phase = ref.watch(recorderStatusProvider).value?.phase ?? RecorderPhase.stopped;
     final visible = phase == RecorderPhase.listening || phase == RecorderPhase.recording;
-    // 录音中 = 琥珀录制档（暗色本色 / 亮色 Ink 档保对比度）；监听中 =
-    // scheme.primary（seed 琥珀派生的主题角色）。静默柱由 painter 用
+    // 录音中 = 蓝录制档（暗色本色 / 亮色 Ink 档保对比度）；监听中 =
+    // scheme.primary（seed 蓝派生的主题角色）。静默柱由 painter 用
     // onSurfaceVariant 淡化档绘制（UI.md §4.9）。
     final color = phase == RecorderPhase.recording
         ? (dark ? EchoColors.recording : EchoColors.recordingInk)
@@ -106,7 +106,7 @@ final class _LiveWaveformState extends ConsumerState<LiveWaveform> {
 }
 
 /// 圆角竖条波形：最近一帧在最右，向左滚动，透明度随新旧递减形成拖尾。
-/// 电平低于阈值（静默）的柱用 onSurfaceVariant 淡化档，有声柱用琥珀。
+/// 电平低于阈值（静默）的柱用 onSurfaceVariant 淡化档，有声柱用蓝。
 final class _WaveformPainter extends CustomPainter {
   _WaveformPainter({
     required this.levels,

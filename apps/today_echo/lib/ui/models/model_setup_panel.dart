@@ -4,7 +4,7 @@
 /// （.dl-wrap/.dl-line/.dl-bar）→ 操作行（.ob-foot：左 quiet 按钮 + spacer +
 /// 右主按钮）。
 ///
-/// 颜色一律取 Prism ColorScheme 语义角色与显式语义色（UI.md §2.2a）：琥珀 =
+/// 颜色一律取 Prism ColorScheme 语义角色与显式语义色（UI.md §2.2a）：蓝 =
 /// 主动（下载按钮、进度条、推荐 tag、正在下载/校验中的文件行），青瓷 = 确认 /
 /// 成功（环境通过、当前档 tag、下载完成、已完成的文件行），青灰 = 处理中
 /// （环境检查中），dangerInk = 危险（空间不足、下载源不可达），整页跟随系统亮暗。
@@ -15,7 +15,7 @@
 /// 下载内容清单与实时字幕目录 SplitRow → `prism.ListRow` 插槽（文件名左、
 /// 状态右）；档位卡 Material+InkWell → `prism.PressSurface`（自绘保留、
 /// 只换 token）；下载进度条（聚合进度自绘细条 + 档位行内）→
-/// `prism.LinearProgressIndicator`（填充固定主题主色琥珀，「下载=主动」
+/// `prism.LinearProgressIndicator`（填充固定主题主色蓝，「下载=主动」
 /// 语义）；按钮全换 prism 系（FilledButton / OutlinedButton / TextButton /
 /// IconButton）。
 library;
@@ -145,7 +145,7 @@ final class _EnvLine extends StatelessWidget {
 }
 
 /// 一枚环境胶囊（UI.md §4.8 语义徽章，显式传色）：ok = 青瓷、warning =
-/// 琥珀（primary 族）、blocked = dangerInk、null（检查中）= 青灰。
+/// 蓝（primary 族）、blocked = dangerInk、null（检查中）= 青灰。
 final class _EnvChip extends StatelessWidget {
   const _EnvChip({required this.text, required this.level});
 
@@ -259,14 +259,16 @@ final class _TierCard extends StatelessWidget {
         ? EchoColors.jade.withValues(alpha: 0.08)
         : scheme.surfaceContainerHigh;
 
-    Widget buildTag(String label, {required bool amber}) {
-      final fg = amber ? scheme.primary : jade;
+    Widget buildTag(String label, {required bool accent}) {
+      // 推荐 tag 的蓝文本：亮色走 recordingInk 档（scheme.primary 对暖纸
+      // 3.18:1 不达正文 AA，UI.md §2.4#6）。
+      final fg = accent ? (dark ? EchoColors.recording : EchoColors.recordingInk) : jade;
       return Container(
         padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
         decoration: BoxDecoration(
           color: fg.withValues(alpha: 0.12),
           borderRadius: BorderRadius.circular(5),
-          border: Border.all(color: fg.withValues(alpha: amber ? 0.35 : 0.30)),
+          border: Border.all(color: fg.withValues(alpha: accent ? 0.35 : 0.30)),
         ),
         child: Text(
           label,
@@ -304,7 +306,7 @@ final class _TierCard extends StatelessWidget {
                         .of(context)
                         .copyWith(color: scheme.onSurface, fontWeight: FontWeight.w500),
                   ),
-                  if (tag != null) buildTag(tag, amber: recommended),
+                  if (tag != null) buildTag(tag, accent: recommended),
                 ],
               ),
               if (info != null) ...[
@@ -425,7 +427,7 @@ final class _ManifestList extends StatelessWidget {
 /// 清单中的一行（ListRow 插槽，UI.md §4.2）：左「模型种类 + 文件名小字」，
 /// 右「状态 + 等宽体积/进度」，天然左右分置。
 ///
-/// 状态配色：待下载 = 弱化、正在下载 / 校验中 = 琥珀（主动）、已完成 = 青瓷
+/// 状态配色：待下载 = 弱化、正在下载 / 校验中 = 蓝（主动）、已完成 = 青瓷
 /// （确认）。放大字号时两侧在各自插槽内折行，不横向溢出。
 final class _ManifestRow extends StatelessWidget {
   const _ManifestRow({super.key, required this.file});
@@ -441,7 +443,13 @@ final class _ManifestRow extends StatelessWidget {
 
     final done = file.state == FileState.done;
     final active = file.state == FileState.downloading || file.state == FileState.verifying;
-    final statusColor = done ? jade : (active ? scheme.primary : scheme.onSurfaceVariant);
+    // 下载/校验中的状态字 = 蓝：亮色走 recordingInk 档（§2.4#6，scheme.
+    // primary 对暖纸 3.18:1 不达正文 AA）。
+    final statusColor = done
+        ? jade
+        : (active
+              ? (dark ? EchoColors.recording : EchoColors.recordingInk)
+              : scheme.onSurfaceVariant);
     final status = switch (file.state) {
       FileState.waiting => l10n.fileStateWaiting,
       FileState.downloading => l10n.fileStateDownloading,
@@ -606,7 +614,7 @@ final class _DownloadBlock extends StatelessWidget {
                   ),
                   const SizedBox(height: 7),
                   // 环 11 起聚合进度 = prism.LinearProgressIndicator（填充
-                  // 固定主题主色琥珀，「下载=主动」语义），替代自绘 5px 细条。
+                  // 固定主题主色蓝，「下载=主动」语义），替代自绘 5px 细条。
                   prism.LinearProgressIndicator(
                     value: snap.fraction.clamp(0.0, 1.0),
                     backgroundColor: scheme.outlineVariant,

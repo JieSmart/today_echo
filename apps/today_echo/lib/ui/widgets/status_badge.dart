@@ -28,7 +28,7 @@ final class StatusBadge extends StatelessWidget {
       // 中性态：MetaChip（抬高表面、caption 字号、单行省略）。
       ProcessingStatus.recorded => prism.MetaChip(label: l10n.statusRecorded),
       ProcessingStatus.denoised => prism.MetaChip(label: l10n.statusDenoised),
-      // 完成 = primaryContainer 族（琥珀语义：主动完成）。
+      // 完成 = primaryContainer 族（蓝语义：主动完成）。
       ProcessingStatus.completed => prism.TonalChip(
         label: l10n.statusTranscribed,
         color: scheme.primaryContainer,

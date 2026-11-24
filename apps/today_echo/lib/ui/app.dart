@@ -112,16 +112,33 @@ final class TodayEchoApp extends ConsumerWidget {
       // 环 13 清零：Material 主题桥已删（TECH §2.3.1 过渡件），builder
       // 只保留断点注入——PrismApp 的 Theme 是 Prism ThemeData，树内
       // 组件全部走 prism.ColorScheme.of / AppTextStyle，无 Material 依赖。
-      builder: (context, child) => LayoutBuilder(
-        builder: (context, constraints) {
-          // riverpod 3 禁止在构建期改 provider：布局后下一帧写窗口
-          // 尺寸（update 只在尺寸变化时触发重建，LayoutBuilder 每帧
-          // 都可能跑）。
-          WidgetsBinding.instance.addPostFrameCallback((_) {
-            ref.read(viewSizeProvider.notifier).update(constraints.biggest);
-          });
-          return AppViewScope(child: child!);
-        },
+      // 主按钮/文字按钮前景与底色档（P2b + 换蓝复检 P2a）：
+      // ButtonTheme.merge 注入 recordingDeep 实心底与亮暗配对的 TextButton
+      // 前景（theme.dart EchoPrismTheme.buttonTheme，解析顺序见其注释）。
+      // 亮度取当前 Theme（themeMode 已生效，HUD 子窗永远暗色）。
+      builder: (context, child) => prism.ButtonTheme.merge(
+        data: EchoPrismTheme.buttonTheme(prism.Theme.brightnessOf(context)),
+        // PrismApp 的 WidgetsApp.textStyle 是诊断 fallback（红字黄双
+        // 下划线，提示文本应放进 surface）；本应用 Material 已清零、
+        // 全 Prism 化，手写样式（页面大标题/品牌名/计时等）有意裸放，
+        // 故用主题 body 样式覆盖为正常默认（bodyTextStyle 自带
+        // decoration: none 与 onSurface 色，inherit: false 全量替换）。
+        // Prism 组件内部（Card/ListRow/AlertDialog 等）自带 surface 的
+        // DefaultTextStyle 覆盖，不受本层影响；只影响裸手写样式文本。
+        child: DefaultTextStyle(
+          style: prism.AppTextStyle.body.of(context),
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              // riverpod 3 禁止在构建期改 provider：布局后下一帧写窗口
+              // 尺寸（update 只在尺寸变化时触发重建，LayoutBuilder 每帧
+              // 都可能跑）。
+              WidgetsBinding.instance.addPostFrameCallback((_) {
+                ref.read(viewSizeProvider.notifier).update(constraints.biggest);
+              });
+              return AppViewScope(child: child!);
+            },
+          ),
+        ),
       ),
       home: home,
     );

@@ -47,8 +47,24 @@ import '../theme/theme.dart';
 const _sidebarExpandDuration = Duration(milliseconds: 250);
 
 /// 锁 ref 6c47901 的 sidebar.dart 常量（角标定位推算用，升级 ref 前核对）。
+///
+/// 收缩宽须与库内 `compactWidth = max(_compactWidth, windowControls.width)`
+/// （sidebar.dart:280）同口径：macOS 喂 `windowControls = Size(70, 28)` 时
+/// 库内收缩宽为 70，外层若仍按 48 给宽，库内容（70 宽、图标居中）会被裁
+/// 右侧 22px——用户真机报障「收缩态图标只剩左半」。外层动画起点一律取
+/// `max(48, windowControls.width)`。
 const _sidebarCompactWidth = 48.0;
 const _sidebarExpandedWidth = 220.0;
+
+/// 品牌区 / 隐私注记渲染文字所需的最小内容宽（展开动画中间宽度不够时
+/// 只留图标，修复真机「启动时 RenderFlex overflow 10px」回归——动画
+/// 首帧宽度仍是收缩宽 `max(48, windowControls.width)`（macOS 下 70），
+/// `expanded` 标志却已翻转）：
+/// - 品牌区：图标 20 + 间距 10 + 品牌名最小可读宽 60（15px 字号约 4
+///   个汉字，正好装下「今日回响」）→ 90；
+/// - 隐私注记：文字左右 padding 10×2 后仍有约 60px 可读 → 80。
+const _brandLabelMinWidth = 90.0;
+const _privacyLabelMinWidth = 80.0;
 const _sidebarItemSize = 40.0;
 const _sidebarItemGap = 4.0;
 const _sidebarToggleGap = 8.0;
@@ -175,7 +191,14 @@ final class _AdaptiveScaffoldState extends ConsumerState<AdaptiveScaffold> {
           duration: _sidebarExpandDuration,
           curve: prism.Easing.standard,
           builder: (context, progress, _) {
-            final width = lerpDouble(_sidebarCompactWidth, _sidebarExpandedWidth, progress)!;
+            // 与锁 ref sidebar.dart:280 compactWidth=max(48, windowControls.width)
+            // 同口径，否则外层裁切库内容（macOS 下库内收缩宽 70，旧 48 外层
+            // 裁掉图标右半——用户真机报障）。
+            final width = lerpDouble(
+              math.max(_sidebarCompactWidth, windowControls.width),
+              _sidebarExpandedWidth,
+              progress,
+            )!;
             final expanded = _sidebarExpanded;
             return SizedBox(
               width: width,
@@ -264,7 +287,17 @@ final class _AdaptiveScaffoldState extends ConsumerState<AdaptiveScaffold> {
   }
 }
 
-/// 品牌区（原型 .tl-row）：琥珀波形图标 + 衬线产品名；收缩态只留图标。
+/// 品牌区（原型 .tl-row）：蓝波形图标 + 衬线产品名；收缩态只留图标。
+///
+/// 展开动画首帧宽度仍是收缩宽 `max(48, windowControls.width)`（无窗口控件
+/// 48、macOS 70；展开态 padding 14×2 后内容宽 20 / 42），而 `expanded`
+/// 标志已翻转——按布尔渲染 30px 的图标+间距在窄档会右溢出 10px（真机启动
+/// 日志回归）。故按 LayoutBuilder 的实际可用宽度决定是否渲染文字：内容宽
+/// ≥[_brandLabelMinWidth] 才渲染间距与文字，否则只居中渲染图标，动画任意
+/// 中间宽度都不溢出。
+///
+/// 阈值复核（收缩宽 48→70 后）：收缩态 padding 0、内容宽 = 外层宽 70 < 90
+/// （macOS），仍只显示图标；Android windowControls=zero 时同旧 48 口径。
 final class _BrandArea extends StatelessWidget {
   const _BrandArea({required this.expanded, required this.brandName});
 
@@ -284,31 +317,36 @@ final class _BrandArea extends StatelessWidget {
       height: 56,
       child: Padding(
         padding: EdgeInsets.symmetric(horizontal: expanded ? 14 : 0),
-        child: Row(
-          mainAxisAlignment: expanded ? MainAxisAlignment.start : MainAxisAlignment.center,
-          children: [
-            brandIcon,
-            if (expanded) ...[
-              const SizedBox(width: 10),
-              Expanded(
-                child: Text(
-                  brandName,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  // 衬线产品名（UI.md §2.3：衬线只留页面大标题与总结正文；
-                  // 品牌名沿用既有衬线记忆，走查校准）。
-                  style: TextStyle(
-                    fontFamily: EchoFonts.serif,
-                    fontFamilyFallback: EchoFonts.serifFallback,
-                    fontSize: 15,
-                    fontWeight: FontWeight.w600,
-                    letterSpacing: 0.02,
-                    color: scheme.onSurface,
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            final showLabel = expanded && constraints.maxWidth >= _brandLabelMinWidth;
+            return Row(
+              mainAxisAlignment: showLabel ? MainAxisAlignment.start : MainAxisAlignment.center,
+              children: [
+                brandIcon,
+                if (showLabel) ...[
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Text(
+                      brandName,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      // 衬线产品名（UI.md §2.3：衬线只留页面大标题与总结正文；
+                      // 品牌名沿用既有衬线记忆，走查校准）。
+                      style: TextStyle(
+                        fontFamily: EchoFonts.serif,
+                        fontFamilyFallback: EchoFonts.serifFallback,
+                        fontSize: 15,
+                        fontWeight: FontWeight.w600,
+                        letterSpacing: 0.02,
+                        color: scheme.onSurface,
+                      ),
+                    ),
                   ),
-                ),
-              ),
-            ],
-          ],
+                ],
+              ],
+            );
+          },
         ),
       ),
     );
@@ -317,6 +355,9 @@ final class _BrandArea extends StatelessWidget {
 
 /// 底部常驻隐私注记（原型 .side-foot）：lock 图标 + 两行小字；收缩态只留
 /// 图标。青瓷 = 本机处理的监听/确认语义（UI.md §2.2a 页面显式色）。
+/// 同品牌区：展开动画中间宽度不够时只留锁图标——文字是 Column 纵向、
+/// wrap 下不会横向溢出，但窄宽「每行一个字」观感差；按 LayoutBuilder
+/// 实际宽度 ≥[_privacyLabelMinWidth] 才显示文字。
 final class _PrivacyNote extends StatelessWidget {
   const _PrivacyNote({required this.expanded});
 
@@ -330,24 +371,29 @@ final class _PrivacyNote extends StatelessWidget {
     final jade = dark ? EchoColors.jade : EchoColors.jadeDeep;
     return Padding(
       padding: const EdgeInsets.only(top: 10, bottom: 12),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(LucideIcons.lock, size: 13, color: jade),
-          if (expanded) ...[
-            const SizedBox(height: 6),
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 10),
-              child: Text(
-                l10n.sidebarPrivacyNote,
-                textAlign: TextAlign.center,
-                style: prism.AppTextStyle.caption1
-                    .of(context)
-                    .copyWith(color: scheme.onSurfaceVariant, height: 1.5),
-              ),
-            ),
-          ],
-        ],
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final showLabel = expanded && constraints.maxWidth >= _privacyLabelMinWidth;
+          return Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(LucideIcons.lock, size: 13, color: jade),
+              if (showLabel) ...[
+                const SizedBox(height: 6),
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 10),
+                  child: Text(
+                    l10n.sidebarPrivacyNote,
+                    textAlign: TextAlign.center,
+                    style: prism.AppTextStyle.caption1
+                        .of(context)
+                        .copyWith(color: scheme.onSurfaceVariant, height: 1.5),
+                  ),
+                ),
+              ],
+            ],
+          );
+        },
       ),
     );
   }

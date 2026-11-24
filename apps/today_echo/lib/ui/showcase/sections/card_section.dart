@@ -2,7 +2,7 @@
 ///
 /// 2.1 可按压卡片（片段卡形态）；2.2 选中卡（主色填充）/ 错误卡（错误容器
 /// 色 + 错误边框）；2.3 录音状态卡（深底：Card + 深色 SurfaceLevel 子树 +
-/// 自绘琥珀录制点 + 等宽计时）；2.4 表面层级对照（page/card/block/inset）。
+/// 自绘蓝录制点 + 等宽计时）；2.4 表面层级对照（page/card/block/inset）。
 library;
 
 import 'package:flutter/widgets.dart';
@@ -82,7 +82,7 @@ Widget cardSection(BuildContext context, ShowcaseState state, VoidCallback refre
       ),
       // 2.3 录音状态卡（深底）：深色 SurfaceLevel 子树 = 从应用 seed 派生
       // 的暗色 scheme 表面角色（UI.md §3.2「用 scheme 表面角色，不新造
-      // token」），明暗两套下都保持墨黑底观感；琥珀录制点 + 等宽计时。
+      // token」），明暗两套下都保持墨黑底观感；蓝录制点 + 等宽计时。
       _RecordingCard(),
       // 2.4 表面层级对照：暗色逐级抬亮可见，亮色分层靠描边不发灰。
       Row(
@@ -117,7 +117,7 @@ Widget cardSection(BuildContext context, ShowcaseState state, VoidCallback refre
     ],
     footer:
         '按压有 Prism 表面反馈（非 Material ripple）；选中用主色填充、'
-        '错误用错误容器色+错误边框；深底卡墨黑观感、琥珀点对比达标、'
+        '错误用错误容器色+错误边框；深底卡墨黑观感、蓝点对比达标、'
         '等宽数字不跳动；暗色逐级抬亮可见',
   );
 }
@@ -126,7 +126,7 @@ Widget cardSection(BuildContext context, ShowcaseState state, VoidCallback refre
 ///
 /// 深底从应用 seed 的暗色 scheme 取 `surfaceContainerHigh`（surface 角色
 /// 派生，不是裸色值；UI.md §3.2「重贴 Prism token」），明暗两套下都是
-/// 墨黑底；琥珀录制点用 recording 本色（深底上对比达标）；计时走
+/// 墨黑底；蓝录制点用 recording 本色（深底上对比达标）；计时走
 /// JetBrains Mono + tabular figures。
 final class _RecordingCard extends StatelessWidget {
   const _RecordingCard();
@@ -149,7 +149,7 @@ final class _RecordingCard extends StatelessWidget {
         ),
         child: Row(
           children: [
-            // 自绘琥珀录制点（recording 本色；深底上对比达标）。
+            // 自绘蓝录制点（recording 本色；深底上对比达标）。
             Container(
               width: 10,
               height: 10,

@@ -1,4 +1,4 @@
-/// 三分类状态徽标：录制中（琥珀）/ 处理中（青灰）/ 待确认（琥珀）/
+/// 三分类状态徽标：录制中（蓝）/ 处理中（青灰）/ 待确认（蓝）/
 /// 已确认·正事（青瓷）/ 最近删除（红）。
 /// 对应原型 ui-core.jsx 的 StatusChip + styles.css .st-* 色板。
 ///
@@ -62,18 +62,20 @@ final class TriageBadge extends StatelessWidget {
   }
 }
 
-/// 录制中徽标（LiveClip 用，琥珀实心底 = primary + onPrimary）。
+/// 录制中徽标（LiveClip 用，蓝实心底 = recordingDeep + 白字）。
+///
+/// 底色不用 scheme.primary：白字对 0xFF3B82F6 仅 3.68:1，TonalChip 标签
+/// 是 caption 级正文，须 recordingDeep 实心底（白字 5.0:1，P2b / §3.1）。
 final class LiveBadge extends StatelessWidget {
   const LiveBadge({super.key});
 
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
-    final scheme = prism.ColorScheme.of(context);
     return prism.TonalChip(
       label: l10n.statusLive,
-      color: scheme.primary,
-      foregroundColor: scheme.onPrimary,
+      color: EchoColors.recordingDeep,
+      foregroundColor: EchoColors.recordingOn,
     );
   }
 }

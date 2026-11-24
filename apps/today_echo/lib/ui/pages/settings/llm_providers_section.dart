@@ -844,15 +844,26 @@ final class _ProviderDetailState extends ConsumerState<_ProviderDetail> {
                   onSubmit: (v) => _update(provider.copyWith(name: v.trim())),
                 ),
               ),
+              // 分段控件必须包确定宽（设置分组「玻璃档位」「实时字幕引擎」
+              // 两行同款处理）：SegmentedControl 的 intrinsic 宽极小（内部
+              // Stack + Row(全 Expanded)，tight flex 子在 intrinsic 测量里
+              // 贡献近 0），裸放 ListRow trailing 槽会被误判为小控件、按
+              // 宽松约束布局 → 撑满整行、标题拿 0 宽。SizedBox 给确定宽
+              // 300：两段标签「Anthropic」「OpenAI 兼容 / OpenAI
+              // compatible」较长，1× 字号下不省略（textScaler 放大后允许
+              // 省略但不溢出）。prism_ui 6c47901 行为，上游修复后可撤。
               SettingsRow(
                 title: l10n.llmProtocol,
-                trailing: prism.SegmentedControl<LlmProtocol>(
-                  segments: [
-                    (LlmProtocol.anthropic, l10n.llmProtocolAnthropic),
-                    (LlmProtocol.openaiCompatible, l10n.llmProtocolOpenAi),
-                  ],
-                  value: provider.protocol,
-                  onChanged: (v) => _update(provider.copyWith(protocol: v)),
+                trailing: SizedBox(
+                  width: 300,
+                  child: prism.SegmentedControl<LlmProtocol>(
+                    segments: [
+                      (LlmProtocol.anthropic, l10n.llmProtocolAnthropic),
+                      (LlmProtocol.openaiCompatible, l10n.llmProtocolOpenAi),
+                    ],
+                    value: provider.protocol,
+                    onChanged: (v) => _update(provider.copyWith(protocol: v)),
+                  ),
                 ),
               ),
               SettingsRow(

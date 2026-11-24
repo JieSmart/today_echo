@@ -289,7 +289,7 @@ final class _WeeklyBody extends ConsumerWidget {
           style: prism.AppTextStyle.footnote.of(context).copyWith(color: scheme.onSurfaceVariant),
         ),
         const SizedBox(height: 12),
-        // 本周各天打点：有日总结 = 琥珀小点，无 = 空心点（安静、不喧宾夺主）。
+        // 本周各天打点：有日总结 = 蓝小点，无 = 空心点（安静、不喧宾夺主）。
         Row(
           children: [for (final d in days) Expanded(child: _WeeklyDayDot(day: d))],
         ),
@@ -350,7 +350,7 @@ final class _WeeklyBody extends ConsumerWidget {
   }
 }
 
-/// 周内某天：查该天有无日总结，有则琥珀实心小点。
+/// 周内某天：查该天有无日总结，有则蓝实心小点。
 final class _WeeklyDayDot extends ConsumerWidget {
   const _WeeklyDayDot({required this.day});
 
@@ -608,7 +608,7 @@ final _llmConfigWatchProvider = StreamProvider<LlmConfigFile>((ref) {
   return (model: modelId, host: host);
 }
 
-/// 待生成：左列参与片段清单 + 琥珀主按钮；右列隐私面板。
+/// 待生成：左列参与片段清单 + 蓝主按钮；右列隐私面板。
 final class _PendingBody extends ConsumerWidget {
   const _PendingBody({required this.clips, required this.onGenerate, this.isToday = true});
 
@@ -695,7 +695,7 @@ final class _PendingBody extends ConsumerWidget {
   }
 }
 
-/// 生成中：三步 sum-steps（完成=青瓷✓圈、当前=琥珀圈、未到=灰圈）。
+/// 生成中：三步 sum-steps（完成=青瓷✓圈、当前=蓝圈、未到=灰圈）。
 final class _GeneratingSteps extends StatelessWidget {
   const _GeneratingSteps({required this.step, required this.clipCount});
 
@@ -797,7 +797,8 @@ final class _GeneratingSteps extends StatelessWidget {
 /// Material 回落主题（紫色 M3）。这里用 `GptMarkdownTheme`（gpt_markdown
 /// 1.3.4 的 InheritedWidget，theme.dart 已核实）显式包一层，配色字段逐项
 /// 接 Prism ColorScheme 与 AppTextStyle：标题/正文 onSurface 系、代码块
-/// 等宽（JetBrains Mono）、链接 primary、引用 onSurfaceVariant；正文衬线
+/// 等宽（JetBrains Mono）、链接蓝（亮色 recordingInk 档保对比度）、引用
+/// onSurfaceVariant；正文衬线
 /// （Noto Serif SC）在此落地。日/周两处同法。
 Widget _markdownHost(BuildContext context, {required String markdown, required Key key}) {
   final scheme = prism.ColorScheme.of(context);
@@ -823,7 +824,9 @@ Widget _markdownHost(BuildContext context, {required String markdown, required K
     h5: prism.AppTextStyle.title3.of(context).copyWith(color: scheme.onSurface),
     h6: prism.AppTextStyle.headline.of(context).copyWith(color: scheme.onSurface),
     hrLineColor: scheme.outline,
-    linkColor: scheme.primary,
+    // 链接 = 蓝文本：亮色走 recordingInk 档（§2.4#6，scheme.primary 对
+    // 暖纸 3.18:1 不达正文 AA），暗色用 recording 本色。
+    linkColor: dark ? EchoColors.recording : EchoColors.recordingInk,
     linkHoverColor: dark ? scheme.primaryFixedDim : scheme.primaryContainer,
     inlineCode: InlineCodeStyle(
       // 行内代码：等宽 + onSurface 系显式色（不落 M3 默认 chip 底）。
@@ -873,8 +876,9 @@ Widget _markdownHost(BuildContext context, {required String markdown, required K
         note: AlertStyle(color: dark ? EchoColors.slate : EchoColors.slateInk),
         // 积极建议 = 青瓷族（确认/成功语义，§2.2a）。
         tip: AlertStyle(color: dark ? EchoColors.jade : EchoColors.jadeDeep),
-        // 重要提醒 = 琥珀 primary 族（fromSeed 已按亮度适配）。
-        important: AlertStyle(color: scheme.primary),
+        // 重要提醒 = 蓝（§2.2a）：亮色走 recordingInk 档保正文 AA（primary
+        // 即种子本色，对暖纸 3.18:1 不达标；UI.md §2.4#6）。
+        important: AlertStyle(color: dark ? EchoColors.recording : EchoColors.recordingInk),
         // 警告/危险 = dangerInk 族（明暗配对 danger/dangerInk，§2.2a）。
         warning: AlertStyle(color: dark ? EchoColors.danger : EchoColors.dangerInk),
         caution: AlertStyle(color: dark ? EchoColors.danger : EchoColors.dangerInk),

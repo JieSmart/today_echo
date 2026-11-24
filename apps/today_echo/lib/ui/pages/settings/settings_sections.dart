@@ -175,15 +175,25 @@ Widget _asrSection(BuildContext context, AppSettings settings, SettingsSaver onS
             ),
           ),
           // 实时字幕档位：本地（本机模型，默认） / 远程（流式上传自部署服务）。
+          // 分段控件必须包确定宽（同「玻璃档位」行先例）：SegmentedControl
+          // 的 intrinsic 宽极小（内部 Stack + Row(全 Expanded)，tight flex
+          // 子在 intrinsic 测量里贡献近 0），裸放 ListRow trailing 槽会被
+          // 误判为小控件、按宽松约束布局 → 撑满整行、标题拿 0 宽（说明文字
+          // 竖排成一列，用户报障点）。SizedBox 给确定宽 220——两段仅 4 字
+          // （本地识别/远程识别、Local/Remote），1× 下留足余量。
+          // prism_ui 6c47901 行为，上游修复后可撤。
           SettingsRow(
             key: const Key('live-asr-source'),
             title: l10n.liveAsrSource,
             desc: l10n.liveAsrSourceDesc,
-            trailing: prism.SegmentedControl<String>(
-              key: const ValueKey('live-asr-segmented'),
-              segments: [('local', l10n.liveAsrLocal), ('remote', l10n.liveAsrRemote)],
-              value: settings.liveAsrSource,
-              onChanged: (v) => onSave((s) => s.copyWith(liveAsrSource: v)),
+            trailing: SizedBox(
+              width: 220,
+              child: prism.SegmentedControl<String>(
+                key: const ValueKey('live-asr-segmented'),
+                segments: [('local', l10n.liveAsrLocal), ('remote', l10n.liveAsrRemote)],
+                value: settings.liveAsrSource,
+                onChanged: (v) => onSave((s) => s.copyWith(liveAsrSource: v)),
+              ),
             ),
           ),
           SettingsRow(

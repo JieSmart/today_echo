@@ -1,5 +1,5 @@
 /// 顶部录音状态卡：监听中 / 录音中（计时） / 已暂停（原因） / 已停止。
-/// 录音中时整块变深色表面 + 琥珀录制点 + 白波形与大号计时（「状态即颜色」），
+/// 录音中时整块变深色表面 + 蓝录制点 + 白波形与大号计时（「状态即颜色」），
 /// 平时是暖纸上的细描边块。另有后处理「还有 N 段待处理」+「立即处理」，
 /// 以及录制中的「结束本段」（波形下方右对齐，与 HUD 两态按钮对齐）。
 ///
@@ -105,7 +105,7 @@ final class _RecordingStatusCardState extends ConsumerState<RecordingStatusCard>
           children: [
             Row(
               children: [
-                // 录制点：录音中琥珀呼吸，监听中暖灰常亮。
+                // 录制点：录音中蓝常亮（无呼吸动画，呼吸只在 HUD），监听中暖灰常亮。
                 Container(
                   width: 10,
                   height: 10,
@@ -222,6 +222,19 @@ final class _RecordingStatusCardState extends ConsumerState<RecordingStatusCard>
                   ),
                   prism.TextButton(
                     key: const Key('process-now'),
+                    // 录音态卡面是墨黑深底（亮暗两主题都取暗色 scheme 的
+                    // card 表面 = surfaceContainer 0xFF121212，UI.md §3.2
+                    // inkBlock 语义）：全局 TextButton 前景按页面主题取档
+                    // （亮色 = recordingInk 深蓝 / 暗色 = recordingInkDark
+                    // 亮蓝），落在深底上——亮色主题的 Ink 深蓝会过暗，此处
+                    // 显式换暗色表面适用档 recordingInkDark（0xFF60A5FA，
+                    // 对录音卡卡面 0xFF121212 7.37:1、对暗色 card 表面
+                    // 0x22262F 5.96:1，均 ≥4.5:1，换蓝复检 P2）；非录音态
+                    // 走全局亮暗配对档（亮色 recordingInk / 暗色
+                    // recordingInkDark）。
+                    style: recording
+                        ? prism.ButtonStyle.from(foregroundColor: EchoColors.recordingInkDark)
+                        : null,
                     onPressed: pipeline.isBusy
                         ? null
                         : () => ref.read(pipelineControllerProvider).runNow(),

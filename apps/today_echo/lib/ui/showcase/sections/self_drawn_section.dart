@@ -1,10 +1,11 @@
 /// 样张 §7 自绘保留件区（换 token 后的形态基准，showcase-spec §7）。
 ///
-/// 7.1 日历面板（缩小版）：样张内自绘 Grid，选中日=primary、今日=primary
-/// 描边、有录音日=青瓷点标；星期缩写/月年走 intl——日期符号数据由本区
+/// 7.1 日历面板（缩小版）：样张内自绘 Grid，选中日=recordingDeep 实心 +
+/// recordingOn 白字、今日=亮色 recordingInk/暗色 recording 描边、
+/// 有录音日=青瓷点标；星期缩写/月年走 intl——日期符号数据由本区
 /// 入口显式 [initializeDateFormatting] 加载（无 Material 本地化依赖，
 /// 中英各验一次，M11；环 5 日历迁移沿用同一口径）。7.2 实时波形（静帧
-/// 样本）：48 柱，活跃柱=琥珀、静默柱=onSurfaceVariant 淡化（几何常量
+/// 样本）：48 柱，活跃柱=蓝、静默柱=onSurfaceVariant 淡化（几何常量
 /// 对齐 live_waveform.dart）。7.3 说话人时间轴（样本）：复用现有
 /// SpeakerTimeline（speakerPalette 五色不变）。7.4 步进器：样张内自绘
 /// token 版（描边=outline、启用=onSurface、禁用=onSurfaceVariant），
@@ -27,10 +28,11 @@ Widget selfDrawnSection(BuildContext context, ShowcaseState state, VoidCallback 
   return prism.generateSection(
     title: '7 · 自绘保留件区',
     items: [
-      // 7.1 日历面板（缩小版）：选中日 primary 实心、今日 primary 描边、
-      // 有录音日青瓷点标；星期/月年走 intl（M11 中英各验一次）。
+      // 7.1 日历面板（缩小版）：选中日 recordingDeep 实心 + 白字、今日
+      // 亮色 recordingInk/暗色 recording 描边、有录音日青瓷点标；星期/
+      // 月年走 intl（M11 中英各验一次）。
       const _SampleCalendar(),
-      // 7.2 实时波形（静帧样本）：48 柱，琥珀语义只在录制相关出现。
+      // 7.2 实时波形（静帧样本）：48 柱，蓝语义只在录制相关出现。
       const _SampleWaveform(),
       // 7.3 说话人时间轴（样本）：复用现有自绘实现（五色低饱和不抢状态色）。
       SpeakerTimeline(
@@ -92,8 +94,9 @@ Widget selfDrawnSection(BuildContext context, ShowcaseState state, VoidCallback 
       ),
     ],
     footer:
-        '日历选中=primary、今日=primary 描边、有录音日=青瓷点标，'
-        '星期/月名中文（中英各验一次）；波形琥珀语义只在录制相关出现、'
+        '日历选中=recordingDeep 实心+白字、今日=蓝描边（亮色 Ink 档/暗色本色）、'
+        '有录音日=青瓷点标，'
+        '星期/月名中文（中英各验一次）；波形蓝语义只在录制相关出现、'
         '柱高不等不溢出；时间轴五色低饱和、textScaler 2.0 不重叠；'
         '步进器边界禁用态正确、焦点环可见',
   );
@@ -102,7 +105,8 @@ Widget selfDrawnSection(BuildContext context, ShowcaseState state, VoidCallback 
 /// 7.1 样张内自绘月历（缩小版）。
 ///
 /// 只展示当前月的静态网格：选中日 = 样本「今天」往前两天的所在日
-/// （primary 实心 + onPrimary 字）、样本今天 = primary 描边环、本月
+/// （recordingDeep 实心 + recordingOn 白字）、样本今天 = 亮色
+/// recordingInk / 暗色 recording 描边环、本月
 /// 「有录音」的日子 = 青瓷点标（EchoColors.jade / jadeDeep 显式语义色）。
 /// 星期缩写与月年标题走 intl DateFormat——日期符号数据由本入口显式
 /// [initializeDateFormatting] 按当前 locale 加载（M11：无
@@ -192,14 +196,17 @@ final class _SampleCalendarState extends State<_SampleCalendar> {
       final isFuture = dayDate.isAfter(today);
 
       // null = 无填充（非选中/非今日时只画数字）。
+      // 与 calendar_panel 同口径（§2.4#6 / P2b）：选中 = recordingDeep 实心
+      // + 白字（5.0:1）；今日 = 亮色 recordingInk / 暗色 recording。
+      final accent = dark ? EchoColors.recording : EchoColors.recordingInk;
       final Color? circleColor;
       final Color numberColor;
       if (isSelected) {
-        circleColor = scheme.primary;
-        numberColor = scheme.onPrimary;
+        circleColor = EchoColors.recordingDeep;
+        numberColor = EchoColors.recordingOn;
       } else if (isToday) {
         circleColor = null;
-        numberColor = scheme.primary;
+        numberColor = accent;
       } else {
         circleColor = null;
         numberColor = isFuture ? scheme.onSurfaceVariant.withValues(alpha: 0.45) : scheme.onSurface;
@@ -217,7 +224,7 @@ final class _SampleCalendarState extends State<_SampleCalendar> {
               decoration: BoxDecoration(
                 shape: BoxShape.circle,
                 color: circleColor,
-                border: isToday ? Border.all(color: scheme.primary, width: 1.5) : null,
+                border: isToday ? Border.all(color: accent, width: 1.5) : null,
               ),
               child: FittedBox(
                 fit: BoxFit.scaleDown,
@@ -327,7 +334,7 @@ final class _SampleCalendarState extends State<_SampleCalendar> {
 /// 7.2 实时波形静帧样本：48 柱，几何常量对齐 live_waveform.dart
 /// （barWidth 3 / barGap 2 / floor 0.04 / ceiling 0.92）。
 ///
-/// 活跃柱 = 琥珀（亮色用 recordingInk 档保对比度、暗色用本色；UI.md
+/// 活跃柱 = 蓝（亮色用 recordingInk 档保对比度、暗色用本色；UI.md
 /// §3.1），静默柱 = onSurfaceVariant 淡化档。样本电平是固定数组（静帧），
 /// 实时版本见 widgets/live_waveform.dart。
 final class _SampleWaveform extends StatelessWidget {

@@ -1,4 +1,4 @@
-/// 搜索页：搜索框 → 文字稿全文检索（300ms 防抖），命中词琥珀高亮；
+/// 搜索页：搜索框 → 文字稿全文检索（300ms 防抖），命中词蓝高亮；
 /// 空态给「试一试」建议 chips（点击填入搜索）；结果对齐原型 screens-search.jsx：
 /// 按天分组，组内按片段聚合卡片（片段标题 + 时长/说话人 + 命中句预览 +
 /// 展开全部 + 「N 处命中」），点击命中句进片段详情并定位（构造参数直传，
@@ -14,7 +14,7 @@
 /// 消费点退役，BACKLOG）；结果卡 = `prism.Card(inert: true)` + `ListRow`
 /// 行（UI.md §4.2/§4.3，命中句行可点定位）；空态 = `prism.NullStatus` +
 /// `Illustration.search`（UI.md §4.3）；分页脚 = `prism.OutlinedButton` +
-/// `ActivityIndicator`；琥珀语义色走页面显式 Ink 档（UI.md §2.2a/§3.1）。
+/// `ActivityIndicator`；蓝语义色走页面显式 Ink 档（UI.md §2.2a/§3.1）。
 /// 命中高亮、按天分组、翻页逻辑不动，只换皮。
 library;
 
@@ -488,8 +488,8 @@ final class _ClipHitCardState extends ConsumerState<_ClipHitCard> {
         recording.title ??
         transcript?.utterances.firstOrNull?.text ??
         hits.first.hit.utterance.text;
-    // 琥珀语义文本：亮色暖纸底用 Ink 档保对比度（UI.md §3.1 recordingInk）。
-    final amber = dark ? EchoColors.recording : EchoColors.recordingInk;
+    // 蓝语义文本：亮色暖纸底用 Ink 档保对比度（UI.md §3.1 recordingInk）。
+    final accent = dark ? EchoColors.recording : EchoColors.recordingInk;
     final shown = _expanded ? hits : hits.take(_previewCount);
 
     return Padding(
@@ -540,7 +540,7 @@ final class _ClipHitCardState extends ConsumerState<_ClipHitCard> {
                   style: prism.AppTextStyle.caption2
                       .of(context)
                       .copyWith(
-                        color: amber,
+                        color: accent,
                         fontWeight: FontWeight.w600,
                         fontFeatures: const [FontFeature.tabularFigures()],
                       ),
@@ -580,7 +580,7 @@ final class _ClipHitCardState extends ConsumerState<_ClipHitCard> {
                   onPressed: () => setState(() => _expanded = !_expanded),
                   child: Text(
                     _expanded ? l10n.searchCollapseHits : l10n.searchExpandHits(hits.length),
-                    style: prism.AppTextStyle.caption2.of(context).copyWith(color: amber),
+                    style: prism.AppTextStyle.caption2.of(context).copyWith(color: accent),
                   ),
                 ),
               ),
@@ -604,7 +604,7 @@ final class _HighlightedText extends StatelessWidget {
     final dark = prism.Theme.brightnessOf(context) == Brightness.dark;
     final lowerText = text.toLowerCase();
     final lowerQuery = query.toLowerCase();
-    // 命中高亮（原型 mark）：琥珀淡底 + 琥珀字加粗（UI.md §2.2a 页面显式
+    // 命中高亮（原型 mark）：蓝淡底 + 蓝字加粗（UI.md §2.2a 页面显式
     // Ink 档：亮色 recordingInk / 暗色 recording）。
     final highlightStyle = TextStyle(
       color: dark ? EchoColors.recording : EchoColors.recordingInk,

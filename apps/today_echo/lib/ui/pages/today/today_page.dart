@@ -4,7 +4,7 @@
 /// 与原型 screens-today.jsx 的 TodayScreen 同构。
 ///
 /// 环 5 起全 Prism：页头日期/切换箭头 = prism.IconButton / PressSurface；
-/// 状态胶囊与警示横幅为自绘显式语义色（琥珀/青瓷/灰，UI.md §2.2a）；
+/// 状态胶囊与警示横幅为自绘显式语义色（蓝/青瓷/灰，UI.md §2.2a）；
 /// 过滤胶囊 = prism.Chip 系（排序胶囊显示当前态）；总结按钮 = FilledButton。
 library;
 
@@ -375,8 +375,8 @@ final class _StreakLine extends ConsumerWidget {
   }
 }
 
-/// 监听状态胶囊（原型 .pill）：录制=琥珀、监听=青瓷、暂停/停止=灰。
-/// 自绘显式语义色（UI.md §2.2a）：琥珀 = primary 族 Ink 档、青瓷 = jade 族、
+/// 监听状态胶囊（原型 .pill）：录制=蓝、监听=青瓷、暂停/停止=灰。
+/// 自绘显式语义色（UI.md §2.2a）：蓝 = primary 族 Ink 档、青瓷 = jade 族、
 /// 灰 = onSurfaceVariant。
 final class _StatusPill extends StatelessWidget {
   const _StatusPill({required this.status});
@@ -491,8 +491,8 @@ final class _PauseBanner extends ConsumerWidget {
   }
 }
 
-/// 警示横幅（原型 .banner.warn）：琥珀描边块 + 图标 + 标题/正文 + 可选按钮。
-/// 琥珀 = primary 族（scheme 角色），图标/文字用 Ink 档保亮色对比度。
+/// 警示横幅（原型 .banner.warn）：蓝描边块 + 图标 + 标题/正文 + 可选按钮。
+/// 蓝 = primary 族（scheme 角色），图标/文字用 Ink 档保亮色对比度。
 final class _WarnBanner extends StatelessWidget {
   const _WarnBanner({
     required this.icon,
@@ -668,7 +668,7 @@ final class _Timeline extends StatelessWidget {
   }
 }
 
-/// 正在录制的片段卡（原型 .clip.is-live / LiveClip）：琥珀描边块 + LiveBadge +
+/// 正在录制的片段卡（原型 .clip.is-live / LiveClip）：蓝描边块 + LiveBadge +
 /// 等宽计时 + 实时波形 + 实时转写 TLine 流（partial 行提亮 + 打字光标）+
 /// 说明行。数据来自引擎的流式识别（liveTranscript）；实时字幕模型未安装时
 /// 无行、说明行改为补全指引；Demo 引擎用脚本模拟逐字。
@@ -879,7 +879,7 @@ final class _LiveTranscriptLine extends StatelessWidget {
   }
 }
 
-/// 打字光标（原型 .caret：1.5px 琥珀竖线 1.1s 闪烁）。
+/// 打字光标（原型 .caret：1.5px 蓝竖线 1.1s 闪烁）。
 /// 「减少动态效果」时静止常亮（否则 pumpAndSettle / 测试永不结束）。
 class _BlinkingCaret extends StatefulWidget {
   const _BlinkingCaret();
@@ -919,7 +919,7 @@ class _BlinkingCaretState extends State<_BlinkingCaret> with SingleTickerProvide
       width: 1.5,
       height: 14,
       margin: const EdgeInsets.only(left: 2),
-      // 琥珀 = primary 族 Ink 档（UI.md §2.2a 显式色）。
+      // 蓝 = primary 族 Ink 档（UI.md §2.2a 显式色）。
       color: dark ? EchoColors.recording : EchoColors.recordingInk,
     );
     if (reduce) {

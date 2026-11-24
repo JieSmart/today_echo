@@ -1,7 +1,7 @@
 /// 样张 §4 徽章区（M6 自组形态对照，showcase-spec §4）。
 ///
 /// 4.1 元数据标签 MetaChip；4.2 三分类状态徽章 TonalChip ×5（语义色显式
-/// 传色，与旧 TriageBadge 语义一致：琥珀=需动手、青瓷=已确认、青灰=处理
+/// 传色，与旧 TriageBadge 语义一致：蓝=需动手、青瓷=已确认、青灰=处理
 /// 中、红=删除；明暗两套下文字对比达标）；4.3 处理状态徽章；4.4 可选/可删
 /// 标签；4.5 导航计数角标（glyph 叠自绘小角标，destructive 底白字）。
 library;
@@ -51,7 +51,7 @@ Widget badgeSection(BuildContext context, ShowcaseState state, VoidCallback refr
         spacing: 6,
         runSpacing: 4,
         children: [
-          // 待确认 = 琥珀（primary 族，scheme 角色）。
+          // 待确认 = 蓝（primary 族，scheme 角色）。
           prism.TonalChip(
             label: l10n.statusPending,
             color: scheme.primaryContainer,
@@ -75,8 +75,13 @@ Widget badgeSection(BuildContext context, ShowcaseState state, VoidCallback refr
             color: dangerPair.color,
             foregroundColor: dangerPair.foreground,
           ),
-          // 录制中 = 琥珀实心底（primary + onPrimary）。
-          prism.TonalChip(label: '录制中', color: scheme.primary, foregroundColor: scheme.onPrimary),
+          // 录制中 = 蓝实心底（recordingDeep + 白字 5.0:1；scheme.primary
+          // 实心底白字仅 3.68:1，标签为 caption 级正文，P2b）。
+          prism.TonalChip(
+            label: '录制中',
+            color: EchoColors.recordingDeep,
+            foregroundColor: EchoColors.recordingOn,
+          ),
         ],
       ),
       // 4.3 处理状态徽章（StatusBadge 新形态）：中性 MetaChip + TonalChip。
@@ -143,7 +148,7 @@ Widget badgeSection(BuildContext context, ShowcaseState state, VoidCallback refr
       ),
     ],
     footer:
-        '语义与旧 TriageBadge 一致（琥珀=需动手、青瓷=已确认、青灰=处理中、'
+        '语义与旧 TriageBadge 一致（蓝=需动手、青瓷=已确认、青灰=处理中、'
         '红=删除）；色全部取自 scheme 语义角色或显式色，代码无裸色值；'
         '明暗两套下文字对比达标；角标 destructive 底白字、textScaler 2.0 不撑破',
   );

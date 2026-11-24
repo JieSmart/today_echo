@@ -193,7 +193,7 @@ final class _GlassSwitch extends StatelessWidget {
   }
 }
 
-/// 玻璃对照样本图：夜墨底 + 语义色圆点（琥珀/青瓷/青灰/危险，无库绿库橙）。
+/// 玻璃对照样本图：夜墨底 + 语义色圆点（蓝/青瓷/青灰/危险，无库绿库橙）。
 final class _ColorSamplePainter extends CustomPainter {
   const _ColorSamplePainter();
 

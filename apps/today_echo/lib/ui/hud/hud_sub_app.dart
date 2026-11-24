@@ -74,6 +74,12 @@ final class HudPrismApp extends StatelessWidget {
         AppUiLocalizations.delegate,
         GlobalWidgetsLocalizations.delegate,
       ],
+      // 与主 app 同构（app.dart builder）：PrismApp 的 WidgetsApp.textStyle
+      // 是诊断 fallback（红字黄双下划线）；HUD 计时等手写样式裸放，
+      // 用暗色主题 body 样式（onSurface 色 + decoration: none）覆盖为
+      // 正常默认（HUD 永远暗色，取当前 Theme 即暗色档）。
+      builder: (context, child) =>
+          DefaultTextStyle(style: prism.AppTextStyle.body.of(context), child: child!),
       home: LiveHud(
         onRestoreMain: () => unawaited(bridge.restoreMainCommand()),
         onStartDrag: () => unawaited(bridge.startDrag()),

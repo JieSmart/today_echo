@@ -8,9 +8,9 @@
 
 ## 1. 设计理念
 
-- **液态玻璃、琥珀信号、安静表面**：玻璃质感由 Prism 体系提供；色彩仍然是「是状态不是装饰」——琥珀只出现在录制与主动操作上，青瓷只出现在监听与确认上，其余界面保持中性。
+- **液态玻璃、蓝信号、安静表面**：玻璃质感由 Prism 体系提供；色彩仍然是「是状态不是装饰」——蓝只出现在录制与主动操作上，青瓷只出现在监听与确认上，其余界面保持中性。
 - **大胆只花在一处**：玻璃只给「浮起来的东西」（浮动 dock、弹窗、菜单、Banner、浮动 sheet），页面固定表面一律不玻璃——玻璃越少，玻璃越值钱（`theme.dart` / UI.md §1）。
-- **为什么适合这个产品**：全天录音工具的界面大部分时间是「背景存在」，玻璃的透明感让内容层始终可读；而琥珀录制点、青瓷监听态这些高频状态信号在玻璃上反而更醒目（2026-11-23 用户拍板，不再做方向选择）。
+- **为什么适合这个产品**：全天录音工具的界面大部分时间是「背景存在」，玻璃的透明感让内容层始终可读；而蓝录制点、青瓷监听态这些高频状态信号在玻璃上反而更醒目（2026-11-23 用户拍板，不再做方向选择）。
 - **名字的意象**：「今日回响」——一天的声音在夜里回响成文字；这一意象由暖纸/夜墨底色与总结正文的衬线「誊写」质感承载（`EchoColors.paper/night`、Noto Serif SC），不做整页换肤（旧「回响 · 极光」皮肤与「月浸靛青」变体均已删除）。
 
 ---
@@ -24,7 +24,7 @@
 ```dart
 prism.ThemeData(
   colorScheme: prism.ColorScheme.fromSeed(
-    seedColor: EchoColors.seed,        // 琥珀 0xFFE2A75C
+    seedColor: EchoColors.seed,        // 蓝 0xFF3B82F6（2026-11-24 换蓝）
     brightness: <light|dark>,
     style: prism.ColorStyle.tinted,    // 首选；走查偏艳则回退 soft（一次只改这一个参数）
   ),
@@ -33,7 +33,7 @@ prism.ThemeData(
 )
 ```
 
-- **ColorStyle 选 `tinted`**：`vivid` 对琥珀太艳（违背「色彩是状态不是装饰」），`monochrome` 丢掉琥珀辨识度，`soft` 会把琥珀洗淡；`tinted` 保留较鲜明主色同时压住饱和度。
+- **ColorStyle 选 `tinted`**：`vivid` 对蓝太艳（违背「色彩是状态不是装饰」），`monochrome` 丢掉蓝辨识度，`soft` 会把蓝洗淡；`tinted` 保留较鲜明主色同时压住饱和度。
 - **密度与触控**：桌面默认 `compact` + `shrinkWrap`，Android 默认 `standard` + `padded`（Prism ThemeData 平台默认）；可点击区域 ≥44×44（`kMinInteractiveDimension`）。
 - **明暗**：`PrismApp` 同时注册 `theme: EchoPrismTheme.light()` 与 `darkTheme: EchoPrismTheme.dark()`，`themeMode` 跟随系统（默认 `ThemeMode.system`，Prism 自带 ThemeCrossFade 淡入淡出）；App 内不提供手动亮暗开关。HUD 子窗永远暗色（§4.10 HUD）。
 - **语义色不做主题级覆盖**：`ColorScheme` 无 success/warning/destructive 可写字段，`ColorSchemeExtension` 的这三个是只读 getter 且值库内固定（success=绿 0xFF4CAF50 系、warning=橙 0xFFFF9800 系、destructive=iOS 红）——青瓷/青灰/dangerInk 全部以**页面显式色**表达（§2.3）。
@@ -42,11 +42,12 @@ prism.ThemeData(
 
 | Token | 值 | 用途 |
 |---|---|---|
-| `EchoColors.seed`（琥珀） | `#E2A75C` | `ColorScheme.fromSeed` 的种子色 = 交互主色：选中态、链接、开关、搜索命中高亮、主按钮。**只做交互态与录制/主动，不做装饰** |
-| `EchoColors.recording`（琥珀） | `#E2A75C` | 录制 · 主动操作：录制点、波形、计时、待确认徽标（与 seed 同值，语义分列） |
-| `EchoColors.recordingDeep` | `#C98F45` | 琥珀深一档（按下态、呼吸点；自绘处显式用） |
-| `EchoColors.recordingInk` | `#8A5F26` | 琥珀的亮色文本档（亮色暖纸底上琥珀仅 1.8:1，文本/徽标用这一档，对 paper 4.8:1） |
-| `EchoColors.recordingOn` | `#221809` | 琥珀实心底上的文字（FilledButton 的 onPrimary 由 fromSeed 生成，若对比度不足用 copyWith 指定） |
+| `EchoColors.seed`（蓝） | `#3B82F6` | `ColorScheme.fromSeed` 的种子色 = 交互主色：选中态、链接、开关、搜索命中高亮、主按钮。**只做交互态与录制/主动，不做装饰** |
+| `EchoColors.recording`（蓝） | `#3B82F6` | 录制 · 主动操作：录制点、波形、计时、待确认徽标（与 seed 同值，语义分列） |
+| `EchoColors.recordingDeep` | `#2F6BD8` | 蓝深一档（按下态、呼吸点；自绘处显式用） |
+| `EchoColors.recordingInk` | `#1D4ED8` | 蓝的亮色文本档（亮色暖纸底上蓝仅 3.2:1，文本/徽标用这一档，对 paper 5.8:1） |
+| `EchoColors.recordingInkDark` | `#60A5FA` | 蓝的暗色表面文本档（换蓝复检 P2 新增：暗色 TextButton 落点是弹窗 block / 卡片 card 表面，recording 本色对 card 0x22262F 仅 4.12:1、block 0x2F323C 仅 3.48:1；本档对 card 5.96:1、block 5.03:1 ≥4.5:1。「对夜墨底 5.2:1 / 图标墨黑底 4.7:1」只适用 scaffold 夜墨与菜单栏图标两个固定表面，不是按钮落点基准） |
+| `EchoColors.recordingOn` | `#FFFFFF` | 蓝实心底上的文字（对 0xFF3B82F6 3.7:1，AA-large 达标；正文级蓝底建议用 recordingDeep 实心底，白字 5.0:1；主按钮经 ButtonTheme.filled 注入 recordingDeep 底 + 本档白字——标签 15px w600 属正文级，onPrimary 默认白字不达 AA） |
 | `EchoColors.jade`（青瓷） | `#8FBBA9` | 监听 · 确认 · 成功（唯一豁免的绿色系，2026-10-14 用户裁决保留） |
 | `EchoColors.jadeDeep` | `#477462` | 青瓷的亮色文本/描边档（对 paper 4.6:1） |
 | `EchoColors.slate`（青灰） | `#97A1B2` | 处理中（产品没有「黄色警告」语义） |
@@ -63,7 +64,7 @@ prism.ThemeData(
 
 | 语义 | 色值（亮/暗） | 表达通道 | 禁止 |
 |---|---|---|---|
-| 琥珀：录制与主动 | 0xFFE2A75C / 0xFFC98F45 | primary 族（fromSeed）+ 自绘处显式 | 映射 warning（库橙） |
+| 蓝：录制与主动（主色） | 0xFF3B82F6 / 暗色走 fromSeed 派生（0xFF458AFE） | primary 族（fromSeed）+ 自绘处显式 | 映射 warning（库橙） |
 | 青瓷：监听/确认/成功 | 0xFF8FBBA9 / 0xFF477462 | **TonalChip/状态卡/自绘件显式传色**；成功提示走 Banner info 级（中性） | 映射 success（库绿）；BannerLevel.success（绿） |
 | 青灰：处理中 | 0xFF97A1B2 / 0xFF626C7D | TonalChip/内联状态显式传色 | 映射 warning（库橙）；BannerLevel.warning |
 | 危险：最近删除/彻底删除/失败 | 0xFF945151 / 0xFFB58585 | 按钮 `style` 传 dangerInk 前景色；徽章显式传色 | `AlertDialog(destructive: true)`（库 iOS 红） |
@@ -77,12 +78,12 @@ prism.ThemeData(
 
 ### 2.4 用色规则
 
-1. **琥珀 = 录制与主动操作**：录制点、波形、计时、主按钮、待确认徽标。监听中/暂停/停止一律回到 `onSurfaceVariant` 灰（`recording_status_card.dart` 的 phase→色 switch）。
-2. **琥珀 = 交互选中态**：选中、开关 on 态、滑块/进度、命中高亮都落在 primary 族（fromSeed 琥珀派生，暗色本色 / 亮色由 fromSeed 按亮度适配）。
+1. **蓝 = 录制与主动操作**：录制点、波形、计时、主按钮、待确认徽标。监听中/暂停/停止一律回到 `onSurfaceVariant` 灰（`recording_status_card.dart` 的 phase→色 switch）。
+2. **蓝 = 交互选中态**：选中、开关 on 态、滑块/进度、命中高亮都落在 primary 族（fromSeed 蓝派生，暗色本色 / 亮色由 fromSeed 按亮度适配）。
 3. **绿色仅限青瓷一族**：`jade`/`jadeDeep` 只用于监听·确认·成功语义；其他任何场景不引入绿色（2026-10-14 用户裁决豁免青瓷）。
-4. **无多色渐变**：进度条、按钮、文字不用渐变；进度强调从头到尾单一琥珀（下载进度条填充 = primary）。
+4. **无多色渐变**：进度条、按钮、文字不用渐变；进度强调从头到尾单一蓝（下载进度条填充 = primary）。
 5. **不硬编码散落的 hex**：页面取色走 `ColorScheme` 语义角色（`surface`/`onSurfaceVariant`/`outlineVariant`/`primaryContainer`…）与 `EchoColors` 常量；裸 `Color(0x…)` 只允许出现在例外里——说话人五色、自绘件深/亮档（如深底上的白）、§2.3 显式色通道，且集中在各自定义处（文件级命名常量 + 注释，如 segment_detail 的 `_transparent`）。
-6. **亮色用 Ink 档**：暗色族状态色直接上暖纸底对比度不足（1.8–2.7:1），亮色取 `recordingInk`/`jadeDeep`/`slateInk`/`dangerInk`（均 ≥4.5:1）。
+6. **亮色用 Ink 档**：主色/暗色族状态色直接上暖纸底对比度不足（蓝 0xFF3B82F6 仅 3.2:1，青瓷/青灰/红 1.8–2.7:1），亮色取 `recordingInk`/`jadeDeep`/`slateInk`/`dangerInk`（均 ≥4.5:1）。
 7. **明暗配对取档**：danger/dangerInk、jade/jadeDeep、slate/slateInk 按亮度取档——暗色用本色、亮色用深档（`_dangerButtonStyle` / `_jadeButtonStyle` 等）。
 8. **界面不许出现库默认绿/橙/iOS 红**（§2.3 验收硬项）。
 
@@ -96,11 +97,11 @@ prism.ThemeData(
 - **圆角**：用 Prism `AppCorner` 常量（none/xs/sm/md/lg/xl/xxl/alert/full；卡片默认中等圆角，弹窗 `alert`）。旧 14px 卡片圆角不再手写。
 - 所有取用处一律带 `fontFamilyFallback`（`serifFallback`/`monoFallback`），字体未注册时回退系统字体。
 
-### 2.6 应用图标（2026-11-19 起未变）
+### 2.6 应用图标（2026-11-24 换蓝后重生成，2026-11-19 设计定型）
 
-「录音墨块」概念：墨黑圆角方块 + 居中五根琥珀呼吸声纹，取自产品两个签名元素——录音状态卡的墨块（§4.10）与波形呼吸声纹（五根条高度 45/75/100/65/85%、宽 2 间距 2.5 比例）。
+「录音墨块」概念：墨黑圆角方块 + 居中五根蓝呼吸声纹，取自产品两个签名元素——录音状态卡的墨块（§4.10）与波形呼吸声纹（五根条高度 45/75/100/65/85%、宽 2 间距 2.5 比例）。
 
-- 配色：底 `#1C1B18`（墨黑）、声纹 `#E2A75C`（琥珀，对比约 7:1，16px 菜单栏尺寸可辨）。
+- 配色：底 `#1C1B18`（墨黑）、声纹 `#3B82F6`（蓝，对墨黑底约 4.7:1，16px 菜单栏尺寸可辨）。
 - macOS（`AppIcon.appiconset`）：圆角方块（半径约 22.5% 边长）+ 透明四角，尺寸 16–1024 全套同名文件。
 - Android（`mipmap-*dpi/ic_launcher.png`）：全出血方形，声纹居中在中心安全区内，圆形裁形不伤内容；48–192 五密度。
 - 图标为生成产物（脚本渲染，4 倍超采样），修改设计需重生成全套，不手改单张 PNG。
@@ -224,7 +225,7 @@ prism.ThemeData(
 |---|---|
 | 行内/按钮内加载 | `prism.ActivityIndicator(size:, semanticLabel:)`（20 处 CircularProgressIndicator 全换，semanticLabel 必填；生成中按钮内 14px 细环） |
 | 页面首载 | `prism.ActivityIndicator.page()` |
-| 确定进度（下载、生成、迁移） | `prism.LinearProgressIndicator(value:)`；不确定态 `value: null`。下载进度填充固定主题主色琥珀（「下载=主动」语义，走查确认观感后回填 UI.md §4.7 口径） |
+| 确定进度（下载、生成、迁移） | `prism.LinearProgressIndicator(value:)`；不确定态 `value: null`。下载进度填充固定主题主色蓝（「下载=主动」语义，走查确认观感后回填 UI.md §4.7 口径） |
 | 顶栏细进度条 | `prism.LoadingBar(active:)`（不占布局，覆盖在内容上方） |
 | 骨架占位 | `prism.SkeletonText` / `SkeletonPill`（列表首载占位优于转圈） |
 
@@ -244,8 +245,8 @@ prism.ThemeData(
 
 | 自绘件 | 保留理由 | token 换法 |
 |---|---|---|
-| 日历面板（calendar_panel.dart） | 库内无日历组件 | 弹层 = `showFormSheet`；选中 = primary 实心 + onPrimary 字、今天 = primary 细环 + 淡底、有录音的日子在数字下方打 3px 点、未来日期置灰禁用；星期缩写与月年标题走 intl DateFormat（`initializeDateFormatting` 显式加载，中英各验）；数字 tabular figures |
-| 实时波形（live_waveform.dart） | 48 柱电平，无对应物 | 柱色 = 琥珀族（录音中 = 录制档，暗色本色 / 亮色 Ink 档；监听中 = primary 族），静默柱 = onSurfaceVariant 淡化档；无人声保持 4% 低矮基线（让用户确认麦克风在工作） |
+| 日历面板（calendar_panel.dart） | 库内无日历组件 | 弹层 = `showFormSheet`；选中 = recordingDeep 实心 + recordingOn 白字、今天 = 亮色 recordingInk / 暗色 recording 细环 + 淡底、确认日 = jade 族（显式传色）、有录音的日子在数字下方打 3px 点、未来日期置灰禁用；星期缩写与月年标题走 intl DateFormat（`initializeDateFormatting` 显式加载，中英各验）；数字 tabular figures |
+| 实时波形（live_waveform.dart） | 48 柱电平，无对应物 | 柱色 = 蓝族（录音中 = 录制档，暗色本色 / 亮色 Ink 档；监听中 = primary 族），静默柱 = onSurfaceVariant 淡化档；无人声保持 4% 低矮基线（让用户确认麦克风在工作） |
 | 说话人时间轴（speaker_timeline.dart） | 无对应物 | 色带用 speakerPalette 五色（原样保留），播放头 = primary；文字用 AppTextStyle；不设说话人图例（真实数据下不可用，2026-10-23 走查裁决） |
 | EchoStepper 步进器 | 无对应物 | 描边/禁用态走 outline/onSurfaceVariant |
 
@@ -264,7 +265,7 @@ prism.ThemeData(
 
 | 状态 | 容器 | 录制点（10px 圆） | 其他 |
 |---|---|---|---|
-| 录音中 | **墨黑块** = 暗色 scheme 的 `SurfaceLevel.card` 表面（亮暗两主题都取暗色档，inkBlock 语义不新造色值），无边框，`AppCorner.lg` | **琥珀**（`scheme.primary`，呼吸） | 标题白 w600；右侧大号等宽计时（JetBrains Mono + tabular figures，24px）；波形白；大开关 `IconButton.filled`（深底白 12% + 白图标）；波形下方右对齐「结束本段」`TextButton.icon`（白 70%，Key `card-finish-segment`，与 HUD 的同名按钮对齐——HUD 侧按钮见下；收尾当前片段、不打断监听，与主窗大开关的「停止监听」分开） |
+| 录音中 | **墨黑块** = 暗色 scheme 的 `SurfaceLevel.card` 表面（亮暗两主题都取暗色档，inkBlock 语义不新造色值），无边框，`AppCorner.lg` | **蓝**（`scheme.primary`，呼吸） | 标题白 w600；右侧大号等宽计时（JetBrains Mono + tabular figures，24px）；波形白；大开关 `IconButton.filled`（深底白 12% + 白图标）；波形下方右对齐「结束本段」`TextButton.icon`（白 70%，Key `card-finish-segment`，与 HUD 的同名按钮对齐——HUD 侧按钮见下；收尾当前片段、不打断监听，与主窗大开关的「停止监听」分开） |
 | 监听中 | scheme card 表面 + `outlineVariant` 描边 | 暖灰常亮（`onSurfaceVariant`） | 波形用 primary 族（亮色 Ink 档） |
 | 已暂停 | 同上 | `outlineVariant` | 显示暂停原因（`onSurfaceVariant`） |
 | 已停止 | 同上 | `outlineVariant` | — |
@@ -283,7 +284,7 @@ prism.ThemeData(
 开始监听后弹出的常驻迷你窗（300×250，desktop_multi_window 独立子窗；无边框、**窗口背景透明**、置顶、全屏应用之上可见；整窗可拖）。**视觉永远暗色**（子 engine 独立 `PrismApp`，`theme/darkTheme` 同用 `EchoPrismTheme.dark()` + `themeMode: dark`）；**不用玻璃**（透明窗口采不到桌面壁纸 M3，维持自绘描边块）：悬浮块 = `SurfaceLevel.card` 表面 + `outlineVariant` 描边（悬停抬到 outline），圆角 `AppCorner.md`，无投影。
 
 - 结构：状态行（8px 状态点 + 标题 + 录制中的等宽大号计时）→ 26px 实时电平波形 → 最近两行转写（`LiveUtterance.text`，时间升序取末尾两条；单行省略、partial 行尾不加光标——完整时间线在主窗「今天」页；空时占位文案；暂停时改为暂停原因）→ 底部按钮行；点按本体无动作，恢复主窗只走右下「打开主窗口」按钮（2026-11-11 用户定：别「点哪儿都回主窗」），pan 起手整窗拖动。
-- 语义色走 §2.3 通道：琥珀只出现在录制点呼吸（`recording` ↔ `recordingDeep` 900ms 循环，`TickerProviderStateMixin`——呼吸控制器随录制状态反复建/拆，Single 版一生只发一个 ticker，第二次建即抛 multiple tickers）与录制计时，青瓷只出现在监听点；**无库默认绿/橙**。
+- 语义色走 §2.3 通道：蓝只出现在录制点呼吸（`recording` ↔ `recordingDeep` 900ms 循环，`TickerProviderStateMixin`——呼吸控制器随录制状态反复建/拆，Single 版一生只发一个 ticker，第二次建即抛 multiple tickers）与录制计时，青瓷只出现在监听点；**无库默认绿/橙**。
 - 底部按钮行：左侧「结束本段」（仅录制中，`square` 图标，收尾当前片段不打断监听）+ 右侧「打开主窗口」。**不放「停止监听」**（2026-10-21 移除：300px 窄窗按钮并排时一次误触 = 之后所有天静默无录音，代价过高——托盘菜单与主窗大开关均有入口）。
 - 窗口机制一律不动（AGENTS.md 红线）：一次创建 + show/hide 复用（上游 #484 句柄泄漏）、startDrag → performDrag 拖动手势链、`FlutterViewController.backgroundColor` 三处清黑、`isMovableByWindowBackground` 不开；主题变体通道保留推固定值（拍板 3 后变体已退役，HUD 端固定暗色 Prism）。
 
@@ -323,7 +324,7 @@ prism.ThemeData(
 
 - **本机语音模型页**：`PrismScaffold` + `ScaffoldBar` + `AppBar`（返回键 = Prism Glyph chevronBack），限宽 720 居中，跟随系统亮暗。内容 = `ModelSetupPanel`（引导第 3 步共用）：
   - 环境 chips 行：`TonalChip`（ok = 青瓷对勾、warning = primary、blocked = dangerInk、检查中 = 12px `ActivityIndicator`）+ 行尾「重新检查」`TextButton`；
-  - 档位卡：`PressSurface` 自绘（选中 = 青瓷 45% alpha 描边 + 8% 淡底，未选中 = `surfaceContainerHigh` 底 + `outlineVariant` 描边，radius 13；已装 = 青瓷 tag、推荐 = 琥珀 tag、等宽体积；max 档卡另有「桌面推荐」说明行，不用推荐 tag 的琥珀语义）；下载中锁定切换；
+  - 档位卡：`PressSurface` 自绘（选中 = 青瓷 45% alpha 描边 + 8% 淡底，未选中 = `surfaceContainerHigh` 底 + `outlineVariant` 描边，radius 13；已装 = 青瓷 tag、推荐 = 蓝 tag、等宽体积；max 档卡另有「桌面推荐」说明行，不用推荐 tag 的蓝语义）；下载中锁定切换；
   - 「下载内容」清单：`ListRow` 插槽（左文件名、右状态字 + 等宽计数），状态即颜色——待下载 = `onSurfaceVariant` 弱化、下载/校验中 = primary（主动）、已完成 = 青瓷 + check；全部完成时整节隐藏；
   - 下载进度块：`LinearProgressIndicator(value:)`（primary 填充）+ 等宽「已收 / 总量 · 百分比」（0.5s 节流上屏，进度条与字节计数实时）；
   - 操作行：`FilledButton.icon`（暂停/继续/重试/开始或切换档位下载）+ footer；失败错误用 `scheme.error` 小字；
@@ -332,7 +333,7 @@ prism.ThemeData(
 
 #### 首启引导（`onboarding_page.dart`）
 
-三步（隐私说明 → 麦克风与通知授权 → 下载本地语音模型），整页 Prism（环 13 清零后无 Material 壳）。页头 `_StepHeader`：20px 圆圈（圈内等宽数字 + tabular figures）+ 步骤名 + 步骤间 40px 发丝线；已完成 = 青瓷对勾 + 青瓷 12% 淡底、当前 = primary 描边数字、未来 = 灰（`outlineVariant` 描边 + `onSurfaceVariant`）；整行 `FittedBox.scaleDown` + minWidth（textScaler 2.0 不溢出）。操作行：`_ObFoot` = 正文底部左 quiet 按钮（「上一步」）+ spacer + 右主按钮（「开始使用」，Key `onboarding-finish`）；步与步 250ms AnimatedSwitcher 过渡。第 0 步含隐私流向图（§4.11）。
+三步（隐私说明 → 麦克风与通知授权 → 下载本地语音模型），整页 Prism（环 13 清零后无 Material 壳）。页头 `_StepHeader`：20px 圆圈（圈内等宽数字 + tabular figures）+ 步骤名 + 步骤间 40px 发丝线；已完成 = 青瓷对勾 + 青瓷 12% 淡底、当前 = primary 描边（非文字内容 3:1 达标）且数字走亮色 recordingInk / 暗色 recording（§2.4#6）、未来 = 灰（`outlineVariant` 描边 + `onSurfaceVariant`）；整行 `FittedBox.scaleDown` + minWidth（textScaler 2.0 不溢出）。操作行：`_ObFoot` = 正文底部左 quiet 按钮（「上一步」）+ spacer + 右主按钮（「开始使用」，Key `onboarding-finish`）；步与步 250ms AnimatedSwitcher 过渡。第 0 步含隐私流向图（§4.11）。
 
 ### 4.11 隐私流向图（`ui/widgets/privacy_flow.dart`）
 
@@ -387,7 +388,7 @@ prism.ThemeData(
 - **textScaler 2.0**：每个页面/弹窗必跑（旧口径沿用）。重点盯：行式列表 trailing 不被挤换行、`SegmentedControl` 标签省略而非溢出、弹窗按钮横排转纵排、自组下拉锚点行不撑破、侧栏/dock 计数角标不撑破导航项。溢出先自查布局，库内缺陷记 issue 并本地绕过（限高/换组件），**不许带溢出合并**（M8）。
 - **应用级文字大小 × 系统缩放叠加**：设置「文字大小」改 `PrismApp.textScale`（null = 跟随系统，min/max 钳制 0.85/1.6）；最坏组合（应用最大档 1.5 × textScaler 2.0）必须跑一遍；改动即时生效、持久化重启保持（拍板 4）。测试口径：PrismApp 的 `_TextScale` 在 textScale==null 时读 `platformDispatcher.textScaleFactor`（**不读继承的 MediaQuery**），用例必须设 `tester.platformDispatcher.textScaleFactorTestValue = 2.0`（外层包 MediaQuery textScaler 是假绿）。
 - **明暗**：每块明暗各跑一遍（M12）；明暗切换观察 Prism ThemeCrossFade 淡入淡出正常；页面取色若出现旧色值残留按缺陷处理。
-- **对比度**：正文 AA（4.5:1）；琥珀在亮色暖纸底上只有 1.8:1——**亮色下的琥珀文本/图标一律用 Ink 档（`recordingInk` 0xFF8A5F26）**，实心底上才用琥珀本色；青瓷文本亮色下用 `jadeDeep`（0xFF477462）；危险亮色用 `dangerInk`（0xFF945151）。
+- **对比度**：正文 AA（4.5:1）；蓝 0xFF3B82F6 在亮色暖纸底上只有 3.2:1——**亮色下的蓝文本/图标一律用 Ink 档（`recordingInk` 0xFF1D4ED8）**，实心底上才用蓝本色；暗色下 TextButton 主要落点是弹窗（block 表面 0x2F323C）与卡片（card 表面 0x22262F），蓝文本一律用 `recordingInkDark`（0xFF60A5FA，对 card 5.96:1、block 5.03:1 ≥4.5:1）——「recording 本色对夜墨底 5.2:1 / 对图标墨黑底 4.7:1」只适用 scaffold 夜墨与菜单栏图标两个固定表面，不构成按钮落点达标依据（换蓝复检 P2）；青瓷文本亮色下用 `jadeDeep`（0xFF477462）；危险亮色用 `dangerInk`（0xFF945151）。
 - **语义与键盘**：Switch/ActivityIndicator/Slider 必须给 `semanticLabel` 或确认库内默认语义；焦点环（FocusRing）可见；「减少动态效果」开启时玻璃与动效的表现列入走查（ActivityIndicator/骨架停止动画、HUD 呼吸点不启动属预期）。
 - **可点击区域** ≥44×44；桌面密度 compact 下也要保住触控下限（行内播放键 40×40 为既有产品决策，BACKLOG 环 6 记录在案）。
 
@@ -396,14 +397,14 @@ prism.ThemeData(
 ## 7. 反例清单（明确不要做）
 
 1. **不要绿色（青瓷一族除外）**——用户明确不喜欢绿色；2026-10-14 裁决：唯一豁免是青瓷一族（`jade #8FBBA9` / 亮色 `jadeDeep #477462`），只用于监听·确认·成功语义，其他任何状态/图表/徽标仍不引入绿色。
-2. **不要多色渐变**——进度条、按钮、文字都不用渐变；进度强调从头到尾单一琥珀（下载进度条填充 = primary）。
+2. **不要多色渐变**——进度条、按钮、文字都不用渐变；进度强调从头到尾单一蓝（下载进度条填充 = primary）。
 3. **不要 Material 组件与 Material 风格**——仓库已 Material 清零（`material.dart` import 归零、Material 本地化委托已删）；不引回 Material 组件（它们需要 Material ThemeData 祖先，且默认色是库绿/库橙/iOS 红）。组件一律 `prism.` 前缀。
 4. **界面不许出现库默认绿/橙/iOS 红**——successContainer/warningContainer（绿 0xFF4CAF50 系 / 橙 0xFFFF9800 系）、BannerLevel.success/warning、`AlertDialog(destructive: true)` 全部禁用（§2.3）。
 5. **不要 FAB**——导航只有宽屏侧栏与窄屏浮动 dock，页面内不放悬浮按钮；主要动作用 FilledButton 放在固定位置。
-6. **状态色不得当装饰**——琥珀 = 录制与主动操作（含交互选中态，primary 族）；青瓷 = 监听与确认；青灰 = 处理中；dangerInk = 最近删除与危险。其余界面保持近乎无彩。
+6. **状态色不得当装饰**——蓝 = 录制与主动操作（含交互选中态，primary 族）；青瓷 = 监听与确认；青灰 = 处理中；dangerInk = 最近删除与危险。其余界面保持近乎无彩。
 7. **不要硬编码散落的 hex**——品牌色/状态色只允许在 `EchoColors`（`theme.dart`，含 `speakerPalette` 说话人五色）一处定义；页面代码一律取 `ColorScheme` 语义角色或 `EchoColors` 常量；裸 `Color(0x…)` 只允许在 §2.4 第 5 条例外里（自绘件深/亮档、透明底、文件级命名常量）。
 8. **不要让数字跳动**——所有随时间变化的数字必须加 `FontFeature.tabularFigures()`（见 §3.4）。
-9. **不要用暗色 token 直接上亮色**——暗色族状态色（琥珀/青瓷/青灰/红）对暖纸底对比度仅 1.8–2.7:1，亮色一律用对应 Ink 档（`recordingInk`/`jadeDeep`/`slateInk`/`dangerInk`，均 ≥4.5:1）。
+9. **不要用暗色 token 直接上亮色**——主色/暗色族状态色（蓝/青瓷/青灰/红）对暖纸底对比度不足（蓝 3.2:1，青瓷/青灰/红 1.8–2.7:1），亮色一律用对应 Ink 档（`recordingInk`/`jadeDeep`/`slateInk`/`dangerInk`，均 ≥4.5:1）。
 10. **玻璃不要给固定表面**——玻璃只给浮层（浮动 dock、弹窗、菜单、Banner、浮动 sheet）；页面背景/卡片/行式列表/自绘件/HUD/桌面侧栏不玻璃（§5.2）。
 
 ---
@@ -419,7 +420,7 @@ prism.ThemeData(
 **2026-10-14（用户）**
 
 - **青瓷保留**（「按照原型来做」）：jade `#8FBBA9` = 监听/确认/成功；亮色文本档 jadeDeep `#477462`（对 paper 4.6:1）。
-- **琥珀 = 录制 + 主动**：取代旧「红橙只属录音中」条款；亮色文本档 recordingInk `#8A5F26`、slateInk `#626C7D`、dangerInk `#945151`（全部对 paper ≥4.5:1，WCAG 实测）。
+- **蓝 = 录制 + 主动**（2026-11-24 起主色换蓝，琥珀退役）：取代旧「红橙只属录音中」条款；亮色文本档 recordingInk `#1D4ED8`、slateInk `#626C7D`、dangerInk `#945151`（全部对 paper ≥4.5:1，WCAG 实测）。
 - **两套品牌字体引入**：NotoSerifSC + JetBrainsMono（pubspec fonts 注册，`EchoFonts` 为唯一定义处）。
 - **说话人五色**：属品牌色定义，集中在 `EchoColors.speakerPalette`。
 
@@ -437,10 +438,15 @@ prism.ThemeData(
 
 1. **Android 底栏 = 浮动 NavigationDock 玻璃 dock**（用户主动选玻璃质感，接受误触风险）；固定 `NavigationBar` 仅作异常回退，dock 误触列入 Android 专项观察项（M2 必验）。
 2. **玻璃双端默认 standard**：macOS 与 Android 均默认标准档；设置三档 关 / 标准 / 超清，ultra 永不做默认；Android 真机走查必须专项验玻璃开启下的稳定性，异常时建议用户改回关。
-3. **旧「灯下誊写 / 月浸靛青」主题全删**：AppThemeVariant 变体机制一并移除，只留 Prism 新主题一套；琥珀 seed 色值迁入 Prism 主题，视觉记忆不丢。
+3. **旧「灯下誊写 / 月浸靛青」主题全删**：AppThemeVariant 变体机制一并移除，只留 Prism 新主题一套；蓝 seed 色值迁入 Prism 主题（2026-11-24 主色由琥珀换标准蓝，见下条记录）。
 4. **设置新增「文字大小」行接 `PrismApp.textScale`**：本轮唯一新增设置项；验收须覆盖设置改动即时生效、与系统 textScaler 叠加不溢出（textScaler 2.0 × 应用最大档最坏组合）、持久化重启后保持。
 
 **2026-11-23（语义色通道定夺）**
 
 - `ColorSchemeExtension.success/warning/destructive` 是只读 getter 且值库内固定（success=绿 0xFF4CAF50 系、warning=橙 0xFFFF9800 系、destructive=iOS 红），无法覆盖 → 青瓷/青灰/dangerInk 全部以**页面显式色**表达（§2.3 通道表）。
 - `BannerHost` 成功/处理中一律 `BannerLevel.info`（中性）；危险按钮不用 `AlertDialog(destructive: true)` 用 `style` 传 dangerInk；走查验收新增「界面不许出现库默认绿/橙」。
+
+**2026-11-24（用户，主题主色换蓝）**
+
+- **主色 = 标准蓝 `#3B82F6`，琥珀全退役**：seed/recording 换 `#3B82F6`（tinted fromSeed 亮色 primary 即种子本色，暗色抬亮为 `#458AFE`）；recordingDeep `#2F6BD8`（按下/呼吸档）、recordingInk `#1D4ED8`（亮底文本，对 paper 5.8:1 ≥4.5:1）、recordingOn `#FFFFFF`（蓝底文字，对 `#3B82F6` 3.7:1 AA-large 达标；正文级蓝底建议用 recordingDeep 实心底，白字 5.0:1）。录制点/波形/计时等「录制与主动」语义全部换蓝，不再保留琥珀。
+- **界面最终色板**：蓝（主色）+ 青瓷（监听/确认）+ 青灰（处理中）+ dangerInk（危险）；青瓷/青灰/dangerInk 色值不变。

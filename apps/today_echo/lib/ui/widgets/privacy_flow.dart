@@ -111,7 +111,7 @@ final class PrivacyFlowWidget extends StatelessWidget {
     Widget remoteNode() => node(
       title: titleRow(LucideIcons.cloud, l10n.privacyFlowRemoteTitle),
       desc: l10n.privacyFlowRemoteDesc,
-      // 琥珀描边（§2.2a：亮色用 Ink 档保对比，暗色用本色）。
+      // 蓝描边（§2.2a：亮色用 Ink 档保对比，暗色用本色）。
       borderColor: (dark ? EchoColors.recording : EchoColors.recordingInk).withValues(alpha: 0.3),
     );
 

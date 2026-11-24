@@ -7,7 +7,7 @@
 /// 环 12 起视觉重贴 Prism token（TECH §3.9 / UI.md §2.2a、§3.1、§4.9）：
 /// HUD 永远暗色（PrismApp themeMode: dark），悬浮块 = SurfaceLevel.card
 /// 表面 + outlineVariant 描边（悬停抬到 outline），圆角 AppCorner.md；
-/// 语义色显式走 §2.2a 通道——琥珀（录制·主动）只出现在录制点呼吸 /
+/// 语义色显式走 §2.2a 通道——蓝（录制·主动）只出现在录制点呼吸 /
 /// 录制计时（recording / recordingDeep 档），青瓷（监听·确认）只出现在
 /// 监听点；无库默认绿/橙。自绘波形保留（换 token，见 live_waveform.dart）。
 /// 不用玻璃：透明窗口采不到壁纸（M3），维持自绘描边块。
@@ -71,7 +71,7 @@ final class _LiveHudState extends ConsumerState<LiveHud> with TickerProviderStat
     super.dispose();
   }
 
-  /// 同步录制期的驱动：计时每秒 tick，琥珀点呼吸循环。
+  /// 同步录制期的驱动：计时每秒 tick，蓝点呼吸循环。
   ///
   /// 在 build 里调用，只做字段增删不 setState（build 由状态流本身触发）；
   /// 呼吸动画不叠加 setState，点颜色经 AnimatedBuilder 局部重建。
@@ -100,7 +100,7 @@ final class _LiveHudState extends ConsumerState<LiveHud> with TickerProviderStat
     }
   }
 
-  /// 状态点：录制中且有呼吸动画时用 AnimatedBuilder 插值琥珀 ↔ 琥珀深。
+  /// 状态点：录制中且有呼吸动画时用 AnimatedBuilder 插值蓝 ↔ 蓝深。
   Widget _dot(Color restingColor, Color pressedColor) {
     final breath = _breath;
     if (breath == null) {
@@ -133,7 +133,7 @@ final class _LiveHudState extends ConsumerState<LiveHud> with TickerProviderStat
     final status = ref.watch(recorderStatusProvider).value ?? RecorderStatus.stopped;
     _syncAnimation(status);
 
-    // 语义色（UI.md §2.2a 显式通道 + §3.1 迁移表）：录制 = 琥珀
+    // 语义色（UI.md §2.2a 显式通道 + §3.1 迁移表）：录制 = 蓝
     // （recording 本色 / recordingDeep 呼吸档，亮色用 Ink 档保对比度），
     // 监听 = 青瓷（亮色用 jadeDeep）；其余状态回到中性灰。HUD 生产环境
     // 永远暗色，dark 分支为测试壳与未来亮壳兜底。

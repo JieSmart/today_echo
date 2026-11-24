@@ -2,7 +2,7 @@
 /// 完成后写 settings.onboardingDone = true。
 ///
 /// 版式对齐原型 screens-onboard.jsx（.ob-steps / .ob-body / .ob-foot）：页头只有
-/// 三步指示（已完成 = 青瓷对勾、当前 = 琥珀数字），「上一步」在正文底部的
+/// 三步指示（已完成 = 青瓷对勾、当前 = 蓝数字），「上一步」在正文底部的
 /// ob-foot 里；整页跟随系统亮暗的 Prism 主题（环 13 清零：本页已全 Prism，
 /// 无 Material 壳）。
 library;
@@ -147,7 +147,7 @@ TextStyle _leadStyle(BuildContext context) => prism.AppTextStyle.body
     .copyWith(color: prism.ColorScheme.of(context).onSurfaceVariant);
 
 /// 页头步骤指示（原型 .ob-steps）：20px 圆圈 + 步骤名，步骤间 1px 发丝线；
-/// 已完成 = 青瓷对勾 + 淡底，当前 = 琥珀描边数字，未来 = 灰。
+/// 已完成 = 青瓷对勾 + 淡底，当前 = 蓝描边数字，未来 = 灰。
 ///
 /// 行结构同今日页页头：ConstrainedBox(minWidth) + spaceBetween 让步骤撑满整行，
 /// FittedBox.scaleDown 在内容超宽（textScaler 2.0 / 长语言文案）时整体收缩
@@ -203,7 +203,12 @@ final class _StepHeader extends StatelessWidget {
                                   '${i + 1}',
                                   style: TextStyle(
                                     fontSize: 10.5,
-                                    color: i == current ? scheme.primary : scheme.onSurfaceVariant,
+                                    // 当前步骤数字 = 蓝文本：亮色走
+                                    // recordingInk 档（§2.4#6；scheme.
+                                    // primary 对暖纸 3.18:1 不达正文 AA）。
+                                    color: i == current
+                                        ? (dark ? EchoColors.recording : EchoColors.recordingInk)
+                                        : scheme.onSurfaceVariant,
                                     fontFamily: EchoFonts.mono,
                                     fontFamilyFallback: EchoFonts.monoFallback,
                                     fontFeatures: const [FontFeature.tabularFigures()],

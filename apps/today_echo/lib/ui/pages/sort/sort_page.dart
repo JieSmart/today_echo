@@ -468,7 +468,7 @@ final class _TrashRowState extends ConsumerState<_TrashRow> {
             children: [
               // 到期倒计时进度条（原型 .trash-meter：3px 高、剩余比例）。
               // 自绘危险色（UI.md §2.2a——prism.LinearProgressIndicator 填充
-              // 固定主题主色，危险语义必须显式传色，不落库琥珀）。
+              // 固定主题主色，危险语义必须显式传色，不落库主色）。
               SizedBox(
                 width: 220,
                 height: 3,

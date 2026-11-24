@@ -2,11 +2,12 @@
 ///
 /// 保留自绘月历 Grid（Flutter 没有内置月历；Prism 亦无日历组件，UI.md
 /// §4.9）。环 5 起：弹层换 `prism.showFormSheet`（宽屏居中表单卡 / 移动端
-/// 底部 sheet，UI.md §4.6）；用色换 Prism token——选中 = primary 实心 +
-/// onPrimary 字、今天 = primary 细环 + 淡底、有录音的日子在数字下方打
-/// 3px 点、未来日期置灰禁用；星期缩写与月年标题走 intl DateFormat
-/// （`initializeDateFormatting` 显式加载，中英各验，M11 提前闭环——
-/// 口径与样张 self_drawn_section 7.1 一致）。数字统一 tabular figures。
+/// 底部 sheet，UI.md §4.6）；用色换 Prism token——选中 = recordingDeep
+/// 实心 + 白字、今天 = 蓝细环 + 淡底（亮色走 recordingInk 档，§2.4#6）、
+/// 有录音的日子在数字下方打 3px 点、未来日期置灰禁用；星期缩写与月年
+/// 标题走 intl DateFormat（`initializeDateFormatting` 显式加载，中英各验，
+/// M11 提前闭环——口径与样张 self_drawn_section 7.1 一致）。数字统一
+/// tabular figures。
 library;
 
 import 'package:flutter/widgets.dart';
@@ -220,8 +221,8 @@ final class _EchoCalendarPanelState extends ConsumerState<EchoCalendarPanel> {
 
 /// 单个日期格：圆形可点区域 + 状态表达。
 ///
-/// - 选中（当前查看日）= primary 实心圆底 + onPrimary 字；
-/// - 今天 = primary 细环 + 淡底（Tooltip「今天」保证可达性）；
+/// - 选中（当前查看日）= recordingDeep 实心圆底 + 白字（5.0:1，P2b）；
+/// - 今天 = primary/Ink 细环 + 淡底（Tooltip「今天」保证可达性）；
 /// - 有片段 = 数字下方 3px 点（选中日不显示点，选中样式本身已表达；
 ///   最近删除的片段也算「有数据」，见 recordedDaysProvider 的取舍注释）；
 /// - 未来日期 = 置灰禁用（产品逻辑：还没发生）；无数据的日子仍可点
@@ -246,11 +247,15 @@ final class _DayCell extends StatelessWidget {
     final scheme = prism.ColorScheme.of(context);
     final l10n = AppLocalizations.of(context)!;
     final dark = prism.Theme.brightnessOf(context) == Brightness.dark;
-    // 选中/今日走 primary 族（seed 琥珀；对暖纸底 ≥4.5:1 的档由 scheme
-    // 按亮度生成）；「有录音日」打点 = 青瓷显式语义色（UI.md §2.2a /
-    // §4.9：确认日 = success 语义走 jade 族，不是 successContainer 库绿）。
-    // 不散落 hex。
-    final accent = scheme.primary;
+    // 选中/今日走蓝族（UI.md §2.4#6 / §3.1）：亮色今日数字/描边显式走
+    // recordingInk 档（对暖纸底 5.8:1 ≥4.5:1 AA，scheme.primary 即种子
+    // 本色 3.18:1 不达标）；暗色用 recording 本色。选中实心底用
+    // recordingDeep（白字 5.0:1，P2b），不取 scheme.primary 实心底
+    //（白字 onPrimary 仅 3.68:1）。「有录音日」打点 = 青瓷显式语义色
+    // （UI.md §2.2a / §4.9：确认日 = success 语义走 jade 族，不是
+    // successContainer 库绿）。不散落 hex。
+    final accent = dark ? EchoColors.recording : EchoColors.recordingInk;
+    final selectedFill = EchoColors.recordingDeep;
     final dotColor = dark ? EchoColors.jade : EchoColors.jadeDeep;
 
     // 选中优先于「未来禁用」：选中态是用户刚点的查看日，永远可再点。
@@ -262,10 +267,10 @@ final class _DayCell extends StatelessWidget {
         'calendar-day-${day.year}-${day.month.toString().padLeft(2, '0')}-'
         '${day.day.toString().padLeft(2, '0')}',
       ),
-      // 选中 = primary 实心；今天 = primary 淡底 + 细环；其余透明
+      // 选中 = recordingDeep 实心；今天 = primary/Ink 淡底 + 细环；其余透明
       //（字面透明：本文件不 import material，Colors 不在 widgets 导出）。
       fill: isSelected
-          ? accent
+          ? selectedFill
           : isToday
           ? accent.withValues(alpha: 0.08)
           : const Color(0x00000000),
@@ -289,7 +294,7 @@ final class _DayCell extends StatelessWidget {
                     height: 1.15,
                     fontWeight: isSelected || isToday ? FontWeight.w600 : FontWeight.w400,
                     color: isSelected
-                        ? scheme.onPrimary
+                        ? EchoColors.recordingOn
                         : isToday
                         ? accent
                         : isFuture
