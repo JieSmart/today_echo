@@ -3,9 +3,9 @@
 #
 # runner 是自托管 macOS host 模式（label: macos），机器约定（详见 docs/CONTRIBUTING.md「CI 与发版」）：
 #   - Android SDK：$HOME/AndroidSdk（经 ANDROID_HOME 导出；JDK 由 flutter config 的 jdk-dir 提供）
-#   - 两条轨道共用 runner 上的 Flutter（$HOME/development/flutter_main）。2026-11 HUD 小窗
-#     改走 desktop_multi_window 后仓库不再依赖 windowing 实验特性，stable / main SDK 都能
-#     构建；沿用 runner 既有 SDK 路径，无需按轨道切换 flutter config。
+#   - runner 上的 Flutter 由「解析 Flutter 路径」步按候选探测（flutter_main → vfox → homebrew
+#     → PATH），命中即用、全无则明确报错。2026-11-24 run 24 因 flutter_main 缺失失败后加的
+#     兜底；仓库不再依赖 windowing 实验特性，stable / main SDK 都能构建。
 #   - CocoaPods 在 /opt/homebrew/bin/pod：host 模式 runner 由 launchd 拉起，不继承登录 shell
 #     的 PATH，所有步骤先把 /opt/homebrew/bin 前置进 PATH，flutter 一律绝对路径调用。
 #   - 本工作流不使用任何 JS 动作（actions/*），检出用 shell git clone——launchd 默认 PATH
@@ -58,13 +58,38 @@ jobs:
           echo "VERSION=$VERSION" >> "$GITHUB_ENV"
           echo "本次产物版本：$VERSION"
 
+      - name: 解析 Flutter 路径
+        run: |
+          # runner 上 SDK 路径可能被挪动/重装（2026-11-24：flutter_main 缺失致
+          # run 24「Android 依赖解析」步 No such file or directory 直接失败）。
+          # 依次探测候选路径，命中第一个即写入 FLUTTER_BIN；全都找不到则明确报错。
+          for F in \
+            "$HOME/development/flutter_main/bin/flutter" \
+            "$HOME/.vfox/sdks/flutter/bin/flutter" \
+            "/opt/homebrew/bin/flutter"; do
+            if [ -x "$F" ]; then
+              echo "FLUTTER_BIN=$F" >> "$GITHUB_ENV"
+              echo "使用 Flutter：$F"
+              break
+            fi
+          done
+          if [ -z "${FLUTTER_BIN:-}" ] && command -v flutter >/dev/null 2>&1; then
+            echo "FLUTTER_BIN=$(command -v flutter)" >> "$GITHUB_ENV"
+            echo "使用 PATH 中的 Flutter：$(command -v flutter)"
+          fi
+          if [ -z "${FLUTTER_BIN:-}" ]; then
+            echo "runner 上找不到 Flutter（已探测 flutter_main / vfox / homebrew / PATH），请检查构建机。"
+            exit 1
+          fi
+          "$FLUTTER_BIN" --version
+
       # ---- Android ----
 
       - name: Android 依赖解析
         run: |
           export PATH="/opt/homebrew/bin:$PATH"
           export ANDROID_HOME="$HOME/AndroidSdk"
-          "$HOME/development/flutter_main/bin/flutter" pub get
+          "$FLUTTER_BIN" pub get
 
       - name: Android 签名注入与构建
         working-directory: apps/today_echo
@@ -83,8 +108,8 @@ jobs:
           keyAlias=${{ secrets.ANDROID_KEY_ALIAS }}
           keyPassword=${{ secrets.ANDROID_KEY_PASSWORD }}
           EOF
-          "$HOME/development/flutter_main/bin/flutter" build apk --release --split-per-abi
-          "$HOME/development/flutter_main/bin/flutter" build apk --release
+          $FLUTTER_BIN build apk --release --split-per-abi
+          $FLUTTER_BIN build apk --release
           mkdir -p dist
           cp build/app/outputs/flutter-apk/app-arm64-v8a-release.apk "dist/today_echo-$VERSION-android-arm64.apk"
           cp build/app/outputs/flutter-apk/app-release.apk "dist/today_echo-$VERSION-android-universal.apk"
@@ -94,13 +119,13 @@ jobs:
       - name: macOS 依赖解析
         run: |
           export PATH="/opt/homebrew/bin:$PATH"
-          "$HOME/development/flutter_main/bin/flutter" pub get
+          $FLUTTER_BIN pub get
 
       - name: macOS 构建（ad-hoc 签名）
         working-directory: apps/today_echo
         run: |
           export PATH="/opt/homebrew/bin:$PATH"
-          "$HOME/development/flutter_main/bin/flutter" build macos --release
+          $FLUTTER_BIN build macos --release
           mkdir -p dist
           # 组装安装视图：app + Applications 替身 + 预写 .DS_Store（660x400 窗口、
           # 128px 图标、app 与 Applications 并排——模板由 Finder 实机写入后提取，
