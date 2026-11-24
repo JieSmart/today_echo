@@ -5,7 +5,7 @@ library;
 import 'dart:async';
 
 import 'package:echo_core/echo_core.dart' hide Notifier;
-import 'package:flutter/material.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 

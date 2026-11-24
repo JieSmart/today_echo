@@ -1,12 +1,22 @@
 /// 片段详情页：回放（优先降噪版，可切换）+ 文字稿（点击句子定位播放、当前句高亮）。
+///
+/// 环 10（TECH §3.7）：加载指示换 `prism.ActivityIndicator`、Tooltip 换
+/// `prism.Tooltip`。
+/// 环 11（TECH §3.8）全 Prism：Scaffold+AppBar → `PrismScaffold`+`ScaffoldBar`
+/// +`AppBar`（返回键 = Prism Glyph）；播放条 = `prism.IconButton.filled` +
+/// `prism.Slider(divisions:)`（定位按秒吸附，拖动出标签）；操作排（音源切换 +
+/// 倍速）= `prism.TonalButtonGroup`（UI.md §4.5 成组）；文字稿行 = `ListRow`
+/// 插槽 + `PressSurface`（tint 按压、当前句 primaryContainer 淡底）。
 library;
 
 import 'dart:async';
 
 import 'package:echo_core/echo_core.dart';
-import 'package:flutter/material.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
+import 'package:prism_ui/icons/icons.dart' as icons;
+import 'package:prism_ui/prism_ui.dart' as prism;
 
 import '../../../l10n/app_localizations.dart';
 import '../../playback/audio_playback.dart';
@@ -17,6 +27,11 @@ import '../../widgets/speaker_timeline.dart';
 
 /// 可选的倍速档位。
 const speedOptions = [1.0, 1.5, 2.0];
+
+/// 无填充透明色：本文件是纯 widgets 层，取不到 Material `Colors`
+/// （3.50 起 Colors 只在 material 库，不引回）；等价常量替代，
+/// 裸色值集中在定义处（UI.md §3.2 例外）。
+const _transparent = Color(0x00000000);
 
 /// 播放来源。
 enum AudioSourceKind { denoised, original }
@@ -160,9 +175,12 @@ final class _SegmentDetailPageState extends ConsumerState<SegmentDetailPage> {
     final l10n = AppLocalizations.of(context)!;
     final transcriptAsync = ref.watch(transcriptProvider(widget.recordingId));
 
-    return Scaffold(
-      appBar: AppBar(title: Text(l10n.segmentDetail)),
+    return prism.PrismScaffold(
+      bar: _bar(context, title: l10n.segmentDetail),
       body: SafeArea(
+        // PrismScaffold 已把 bar 高度写进 body 的 MediaQuery 顶部 inset，
+        // 这里只保底部系统避让，不再叠 SafeArea(top)。
+        top: false,
         child: Align(
           alignment: Alignment.topCenter,
           child: ConstrainedBox(
@@ -189,8 +207,11 @@ final class _SegmentDetailPageState extends ConsumerState<SegmentDetailPage> {
                 ),
                 const SizedBox(height: 16),
                 transcriptAsync.when(
-                  loading: () => const Center(
-                    child: Padding(padding: EdgeInsets.all(24), child: CircularProgressIndicator()),
+                  loading: () => Center(
+                    child: Padding(
+                      padding: const EdgeInsets.all(24),
+                      child: prism.ActivityIndicator(size: 24, semanticLabel: l10n.loading),
+                    ),
                   ),
                   error: (error, _) => Center(child: Text('${l10n.loadFailed}: $error')),
                   data: (transcript) => transcript == null || transcript.utterances.isEmpty
@@ -227,6 +248,24 @@ final class _SegmentDetailPageState extends ConsumerState<SegmentDetailPage> {
       ),
     );
   }
+
+  /// 子页顶栏：返回键 + 标题（Prism 卡片转场推入，UI.md §4.1）。
+  PreferredSizeWidget _bar(BuildContext context, {required String title}) {
+    final l10n = AppLocalizations.of(context)!;
+    return prism.ScaffoldBar(
+      isCompact: prism.ScaffoldSurface.of(context).isCompact,
+      listenable: const AlwaysStoppedAnimation(false),
+      loading: const AlwaysStoppedAnimation(false),
+      builder: (_) => prism.AppBar(
+        leading: prism.IconButton(
+          tooltip: l10n.back,
+          onPressed: () => Navigator.of(context).maybePop(),
+          icon: const icons.GlyphIcon(icons.Glyphs.chevronBack),
+        ),
+        title: Text(title),
+      ),
+    );
+  }
 }
 
 /// 片段元信息行：时间段（开始 – 结束）与总时长，等宽数字与卡片头部同款。
@@ -237,13 +276,14 @@ final class _RecordingMeta extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final text = Theme.of(context).textTheme;
-    final scheme = Theme.of(context).colorScheme;
-    final style = text.labelMedium?.copyWith(
-      color: scheme.onSurfaceVariant,
-      fontFamily: EchoFonts.mono,
-      fontFeatures: const [FontFeature.tabularFigures()],
-    );
+    final scheme = prism.ColorScheme.of(context);
+    final style = prism.AppTextStyle.caption1
+        .of(context)
+        .copyWith(
+          color: scheme.onSurfaceVariant,
+          fontFamily: EchoFonts.mono,
+          fontFeatures: const [FontFeature.tabularFigures()],
+        );
     return Row(
       children: [
         Text(
@@ -287,7 +327,7 @@ final class _PlayerBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
-    final scheme = Theme.of(context).colorScheme;
+    final scheme = prism.ColorScheme.of(context);
     return Container(
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(16),
@@ -299,7 +339,7 @@ final class _PlayerBar extends StatelessWidget {
           children: [
             Row(
               children: [
-                IconButton.filled(
+                prism.IconButton.filled(
                   tooltip: playing ? l10n.pause : l10n.play,
                   onPressed: enabled ? onTogglePlay : null,
                   icon: Icon(
@@ -308,47 +348,44 @@ final class _PlayerBar extends StatelessWidget {
                   ),
                 ),
                 Expanded(
-                  child: Slider(
+                  child: prism.Slider(
                     value: position.inMilliseconds.clamp(0, duration.inMilliseconds).toDouble(),
                     max: duration.inMilliseconds == 0 ? 1 : duration.inMilliseconds.toDouble(),
+                    // 播放定位按秒吸附（divisions 非空时拖动出标签），
+                    // 时长未知（0）时不设档位。
+                    divisions: duration.inMilliseconds <= 0 ? null : _seekDivisions(duration),
+                    label: formatDuration(position),
                     onChanged: enabled ? (v) => onSeek(Duration(milliseconds: v.round())) : null,
                   ),
                 ),
-                Text('${formatDuration(position)} / ${formatDuration(duration)}'),
+                Text(
+                  '${formatDuration(position)} / ${formatDuration(duration)}',
+                  style: prism.AppTextStyle.caption1.of(context),
+                ),
               ],
             ),
             const SizedBox(height: 8),
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              crossAxisAlignment: WrapCrossAlignment.center,
+            // 操作排（UI.md §4.5 成组）：音源切换 + 倍速；无降噪文件时
+            // 「降噪版」禁用（对比度下降但不消失），「原始」保持可用。
+            // 选中态 = 激活项前导勾选 glyph（TonalButton 无 selected 参数，
+            // 业务选择状态由父级持有，6c47901 button.dart:359-367）。
+            prism.TonalButtonGroup(
               children: [
-                // 优先降噪版；没有降噪文件时只显示原始。
-                SegmentedButton<AudioSourceKind>(
-                  segments: [
-                    ButtonSegment(
-                      value: AudioSourceKind.denoised,
-                      label: Text(l10n.denoisedAudio),
-                      icon: const Icon(LucideIcons.check, size: 16),
-                    ),
-                    ButtonSegment(
-                      value: AudioSourceKind.original,
-                      label: Text(l10n.originalAudio),
-                      icon: const Icon(LucideIcons.x, size: 16),
-                    ),
-                  ],
-                  selected: {source},
-                  onSelectionChanged: hasDenoised
-                      ? (selection) => onSourceChanged(selection.first)
-                      : null,
+                prism.TonalButton(
+                  label: l10n.denoisedAudio,
+                  glyph: source == AudioSourceKind.denoised ? icons.Glyphs.check : null,
+                  onPressed: hasDenoised ? () => onSourceChanged(AudioSourceKind.denoised) : null,
                 ),
-                Tooltip(
+                prism.TonalButton(
+                  label: l10n.originalAudio,
+                  glyph: source == AudioSourceKind.original ? icons.Glyphs.check : null,
+                  onPressed: () => onSourceChanged(AudioSourceKind.original),
+                ),
+                prism.Tooltip(
                   message: l10n.playbackSpeed,
-                  child: OutlinedButton(
+                  child: prism.TonalButton(
+                    label: '${speed.toStringAsFixed(speed == speed.roundToDouble() ? 0 : 1)}x',
                     onPressed: onSpeedChanged,
-                    child: Text(
-                      '${speed.toStringAsFixed(speed == speed.roundToDouble() ? 0 : 1)}x',
-                    ),
                   ),
                 ),
               ],
@@ -358,8 +395,8 @@ final class _PlayerBar extends StatelessWidget {
               Align(
                 alignment: Alignment.centerLeft,
                 child: Text(
-                  l10n.denoisedAudio,
-                  style: TextStyle(fontSize: 12, color: scheme.outline),
+                  l10n.noDenoisedHint,
+                  style: prism.AppTextStyle.caption2.of(context).copyWith(color: scheme.outline),
                 ),
               ),
             ],
@@ -368,11 +405,14 @@ final class _PlayerBar extends StatelessWidget {
       ),
     );
   }
+
+  /// 定位档位数：按秒一档（与 [prism.Slider] 的吸附粒度一致）。
+  static int _seekDivisions(Duration duration) => duration.inSeconds > 1 ? duration.inSeconds : 1;
 }
 
 /// 说话人标签颜色（按编号循环取色，保证对比度使用 container 色）。
 Color speakerColor(BuildContext context, int speaker) {
-  final scheme = Theme.of(context).colorScheme;
+  final scheme = prism.ColorScheme.of(context);
   final palette = [
     scheme.primaryContainer,
     scheme.secondaryContainer,
@@ -398,7 +438,7 @@ final class _TranscriptList extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
-    final scheme = Theme.of(context).colorScheme;
+    final scheme = prism.ColorScheme.of(context);
     return Column(
       children: [
         for (var i = 0; i < utterances.length; i++)
@@ -410,16 +450,25 @@ final class _TranscriptList extends StatelessWidget {
                   !position.isNegative &&
                   position >= utterance.start &&
                   position < utterance.end;
-              return Material(
-                color: isCurrent
-                    ? scheme.primaryContainer.withValues(alpha: 0.5)
-                    : Colors.transparent,
-                borderRadius: BorderRadius.circular(12),
-                child: ListTile(
-                  onTap: () => onSeek(utterance.start),
+              // 行式列表（UI.md §4.2）：ListRow 纯布局 + PressSurface
+              // 按压反馈；当前句 = primaryContainer 淡底（旧 ListTile
+              // 高亮语义不变）。
+              return prism.PressSurface(
+                fill: isCurrent ? scheme.primaryContainer.withValues(alpha: 0.5) : _transparent,
+                shape: prism.AppShape.all(prism.AppCorner.md),
+                look: prism.PressLook.tint,
+                onPressed: () => onSeek(utterance.start),
+                child: prism.ListRow(
+                  alignment: prism.ListRowAlignment.top,
                   leading: Text(
                     formatDuration(utterance.start),
-                    style: Theme.of(context).textTheme.labelSmall,
+                    style: prism.AppTextStyle.caption1
+                        .of(context)
+                        .copyWith(
+                          color: scheme.onSurfaceVariant,
+                          fontFamily: EchoFonts.mono,
+                          fontFeatures: const [FontFeature.tabularFigures()],
+                        ),
                   ),
                   title: Row(
                     crossAxisAlignment: CrossAxisAlignment.start,
@@ -435,14 +484,18 @@ final class _TranscriptList extends StatelessWidget {
                             ),
                             child: Text(
                               l10n.speaker(speaker),
-                              style: Theme.of(context).textTheme.labelSmall,
+                              style: prism.AppTextStyle.caption2
+                                  .of(context)
+                                  .copyWith(fontSize: 10.5, height: 1.4),
                             ),
                           ),
                         ),
-                      Expanded(child: Text(utterance.text)),
+                      Expanded(
+                        child: Text(utterance.text, style: prism.AppTextStyle.body.of(context)),
+                      ),
                     ],
                   ),
-                  trailing: Tooltip(
+                  trailing: prism.Tooltip(
                     message: l10n.playThisLine,
                     child: Icon(
                       isCurrent ? LucideIcons.pause : LucideIcons.play,

@@ -4,10 +4,13 @@
 /// 也可整窗拖动（[onStartDrag] 在 pan 起手时触发 AppKit 的
 /// performWindowDragWithEvent:，去边框后无标题栏的替代移动方式）。
 ///
-/// 视觉遵循 DESIGN.md「灯下誊写」：暗色用 surfaceDark 底 + lineSoft 描边
-/// radius 16，亮色用 paper 底 + paperHairline 描边；无投影。语义色严格按
-/// §2.8：琥珀（录制·主动）只出现在录制点 / 录制计时，青瓷（监听·确认）
-/// 只出现在监听点，亮色一律用 Ink/Deep 档保对比度。
+/// 环 12 起视觉重贴 Prism token（TECH §3.9 / UI.md §2.2a、§3.1、§4.9）：
+/// HUD 永远暗色（PrismApp themeMode: dark），悬浮块 = SurfaceLevel.card
+/// 表面 + outlineVariant 描边（悬停抬到 outline），圆角 AppCorner.md；
+/// 语义色显式走 §2.2a 通道——琥珀（录制·主动）只出现在录制点呼吸 /
+/// 录制计时（recording / recordingDeep 档），青瓷（监听·确认）只出现在
+/// 监听点；无库默认绿/橙。自绘波形保留（换 token，见 live_waveform.dart）。
+/// 不用玻璃：透明窗口采不到壁纸（M3），维持自绘描边块。
 ///
 /// 「最近两行转写」：数据来自 [liveTranscriptProvider]（引擎的流式识别，
 /// 末尾一条 partial 行随说话逐字更新），空时显示占位文案；HUD 单行省略，
@@ -23,9 +26,10 @@ import 'dart:async';
 
 import 'package:clock/clock.dart';
 import 'package:echo_core/echo_core.dart';
-import 'package:flutter/material.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
+import 'package:prism_ui/prism_ui.dart' as prism;
 
 import '../../l10n/app_localizations.dart';
 import '../providers/providers.dart';
@@ -124,22 +128,23 @@ final class _LiveHudState extends ConsumerState<LiveHud> with TickerProviderStat
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
-    final scheme = Theme.of(context).colorScheme;
-    final dark = Theme.of(context).brightness == Brightness.dark;
+    final scheme = prism.ColorScheme.of(context);
+    final dark = prism.Theme.brightnessOf(context) == Brightness.dark;
     final status = ref.watch(recorderStatusProvider).value ?? RecorderStatus.stopped;
     _syncAnimation(status);
 
-    // 语义色按 §2.8：录制 = accent（亮色用 Deep/Ink 档保对比度），
-    // 监听 = 青瓷；其余状态回到中性灰。accent 随主色调变体变化。
-    final palette = context.echo;
+    // 语义色（UI.md §2.2a 显式通道 + §3.1 迁移表）：录制 = 琥珀
+    // （recording 本色 / recordingDeep 呼吸档，亮色用 Ink 档保对比度），
+    // 监听 = 青瓷（亮色用 jadeDeep）；其余状态回到中性灰。HUD 生产环境
+    // 永远暗色，dark 分支为测试壳与未来亮壳兜底。
     final (String title, Widget dot, Color accentText) = switch (status.phase) {
       RecorderPhase.recording => (
         l10n.recorderRecording,
         _dot(
-          dark ? palette.accent : palette.accentDeep,
-          dark ? palette.accentDeep : palette.accent,
+          dark ? EchoColors.recording : EchoColors.recordingDeep,
+          dark ? EchoColors.recordingDeep : EchoColors.recording,
         ),
-        palette.accentOnSurface,
+        dark ? EchoColors.recording : EchoColors.recordingInk,
       ),
       RecorderPhase.listening => (
         l10n.recorderListening,
@@ -165,7 +170,7 @@ final class _LiveHudState extends ConsumerState<LiveHud> with TickerProviderStat
     final recent = utterances.length > 2 ? utterances.sublist(utterances.length - 2) : utterances;
     final lines = [for (final u in recent) u.text];
 
-    final borderColor = _hovered ? (dark ? palette.line : scheme.outline) : palette.hairline;
+    final borderColor = _hovered ? scheme.outline : scheme.outlineVariant;
 
     return MouseRegion(
       // 本体只剩整窗拖动手感：点按不再挂动作，click 光标只留给按钮
@@ -188,9 +193,10 @@ final class _LiveHudState extends ConsumerState<LiveHud> with TickerProviderStat
           duration: const Duration(milliseconds: 150),
           margin: const EdgeInsets.all(6),
           decoration: BoxDecoration(
-            // 无边框悬浮块视觉：暗色 surface 底，亮色纸底，无投影。
-            color: palette.surface,
-            borderRadius: BorderRadius.circular(16),
+            // 无边框悬浮块视觉（UI.md §3.2 surfaceDark 退役口径）：
+            // SurfaceLevel.card 表面 + outlineVariant 描边，无投影。
+            color: prism.SurfaceLevel.card.colorOf(scheme),
+            borderRadius: prism.AppRadius.all(prism.AppCorner.md),
             border: Border.all(color: borderColor),
           ),
           child: Padding(
@@ -208,8 +214,9 @@ final class _LiveHudState extends ConsumerState<LiveHud> with TickerProviderStat
                         title,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: Theme.of(context).textTheme.titleSmall
-                            ?.copyWith(color: scheme.onSurface, fontWeight: FontWeight.w600),
+                        style: prism.AppTextStyle.subheadline
+                            .of(context, emphasized: true)
+                            .copyWith(color: scheme.onSurface),
                       ),
                     ),
                     if (status.phase == RecorderPhase.recording && status.segmentStartedAt != null)
@@ -218,9 +225,13 @@ final class _LiveHudState extends ConsumerState<LiveHud> with TickerProviderStat
                         // （fakeAsync）里随 pump 推进，可断言计时递增。
                         formatDuration(clock.now().difference(status.segmentStartedAt!)),
                         key: const Key('hud-timer'),
-                        style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                          color: accentText,
+                        // 计时数字：等宽 + tabular figures，页面级显式样式
+                        // （UI.md §2.3 计时/数字读数用 JetBrains Mono）。
+                        style: TextStyle(
+                          fontSize: 22,
+                          height: 1.2,
                           fontWeight: FontWeight.w600,
+                          color: accentText,
                           fontFamily: EchoFonts.mono,
                           fontFamilyFallback: EchoFonts.monoFallback,
                           fontFeatures: const [FontFeature.tabularFigures()],
@@ -240,8 +251,9 @@ final class _LiveHudState extends ConsumerState<LiveHud> with TickerProviderStat
                           l10n.pauseReason(status.pauseReason!),
                           maxLines: 2,
                           overflow: TextOverflow.ellipsis,
-                          style: Theme.of(context).textTheme.bodySmall
-                              ?.copyWith(color: scheme.onSurfaceVariant),
+                          style: prism.AppTextStyle.caption1
+                              .of(context)
+                              .copyWith(color: scheme.onSurfaceVariant),
                         )
                       : lines.isEmpty
                       ? Row(
@@ -256,8 +268,9 @@ final class _LiveHudState extends ConsumerState<LiveHud> with TickerProviderStat
                             Expanded(
                               child: Text(
                                 l10n.hudTranscriptPlaceholder,
-                                style: Theme.of(context).textTheme.bodySmall
-                                    ?.copyWith(color: scheme.onSurfaceVariant),
+                                style: prism.AppTextStyle.caption1
+                                    .of(context)
+                                    .copyWith(color: scheme.onSurfaceVariant),
                               ),
                             ),
                           ],
@@ -274,8 +287,9 @@ final class _LiveHudState extends ConsumerState<LiveHud> with TickerProviderStat
                                 key: Key('hud-transcript-$index'),
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
-                                style: Theme.of(context).textTheme.bodySmall
-                                    ?.copyWith(color: scheme.onSurface),
+                                style: prism.AppTextStyle.caption1
+                                    .of(context)
+                                    .copyWith(color: scheme.onSurface),
                               ),
                             ],
                           ],
@@ -295,10 +309,11 @@ final class _LiveHudState extends ConsumerState<LiveHud> with TickerProviderStat
                         runSpacing: 4,
                         children: [
                           if (status.phase == RecorderPhase.recording)
-                            TextButton.icon(
+                            prism.TextButton.icon(
                               key: const Key('hud-finish-segment'),
-                              style: TextButton.styleFrom(
-                                visualDensity: VisualDensity.compact,
+                              style: prism.ButtonStyle.from(
+                                // 紧凑窗按钮（桌面下 Prism 按钮默认即
+                                // compact 密度，这里只收紧水平内边距）。
                                 padding: const EdgeInsets.symmetric(horizontal: 8),
                                 foregroundColor: scheme.onSurfaceVariant,
                               ),
@@ -314,12 +329,9 @@ final class _LiveHudState extends ConsumerState<LiveHud> with TickerProviderStat
                         ],
                       ),
                     ),
-                    TextButton.icon(
+                    prism.TextButton.icon(
                       key: const Key('hud-restore'),
-                      style: TextButton.styleFrom(
-                        visualDensity: VisualDensity.compact,
-                        foregroundColor: scheme.onSurfaceVariant,
-                      ),
+                      style: prism.ButtonStyle.from(foregroundColor: scheme.onSurfaceVariant),
                       onPressed: widget.onRestoreMain,
                       icon: Icon(
                         LucideIcons.panelLeftOpen,

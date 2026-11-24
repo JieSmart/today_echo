@@ -2,9 +2,10 @@
 library;
 
 import 'package:echo_core/echo_core.dart';
-import 'package:flutter/material.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:prism_ui/prism_ui.dart' as prism;
 
 import 'package:today_echo/ui/app.dart';
 import 'package:today_echo/ui/demo/demo.dart';
@@ -23,7 +24,9 @@ void main() {
 
     // 第 2 步：未授权麦克风时「下一步」禁用（onPressed == null）。
     expect(find.text('麦克风权限'), findsWidgets);
-    final nextDisabled = tester.widget<FilledButton>(find.byKey(const Key('onboarding-next')));
+    final nextDisabled = tester.widget<prism.FilledButton>(
+      find.byKey(const Key('onboarding-next')),
+    );
     expect(nextDisabled.onPressed, isNull);
     await tester.tap(find.byKey(const Key('request-mic')));
     await tester.pumpAndSettle();
@@ -47,7 +50,10 @@ void main() {
 
     // 下载内容清单较长，开始按钮可能要滚动后才能点到。
     await tapVisible(tester, find.byKey(const Key('model-start')));
-    await tester.pumpAndSettle();
+    // 环 11 起进度条为 prism.LinearProgressIndicator（确定态无动画），
+    // 无隐式动画替 pumpAndSettle 推进假时钟——显式给足时间收尾
+    // （同 models_page_test「下载中间进度」口径），避免悬挂定时器。
+    await tester.pumpAndSettle(const Duration(seconds: 5));
     expect(find.text('下载完成 · sha256 校验通过'), findsOneWidget);
     // 全部完成后清单隐藏，只剩整体进度块的完成态。
     expect(find.byKey(const Key('model-file-0')), findsNothing);
@@ -88,7 +94,10 @@ void main() {
 
     // 拒绝后：无已授权标记，下一步仍禁用，按钮可重试。
     expect(find.text('麦克风已授权'), findsNothing);
-    expect(tester.widget<FilledButton>(find.byKey(const Key('onboarding-next'))).onPressed, isNull);
+    expect(
+      tester.widget<prism.FilledButton>(find.byKey(const Key('onboarding-next'))).onPressed,
+      isNull,
+    );
     expect(find.byKey(const Key('request-mic')), findsOneWidget);
 
     // 权限恢复后重试可通过。
@@ -97,7 +106,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('麦克风已授权'), findsAtLeastNWidgets(1));
     expect(
-      tester.widget<FilledButton>(find.byKey(const Key('onboarding-next'))).onPressed,
+      tester.widget<prism.FilledButton>(find.byKey(const Key('onboarding-next'))).onPressed,
       isNotNull,
     );
   });
@@ -117,7 +126,10 @@ void main() {
     // granted 态文案两行共用「麦克风已授权」：授权后出现两处（麦克风行未授权仍是按钮）。
     expect(find.text('麦克风已授权'), findsOneWidget);
     // 麦克风未授权 → 下一步仍禁用。
-    expect(tester.widget<FilledButton>(find.byKey(const Key('onboarding-next'))).onPressed, isNull);
+    expect(
+      tester.widget<prism.FilledButton>(find.byKey(const Key('onboarding-next'))).onPressed,
+      isNull,
+    );
   });
 
   testWidgets('底部「上一步」回到上一步', (tester) async {
