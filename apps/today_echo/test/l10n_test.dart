@@ -3,11 +3,13 @@
 library;
 
 import 'package:echo_core/echo_core.dart';
-import 'package:flutter/material.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'package:today_echo/l10n/app_localizations.dart';
 import 'package:today_echo/ui/app.dart';
+import 'package:today_echo/ui/l10n/app_ui_localizations.dart';
 
 import 'helpers.dart';
 
@@ -63,5 +65,80 @@ void main() {
     expect(AppIdentity.nameZh, '今日回响');
     expect(AppIdentity.nameEn, 'TodayEcho');
     expect(backend.settings.load(), completes);
+  });
+
+  group('AppUiLocalizations（Prism UiLocalizations 20 条，PRODUCT 零配置表）', () {
+    test('中英两套 20 条 getter 全部非空', () {
+      final zh = AppUiLocalizations(lookupAppLocalizations(const Locale('zh')));
+      final en = AppUiLocalizations(lookupAppLocalizations(const Locale('en')));
+      final zhValues = <String>[
+        zh.back,
+        zh.cancel,
+        zh.clearSearch,
+        zh.close,
+        zh.copy,
+        zh.cut,
+        zh.dialog,
+        zh.hidePassword,
+        zh.more,
+        zh.noSearchResults,
+        zh.paste,
+        zh.reset,
+        zh.select,
+        zh.search,
+        zh.selectAll,
+        zh.showLess,
+        zh.showMore,
+        zh.showPassword,
+        zh.sort,
+        zh.submit,
+      ];
+      final enValues = <String>[
+        en.back,
+        en.cancel,
+        en.clearSearch,
+        en.close,
+        en.copy,
+        en.cut,
+        en.dialog,
+        en.hidePassword,
+        en.more,
+        en.noSearchResults,
+        en.paste,
+        en.reset,
+        en.select,
+        en.search,
+        en.selectAll,
+        en.showLess,
+        en.showMore,
+        en.showPassword,
+        en.sort,
+        en.submit,
+      ];
+      expect(zhValues, hasLength(20));
+      expect(enValues, hasLength(20));
+      expect(zhValues.every((s) => s.isNotEmpty), isTrue, reason: '中文 20 条不得有空串');
+      expect(enValues.every((s) => s.isNotEmpty), isTrue, reason: '英文 20 条不得有空串');
+    });
+
+    test('delegate：isSupported 覆盖 zh/en、load 同步返回、shouldReload 为 false', () {
+      final delegate = AppUiLocalizations.delegate;
+      expect(delegate.isSupported(const Locale('zh')), isTrue);
+      expect(delegate.isSupported(const Locale('en')), isTrue);
+      expect(delegate.isSupported(const Locale('fr')), isFalse);
+      expect(delegate.load(const Locale('zh')), completes);
+      expect(delegate.shouldReload(delegate), isFalse);
+    });
+
+    test('关键条目语义抽查（cancel/close/back 映射到自有 ARB）', () {
+      final zh = AppUiLocalizations(lookupAppLocalizations(const Locale('zh')));
+      final en = AppUiLocalizations(lookupAppLocalizations(const Locale('en')));
+      expect(zh.cancel, '取消');
+      expect(zh.close, '关闭');
+      expect(zh.back, '返回');
+      expect(en.cancel, 'Cancel');
+      expect(en.close, 'Close');
+      expect(en.back, 'Back');
+    });
   });
 }

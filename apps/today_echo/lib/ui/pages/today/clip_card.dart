@@ -1,17 +1,22 @@
 /// 片段卡片：描边块 + 展开/收起文字稿 + 三分类操作。
-/// 状态徽标随 TriageStatus 变色（青瓷=确认、琥珀=待确认、青灰=处理中、红=最近删除）。
+/// 状态徽标随 TriageStatus 变色（青瓷=确认、蓝=待确认、青灰=处理中、红=最近删除）。
 /// 展开态的说话人进度带就地播放：点 / 拖任意位置从该时刻出声，不跳页
 /// （2026-10-23 用户走查：不要打开新页面，就在这里播放）；「回放」按钮仍进详情页。
 /// 交互基准：docs/今日回响 产品设计原型/app/screens-today.jsx 的 ClipCard。
+///
+/// 环 5 起全 Prism：卡片表面 = SurfaceLevel.card token + outlineVariant
+/// 描边；头部按压 = PressSurface（tint）；时长 = MetaChip（UI.md §4.2
+/// trailing 放 MetaChip 时长）；处理中/重转写转圈 = ActivityIndicator；
+/// 危险动作按钮 `style` 传 dangerInk 显式色（§2.2a，不用 destructive）。
 library;
 
 import 'dart:async';
 
 import 'package:echo_core/echo_core.dart';
-import 'package:flutter/material.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:go_router/go_router.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
+import 'package:prism_ui/prism_ui.dart' as prism;
 
 import '../../../l10n/app_localizations.dart';
 import '../../../services/triage_service.dart' show isTriageAutoRetrying, isTriageRetryNote;
@@ -21,6 +26,7 @@ import '../../theme/theme.dart';
 import '../../widgets/format.dart';
 import '../../widgets/speaker_timeline.dart';
 import '../../widgets/triage_badge.dart';
+import '../segment/segment_detail_page.dart';
 
 /// 片段卡片（「今天」时间线与「归置」共用）。
 final class ClipCard extends ConsumerStatefulWidget {
@@ -132,111 +138,113 @@ final class _ClipCardState extends ConsumerState<ClipCard> {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
-    final text = Theme.of(context).textTheme;
-    final scheme = Theme.of(context).colorScheme;
+    final scheme = prism.ColorScheme.of(context);
+    final dark = prism.Theme.brightnessOf(context) == Brightness.dark;
     final recording = widget.recording;
     final transcriptAsync = ref.watch(transcriptProvider(recording.id));
     // 其他卡开始播放时本卡让位（build 里监听，与组件生命周期同步）。
     ref.listen(nowPlayingCardIdProvider, (_, next) => _yieldPlayback(next));
 
+    final surface = prism.SurfaceLevel.card.colorOf(scheme);
     return Container(
       decoration: BoxDecoration(
-        color: scheme.surfaceContainerLow,
-        borderRadius: BorderRadius.circular(14),
+        color: surface,
+        borderRadius: prism.AppRadius.all(prism.AppCorner.md),
         border: Border.all(color: scheme.outlineVariant),
       ),
       child: Column(
         children: [
-          // 头部：时间区间 + 状态徽标；标题 + 元信息。
-          Material(
-            color: Colors.transparent,
-            child: InkWell(
-              borderRadius: BorderRadius.circular(14),
-              onTap: () {
-                // 收起即暂停：进度带藏起来了，声音没理由继续。
-                if (_expanded) {
-                  _player?.pause();
-                }
-                setState(() => _expanded = !_expanded);
-              },
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(17, 13, 17, 11),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      children: [
-                        // Expanded：时间占满剩余空间（文字左对齐），徽标/
-                        // 箭头推到卡内右缘。不要与 Spacer 并存——双 flex
-                        // 会把剩余空间对半分，右缘元素悬在卡片中间。
-                        Expanded(
-                          child: Text(
-                            '${formatClock(recording.startedAt)} – ${formatClock(recording.endedAt)}',
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: text.labelMedium?.copyWith(
-                              color: scheme.onSurfaceVariant,
-                              fontFamily: EchoFonts.mono,
-                              fontFeatures: const [FontFeature.tabularFigures()],
-                            ),
+          // 头部：时间区间 + 状态徽标；标题 + 元信息。整块可点展开/收起，
+          // 按压反馈走 Prism tint（无 Material 祖先依赖）。
+          prism.PressSurface(
+            fill: surface,
+            shape: prism.AppShape.all(prism.AppCorner.md),
+            look: prism.PressLook.tint,
+            onPressed: () {
+              // 收起即暂停：进度带藏起来了，声音没理由继续。
+              if (_expanded) {
+                _player?.pause();
+              }
+              setState(() => _expanded = !_expanded);
+            },
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(17, 13, 17, 11),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      // Expanded：时间占满剩余空间（文字左对齐），徽标/
+                      // 箭头推到卡内右缘。不要与 Spacer 并存——双 flex
+                      // 会把剩余空间对半分，右缘元素悬在卡片中间。
+                      Expanded(
+                        child: Text(
+                          '${formatClock(recording.startedAt)} – ${formatClock(recording.endedAt)}',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: prism.AppTextStyle.caption1
+                              .of(context)
+                              .copyWith(
+                                color: scheme.onSurfaceVariant,
+                                fontFamily: EchoFonts.mono,
+                                fontFeatures: const [FontFeature.tabularFigures()],
+                              ),
+                        ),
+                      ),
+                      if (recording.triage == TriageStatus.pending &&
+                          isTriageRetryNote(recording.triageNote))
+                        Padding(
+                          padding: const EdgeInsets.only(right: 8),
+                          child: _RetryingChip(
+                            retrying: isTriageAutoRetrying(recording.triageNote),
                           ),
                         ),
-                        if (recording.triage == TriageStatus.pending &&
-                            isTriageRetryNote(recording.triageNote))
-                          Padding(
-                            padding: const EdgeInsets.only(right: 8),
-                            child: _RetryingChip(
-                              retrying: isTriageAutoRetrying(recording.triageNote),
-                            ),
-                          ),
-                        TriageBadge(status: recording.triage),
-                        const SizedBox(width: 6),
-                        Icon(
-                          _expanded ? LucideIcons.chevronUp : LucideIcons.chevronDown,
-                          size: 14,
-                          color: scheme.onSurfaceVariant,
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 3),
-                    // 标题回退链：片段标题 → 文字稿首句 →（已完成 → 附注或
-                    // 「无文字稿」/ 未完成 → 「处理中」）。处理完成的片段绝不
-                    // 显示「处理中」——纯噪音片段无标题也无文字稿时曾长期
-                    // 误示「处理中」（2026-10-19 第 3 轮走查 F1）。
-                    Text(
-                      recording.title ??
-                          transcriptAsync.value?.utterances.firstOrNull?.text ??
-                          (recording.status == ProcessingStatus.completed
-                              ? (recording.triageNote ?? l10n.noTranscript)
-                              : l10n.statusProcessing),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: text.bodyMedium?.copyWith(fontWeight: FontWeight.w500),
-                    ),
-                    const SizedBox(height: 4),
-                    Row(
-                      children: [
-                        _MetaItem(
-                          icon: LucideIcons.clock,
-                          label: formatDuration(recording.duration),
-                          mono: true,
-                        ),
-                        const SizedBox(width: 12),
-                        // 回放入口：进片段详情页的播放器（点击句子定位、倍速、
-                        // 降噪/原始切换）。只要音频已写盘（recorded 起）就可回放。
-                        _PlayButton(recordingId: recording.id),
-                      ],
-                    ),
-                  ],
-                ),
+                      TriageBadge(status: recording.triage),
+                      const SizedBox(width: 6),
+                      Icon(
+                        _expanded ? LucideIcons.chevronUp : LucideIcons.chevronDown,
+                        size: 14,
+                        color: scheme.onSurfaceVariant,
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 3),
+                  // 标题回退链：片段标题 → 文字稿首句 →（已完成 → 附注或
+                  // 「无文字稿」/ 未完成 → 「处理中」）。处理完成的片段绝不
+                  // 显示「处理中」——纯噪音片段无标题也无文字稿时曾长期
+                  // 误示「处理中」（2026-10-19 第 3 轮走查 F1）。
+                  Text(
+                    recording.title ??
+                        transcriptAsync.value?.utterances.firstOrNull?.text ??
+                        (recording.status == ProcessingStatus.completed
+                            ? (recording.triageNote ?? l10n.noTranscript)
+                            : l10n.statusProcessing),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: prism.AppTextStyle.body
+                        .of(context)
+                        .copyWith(fontWeight: FontWeight.w500),
+                  ),
+                  const SizedBox(height: 4),
+                  Row(
+                    children: [
+                      // 时长 = MetaChip（UI.md §4.2 trailing 元数据小标签）。
+                      prism.MetaChip(label: formatDuration(recording.duration)),
+                      const SizedBox(width: 12),
+                      // 回放入口：进片段详情页的播放器（点击句子定位、倍速、
+                      // 降噪/原始切换）。只要音频已写盘（recorded 起）就可回放。
+                      _PlayButton(recordingId: recording.id),
+                    ],
+                  ),
+                ],
               ),
             ),
           ),
           if (_expanded) ...[
-            Divider(height: 1, color: scheme.outlineVariant),
+            prism.Divider(height: 1, thickness: 1),
             Padding(
               padding: const EdgeInsets.fromLTRB(17, 13, 17, 15),
-              child: _buildBody(context, transcriptAsync, l10n, scheme, text),
+              child: _buildBody(context, transcriptAsync, l10n, scheme, dark),
             ),
           ],
         ],
@@ -248,12 +256,13 @@ final class _ClipCardState extends ConsumerState<ClipCard> {
     BuildContext context,
     AsyncValue<Transcript?> transcriptAsync,
     AppLocalizations l10n,
-    ColorScheme scheme,
-    TextTheme text,
+    prism.ColorScheme scheme,
+    bool dark,
   ) {
     final recording = widget.recording;
     // 本卡的重转写状态（running/error）；只在已确认正事的操作区用到。
     final retranscribe = ref.watch(clipRetranscribeStateProvider)[recording.id];
+    final caption1 = prism.AppTextStyle.caption1.of(context);
     if (recording.status == ProcessingStatus.failed) {
       // 失败：给原因和「重试」，不要一直显示「正在区分说话人」。
       return Column(
@@ -262,12 +271,16 @@ final class _ClipCardState extends ConsumerState<ClipCard> {
           Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Icon(LucideIcons.triangleAlert, size: 14, color: EchoColors.danger),
+              Icon(
+                LucideIcons.triangleAlert,
+                size: 14,
+                color: dark ? EchoColors.danger : EchoColors.dangerInk,
+              ),
               const SizedBox(width: 9),
               Expanded(
                 child: Text(
                   l10n.processFailed(recording.error ?? l10n.unknownError),
-                  style: text.bodySmall?.copyWith(color: EchoColors.danger),
+                  style: caption1.copyWith(color: dark ? EchoColors.danger : EchoColors.dangerInk),
                 ),
               ),
             ],
@@ -275,7 +288,7 @@ final class _ClipCardState extends ConsumerState<ClipCard> {
           const SizedBox(height: 8),
           Padding(
             padding: const EdgeInsets.only(left: 23),
-            child: OutlinedButton.icon(
+            child: prism.OutlinedButton.icon(
               key: const Key('retry-processing'),
               onPressed: () => ref.read(pipelineControllerProvider).runNow(),
               icon: const Icon(LucideIcons.refreshCw, size: 12),
@@ -293,34 +306,34 @@ final class _ClipCardState extends ConsumerState<ClipCard> {
           Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const SizedBox(
-                width: 13,
-                height: 13,
-                child: CircularProgressIndicator(strokeWidth: 2, color: EchoColors.jade),
+              prism.ActivityIndicator(
+                size: 13,
+                color: dark ? EchoColors.jade : EchoColors.jadeDeep,
+                semanticLabel: l10n.statusProcessing,
               ),
               const SizedBox(width: 9),
-              Expanded(child: Text(l10n.processingNote, style: text.bodySmall)),
+              Expanded(child: Text(l10n.processingNote, style: caption1)),
             ],
           ),
           const SizedBox(height: 6),
           Padding(
             padding: const EdgeInsets.only(left: 22),
-            child: Text(l10n.processingNote2, style: text.bodySmall),
+            child: Text(l10n.processingNote2, style: caption1),
           ),
         ],
       );
     }
     return transcriptAsync.maybeWhen(
       loading: () => const Center(
-        child: Padding(padding: EdgeInsets.all(12), child: CircularProgressIndicator()),
+        child: Padding(
+          padding: EdgeInsets.all(12),
+          child: prism.ActivityIndicator(size: 16, semanticLabel: '正在加载文字稿'),
+        ),
       ),
       orElse: () => const SizedBox.shrink(),
       data: (transcript) {
         if (transcript == null || transcript.utterances.isEmpty) {
-          return Text(
-            l10n.noTranscript,
-            style: text.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
-          );
+          return Text(l10n.noTranscript, style: caption1.copyWith(color: scheme.onSurfaceVariant));
         }
         return Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -331,9 +344,13 @@ final class _ClipCardState extends ConsumerState<ClipCard> {
                 child: Row(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Icon(LucideIcons.triangleAlert, size: 13, color: context.echo.accentOnSurface),
+                    Icon(
+                      LucideIcons.triangleAlert,
+                      size: 13,
+                      color: dark ? EchoColors.recording : EchoColors.recordingInk,
+                    ),
                     const SizedBox(width: 8),
-                    Expanded(child: Text(recording.triageNote!, style: text.bodySmall)),
+                    Expanded(child: Text(recording.triageNote!, style: caption1)),
                   ],
                 ),
               ),
@@ -342,33 +359,28 @@ final class _ClipCardState extends ConsumerState<ClipCard> {
             // 当前进度 / 总时间（2026-10-23 用户走查）。
             Row(
               children: [
-                Padding(
-                  padding: const EdgeInsets.only(right: 10),
-                  // InkWell 需要 Material 祖先，没有就点击抛错/静默失效。
-                  child: Material(
-                    color: Colors.transparent,
-                    child: Tooltip(
-                      message: _playing ? l10n.pause : l10n.play,
-                      child: InkWell(
-                        key: const Key('card-play-toggle'),
-                        borderRadius: BorderRadius.circular(6),
-                        onTap: () {
-                          if (_playing) {
-                            unawaited(_player?.pause());
-                          } else {
-                            unawaited(_playFrom(_position));
-                          }
-                        },
-                        child: Padding(
-                          padding: const EdgeInsets.all(3),
-                          child: Icon(
-                            _playing ? LucideIcons.pause : LucideIcons.play,
-                            size: 13,
-                            color: scheme.onSurfaceVariant,
-                          ),
-                        ),
-                      ),
-                    ),
+                // 播放/暂停键：IconButton（40×40 命中区，触控下限达标）。
+                prism.IconButton(
+                  key: const Key('card-play-toggle'),
+                  tooltip: _playing ? l10n.pause : l10n.play,
+                  style: prism.ButtonStyle.from(
+                    iconSize: 13,
+                    padding: const EdgeInsets.all(3),
+                    minimumSize: const Size.square(40),
+                    maximumSize: const Size.square(40),
+                    shape: prism.AppShape.all(prism.AppCorner.xs),
+                  ),
+                  onPressed: () {
+                    if (_playing) {
+                      unawaited(_player?.pause());
+                    } else {
+                      unawaited(_playFrom(_position));
+                    }
+                  },
+                  icon: Icon(
+                    _playing ? LucideIcons.pause : LucideIcons.play,
+                    size: 13,
+                    color: scheme.onSurfaceVariant,
                   ),
                 ),
                 Expanded(
@@ -383,11 +395,13 @@ final class _ClipCardState extends ConsumerState<ClipCard> {
                   padding: const EdgeInsets.only(left: 10),
                   child: Text(
                     '${formatDuration(_position)} / ${formatDuration(recording.duration)}',
-                    style: text.labelSmall?.copyWith(
-                      color: scheme.onSurfaceVariant,
-                      fontFamily: EchoFonts.mono,
-                      fontFeatures: const [FontFeature.tabularFigures()],
-                    ),
+                    style: prism.AppTextStyle.caption2
+                        .of(context)
+                        .copyWith(
+                          color: scheme.onSurfaceVariant,
+                          fontFamily: EchoFonts.mono,
+                          fontFeatures: const [FontFeature.tabularFigures()],
+                        ),
                   ),
                 ),
               ],
@@ -401,37 +415,32 @@ final class _ClipCardState extends ConsumerState<ClipCard> {
                 spacing: 8,
                 runSpacing: 8,
                 children: [
-                  OutlinedButton.icon(
+                  prism.OutlinedButton.icon(
                     key: const Key('confirm-clip'),
                     onPressed: () => ref.read(triageActionsProvider).confirm(recording.id),
-                    style: OutlinedButton.styleFrom(
-                      foregroundColor: scheme.brightness == Brightness.dark
-                          ? EchoColors.jade
-                          : EchoColors.jadeDeep,
-                      side: BorderSide(
-                        color: scheme.brightness == Brightness.dark
-                            ? EchoColors.jade
-                            : EchoColors.jadeDeep,
+                    // 确认 = 青瓷语义显式色（§2.2a，不走 successContainer 库绿）。
+                    style: prism.ButtonStyle(
+                      foregroundColor: WidgetStateProperty.all(
+                        dark ? EchoColors.jade : EchoColors.jadeDeep,
+                      ),
+                      side: WidgetStateProperty.all(
+                        BorderSide(color: dark ? EchoColors.jade : EchoColors.jadeDeep),
                       ),
                     ),
                     icon: const Icon(LucideIcons.check, size: 12),
                     label: Text(l10n.confirmClip),
                   ),
-                  OutlinedButton.icon(
+                  prism.OutlinedButton.icon(
                     key: const Key('reject-clip'),
                     onPressed: () => ref.read(triageActionsProvider).reject(recording.id),
-                    style: OutlinedButton.styleFrom(
-                      foregroundColor: scheme.brightness == Brightness.dark
-                          ? EchoColors.danger
-                          : EchoColors.dangerInk,
-                      side: BorderSide(color: EchoColors.danger.withValues(alpha: 0.45)),
-                    ),
+                    // 删除 = dangerInk 显式色（§2.2a，不用 destructive 库红）。
+                    style: _dangerButtonStyle(dark),
                     icon: const Icon(LucideIcons.trash2, size: 12),
                     label: Text(l10n.rejectClip),
                   ),
                   // 自动重试暂停后，用户检查完 Key / 网络可手动重试判定。
                   if (recording.triageNote?.contains('已暂停自动重试') ?? false)
-                    OutlinedButton.icon(
+                    prism.OutlinedButton.icon(
                       key: const Key('retry-triage'),
                       onPressed: () async {
                         await ref.read(triageActionsProvider).retryTriage(recording.id);
@@ -450,39 +459,31 @@ final class _ClipCardState extends ConsumerState<ClipCard> {
                 runSpacing: 8,
                 children: [
                   // 反悔：已确认可改回待确认或不是正事（产品定稿）。
-                  OutlinedButton.icon(
+                  prism.OutlinedButton.icon(
                     key: const Key('unconfirm-clip'),
                     onPressed: () => ref.read(triageActionsProvider).unconfirm(recording.id),
                     icon: const Icon(LucideIcons.undo2, size: 12),
                     label: Text(l10n.recoverClip),
                   ),
-                  OutlinedButton.icon(
+                  prism.OutlinedButton.icon(
                     key: const Key('reject-confirmed-clip'),
                     onPressed: () => ref.read(triageActionsProvider).reject(recording.id),
-                    style: OutlinedButton.styleFrom(
-                      foregroundColor: scheme.brightness == Brightness.dark
-                          ? EchoColors.danger
-                          : EchoColors.dangerInk,
-                      side: BorderSide(color: EchoColors.danger.withValues(alpha: 0.45)),
-                    ),
+                    style: _dangerButtonStyle(dark),
                     icon: const Icon(LucideIcons.trash2, size: 12),
                     label: Text(l10n.rejectClip),
                   ),
                   // 重新转写：用当前模型档位/远程 ASR 设置重跑转写并覆盖旧文字稿
                   //（老模型转写质量差时手动补救）；运行中禁用并转圈。
-                  OutlinedButton.icon(
+                  prism.OutlinedButton.icon(
                     key: const Key('retranscribe-clip'),
                     onPressed: (retranscribe?.running ?? false)
                         ? null
                         : () => _startRetranscribe(recording.id),
                     icon: (retranscribe?.running ?? false)
-                        ? const SizedBox(
-                            width: 12,
-                            height: 12,
-                            child: CircularProgressIndicator(
-                              strokeWidth: 1.6,
-                              color: EchoColors.slate,
-                            ),
+                        ? prism.ActivityIndicator(
+                            size: 12,
+                            color: dark ? EchoColors.slate : EchoColors.slateInk,
+                            semanticLabel: l10n.retranscribing,
                           )
                         : const Icon(LucideIcons.audioLines, size: 12),
                     label: Text(
@@ -498,13 +499,28 @@ final class _ClipCardState extends ConsumerState<ClipCard> {
                 const SizedBox(height: 8),
                 Text(
                   l10n.retranscribeFailed(error),
-                  style: text.bodySmall?.copyWith(color: EchoColors.danger),
+                  style: caption1.copyWith(color: dark ? EchoColors.danger : EchoColors.dangerInk),
                 ),
               ],
             ],
           ],
         );
       },
+    );
+  }
+
+  /// 危险动作按钮样式：dangerInk 前景 + 半透明 danger 描边（UI.md §2.2a）。
+  prism.ButtonStyle _dangerButtonStyle(bool dark) {
+    final fg = dark ? EchoColors.danger : EchoColors.dangerInk;
+    return prism.ButtonStyle(
+      foregroundColor: WidgetStateProperty<Color?>.fromMap({
+        WidgetState.disabled: fg.withValues(alpha: 0.38),
+        WidgetState.any: fg,
+      }),
+      side: WidgetStateProperty<BorderSide?>.fromMap({
+        WidgetState.disabled: BorderSide(color: fg.withValues(alpha: 0.2)),
+        WidgetState.any: BorderSide(color: EchoColors.danger.withValues(alpha: 0.45)),
+      }),
     );
   }
 }
@@ -518,9 +534,12 @@ final class _RetryingChip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final text = Theme.of(context).textTheme;
     final l10n = AppLocalizations.of(context)!;
-    final color = retrying ? EchoColors.slate : context.echo.accentOnSurface;
+    final dark = prism.Theme.brightnessOf(context) == Brightness.dark;
+    // 重试中 = 青灰语义显式色；暂停重试 = 蓝（需用户动手）。
+    final color = retrying
+        ? (dark ? EchoColors.slate : EchoColors.slateInk)
+        : (dark ? EchoColors.recording : EchoColors.recordingInk);
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 1),
       decoration: BoxDecoration(
@@ -531,17 +550,17 @@ final class _RetryingChip extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         children: [
           if (retrying)
-            const SizedBox(
-              width: 10,
-              height: 10,
-              child: CircularProgressIndicator(strokeWidth: 1.6, color: EchoColors.slate),
+            prism.ActivityIndicator(
+              size: 10,
+              color: dark ? EchoColors.slate : EchoColors.slateInk,
+              semanticLabel: l10n.statusRetrying,
             )
           else
             Icon(LucideIcons.circlePause, size: 10, color: color),
           const SizedBox(width: 5),
           Text(
             retrying ? l10n.statusRetrying : l10n.statusRetryPaused,
-            style: text.labelSmall?.copyWith(color: color, fontSize: 10.5),
+            style: prism.AppTextStyle.caption2.of(context).copyWith(color: color, fontSize: 10.5),
           ),
         ],
       ),
@@ -558,8 +577,7 @@ final class _TranscriptLine extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final text = Theme.of(context).textTheme;
-    final scheme = Theme.of(context).colorScheme;
+    final scheme = prism.ColorScheme.of(context);
     final l10n = AppLocalizations.of(context)!;
     final at = startedAt.add(line.start);
     final speaker = line.speaker;
@@ -573,11 +591,13 @@ final class _TranscriptLine extends StatelessWidget {
         children: [
           Text(
             formatClock(at),
-            style: text.labelSmall?.copyWith(
-              color: scheme.onSurfaceVariant,
-              fontFamily: EchoFonts.mono,
-              fontFeatures: const [FontFeature.tabularFigures()],
-            ),
+            style: prism.AppTextStyle.caption2
+                .of(context)
+                .copyWith(
+                  color: scheme.onSurfaceVariant,
+                  fontFamily: EchoFonts.mono,
+                  fontFeatures: const [FontFeature.tabularFigures()],
+                ),
           ),
           const SizedBox(width: 10),
           if (speaker != null) ...[
@@ -590,12 +610,14 @@ final class _TranscriptLine extends StatelessWidget {
               ),
               child: Text(
                 l10n.speakerLabel(speaker),
-                style: text.labelSmall?.copyWith(color: speakerColor, fontSize: 10.5),
+                style: prism.AppTextStyle.caption2
+                    .of(context)
+                    .copyWith(color: speakerColor, fontSize: 10.5),
               ),
             ),
             const SizedBox(width: 10),
           ],
-          Expanded(child: Text(line.text, style: text.bodySmall)),
+          Expanded(child: Text(line.text, style: prism.AppTextStyle.caption1.of(context))),
         ],
       ),
     );
@@ -611,58 +633,13 @@ final class _PlayButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
-    final scheme = Theme.of(context).colorScheme;
-    return Tooltip(
-      message: l10n.playRecording,
-      child: InkWell(
-        key: Key('play-$recordingId'),
-        borderRadius: BorderRadius.circular(6),
-        onTap: () => GoRouter.of(context).push('/segment/$recordingId'),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Icon(LucideIcons.play, size: 12, color: scheme.onSurfaceVariant),
-              const SizedBox(width: 5),
-              Text(
-                l10n.playRecording,
-                style: Theme.of(context).textTheme.labelSmall
-                    ?.copyWith(color: scheme.onSurfaceVariant),
-              ),
-            ],
-          ),
-        ),
+    return prism.TextButton.icon(
+      key: Key('play-$recordingId'),
+      onPressed: () => Navigator.of(context).push(
+        prism.CardPageRoute<void>(builder: (_) => SegmentDetailPage(recordingId: recordingId)),
       ),
-    );
-  }
-}
-
-/// 元信息小项（时钟 + 值）。
-final class _MetaItem extends StatelessWidget {
-  const _MetaItem({required this.icon, required this.label, this.mono = false});
-
-  final IconData icon;
-  final String label;
-  final bool mono;
-
-  @override
-  Widget build(BuildContext context) {
-    final text = Theme.of(context).textTheme;
-    final scheme = Theme.of(context).colorScheme;
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Icon(icon, size: 12, color: scheme.onSurfaceVariant),
-        const SizedBox(width: 5),
-        Text(
-          label,
-          style: text.labelSmall?.copyWith(
-            color: scheme.onSurfaceVariant,
-            fontFamily: mono ? EchoFonts.mono : null,
-          ),
-        ),
-      ],
+      icon: const Icon(LucideIcons.play, size: 12),
+      label: Text(l10n.playRecording),
     );
   }
 }

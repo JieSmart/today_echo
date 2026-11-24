@@ -1,15 +1,21 @@
 /// 顶部录音状态卡：监听中 / 录音中（计时） / 已暂停（原因） / 已停止。
-/// 录音中时整块变成墨黑底 + 红橙录制点 + 白波形与大号计时（「状态即颜色」），
+/// 录音中时整块变深色表面 + 蓝录制点 + 白波形与大号计时（「状态即颜色」），
 /// 平时是暖纸上的细描边块。另有后处理「还有 N 段待处理」+「立即处理」，
 /// 以及录制中的「结束本段」（波形下方右对齐，与 HUD 两态按钮对齐）。
+///
+/// 环 5 起：卡片重贴 Prism token（UI.md §3.2）——录音中的墨黑底由暗色
+/// scheme 的 card 表面层级承接（inkBlock 语义，亮暗两主题都取暗色档，
+/// 不新造独立色值）；停/听/暂停态 = 当前 scheme 的 card 表面层级 +
+/// outlineVariant 描边；圆角走 AppCorner.lg。
 library;
 
 import 'dart:async';
 
 import 'package:echo_core/echo_core.dart';
-import 'package:flutter/material.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
+import 'package:prism_ui/prism_ui.dart' as prism;
 
 import '../../../l10n/app_localizations.dart';
 import '../../providers/providers.dart';
@@ -60,7 +66,7 @@ final class _RecordingStatusCardState extends ConsumerState<RecordingStatusCard>
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
-    final scheme = Theme.of(context).colorScheme;
+    final scheme = prism.ColorScheme.of(context);
     final statusAsync = ref.watch(recorderStatusProvider);
     final pipeline = ref.watch(pipelineProgressProvider).value ?? PipelineProgress.idle;
     final controller = ref.watch(recorderControllerProvider);
@@ -68,18 +74,28 @@ final class _RecordingStatusCardState extends ConsumerState<RecordingStatusCard>
     _ensureTicker(status);
 
     final recording = status.phase == RecorderPhase.recording;
-    final palette = context.echo;
-    final (String title, Color accent) = switch (status.phase) {
-      RecorderPhase.stopped => (l10n.recorderStopped, scheme.onSurfaceVariant),
-      RecorderPhase.listening => (l10n.recorderListening, scheme.onSurfaceVariant),
-      RecorderPhase.recording => (l10n.recorderRecording, palette.accent),
-      RecorderPhase.paused => (l10n.recorderPaused, scheme.onSurfaceVariant),
+    // 录音中的深色表面（UI.md §3.2 inkBlock 语义）：取暗色 scheme 的
+    // card 表面层级，亮暗两主题下都是墨黑底；上面的文字用该 scheme 的
+    // onSurface（近白），不散落独立色值。
+    final darkScheme = prism.ColorScheme.dark();
+    final surface = recording
+        ? prism.SurfaceLevel.card.colorOf(darkScheme)
+        : prism.SurfaceLevel.card.colorOf(scheme);
+    final onSurface = recording ? darkScheme.onSurface : scheme.onSurface;
+    final muted = recording ? darkScheme.onSurface.withValues(alpha: 0.7) : scheme.onSurfaceVariant;
+    final accent = scheme.primary;
+
+    final (String title) = switch (status.phase) {
+      RecorderPhase.stopped => (l10n.recorderStopped),
+      RecorderPhase.listening => (l10n.recorderListening),
+      RecorderPhase.recording => (l10n.recorderRecording),
+      RecorderPhase.paused => (l10n.recorderPaused),
     };
 
     return Container(
       decoration: BoxDecoration(
-        color: recording ? palette.inkBlock : scheme.surface,
-        borderRadius: BorderRadius.circular(20),
+        color: surface,
+        borderRadius: prism.AppRadius.all(prism.AppCorner.lg),
         border: recording ? null : Border.all(color: scheme.outlineVariant),
       ),
       child: Padding(
@@ -89,13 +105,13 @@ final class _RecordingStatusCardState extends ConsumerState<RecordingStatusCard>
           children: [
             Row(
               children: [
-                // 录制点：录音中红橙呼吸，监听中暖灰常亮。
+                // 录制点：录音中蓝常亮（无呼吸动画，呼吸只在 HUD），监听中暖灰常亮。
                 Container(
                   width: 10,
                   height: 10,
                   decoration: BoxDecoration(
                     color: recording
-                        ? palette.accent
+                        ? accent
                         : status.phase == RecorderPhase.listening
                         ? scheme.onSurfaceVariant
                         : scheme.outlineVariant,
@@ -112,40 +128,46 @@ final class _RecordingStatusCardState extends ConsumerState<RecordingStatusCard>
                     title,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                      color: recording ? Colors.white : scheme.onSurface,
-                      fontWeight: FontWeight.w600,
-                    ),
+                    style: prism.AppTextStyle.body
+                        .of(context, emphasized: true)
+                        .copyWith(color: onSurface),
                   ),
                 ),
                 if (recording && status.segmentStartedAt != null)
                   Text(
                     formatDuration(DateTime.now().difference(status.segmentStartedAt!)),
-                    style: Theme.of(context).textTheme.headlineSmall?.copyWith(
-                      color: Colors.white,
+                    // 计时数字：等宽 + tabular figures，页面级显式样式
+                    // （UI.md §2.3 计时/数字读数用 JetBrains Mono）。
+                    style: TextStyle(
+                      fontSize: 24,
+                      height: 1.2,
                       fontWeight: FontWeight.w600,
+                      color: onSurface,
+                      fontFamily: EchoFonts.mono,
+                      fontFamilyFallback: EchoFonts.monoFallback,
                       fontFeatures: const [FontFeature.tabularFigures()],
                     ),
                   ),
                 const SizedBox(width: 16),
                 // 大开关按钮。暂停态显示「开始监听」图标，与 _toggle 的行为一致。
-                IconButton.filledTonal(
+                prism.IconButton.filled(
                   key: const Key('toggle-listening'),
                   tooltip:
                       status.phase == RecorderPhase.stopped || status.phase == RecorderPhase.paused
                       ? l10n.startListening
                       : l10n.stopListening,
-                  style: IconButton.styleFrom(
+                  style: prism.ButtonStyle.from(
                     backgroundColor: recording
-                        ? Colors.white.withValues(alpha: 0.12)
+                        // 字面白（本文件不 import material；深底上的白内容）。
+                        ? const Color(0x1FFFFFFF)
                         : scheme.primaryContainer,
+                    foregroundColor: recording ? const Color(0xFFFFFFFF) : scheme.primary,
                   ),
                   onPressed: () => _toggle(controller, status),
                   icon: Icon(
                     status.phase == RecorderPhase.stopped || status.phase == RecorderPhase.paused
                         ? LucideIcons.mic
                         : LucideIcons.circleStop,
-                    color: recording ? Colors.white : scheme.primary,
                     semanticLabel:
                         status.phase == RecorderPhase.stopped ||
                             status.phase == RecorderPhase.paused
@@ -168,12 +190,12 @@ final class _RecordingStatusCardState extends ConsumerState<RecordingStatusCard>
               const SizedBox(height: 12),
               Align(
                 alignment: Alignment.centerRight,
-                child: TextButton.icon(
+                child: prism.TextButton.icon(
                   key: const Key('card-finish-segment'),
-                  style: TextButton.styleFrom(
-                    visualDensity: VisualDensity.compact,
+                  style: prism.ButtonStyle.from(
+                    // 字面白 70%（深色表面上的次级文字/按钮，UI.md §3.2 口径）。
+                    foregroundColor: const Color(0xB3FFFFFF),
                     padding: const EdgeInsets.symmetric(horizontal: 8),
-                    foregroundColor: Colors.white70,
                   ),
                   onPressed: () => unawaited(controller.finishSegment()),
                   icon: Icon(LucideIcons.square, size: 14, semanticLabel: l10n.finishSegment),
@@ -185,8 +207,7 @@ final class _RecordingStatusCardState extends ConsumerState<RecordingStatusCard>
               const SizedBox(height: 12),
               Text(
                 l10n.pauseReason(status.pauseReason!),
-                style: Theme.of(context).textTheme.bodyMedium
-                    ?.copyWith(color: recording ? Colors.white70 : scheme.onSurfaceVariant),
+                style: prism.AppTextStyle.subheadline.of(context).copyWith(color: muted),
               ),
             ],
             if (pipeline.pending > 0) ...[
@@ -196,11 +217,24 @@ final class _RecordingStatusCardState extends ConsumerState<RecordingStatusCard>
                   Expanded(
                     child: Text(
                       l10n.pendingSegments(pipeline.pending),
-                      style: TextStyle(color: recording ? Colors.white70 : scheme.onSurfaceVariant),
+                      style: prism.AppTextStyle.subheadline.of(context).copyWith(color: muted),
                     ),
                   ),
-                  TextButton(
+                  prism.TextButton(
                     key: const Key('process-now'),
+                    // 录音态卡面是墨黑深底（亮暗两主题都取暗色 scheme 的
+                    // card 表面 = surfaceContainer 0xFF121212，UI.md §3.2
+                    // inkBlock 语义）：全局 TextButton 前景按页面主题取档
+                    // （亮色 = recordingInk 深蓝 / 暗色 = recordingInkDark
+                    // 亮蓝），落在深底上——亮色主题的 Ink 深蓝会过暗，此处
+                    // 显式换暗色表面适用档 recordingInkDark（0xFF60A5FA，
+                    // 对录音卡卡面 0xFF121212 7.37:1、对暗色 card 表面
+                    // 0x22262F 5.96:1，均 ≥4.5:1，换蓝复检 P2）；非录音态
+                    // 走全局亮暗配对档（亮色 recordingInk / 暗色
+                    // recordingInkDark）。
+                    style: recording
+                        ? prism.ButtonStyle.from(foregroundColor: EchoColors.recordingInkDark)
+                        : null,
                     onPressed: pipeline.isBusy
                         ? null
                         : () => ref.read(pipelineControllerProvider).runNow(),

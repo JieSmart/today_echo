@@ -2,17 +2,20 @@
 library;
 
 import 'package:echo_core/echo_core.dart';
-import 'package:flutter/material.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:prism_ui/prism_ui.dart' as prism;
 
+import 'package:today_echo/ui/theme/theme.dart';
 import 'package:today_echo/ui/widgets/speaker_timeline.dart';
 
 Future<void> _pump(WidgetTester tester, Widget child) async {
+  // 环 13：SpeakerTimeline 取 prism.ColorScheme.of——PrismApp 壳（亮色）。
   await tester.pumpWidget(
-    MaterialApp(
-      home: Scaffold(
-        body: Center(child: SizedBox(width: 600, child: child)),
-      ),
+    prism.PrismApp(
+      theme: EchoPrismTheme.light(),
+      darkTheme: EchoPrismTheme.dark(),
+      home: Center(child: SizedBox(width: 600, child: child)),
     ),
   );
   await tester.pumpAndSettle();

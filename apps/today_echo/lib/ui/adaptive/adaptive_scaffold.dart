@@ -1,37 +1,102 @@
-/// 平台适配层：宽屏（≥ 840）用自绘行式侧边栏（原型 .side-nav），窄屏用底部
-/// NavigationBar（原型 Android 底栏同构）。桌面宽屏下侧栏带头部品牌区与
-/// 底部常驻隐私注记，是常驻主导航而不是手机的旋转。
-/// 「归置」与「总结」行右侧带琥珀数字角标（待确认数 / 当天无总结时的已确认段数）。
-/// 不用 NavigationRail——它强制「图标在上 label 在下」的胶囊形态，与原型的
-/// 行式条目（15px 图标 + 文字同行，选中浅底圆角 + 琥珀图标）完全不同。
+/// 平台适配壳（环 3b 重写为 Prism 双形态，TECH §2.2.2）：
+///
+/// - 桌面（ViewScope.isMobile=false，840 断点）：`prism.NavigationSidebar`
+///   （可收缩），品牌区 / 底部隐私注记保留（Prism token 化）；
+/// - Android / 窄屏：`prism.NavigationDock`（浮动玻璃 dock，拍板 1），
+///   正文底部避让 `NavigationDock.insetOf(context)`；
+/// - 导航状态由 `currentTabIndexProvider`（0–4，语义对齐 BranchIndex）
+///   驱动，页面容器用 IndexedStack 保各 Tab 的 State（等价旧路由
+///   indexedStack 语义）；
+/// - 设置入口分流保留：桌面宽屏（macOS）`showSettingsDialog`，窄屏切
+///   settings Tab；
+/// - 计数角标（UI.md §4.8）：glyph 行右侧叠自绘小角标（dangerInk 底 +
+///   白字，两位及以上显示「9+」），位置按锁 ref 6c47901 的 sidebar.dart /
+///   navigation_dock.dart 常量推算，升级 ref 前先核对（M9）；
+/// - 未迁移页面的混排期 Material 主题桥在 app.dart 的 PrismApp.builder
+///   里包住整个 Navigator（含推入子页与弹窗），本壳不再单独包桥
+///   （TECH §2.3.1，环 13 清零步删）。
 library;
 
 import 'dart:io' show Platform;
+import 'dart:math' as math;
+import 'dart:ui' show lerpDouble;
 
 import 'package:echo_core/echo_core.dart';
-import 'package:flutter/material.dart';
+import 'package:flutter/foundation.dart' show kDebugMode;
+import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:go_router/go_router.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
+import 'package:prism_ui/icons/icons.dart' as icons;
+import 'package:prism_ui/prism_ui.dart' as prism;
 
 import '../../l10n/app_localizations.dart';
+import '../pages/search/search_page.dart';
 import '../pages/settings/settings_dialog.dart';
+import '../pages/settings/settings_page.dart';
+import '../pages/sort/sort_page.dart';
+import '../pages/summary/summary_page.dart';
+import '../pages/today/today_page.dart';
+import '../providers/nav_providers.dart';
 import '../providers/providers.dart';
-import '../router.dart';
+import '../providers/ui_prefs_provider.dart';
+import '../showcase/showcase_page.dart';
 import '../theme/theme.dart';
 
-/// 侧边栏布局的最小宽度。
-const wideLayoutBreakpoint = 840.0;
+/// 侧栏展开动画时长（对齐锁 ref 6c47901 的 sidebar.dart `_expandDuration`，
+/// 品牌区 / 隐私注记与导航条同步伸缩；M9 升级 ref 前先核对）。
+const _sidebarExpandDuration = Duration(milliseconds: 250);
 
-/// 应用主框架：包裹 [StatefulNavigationShell]，按宽度选择侧栏或底栏。
-final class AdaptiveScaffold extends ConsumerWidget {
-  const AdaptiveScaffold({required this.shell, super.key});
+/// 锁 ref 6c47901 的 sidebar.dart 常量（角标定位推算用，升级 ref 前核对）。
+///
+/// 收缩宽须与库内 `compactWidth = max(_compactWidth, windowControls.width)`
+/// （sidebar.dart:280）同口径：macOS 喂 `windowControls = Size(70, 28)` 时
+/// 库内收缩宽为 70，外层若仍按 48 给宽，库内容（70 宽、图标居中）会被裁
+/// 右侧 22px——用户真机报障「收缩态图标只剩左半」。外层动画起点一律取
+/// `max(48, windowControls.width)`。
+const _sidebarCompactWidth = 48.0;
+const _sidebarExpandedWidth = 220.0;
 
-  final StatefulNavigationShell shell;
+/// 品牌区 / 隐私注记渲染文字所需的最小内容宽（展开动画中间宽度不够时
+/// 只留图标，修复真机「启动时 RenderFlex overflow 10px」回归——动画
+/// 首帧宽度仍是收缩宽 `max(48, windowControls.width)`（macOS 下 70），
+/// `expanded` 标志却已翻转）：
+/// - 品牌区：图标 20 + 间距 10 + 品牌名最小可读宽 60（15px 字号约 4
+///   个汉字，正好装下「今日回响」）→ 90；
+/// - 隐私注记：文字左右 padding 10×2 后仍有约 60px 可读 → 80。
+const _brandLabelMinWidth = 90.0;
+const _privacyLabelMinWidth = 80.0;
+const _sidebarItemSize = 40.0;
+const _sidebarItemGap = 4.0;
+const _sidebarToggleGap = 8.0;
+const _sidebarVerticalInset = 4.0;
+const _sidebarLabelSize = 15.0;
+
+/// 锁 ref 6c47901 的 navigation_dock.dart 常量（dock 角标定位推算用）。
+const _dockEdgeMargin = 21.0;
+const _dockBarPadding = 4.0;
+const _dockMinLensWidth = 84.0;
+
+/// 应用主框架：按 ViewScope 断点选 Prism 侧栏或浮动 dock。
+final class AdaptiveScaffold extends ConsumerStatefulWidget {
+  const AdaptiveScaffold({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final l10n = AppLocalizations.of(context)!;
+  ConsumerState<AdaptiveScaffold> createState() => _AdaptiveScaffoldState();
+}
+
+final class _AdaptiveScaffoldState extends ConsumerState<AdaptiveScaffold> {
+  /// 侧栏展开态（桌面）；Prism NavigationSidebar 由宿主控制（onToggle）。
+  bool _sidebarExpanded = true;
+
+  /// 环 4 调试样张是否打开（不走 currentTabIndexProvider——其契约断言
+  /// 0–4；样张页是覆盖 Tab 区的独立页面，点任意真实 Tab 即返回）。
+  bool _showcaseVisible = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final isMobile = prism.ViewScope.isMobileOf(context);
+    final index = ref.watch(currentTabIndexProvider);
+
     // 徽标计数（原型 .nbadge）：归置 tab=待确认数；总结 tab=已确认段数
     // （仅当天还没有总结时）。行序：今天 / 归置 / 总结 / 搜索 / 设置。
     final pendingCount = ref.watch(pendingCountProvider).value ?? 0;
@@ -46,266 +111,417 @@ final class AdaptiveScaffold extends ConsumerWidget {
       hasTodaySummary ? null : confirmedCount,
       null,
       null,
+      // 样张 destination 无计数角标。
+      if (kDebugMode) null,
     ];
-    final destinations = [
-      (icon: LucideIcons.mic, label: l10n.tabToday),
-      (icon: LucideIcons.layers, label: l10n.tabSort),
-      (icon: LucideIcons.feather, label: l10n.tabSummary),
-      (icon: LucideIcons.search, label: l10n.tabSearch),
-      (icon: LucideIcons.settings, label: l10n.tabSettings),
-    ];
-    final currentIndex = shell.currentIndex;
 
-    // 目标图标：计数 > 0 时右侧加琥珀数字角标（tabular figures）。
-    Widget navIcon(int index) {
-      final icon = Icon(destinations[index].icon, semanticLabel: destinations[index].label);
-      final count = badgeCounts[index];
-      if (count == null || count <= 0) {
-        return icon;
+    // 设置入口分流：桌面宽屏（macOS）弹设置弹窗（不走 settings Tab）；
+    // Android / 窄屏切 settings Tab。调试样张（环 4，TECH §3.1）：
+    // 末尾 destination（index 5，见 destinations 追加项）走壳层私有状态
+    // 覆盖 Tab 区，不写导航 provider（其契约断言 0–4）。
+    void selectTab(int index) {
+      if (kDebugMode && index == 5) {
+        if (!_showcaseVisible) {
+          setState(() => _showcaseVisible = true);
+        }
+        return;
       }
-      return Badge(
-        backgroundColor: context.echo.accent,
-        label: Text(
-          '$count',
-          style: TextStyle(
-            color: context.echo.onAccent,
-            fontSize: 10.5,
-            fontWeight: FontWeight.w600,
-            fontFeatures: const [FontFeature.tabularFigures()],
-          ),
-        ),
-        child: icon,
-      );
+      if (_showcaseVisible) {
+        setState(() => _showcaseVisible = false);
+      }
+      if (index == BranchIndex.settings && !isMobile && Platform.isMacOS) {
+        showSettingsDialog(context);
+      } else {
+        ref.read(currentTabIndexProvider.notifier).set(index);
+      }
     }
 
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final useRail = constraints.maxWidth >= wideLayoutBreakpoint;
-        void goBranch(int index) =>
-            shell.goBranch(index, initialLocation: index == shell.currentIndex);
+    return isMobile
+        ? _mobileShell(context, index: index, badgeCounts: badgeCounts, onSelected: selectTab)
+        : _desktopShell(context, index: index, badgeCounts: badgeCounts, onSelected: selectTab);
+  }
 
-        // 设置入口分流：桌面宽屏点侧栏「设置」弹弹窗（不走 /settings tab）；
-        // Android / 窄屏保持 goBranch 进全屏设置页。
-        void openSettings() {
-          if (useRail && Platform.isMacOS) {
-            showSettingsDialog(context);
-          } else {
-            goBranch(BranchIndex.settings);
-          }
-        }
+  /// 5 个 Tab 的 IndexedStack 容器（保各 Tab 的 State/滚动位置）。
+  /// 混排期 Material 主题桥在 app.dart 的 PrismApp.builder（覆盖整个
+  /// Navigator），此处不再包桥；环 13 清零步随桥删除。
+  ///
+  /// 调试样张（环 4）：`_showcaseVisible` 仅在 kDebugMode 可达——样张页
+  /// 覆盖整个 Tab 区（不放进 IndexedStack 常驻构建，避免 debug 启动即
+  /// 构建 + 常驻动画），点任意真实 Tab 即返回；release 树无此分支。
+  Widget _pages(BuildContext context, int index) {
+    if (kDebugMode && _showcaseVisible) {
+      return const ShowcasePage();
+    }
+    return IndexedStack(
+      index: index,
+      children: const [TodayPage(), SortPage(), SummaryPage(), SearchPage(), SettingsPage()],
+    );
+  }
 
-        if (useRail) {
-          final scheme = Theme.of(context).colorScheme;
-          final palette = context.echo;
-          final brandName = Localizations.localeOf(context).languageCode == 'en'
-              ? AppIdentity.nameEn
-              : AppIdentity.nameZh;
-          return Scaffold(
-            body: Row(
-              children: [
-                SafeArea(
-                  child: Container(
-                    width: 216,
-                    // 中性底色：亮色暖纸（靠描边分层），暗色比夜底略浅半档，
-                    // 不用 surfaceContainerLow 的 Material you 紫灰 tint。
-                    color: palette.panel,
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
+  /// 桌面（≥840）：品牌区 + 可收缩 Prism 侧栏 + 底部隐私注记。
+  Widget _desktopShell(
+    BuildContext context, {
+    required int index,
+    required List<int?> badgeCounts,
+    required void Function(int) onSelected,
+  }) {
+    final l10n = AppLocalizations.of(context)!;
+    final isEn = Localizations.localeOf(context).languageCode == 'en';
+    final brandName = isEn ? AppIdentity.nameEn : AppIdentity.nameZh;
+    final windowControls = prism.ViewScope.windowControlsOf(context);
+
+    final destinations = [
+      prism.SidebarDestination(glyph: icons.Glyphs.pin, label: l10n.tabToday),
+      prism.SidebarDestination(glyph: icons.Glyphs.sort, label: l10n.tabSort),
+      prism.SidebarDestination(glyph: icons.Glyphs.check, label: l10n.tabSummary),
+      prism.SidebarDestination(glyph: icons.Glyphs.search, label: l10n.tabSearch),
+      prism.SidebarDestination(glyph: icons.Glyphs.picker, label: l10n.tabSettings),
+      // 环 4 调试入口（TECH §3.1）：仅 debug 构建追加「样张」，release
+      // 树里 kDebugMode 恒 false 被摇树，样张不可达。
+      if (kDebugMode) prism.SidebarDestination(glyph: icons.Glyphs.more, label: '样张'),
+    ];
+
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        // 侧栏列：宽度与 NavigationSidebar 同参数伸缩（250ms / Easing.standard
+        // 与锁 ref 的 _expandDuration 一致），品牌区 / 隐私注记跟着收展。
+        TweenAnimationBuilder<double>(
+          tween: Tween(end: _sidebarExpanded ? 1 : 0),
+          duration: _sidebarExpandDuration,
+          curve: prism.Easing.standard,
+          builder: (context, progress, _) {
+            // 与锁 ref sidebar.dart:280 compactWidth=max(48, windowControls.width)
+            // 同口径，否则外层裁切库内容（macOS 下库内收缩宽 70，旧 48 外层
+            // 裁掉图标右半——用户真机报障）。
+            final width = lerpDouble(
+              math.max(_sidebarCompactWidth, windowControls.width),
+              _sidebarExpandedWidth,
+              progress,
+            )!;
+            final expanded = _sidebarExpanded;
+            return SizedBox(
+              width: width,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  _BrandArea(expanded: expanded, brandName: brandName),
+                  Expanded(
+                    child: Stack(
                       children: [
-                        const SizedBox(height: 20),
-                        // 品牌区：audioWaveform 琥珀图标 + 衬线产品名（原型 .tl-row）。
-                        Padding(
-                          padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
-                          child: Row(
-                            children: [
-                              Icon(
-                                LucideIcons.audioWaveform,
-                                size: 20,
-                                color: palette.accentOnSurface,
-                              ),
-                              const SizedBox(width: 10),
-                              Expanded(
-                                child: Text(
-                                  brandName,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: TextStyle(
-                                    fontFamily: EchoFonts.serif,
-                                    fontFamilyFallback: EchoFonts.serifFallback,
-                                    fontSize: 15,
-                                    fontWeight: FontWeight.w600,
-                                    letterSpacing: 0.02,
-                                    color: scheme.onSurface,
-                                  ),
-                                ),
-                              ),
-                            ],
+                        Positioned.fill(
+                          child: prism.NavigationSidebar(
+                            destinations: destinations,
+                            selectedIndex: index,
+                            expanded: expanded,
+                            onSelected: onSelected,
+                            onToggle: () => setState(() => _sidebarExpanded = !_sidebarExpanded),
+                            windowControls: windowControls,
                           ),
                         ),
-                        // 行式导航（原型 .side-nav）：图标 + 文字同行，行高 ~38，
-                        // 选中 = 浅底圆角胶囊 + 琥珀图标；右侧琥珀数字角标。
-                        Padding(
-                          padding: const EdgeInsets.symmetric(horizontal: 10),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
-                            children: [
-                              for (var i = 0; i < destinations.length; i++)
-                                _SideNavItem(
-                                  key: Key('side-nav-${destinations[i].label}'),
-                                  icon: destinations[i].icon,
-                                  label: destinations[i].label,
-                                  selected: i == currentIndex,
-                                  badgeCount: badgeCounts[i],
-                                  onTap: i == BranchIndex.settings
-                                      ? openSettings
-                                      : () => goBranch(i),
-                                ),
-                            ],
+                        // 计数角标叠层（UI.md §4.8）：只展开态显示（收缩
+                        // 图标条空间不足）。
+                        if (expanded)
+                          _SidebarBadges(
+                            badgeCounts: badgeCounts,
+                            windowControlsHeight: windowControls.height,
                           ),
-                        ),
-                        const Spacer(),
-                        // 底部常驻隐私注记（原型 .side-foot）：lock 图标 + 两行小字。
-                        Padding(
-                          padding: const EdgeInsets.fromLTRB(18, 12, 18, 14),
-                          child: Container(
-                            padding: const EdgeInsets.only(top: 12),
-                            decoration: BoxDecoration(
-                              border: Border(top: BorderSide(color: palette.hairline)),
-                            ),
-                            child: Row(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Icon(
-                                  LucideIcons.lock,
-                                  size: 13,
-                                  color: palette.isDark ? EchoColors.jade : EchoColors.jadeDeep,
-                                ),
-                                const SizedBox(width: 8),
-                                Expanded(
-                                  child: Text(
-                                    l10n.sidebarPrivacyNote,
-                                    style: Theme.of(context).textTheme.labelSmall
-                                        ?.copyWith(color: scheme.onSurfaceVariant, height: 1.5),
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ),
                       ],
                     ),
                   ),
+                  _PrivacyNote(expanded: expanded),
+                ],
+              ),
+            );
+          },
+        ),
+        Expanded(child: _pages(context, index)),
+      ],
+    );
+  }
+
+  /// 窄屏：浮动玻璃 dock + 正文底部避让。
+  Widget _mobileShell(
+    BuildContext context, {
+    required int index,
+    required List<int?> badgeCounts,
+    required void Function(int) onSelected,
+  }) {
+    final l10n = AppLocalizations.of(context)!;
+    final destinations = [
+      prism.NavigationDockDestination(glyph: icons.Glyphs.pin, label: l10n.tabToday),
+      prism.NavigationDockDestination(glyph: icons.Glyphs.sort, label: l10n.tabSort),
+      prism.NavigationDockDestination(glyph: icons.Glyphs.check, label: l10n.tabSummary),
+      prism.NavigationDockDestination(glyph: icons.Glyphs.search, label: l10n.tabSearch),
+      prism.NavigationDockDestination(glyph: icons.Glyphs.picker, label: l10n.tabSettings),
+      // 环 4 调试入口（同桌面侧栏，release 不可达）。
+      if (kDebugMode) prism.NavigationDockDestination(glyph: icons.Glyphs.more, label: '样张'),
+    ];
+
+    return Stack(
+      children: [
+        Positioned.fill(
+          child: Padding(
+            // 正文底部避让浮动 dock（TECH §2.2.2）。
+            padding: EdgeInsets.only(bottom: prism.NavigationDock.insetOf(context)),
+            child: _pages(context, index),
+          ),
+        ),
+        Align(
+          alignment: Alignment.bottomCenter,
+          child: LayoutBuilder(
+            builder: (context, constraints) => Stack(
+              children: [
+                prism.NavigationDock(
+                  destinations: destinations,
+                  selectedIndex: index,
+                  onSelected: onSelected,
                 ),
-                VerticalDivider(width: 1, color: palette.hairline),
-                Expanded(child: shell),
+                _DockBadges(badgeCounts: badgeCounts, width: constraints.maxWidth),
               ],
             ),
-          );
-        }
-
-        return Scaffold(
-          body: shell,
-          bottomNavigationBar: NavigationBar(
-            selectedIndex: currentIndex,
-            onDestinationSelected: goBranch,
-            destinations: [
-              for (var i = 0; i < destinations.length; i++)
-                NavigationDestination(icon: navIcon(i), label: destinations[i].label),
-            ],
           ),
-        );
-      },
+        ),
+      ],
     );
   }
 }
 
-/// 侧栏的一行导航项（原型 `.side-nav button`）：15px 图标 + 文字同行、
-/// 左对齐，选中态浅底圆角胶囊 + 琥珀图标，右侧小号琥珀数字角标。
-final class _SideNavItem extends StatelessWidget {
-  const _SideNavItem({
-    super.key,
-    required this.icon,
-    required this.label,
-    required this.selected,
-    required this.badgeCount,
-    required this.onTap,
-  });
+/// 品牌区（原型 .tl-row）：蓝波形图标 + 衬线产品名；收缩态只留图标。
+///
+/// 展开动画首帧宽度仍是收缩宽 `max(48, windowControls.width)`（无窗口控件
+/// 48、macOS 70；展开态 padding 14×2 后内容宽 20 / 42），而 `expanded`
+/// 标志已翻转——按布尔渲染 30px 的图标+间距在窄档会右溢出 10px（真机启动
+/// 日志回归）。故按 LayoutBuilder 的实际可用宽度决定是否渲染文字：内容宽
+/// ≥[_brandLabelMinWidth] 才渲染间距与文字，否则只居中渲染图标，动画任意
+/// 中间宽度都不溢出。
+///
+/// 阈值复核（收缩宽 48→70 后）：收缩态 padding 0、内容宽 = 外层宽 70 < 90
+/// （macOS），仍只显示图标；Android windowControls=zero 时同旧 48 口径。
+final class _BrandArea extends StatelessWidget {
+  const _BrandArea({required this.expanded, required this.brandName});
 
-  final IconData icon;
-  final String label;
-  final bool selected;
-  final int? badgeCount;
-  final VoidCallback onTap;
+  final bool expanded;
+  final String brandName;
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    final palette = context.echo;
-    final showBadge = badgeCount != null && badgeCount! > 0;
-    // 选中 = 浅底圆角胶囊（原型 .on 的 raised 底），图标换 accent。
-    final background = selected ? palette.surface : Colors.transparent;
-    final fg = selected ? scheme.onSurface : scheme.onSurfaceVariant;
-    final iconColor = selected ? palette.accentOnSurface : fg;
-
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 1),
-      child: Semantics(
-        button: true,
-        selected: selected,
-        label: label,
-        child: Material(
-          color: background,
-          borderRadius: BorderRadius.circular(8),
-          child: InkWell(
-            borderRadius: BorderRadius.circular(8),
-            onTap: onTap,
-            child: ConstrainedBox(
-              // 触达面积 ≥ 44（a11y：行式导航的自绘项也要有足够 tap target）。
-              constraints: const BoxConstraints(minHeight: 44),
-              child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
-                child: Row(
-                  children: [
-                    Icon(icon, size: 16, color: iconColor),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: Text(
-                        label,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                          fontSize: 13,
-                          color: fg,
-                          fontWeight: selected ? FontWeight.w500 : FontWeight.w400,
-                        ),
+    final scheme = prism.ColorScheme.of(context);
+    final brandIcon = Icon(
+      LucideIcons.audioWaveform,
+      size: 20,
+      color: scheme.primary,
+      semanticLabel: brandName,
+    );
+    return SizedBox(
+      height: 56,
+      child: Padding(
+        padding: EdgeInsets.symmetric(horizontal: expanded ? 14 : 0),
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            final showLabel = expanded && constraints.maxWidth >= _brandLabelMinWidth;
+            return Row(
+              mainAxisAlignment: showLabel ? MainAxisAlignment.start : MainAxisAlignment.center,
+              children: [
+                brandIcon,
+                if (showLabel) ...[
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Text(
+                      brandName,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      // 衬线产品名（UI.md §2.3：衬线只留页面大标题与总结正文；
+                      // 品牌名沿用既有衬线记忆，走查校准）。
+                      style: TextStyle(
+                        fontFamily: EchoFonts.serif,
+                        fontFamilyFallback: EchoFonts.serifFallback,
+                        fontSize: 15,
+                        fontWeight: FontWeight.w600,
+                        letterSpacing: 0.02,
+                        color: scheme.onSurface,
                       ),
                     ),
-                    // accent 数字角标（原型 .nbadge）：小号 accent 文字 + 淡 accent 底胶囊。
-                    if (showBadge)
-                      Container(
-                        key: const ValueKey('side-nav-badge'),
-                        padding: const EdgeInsets.symmetric(horizontal: 7),
-                        constraints: const BoxConstraints(minHeight: 17),
-                        alignment: Alignment.center,
-                        decoration: BoxDecoration(
-                          color: palette.accent.withValues(alpha: 0.13),
-                          borderRadius: BorderRadius.circular(999),
-                        ),
-                        child: Text(
-                          '$badgeCount',
-                          style: TextStyle(
-                            fontSize: 10.5,
-                            height: 1.2,
-                            color: palette.accentOnSurface,
-                            fontFeatures: const [FontFeature.tabularFigures()],
-                          ),
-                        ),
-                      ),
-                  ],
+                  ),
+                ],
+              ],
+            );
+          },
+        ),
+      ),
+    );
+  }
+}
+
+/// 底部常驻隐私注记（原型 .side-foot）：lock 图标 + 两行小字；收缩态只留
+/// 图标。青瓷 = 本机处理的监听/确认语义（UI.md §2.2a 页面显式色）。
+/// 同品牌区：展开动画中间宽度不够时只留锁图标——文字是 Column 纵向、
+/// wrap 下不会横向溢出，但窄宽「每行一个字」观感差；按 LayoutBuilder
+/// 实际宽度 ≥[_privacyLabelMinWidth] 才显示文字。
+final class _PrivacyNote extends StatelessWidget {
+  const _PrivacyNote({required this.expanded});
+
+  final bool expanded;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context)!;
+    final scheme = prism.ColorScheme.of(context);
+    final dark = prism.Theme.brightnessOf(context) == Brightness.dark;
+    final jade = dark ? EchoColors.jade : EchoColors.jadeDeep;
+    return Padding(
+      padding: const EdgeInsets.only(top: 10, bottom: 12),
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final showLabel = expanded && constraints.maxWidth >= _privacyLabelMinWidth;
+          return Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(LucideIcons.lock, size: 13, color: jade),
+              if (showLabel) ...[
+                const SizedBox(height: 6),
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 10),
+                  child: Text(
+                    l10n.sidebarPrivacyNote,
+                    textAlign: TextAlign.center,
+                    style: prism.AppTextStyle.caption1
+                        .of(context)
+                        .copyWith(color: scheme.onSurfaceVariant, height: 1.5),
+                  ),
                 ),
+              ],
+            ],
+          );
+        },
+      ),
+    );
+  }
+}
+
+/// 侧栏计数角标叠层（UI.md §4.8）：在 NavigationSidebar 的 glyph 行右侧
+/// 叠自绘小角标。
+///
+/// 位置按锁 ref 6c47901 的 sidebar.dart 内部布局推算（顶部 windowControls
+/// 留白 + 切换钮一行 + 8 间隔后，每个目的行高 = itemSize + 缩放增量 +
+/// itemGap）；M9 升级 ref 前先核对本推算。极短窗口 + 高 textScaler 下
+/// 列表滚动的偏移不在本推算内（走查校准项）。
+final class _SidebarBadges extends StatelessWidget {
+  const _SidebarBadges({required this.badgeCounts, required this.windowControlsHeight});
+
+  final List<int?> badgeCounts;
+  final double windowControlsHeight;
+
+  @override
+  Widget build(BuildContext context) {
+    final textScaler = MediaQuery.textScalerOf(context);
+    final itemHeight = _sidebarItemSize + textScaler.scale(_sidebarLabelSize) - _sidebarLabelSize;
+    final stride = itemHeight + _sidebarItemGap;
+    // 第一行目的地的 top：windowControls 留白 + verticalInset + 切换钮行
+    // （高度 = stride）+ toggleGap。
+    final firstRowTop = windowControlsHeight + _sidebarVerticalInset + stride + _sidebarToggleGap;
+    return Stack(
+      children: [
+        for (var i = 0; i < badgeCounts.length; i++)
+          if (badgeCounts[i] != null && badgeCounts[i]! > 0)
+            Positioned(
+              key: ValueKey('side-nav-badge-$i'),
+              right: 7,
+              top: firstRowTop + i * stride,
+              height: stride,
+              child: Align(
+                alignment: AlignmentDirectional.centerEnd,
+                child: _NavCountBadge(count: badgeCounts[i]!),
               ),
             ),
-          ),
+      ],
+    );
+  }
+}
+
+/// 浮动 dock 的计数角标叠层：按目的地在 dock 条内的实际均分位推算 x。
+///
+/// 位置镜像锁 ref 6c47901 的 navigation_dock.dart 实际布局（审查员公式
+/// 校正版，2026-11-23 实录：旧「min(5×86+16=446) 封顶模型」在 600px 窗
+/// 口偏 41–49px、839px 时「今天」角标落到「归置」item 上）：
+/// - `NavigationDock` 的 Padding 去掉两侧 `_edgeMargin`（21×2）后，
+///   Row 里唯一 Flexible 让 `FloatingNavigationBar` 恒占满剩余宽
+///   （5 个 destination 时 ConstrainedBox maxWidth=infinity，锁 ref
+///   navigation_dock.dart:357-362）；
+/// - bar 内 `Padding(all: _barPadding)` 后 LayoutBuilder 量到
+///   span = W - 2×21 - 2×4 = W - 50，库内 `_dockLayout` 再减
+///   2×barPadding 均分：pitch = (W - 58) / count（开放档，pitch+8 ≥ 84；
+///   5 档下 W < 442 才进入 closed 档，按库内同式回退）；
+/// - 条目 Row 起点 = 21（edgeMargin）+ 4（barPadding）+ 4（inset），
+///   即 item 中心 = 29 + (i + 0.5) × pitch。
+/// M9 升级 ref 前先核对本推算。
+final class _DockBadges extends StatelessWidget {
+  const _DockBadges({required this.badgeCounts, required this.width});
+
+  final List<int?> badgeCounts;
+  final double width;
+
+  @override
+  Widget build(BuildContext context) {
+    final count = badgeCounts.length;
+    // 镜像库内 _dockLayout（navigation_dock.dart `_dockLayout`）。
+    final span = math.max(0.0, width - _dockEdgeMargin * 2 - _dockBarPadding * 2);
+    final pitch = (span - _dockBarPadding * 2) / count;
+    final (itemWidth, inset) = pitch + _dockBarPadding * 2 >= _dockMinLensWidth
+        ? (pitch, _dockBarPadding)
+        : (() {
+            final lens = math.min(_dockMinLensWidth, span);
+            final closed = (span - lens) / (count - 1);
+            return (closed, (lens - closed) / 2);
+          })();
+    // 条目 Row 起点 = edgeMargin + barPadding + inset（窗口坐标）。
+    final rowLeft = _dockEdgeMargin + _dockBarPadding + inset;
+    double itemCenter(int i) => rowLeft + (i + 0.5) * itemWidth;
+
+    return Stack(
+      children: [
+        for (var i = 0; i < count; i++)
+          if (badgeCounts[i] != null && badgeCounts[i]! > 0)
+            Positioned(
+              key: ValueKey('dock-badge-$i'),
+              left: itemCenter(i) - 8,
+              top: 5,
+              child: _NavCountBadge(count: badgeCounts[i]!),
+            ),
+      ],
+    );
+  }
+}
+
+/// 自绘小角标（UI.md §4.8）：dangerInk 底 + 白字，两位及以上显示「9+」
+/// （表意按「≥2 位数字显示 9+」实现，走查校准）。尺寸随 textScaler，
+/// 不撑破导航项（'9+' 封顶保窄）。
+final class _NavCountBadge extends StatelessWidget {
+  const _NavCountBadge({required this.count});
+
+  final int count;
+
+  @override
+  Widget build(BuildContext context) {
+    final label = count >= 10 ? '9+' : '$count';
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 5),
+      constraints: const BoxConstraints(minWidth: 16, minHeight: 16),
+      alignment: Alignment.center,
+      decoration: BoxDecoration(
+        color: EchoColors.dangerInk,
+        borderRadius: BorderRadius.circular(999),
+      ),
+      child: Text(
+        label,
+        style: TextStyle(
+          // 深底上的白字（自绘件深/亮档例外，UI.md §3.2；本文件不 import
+          // material，Colors 不在 widgets 导出）。
+          color: const Color(0xFFFFFFFF),
+          fontSize: 10,
+          height: 1.2,
+          fontWeight: FontWeight.w600,
+          fontFeatures: const [FontFeature.tabularFigures()],
         ),
       ),
     );

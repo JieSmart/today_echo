@@ -1,134 +1,107 @@
-# Design — 今日回响
+# Design — 今日回响（Prism 液态玻璃）
 
-本文档从已落地代码反推本应用的视觉设计系统。所有 token 与规则均可在代码中找到出处；绿色仅限青瓷一族、无多色渐变、琥珀=录制与主动、不使用 Material 风格设计语言等视觉承诺由本文档统一维护（2026-10-14 原型方向裁决后全面更新，裁决记录见 §7.5）。
+本文档从已落地代码反推本应用的视觉设计系统。所有 token 与规则均可在代码中找到出处；视觉基调为 **Prism 液态玻璃**（2026-11-23 用户拍板，prism-ui-migration 轮），组件一律用 prism_ui（git 引入，锁 ref `6c47901`），组件行为以 `.agents/skills/prism-ui/references/` 对应条目为准；本文只定「用什么、什么参数、什么边界」，组件级规范权威来源是迁移轮 UI.md（`docs/product/prism-ui-migration/UI.md`）。旧「灯下誊写 / 月浸靛青」Material 主题已按拍板 3 全删，本文不再描述。
 
-> §7 记录了 `docs/今日回响 产品设计原型/`（2026-10-14 新增的可交互设计原型）给出的下一版视觉方向与差异清单；§1–6 描述的是当前已落地代码的设计系统，两者冲突之处以 §7.5 裁决台账为准逐项裁决。
+> 交互行为基准仍是 `docs/今日回响 产品设计原型/`（可交互 HTML 原型），但该原型的视觉语言已被 Prism 液态玻璃取代，只取行为不取色（§8.1）。
 
 ---
 
 ## 1. 设计理念
 
-- **安静**：界面平时近乎无彩——暖纸灰或深夜蓝黑底上只有墨色文字与发丝线，App 常驻后台但不抢注意力（`apps/today_echo/lib/ui/theme/theme.dart` 文件头注释）。
-- **纸感**：亮色主题是暖纸灰 `#F1EEE8`，像一本纸上的日记；界面语言是「描边块 + 行式列表 + 留白」，不使用 Material 风格设计语言（不用其投影卡片、tonal 色彩与默认组件气质）。
-- **状态即颜色**：颜色是状态信号而不是装饰。琥珀 `#E2A75C` 出现，就代表「正在录音 / 主动操作 / 可交互选中」；青瓷出现，就代表「监听 / 确认」（语义细分见 §2.8）。
-- **名字的意象**：「今日回响」——一天的声音在夜里回响成文字；这一意象由暗色主题的夜墨底与总结正文的衬线「誊写」质感承载（`EchoColors.night` 族、`EchoFonts.serif`），不做单独的整页换肤（2026-10-16 裁决移除「回响 · 极光」皮肤，见 §7.5）。
+- **液态玻璃、蓝信号、安静表面**：玻璃质感由 Prism 体系提供；色彩仍然是「是状态不是装饰」——蓝只出现在录制与主动操作上，青瓷只出现在监听与确认上，其余界面保持中性。
+- **大胆只花在一处**：玻璃只给「浮起来的东西」（浮动 dock、弹窗、菜单、Banner、浮动 sheet），页面固定表面一律不玻璃——玻璃越少，玻璃越值钱（`theme.dart` / UI.md §1）。
+- **为什么适合这个产品**：全天录音工具的界面大部分时间是「背景存在」，玻璃的透明感让内容层始终可读；而蓝录制点、青瓷监听态这些高频状态信号在玻璃上反而更醒目（2026-11-23 用户拍板，不再做方向选择）。
+- **名字的意象**：「今日回响」——一天的声音在夜里回响成文字；这一意象由暖纸/夜墨底色与总结正文的衬线「誊写」质感承载（`EchoColors.paper/night`、Noto Serif SC），不做整页换肤（旧「回响 · 极光」皮肤与「月浸靛青」变体均已删除）。
 
 ---
 
 ## 2. 色彩系统
 
-唯一定义处：`apps/today_echo/lib/ui/theme/theme.dart` 的 `EchoColors`（色值）与 `EchoPalette`（语义 token，按「主色调变体 × 亮暗」解析）。
+唯一定义处：`apps/today_echo/lib/ui/theme/theme.dart` 的 `EchoColors`（色值）与 `EchoPrismTheme`（Prism ThemeData 组装）。页面取色只走 `prism.ColorScheme.of(context)` 与 §2.3 语义色通道，**没有 ThemeExtension token 通道**（`EchoPalette` / `context.echo` 已随旧主题整体删除）。
 
-### 2.0 两套主色调变体（2026-10-19 落码，对齐原型 Tweaks「主色调」）
+### 2.1 主题接线（EchoPrismTheme）
 
-用户在「设置 → 外观 → 主色调」二选一，选择持久化在 `AppSettings.themeVariant`（`AppThemeVariant.lamp` / `AppThemeVariant.moon`，默认 lamp）：
+```dart
+prism.ThemeData(
+  colorScheme: prism.ColorScheme.fromSeed(
+    seedColor: EchoColors.seed,        // 蓝 0xFF3B82F6（2026-11-24 换蓝）
+    brightness: <light|dark>,
+    style: prism.ColorStyle.tinted,    // 首选；走查偏艳则回退 soft（一次只改这一个参数）
+  ),
+  scaffoldBackgroundColor: <亮 0xFFF1EEE8 / 暗 0xFF0D1015>,  // paper / night
+  fontFamilyFallback: prism.appFontFamilyFallback(...),      // 中日韩回退链
+)
+```
 
-| 变体 | 强调色族 | 结构色 | 出处 |
-|---|---|---|---|
-| **灯下誊写** `lamp`（默认） | 琥珀 `#E2A75C`（亮色 Ink 档 `#8A5F26`） | 夜墨 `#0D1015` / 暖纸 `#F1EEE8` | 原型 `:root` |
-| **月浸靛青** `moon` | 月色靛青 `#8FAEDC`（亮色 Ink 档 `#3F5C8C`） | 月夜 `#0C1017` / 冷纸 `#EDEFF5` | 原型 `html[data-theme="moon"]` |
+- **ColorStyle 选 `tinted`**：`vivid` 对蓝太艳（违背「色彩是状态不是装饰」），`monochrome` 丢掉蓝辨识度，`soft` 会把蓝洗淡；`tinted` 保留较鲜明主色同时压住饱和度。
+- **密度与触控**：桌面默认 `compact` + `shrinkWrap`，Android 默认 `standard` + `padded`（Prism ThemeData 平台默认）；可点击区域 ≥44×44（`kMinInteractiveDimension`）。
+- **明暗**：`PrismApp` 同时注册 `theme: EchoPrismTheme.light()` 与 `darkTheme: EchoPrismTheme.dark()`，`themeMode` 跟随系统（默认 `ThemeMode.system`，Prism 自带 ThemeCrossFade 淡入淡出）；App 内不提供手动亮暗开关。HUD 子窗永远暗色（§4.10 HUD）。
+- **语义色不做主题级覆盖**：`ColorScheme` 无 success/warning/destructive 可写字段，`ColorSchemeExtension` 的这三个是只读 getter 且值库内固定（success=绿 0xFF4CAF50 系、warning=橙 0xFFFF9800 系、destructive=iOS 红）——青瓷/青灰/dangerInk 全部以**页面显式色**表达（§2.3）。
 
-- **只换色族，不换版式**：`EchoTheme.light/dark({variant})` 用同一套 `_build`，变体只决定 `EchoPalette` 的 token；亮暗仍跟系统。
-- **页面取色统一走 `EchoPalette`**：`context.echo.accent`（实心/装饰）、`accentOnSurface`（底上的文字/图标：暗色=本色、亮色=Ink 档）、`accentDeep`、`onAccent`（实心底上的文字）、`bg`/`panel`/`surface`/`ink`/`inkMuted`/`hairline`/`line`/`inkBlock`。页面不再直接取 `EchoColors.paper/night/recording` 等结构色。
-- **青瓷/青灰/红不随变体**：它们是状态语义色（监听·确认 / 处理中 / 危险），跨两套变体共享。
-- **HUD 独立窗同样跟随**：HUD 子窗（desktop_multi_window 独立 engine）从创建参数/主题推送读变体，用 `EchoTheme.dark(variant:)` 建窗（HUD 永远暗色）。
-- 变体差异覆盖：交互主色（`ColorScheme.primary`）、录制与主动操作色、亮暗底与分层、发丝线、录音状态卡的墨黑块。
-
-### 2.0.1 月浸靛青 token（`EchoColors.moon*`）
-
-| Token | 值 | 用途 |
-|---|---|---|
-| `moonAccent` | `#8FAEDC` | 月浸靛青的 accent（录制·主动+交互选中态），对 `moonNight` 8.4:1（原型 `html[data-theme="moon"]` 完全一致） |
-| `moonAccentDeep` | `#7697C9` | 深一档（原型 `--accent-deep`） |
-| `moonAccentInk` | `#3F5C8C` | 亮色文本档（对 `moonPaper` 5.9:1） |
-| `moonOnAccent` | `#101A2C` | 实心 accent 底上的文字（对 accent 约 8:1） |
-| `moonNight` / `moonPanel` / `moonSurface` | `#0C1017` / `#131824` / `#19202B` | 月夜底 / 侧栏分层 / 卡片分层（原型 bg/panel/surface） |
-| `moonInk` / `moonMuted` | `#E8EBF2` / `#A8AEBB` | 暗色正文 / 次要文字（原型 ink/ink2） |
-| `moonLineSoft` / `moonLine` | `#222936` / `#293240` | 暗色发丝线 / 主描边（原型 line-soft/line） |
-| `moonPaper` / `moonPaperInk` / `moonPaperMuted` | `#EDEFF5` / `#171B24` / `#5E6675` | 亮色冷纸底 / 正文 / 次要文字（原型 moon `--paper` 族的暖纸对位；正文与次级均 ≥5:1） |
-| `moonInkBlockDark` / `moonInkBlockLight` | `#101722` / `#1A2433` | 录音状态卡「录音中」墨块底（暗/亮） |
-
-### 2.1 品牌 / 状态色（亮暗通用，2026-10-14 裁决后）
-
-唯一定义处：`apps/today_echo/lib/ui/theme/theme.dart` 的 `EchoColors`。暗色族直接用主值（对夜墨底 ≥7:1），亮色暖纸底用 Ink 档（≥4.5:1）：
+### 2.2 品牌 / 状态色（亮暗通用，明暗配对）
 
 | Token | 值 | 用途 |
 |---|---|---|
-| `EchoColors.seed`（琥珀） | `#E2A75C` | `ColorScheme.fromSeed` 的种子色 = 交互主色：选中态、链接、开关、搜索命中高亮。2026-10-14 裁决后交互态不再用靛紫，seed 与 `recording` 同值（`theme.dart` 注释）。**只做交互态，不做装饰** |
-| `EchoColors.recording`（琥珀） | `#E2A75C` | 录制 · 主动操作：录制点、波形、计时、主按钮、待确认徽标（录制与主动语义，2026-10-14 裁决取代旧红橙） |
-| `EchoColors.recordingDeep` | `#C98F45` | 琥珀深一档（暗色选中态描边、按下态） |
-| `EchoColors.recordingInk` | `#8A5F26` | 琥珀的亮色文本档（对 paper 4.8:1） |
-| `EchoColors.jade`（青瓷） | `#8FBBA9` | 监听 · 确认 · 成功：监听中胶囊、「已确认·正事」徽标、确认按钮（唯一豁免的绿色系，用户裁决保留） |
+| `EchoColors.seed`（蓝） | `#3B82F6` | `ColorScheme.fromSeed` 的种子色 = 交互主色：选中态、链接、开关、搜索命中高亮、主按钮。**只做交互态与录制/主动，不做装饰** |
+| `EchoColors.recording`（蓝） | `#3B82F6` | 录制 · 主动操作：录制点、波形、计时、待确认徽标（与 seed 同值，语义分列） |
+| `EchoColors.recordingDeep` | `#2F6BD8` | 蓝深一档（按下态、呼吸点；自绘处显式用） |
+| `EchoColors.recordingInk` | `#1D4ED8` | 蓝的亮色文本档（亮色暖纸底上蓝仅 3.2:1，文本/徽标用这一档，对 paper 5.8:1） |
+| `EchoColors.recordingInkDark` | `#60A5FA` | 蓝的暗色表面文本档（换蓝复检 P2 新增：暗色 TextButton 落点是弹窗 block / 卡片 card 表面，recording 本色对 card 0x22262F 仅 4.12:1、block 0x2F323C 仅 3.48:1；本档对 card 5.96:1、block 5.03:1 ≥4.5:1。「对夜墨底 5.2:1 / 图标墨黑底 4.7:1」只适用 scaffold 夜墨与菜单栏图标两个固定表面，不是按钮落点基准） |
+| `EchoColors.recordingOn` | `#FFFFFF` | 蓝实心底上的文字（对 0xFF3B82F6 3.7:1，AA-large 达标；正文级蓝底建议用 recordingDeep 实心底，白字 5.0:1；主按钮经 ButtonTheme.filled 注入 recordingDeep 底 + 本档白字——标签 15px w600 属正文级，onPrimary 默认白字不达 AA） |
+| `EchoColors.jade`（青瓷） | `#8FBBA9` | 监听 · 确认 · 成功（唯一豁免的绿色系，2026-10-14 用户裁决保留） |
 | `EchoColors.jadeDeep` | `#477462` | 青瓷的亮色文本/描边档（对 paper 4.6:1） |
-| `EchoColors.slate`（青灰） | `#97A1B2` | 处理中：降噪就绪中、处理中胶囊、重试徽标 |
+| `EchoColors.slate`（青灰） | `#97A1B2` | 处理中（产品没有「黄色警告」语义） |
 | `EchoColors.slateInk` | `#626C7D` | 青灰的亮色文本档（4.6:1） |
-| `EchoColors.danger`（红） | `#B58585` | 最近删除徽标、到期倒计时、彻底删除按钮 |
+| `EchoColors.danger`（红） | `#B58585` | 最近删除 / 危险（暗色档） |
 | `EchoColors.dangerInk` | `#945151` | 危险色的亮色文本档（5.1:1） |
-| `EchoColors.error` | `#B3261E` | 失败徽标与错误文字（Material error 语义通道） |
-| `EchoColors.speakerPalette` | 五色 | 说话人标签循环色（`.spk1–.spk5`：`#9FB4C7/#A9C4B4/#C9B48A/#B7A9C7/#C7A9A9`），低饱和不抢状态色 |
+| `EchoColors.paper` | `#F1EEE8` | 亮色暖纸底（`scaffoldBackgroundColor`） |
+| `EchoColors.night` | `#0D1015` | 暗色夜墨底（`scaffoldBackgroundColor`） |
+| `EchoColors.speakerPalette` | 五色 | 说话人标签循环色（`.spk1–.spk5`：`#9FB4C7/#A9C4B4/#C9B48A/#B7A9C7/#C7A9A9`），低饱和不抢状态色，集中一处定义 |
 
-### 2.2 亮色（暖纸灰）
+> 旧的 `error 0xFFB3261E`、`moon*` 全族（17 色）、`line/lineSoft/hairline`、`surfaceDark/sidebarDark/panel`、`inkBlock`、`paper*/night*` 文字档 token 已随 Material 主题退役：error 角色由 fromSeed 自带；分层由 Prism `SurfaceLevel`（page→card→block→inset）接管；描边由 outline/outlineVariant 角色接管；文字档由 onSurface/onSurfaceVariant 接管；「录音中墨黑块」由暗色 scheme 的 card 表面层级承接（§4.10 录音状态卡）。
 
-| Token | 值 | 用途 |
-|---|---|---|
-| `EchoColors.paper` | `#F1EEE8` | 亮色底：`surface` / `scaffoldBackgroundColor` |
-| `EchoColors.paperInk` | `#1C1B18` | 亮色正文墨色（`onSurface`）；**同时是录音状态卡「录音中」时的墨黑块底色**（现经 `EchoPalette.inkBlock` 提供，月浸靛青变体用 `moonInkBlockLight`） |
-| `EchoColors.paperMuted` | `#6F6B63` | 亮色次要文字（`onSurfaceVariant`） |
-| `EchoColors.paperHairline` | `#1A1C1B18`（10% 墨色） | 亮色发丝线（`outlineVariant` / divider） |
+### 2.3 语义色通道（页面显式，2026-11-23 定夺）
 
-### 2.3 暗色（夜墨，对齐原型「灯下誊写」）
+| 语义 | 色值（亮/暗） | 表达通道 | 禁止 |
+|---|---|---|---|
+| 蓝：录制与主动（主色） | 0xFF3B82F6 / 暗色走 fromSeed 派生（0xFF458AFE） | primary 族（fromSeed）+ 自绘处显式 | 映射 warning（库橙） |
+| 青瓷：监听/确认/成功 | 0xFF8FBBA9 / 0xFF477462 | **TonalChip/状态卡/自绘件显式传色**；成功提示走 Banner info 级（中性） | 映射 success（库绿）；BannerLevel.success（绿） |
+| 青灰：处理中 | 0xFF97A1B2 / 0xFF626C7D | TonalChip/内联状态显式传色 | 映射 warning（库橙）；BannerLevel.warning |
+| 危险：最近删除/彻底删除/失败 | 0xFF945151 / 0xFFB58585 | 按钮 `style` 传 dangerInk 前景色；徽章显式传色 | `AlertDialog(destructive: true)`（库 iOS 红） |
 
-| Token | 值 | 用途 |
-|---|---|---|
-| `EchoColors.night` | `#0D1015` | 暗色底：`surface` / `scaffoldBackgroundColor` |
-| `EchoColors.nightInk` | `#E9E6DD` | 暗色正文（`onSurface`，暖象牙） |
-| `EchoColors.nightMuted` | `#A8ACB4` | 暗色次要文字（`onSurfaceVariant`，原型 ink2） |
-| `EchoColors.nightFaint` | `#8B929E` | 暗色三级灰（原型 ink3 `#787E88` 的 AA 提亮档：对 night 6.1:1） |
-| `EchoColors.lineSoft` | `#232933` | 暗色卡片/发丝线描边（`outlineVariant` / divider，原型 `--line-soft`） |
-| `EchoColors.line` | `#2B323E` | 暗色主描边（输入框/悬浮块边界，原型 `--line`，比 surface 亮一档） |
-| `EchoColors.surfaceDark` | `#1B212B` | 暗色分层底（卡片/描边块，原型 surface） |
-| `EchoColors.sidebarDark` | `#141920` | 宽屏侧栏底（比 night 略浅半档） |
+组件级落实（源码 6c47901 核对）：
 
-### 2.4 分层底色（`EchoTheme._build`，已中和 Material You tonal 残留）
+- `TonalChip`：`color`/`foregroundColor` 为必填参数——语义徽章直接传青瓷/青灰/危险色值（§4.8）。
+- `TextButton`/`FilledButton`：支持 `style`（ButtonStyle）覆盖前景色——危险动作用 style 传 dangerInk，不用库红。
+- `BannerHost.show()`：只接受 `BannerLevel`，颜色库内固定。**成功/处理中轻提示一律 `BannerLevel.info`（中性无填充）**，语义靠文案/图标；`error` 级保留（错误红符合既有语义）。
+- 走查验收硬项：**界面不许出现库默认绿/橙**（successContainer/warningContainer 的绿 0xFF4CAF50 系、橙 0xFFFF9800 系），发现即按语义色通道修正。
 
-`ColorScheme` 的 surfaceContainer 系列已被整体中和为中性灰阶——亮色不发灰、暗色不发紫，分层不再带 Material You 的紫灰 tint（`theme.dart` 注释）。分层与侧栏底色现由 `EchoPalette` 提供（灯下誊写：`panel`=暖纸本体、`surface`=白；月浸靛青：`moonPanel`/`moonSurface`），页面不再直接取单一变体常量：
+### 2.4 用色规则
 
-| 场景 | 亮色 | 暗色 |
-|---|---|---|
-| 卡片（cardTheme） | `palette.surface`（灯下誊写 = `Colors.white`） | `palette.surface`（`#1B212B` / 月浸靛青 `#19202B`） |
-| 宽屏侧栏（`adaptive_scaffold.dart` 取 `context.echo.panel`） | 暖纸本体 / 冷纸本体 | `#141920` / 月浸靛青 `#131824` |
-| `surfaceContainerLowest` | `palette.bg` | `palette.bg` |
-| `surfaceContainerLow` | `palette.panel` | `palette.panel` |
-| `surfaceContainer` / `High` / `Highest` | `palette.surface` | `palette.surface` |
+1. **蓝 = 录制与主动操作**：录制点、波形、计时、主按钮、待确认徽标。监听中/暂停/停止一律回到 `onSurfaceVariant` 灰（`recording_status_card.dart` 的 phase→色 switch）。
+2. **蓝 = 交互选中态**：选中、开关 on 态、滑块/进度、命中高亮都落在 primary 族（fromSeed 蓝派生，暗色本色 / 亮色由 fromSeed 按亮度适配）。
+3. **绿色仅限青瓷一族**：`jade`/`jadeDeep` 只用于监听·确认·成功语义；其他任何场景不引入绿色（2026-10-14 用户裁决豁免青瓷）。
+4. **无多色渐变**：进度条、按钮、文字不用渐变；进度强调从头到尾单一蓝（下载进度条填充 = primary）。
+5. **不硬编码散落的 hex**：页面取色走 `ColorScheme` 语义角色（`surface`/`onSurfaceVariant`/`outlineVariant`/`primaryContainer`…）与 `EchoColors` 常量；裸 `Color(0x…)` 只允许出现在例外里——说话人五色、自绘件深/亮档（如深底上的白）、§2.3 显式色通道，且集中在各自定义处（文件级命名常量 + 注释，如 segment_detail 的 `_transparent`）。
+6. **亮色用 Ink 档**：主色/暗色族状态色直接上暖纸底对比度不足（蓝 0xFF3B82F6 仅 3.2:1，青瓷/青灰/红 1.8–2.7:1），亮色取 `recordingInk`/`jadeDeep`/`slateInk`/`dangerInk`（均 ≥4.5:1）。
+7. **明暗配对取档**：danger/dangerInk、jade/jadeDeep、slate/slateInk 按亮度取档——暗色用本色、亮色用深档（`_dangerButtonStyle` / `_jadeButtonStyle` 等）。
+8. **界面不许出现库默认绿/橙/iOS 红**（§2.3 验收硬项）。
 
-### 2.7 品牌字体（`EchoFonts`，2026-10-14 引入）
+### 2.5 字体（`EchoFonts`）与文字层级
 
-唯一定义处：`apps/today_echo/lib/ui/theme/theme.dart` 的 `EchoFonts`；资产注册在 `apps/today_echo/pubspec.yaml`（`assets/fonts/`）：
+- 唯一定义处：`theme.dart` 的 `EchoFonts`；资产注册在 `apps/today_echo/pubspec.yaml`（`assets/fonts/`，Noto Serif SC 已子集化）。
+- **界面主字体**：跟随系统（Prism 默认，无衬线体系），不再全站衬线。
+- **`Noto Serif SC`（衬线）**：只保留两处——页面大标题（各页页头 22px w600）与总结 Markdown 正文；页面级显式 `TextStyle(fontFamily: 'NotoSerifSC', fontFamilyFallback: ['Songti SC', 'serif'])`，**不进 Prism ThemeData**（AppTextStyle 是无衬线体系，混入会破坏层级一致性）。品牌区产品名沿用衬线记忆（侧栏 15px w600，走查校准）。
+- **`JetBrains Mono`（等宽）**：计时、时间戳、数字读数（连续天数、存储用量、百分比、下载计数）。同样页面级显式样式。
+- **文字层级**：一律用 `prism.AppTextStyle`（display/largeTitle/title1/pageTitle/title2/title3/headline/body/callout/subheadline/footnote/caption1/caption2），不再自造字号。页面标题对应 pageTitle 语义（实现为衬线显式样式），行标题 `body`（强调字重），元数据 `caption1`。
+- **圆角**：用 Prism `AppCorner` 常量（none/xs/sm/md/lg/xl/xxl/alert/full；卡片默认中等圆角，弹窗 `alert`）。旧 14px 卡片圆角不再手写。
+- 所有取用处一律带 `fontFamilyFallback`（`serifFallback`/`monoFallback`），字体未注册时回退系统字体。
 
-| 家族 | 字重 | 用途 |
-|---|---|---|
-| `NotoSerifSC`（衬线） | 400 / 600 | 页面大标题、日期、「总结」Markdown 正文（「誊写」质感） |
-| `JetBrainsMono`（等宽） | 400 / 500 / 600 | 时间戳、计时、时间区间、数字（+ `tabular figures`） |
+### 2.6 应用图标（2026-11-24 换蓝后重生成，2026-11-19 设计定型）
 
-取用处一律带 `fontFamilyFallback`（`serifFallback`/`monoFallback`），字体未注册时回退系统字体。
+「录音墨块」概念：墨黑圆角方块 + 居中五根蓝呼吸声纹，取自产品两个签名元素——录音状态卡的墨块（§4.10）与波形呼吸声纹（五根条高度 45/75/100/65/85%、宽 2 间距 2.5 比例）。
 
-
-
-### 2.8 用色规则
-
-1. **琥珀 = 录制与主动操作**（2026-10-14 裁决，取代旧「红橙只属录音中」）：录制点、波形、计时、主按钮、待确认徽标。监听中/暂停/停止一律回到 `onSurfaceVariant` 灰（`recording_status_card.dart` 的 phase→accent switch）。
-2. **琥珀 = 交互选中态**（§7.5 裁决，取代旧「靛紫做交互态」）：选中、开关 on 态、滑块/进度、命中高亮都落在琥珀一族；`theme.dart` 已把 `ColorScheme.primary` 显式指向琥珀（亮 `recordingInk` / 暗 `recording`），Material 消费端不再出现紫灰。不做纯装饰。
-3. **绿色仅限青瓷一族**：`jade`/`jadeDeep` 只用于监听·确认·成功语义；其他任何场景不引入绿色（用户 2026-10-14 裁决豁免青瓷）。
-4. **无多色渐变**：进度条、按钮、文字不用渐变；进度强调从头到尾单一琥珀（`model_setup_panel.dart` 的 `_ProgressBar` 填充色）。
-5. 界面元素优先取 `ColorScheme` 语义角色（`surface` / `onSurfaceVariant` / `outlineVariant` / `primaryContainer`…）与 `context.echo`（`EchoPalette`）的变体感知 token，不要硬编码 hex；硬编码 hex 只允许出现在 `EchoColors` 一处定义里（`theme.dart`，2026-10-16 起 Aurora 删除后为唯一定义处）。需要随主题变体切换的强调色/结构色一律经 `EchoPalette`，不要直接取 `EchoColors.recording` 等单一变体的常量。
-6. **亮色用 Ink 档**：暗色族状态色直接上暖纸底对比度不足，亮色取 `recordingInk`/`jadeDeep`/`slateInk`/`dangerInk`。
-
-
-### 2.9 应用图标（2026-10-19）
-
-「录音墨块」概念：墨黑圆角方块 + 居中五根琥珀呼吸声纹，取自产品两个签名元素——录音状态卡的墨块（§4.2）与原型 `.wave` 呼吸声纹（`styles.css`，五根条高度 45/75/100/65/85%、宽 2 间距 2.5 比例）。
-
-- 配色只用 token：底 `EchoColors.paperInk` `#1C1B18`、声纹 `EchoColors.recording` `#E2A75C`（对比约 7:1，16px 菜单栏尺寸可辨）。
+- 配色：底 `#1C1B18`（墨黑）、声纹 `#3B82F6`（蓝，对墨黑底约 4.7:1，16px 菜单栏尺寸可辨）。
 - macOS（`AppIcon.appiconset`）：圆角方块（半径约 22.5% 边长）+ 透明四角，尺寸 16–1024 全套同名文件。
 - Android（`mipmap-*dpi/ic_launcher.png`）：全出血方形，声纹居中在中心安全区内，圆形裁形不伤内容；48–192 五密度。
 - 图标为生成产物（脚本渲染，4 倍超采样），修改设计需重生成全套，不手改单张 PNG。
@@ -137,259 +110,343 @@
 
 ## 3. 版式与布局
 
-定义处：`apps/today_echo/lib/ui/widgets/page_layout.dart` 与 `apps/today_echo/lib/ui/adaptive/adaptive_scaffold.dart`。
+定义处：`apps/today_echo/lib/ui/widgets/page_layout.dart` 与 `apps/today_echo/lib/ui/adaptive/adaptive_scaffold.dart`、`app_view_scope.dart`。
 
 ### 3.1 断点与宽度
 
 | 常量 | 值 | 含义 |
 |---|---|---|
-| `wideContentBreakpoint` / `wideLayoutBreakpoint` | **840** | 进入宽屏版式的最小宽度（侧栏 + 多栏内容），两处断点刻意保持一致 |
+| `wideContentBreakpoint` / `isMobileViewProvider` | **840** | 进入宽屏版式的最小宽度（`isMobile = width < 840`）；`AppViewScope` 经 `prism.ViewScope` 发布：壳层（`adaptive_scaffold.dart`）读 `ViewScope.isMobileOf` 选侧栏/dock；页面的宽屏判断（`page_layout.dart` 的 `isWideContent`，today/summary/settings 三处消费点）仍用 `MediaQuery.sizeOf` 同一常量——行为等价，刻意保留（TECH §2.5 原方案「改读 ViewScope」未落地，2026-11-24 一致性核对裁定保留现状并修平本文） |
 | `maxContentWidth` | **1120** | 页面内容最大宽度；更宽的屏幕两侧留白，阅读行宽不膨胀（`PageFrame` 居中限宽） |
 | `pageGutter` | 24（宽屏）/ 16（窄屏） | `PagePadding` 统一水平留白 |
-| `desktopWindowContentWidth/Height` | 1536 × 1050 | macOS 首次启动默认窗口内容尺寸（旧默认 1024×700 的窗口记忆由原生侧一次性迁移：仅当记忆 frame 外框与旧默认外框差在 ±4pt 容差内才改写为新默认——外框口径换算经 chromeHeight，用户自调尺寸不动；`MainFlutterWindow.swift` 的 `migrateLegacyFrame`，Dart 侧镜像常量 `page_layout.dart`） |
+| `desktopWindowContentWidth/Height` | 1536 × 1050 | macOS 首次启动默认窗口内容尺寸（旧 1024×700 的窗口记忆由原生侧一次性迁移，`MainFlutterWindow.swift` 的 `migrateLegacyFrame`，Dart 侧镜像常量 `page_layout.dart`） |
 
 ### 3.2 宽屏骨架（≥ 840）
 
-- **常驻侧栏**：`AdaptiveScaffold` 左侧 216px 品牌侧栏（中性底色取 `context.echo.panel`：亮 = 暖纸本体，暗 = `#141920` / 月浸靛青 `#131824`，不用 `surfaceContainerLow` 的紫灰 tint），顶部是品牌区（`audioWaveform` accent 图标 + 产品名衬线 w600），下方是**自绘行式导航**（`_SideNavItem`：16px 图标 + 文字同行、行高 ≥ 44、选中 = 浅底圆角胶囊 + accent 图标、右侧小号 accent 数字角标，Semantics selected 可达），底部常驻隐私注记（lock 图标 + 两行小字）。不用 `NavigationRail`——其「图标在上 label 在下」的胶囊形态与原型 `.side-nav` 不同。侧栏是常驻主导航，不是手机的旋转。
+- **常驻侧栏 = `prism.NavigationSidebar`**（`adaptive_scaffold.dart`）：可收缩（展开 220px 标签列表 ↔ 收缩 48px 图标条，250ms / `prism.Easing.standard`，与库内 `_expandDuration` 对齐）；macOS 把红绿灯占位传 `windowControls`（`AppViewScope` 喂 `Size(70, 28)` 量级）。侧栏是固定表面，**不玻璃**。顶部是品牌区（`audioWaveform` 图标 + 衬线产品名 w600），下方 5 个 `SidebarDestination`（Glyph + label），底部常驻隐私注记（lock 图标 + 两行小字）。
+- **计数角标**（§4.8）：归置 tab = 待确认数，总结 tab = 已确认段数（仅当天还没有总结时）；`SidebarDestination` 的 glyph 行右侧叠自绘小角标（dangerInk 底 + 白字，两位及以上显示「9+」，尺寸随 textScaler 不撑破导航项；位置按锁 ref 的 sidebar.dart 常量推算，升级 ref 前先核对）。
 - **内容区单列**：与原型一致，宽屏内容区也是一列、限宽居中——
-  - 今日页：内容 `maxWidth: 720`（`PageFrame`），页头一行（衬线日期 22px w600 + 日期切换小箭头 + 状态胶囊 + 总结按钮推到行尾；实现是 `FittedBox.scaleDown > ConstrainedBox(minWidth: 可用宽) > min Row(spaceBetween)`——1× 字号下缩放比为 1 日期不缩小，textScaler 2.0 时整行收缩不溢出；不要用定宽 `SizedBox`（恒定缩小）或 `Spacer`（FittedBox 子级无界约束断言））→ 副标题 → 连续记录行（仅今天、N>0 时，见 §4.2.3）→ 横幅 → 过滤胶囊 → 内联状态卡 → 时间线（`today_page.dart`）；过滤胶囊行尾是排序胶囊（`_FilterChip` + `arrowDownUp` 12px 图标，显示当前态「最近在前/最早在前」，点击翻转）——时间线**默认最近在前**（最新片段置顶），可切回正序（早 → 晚）；录制中的 LiveClip 永远置顶，排序只作用于已存片段（2026-10-23 用户要求）；
+  - 今天页：内容 `maxWidth: 720`（`PageFrame`），页头一行（衬线日期 22px w600 + 日期切换小箭头 + 状态胶囊 + 总结按钮推到行尾；实现是 `FittedBox.scaleDown > ConstrainedBox(minWidth: 可用宽) > min Row(spaceBetween)`——1× 字号下缩放比为 1 日期不缩小，textScaler 2.0 时整行收缩不溢出；不要用定宽 `SizedBox`（恒定缩小）或 `Spacer`（FittedBox 子级无界约束断言））→ 副标题 → 连续记录行（仅今天、N>0 时，见 §4.10）→ 横幅 → 过滤胶囊 → 内联状态卡 → 时间线（`today_page.dart`）；
   - 搜索页：内容 `maxWidth: 720`，搜索框 → 「包含最近删除」开关行 → 建议行 / 结果列表（结果列表底部有「加载更多」分页脚，`search_page.dart`）；
-  - 设置页：两组分栏，左右各一个 `Expanded`，中缝 32px（`settings_page.dart` 的 `_SettingsColumns`），分栏之后是**通栏**的隐私分组——隐私流向图横排要整行宽度，塞进半列只能纵排或被裁切；这是 Android / 窄屏的全屏形态，桌面宽屏（macOS ≥840）走设置弹窗（§4.9）；
-  - 首启引导 / 「设置 → 本机语音模型」页：内容 `maxWidth: 720` 限宽居中（`onboarding_page.dart`、`models_page.dart`；模型页为标准 Scaffold + AppBar，跟随系统亮暗、无整页换肤，2026-10-16 裁决）。
-- **阅读行宽**：Markdown 正文限制 680px 居中（`summary_page.dart`）；片段详情整页限宽 760px（`segment_detail_page.dart`）。
+  - 设置页（全屏形态）：两组分栏，左右各一个 `Expanded`，中缝 32px（`settings_page.dart` 的 `_SettingsColumns`），分栏之后是**通栏**的隐私分组；桌面宽屏（macOS ≥840）点「设置」走弹窗（§4.10 设置弹窗），Android / 窄屏保持全屏 tab 页；
+  - 首启引导 / 「设置 → 本机语音模型」页：内容 `maxWidth: 720` 限宽居中（`onboarding_page.dart`、`models_page.dart`；模型页为 `PrismScaffold` + `ScaffoldBar` + `AppBar`，跟随系统亮暗）。
+- **阅读行宽**：Markdown 正文限制 680px 居中（`summary_page.dart` `_markdownHost`）；片段详情整页限宽 760px（`segment_detail_page.dart`）。
 
 ### 3.3 窄屏骨架（< 840）
 
-- 底部 `NavigationBar`（今日 / 总结 / 搜索 / 设置），单栏上下排。
+- 底部 **`prism.NavigationDock`**（浮动玻璃 dock，2026-11-23 拍板 1）：5 个 `NavigationDockDestination`（glyph + 标签），正文底部避让用 `NavigationDock.insetOf(context)`；计数角标叠层按库内 `_dockLayout` 推算位置（§4.8）。**固定 `NavigationBar` 仅作 dock 异常时的回退**（不走默认形态），dock 误触列入 Android 专项观察项。
 - 页面留白 16；窄屏整体可滚动（文字放大 200% 时状态栏与时间轴一起滚动不溢出，`today_page.dart` 注释）。
 
 ### 3.4 等宽数字（tabular figures）
 
 所有会随时间/数值变化的数字一律加 `FontFeature.tabularFigures()`，避免跳动：
 
-- 时间轴行的时钟列（固定 56px 宽列 + tabular figures，`today_page.dart` `_TimelineTile`）；
-- 录音中的大号计时（`headlineSmall` + tabular figures，`recording_status_card.dart`）；
-- 设置页所有 trailing 数值（分钟数、时刻、保留天数、剩余空间，`settings_page.dart`）;
-- 搜索结果命中句的时间戳与天组头（`search_page.dart` `_ClipHitCard` / `_DayHeader`）；
-- 今日页「连续记录 N 天」读数（`today_page.dart` `_StreakLine`）。
+- 时间轴行的时钟列、录音中的大号计时（`today_page.dart` / `recording_status_card.dart`）；
+- 设置页所有 trailing 数值（分钟数、时刻、保留天数、剩余空间）；
+- 搜索结果命中句的时间戳与天组头（`search_page.dart`）；
+- 今日页「连续记录 N 天」读数（`today_page.dart` `_StreakLine`）；
+- 日历数字、周打点、模型体积/百分比、HUD 计时。
 
 ### 3.5 导航目标
 
-四个 tab（今日 / 总结 / 搜索 / 设置）图标用 Lucide（`house` / `fileText` / `search` / `settings`），每个图标按钮/导航图标都带 `semanticLabel`。
+五个 Tab（今天 / 归置 / 总结 / 搜索 / 设置，`BranchIndex` 0–4）。壳层导航结构图标用 Prism `Glyphs`（pin / sort / check / search / picker，20 个静态符号）；页面内容图标用 Lucide（55 个应用语义图标，`lucide_icons_flutter`）。每个图标按钮/导航图标都带 `semanticLabel` 或 tooltip。Tab 切换 = 写 `currentTabIndexProvider`（页面容器 `IndexedStack` 保各 Tab 的 State，等价旧路由 indexedStack 语义）；**无 URL 路由**（go_router 已退役，本机应用无深链需求）。
 
 ---
 
 ## 4. 组件语言
 
-### 4.1 描边块（基础容器）
+导入约定：`import 'package:prism_ui/prism_ui.dart' as prism;` + `import 'package:prism_ui/icons/icons.dart' as icons;`。与 Material 同名的控件（Switch/TextField/Slider/Chip/Checkbox…）一律 `prism.` 前缀。**Material 组件已清零**（环 13：31 文件 material import 归零），不再引回。
 
-「细描边块」替代投影卡片：1px `outlineVariant` 边框 + 圆角 + **无投影**（`elevation: 0`）。
+### 4.1 导航与页面到达
 
-- 设置分组：`BorderRadius.circular(16)` + `Border.all(outlineVariant)`，组标题在块外（`titleSmall` + w600 + `onSurfaceVariant`，上 24 下 8 间距）——`settings_page.dart` `_SettingsSection`；
-- 录音状态卡（平时态）：`BorderRadius.circular(20)` + `Border.all(outlineVariant)`，内边距 20——`recording_status_card.dart`；
-- 播放器条：radius 16 + outlineVariant 描边——`segment_detail_page.dart` `_PlayerBar`；
-- 术语表块：radius 16 描边 + 内边距 12，内放 InputChip。
+| 形态 | 组件 | 关键参数与约定 |
+|---|---|---|
+| 桌面侧栏（≥840px） | `prism.NavigationSidebar` | `destinations/selectedIndex/onSelected/expanded/onToggle`；macOS 传 `windowControls`；收缩态图标条 + 展开态标签列表；不玻璃（固定表面） |
+| Android 底栏 | `prism.NavigationDock`（浮动玻璃 dock） | `NavigationDockDestination`（glyph + 标签）；正文底部避让 `NavigationDock.insetOf(context)`；浮动 dock 为默认形态（拍板 1），固定 `NavigationBar` 仅作异常回退 |
+| 页面顶栏 | `prism.PrismScaffold` + `ScaffoldBar` 包 `AppBar` | AppBar 无独立表面；动作区用 `AppBarActionButton`；模型页/片段详情页用它 |
+| 页面到达 | `CardPageRoute` 栈 | Prism 卡片转场：子页（片段详情 / 本机语音模型）`Navigator.push(CardPageRoute(...))`；弹窗内跳子页先 pop 再 push（弹窗压住子页的旧坑不重踩） |
+| Tab 切换 | `currentTabIndexProvider` + `IndexedStack` | 总结页「去归置 / 回今天」、今天页「总结」按钮都写 provider 索引，不再有 URL |
 
-### 4.2 录音状态卡：状态即颜色（`recording_status_card.dart`）
+### 4.2 行式列表（最高频形态）
+
+- **分组区段**：`prism.generateSection(title:, items:, footer:, actions:)`——标题、行组、尾注一体；纯间距区段用 `ListSectionGap`。
+- **标准行**：`prism.DecorationListItem(title:, subtitle:, leading:, trailing:, onPressed:, isSelected:)`——自带卡片、圆角、分隔线、按压联动；纯布局行用 `prism.ListRow`（`title` 必传，`ListRowAlignment.top` 用于多行侧内容）。
+- **左右分置行**（旧 `SplitRow` 全部退役，5 文件 24 处消费点已逐个替换）：`ListRow` 的 `title` / `trailing` 插槽天然左右分置（设置行左标题右控件、下载清单左文件名右状态）。**不要再用 Wrap + spaceBetween 做左右分置**——那是旧坑（Wrap 的 spaceBetween 要求子级自然宽，子级一撑满宽就每次必折行），ListRow 从根上解决。
+- **长列表**：`SliverPrismList` / `PrismListView`（估算行高懒加载）；增删动画用 `KeyedAnimatedList` / `AnimatedEntries`。
+- **今天页时间线行**：`DecorationListItem` + trailing 放 `MetaChip`（时长）或状态徽章（§4.8）。
+
+### 4.3 卡片与表面
+
+- `prism.Card(onPressed:, isSelected:, isError:, inert:)`：可按压卡片（片段卡、录音状态卡）；纯展示卡 `onPressed` 省略。搜索结果卡 `inert: true`。
+- 表面层级用 `SurfaceLevel`（page → card → block → inset），暗色逐级抬亮由体系管理；不要手动叠色。「描边块」语义保留：卡片/分组块 = surface 系表面 + `outlineVariant` 1px 描边 + `AppCorner` 圆角（设置分组 `SettingsSection`、录音状态卡平时态、播放器条、术语表块）。
+- 空状态：`prism.NullStatus(illustration:, label:, description:, action:)` + `EmptyIllustration`（搜索无结果 `Illustration.search`、今天页无录音）。
+
+### 4.4 表单与输入
+
+| 形态 | 组件 | 约定 |
+|---|---|---|
+| 文本输入 | `prism.TextField` / `prism.TextFormField` | `prism.InputDecoration`（Prism 版，勿混 Material 版）；多行 maxLines、计数 maxLength |
+| 搜索框 | `prism.SearchField` | 搜索页唯一入口（`fill: surfaceContainerLow`）；清除按钮本地化来自 UiLocalizations.clearSearch |
+| 密码/密钥 | `prism.SecretTextFormField` | LLM key、飞书 Secret 输入（自带显隐切换） |
+| 开关 | `prism.Switch(value:, onChanged:, semanticLabel:)` | 11 处 Material Switch 全换；**semanticLabel 必填**（读屏） |
+| 滑条 | `prism.Slider(value:, min:, max:, divisions:, label:)` | 片段详情定位按秒吸附（`divisions`）；拖动出标签 |
+| 分段控制 | `prism.SegmentedControl<T>(segments:, value:, onChanged:)` | 高度固定 44；总结页日/周切换、归置页 Tab 行（标签带计数）、设置玻璃档位三档、供应商协议二选一 |
+| 复选 | `prism.Checkbox` | 含混合态；「包含最近删除」语义是布尔用 Switch |
+| **下拉（自组）** | `prism.PopupAnchor` + `prism.PopupMenu` | 替换唯一一处 DropdownButtonFormField（飞书接收目标 4 选项 open_id/user_id/chat_id/email）+ 文字大小档位 + 模型指派选择器；行式锚点显示当前值 + `icons.Glyphs.caretDown`，菜单项 `PopupMenuItem(label:, checked:, onPressed:)`，分组用 `PopupMenuSection`。**锚点值文本用普通 Text + Flexible，不用 `PopupValueText`**——其内部 AnimatedSize 在窗口尺寸变化 / 减少动效零时长下触发库内 RenderAnimatedSize 断言（BACKLOG 环 9 P3，设置页与样张都已分叉） |
+| 提示气泡 | `prism.Tooltip` / `HoverTooltip` / `TooltipText` | 桌面悬停、移动长按 |
+| 步进器 | `EchoStepper`（保留自绘） | 设置行数值微调；描边/禁用态走 outline/onSurfaceVariant（UI.md §4.9） |
+
+### 4.5 按钮
+
+| 层级 | 组件 | 用途 |
+|---|---|---|
+| 主操作 | `prism.FilledButton` / `.icon` | 每屏至多一个：生成总结、确认删除的确认侧、模型下载/暂停/继续/重试 |
+| 次级填充 | `prism.TonalButton(label:, glyph:, onPressed:)` | 行内/区块级动作：恢复、重新生成（重新生成现为 OutlinedButton.icon，BACKLOG P3 记录偏离待定） |
+| 描边 | `prism.OutlinedButton` / `.icon` | 表单里的中性次级动作：搜索「加载更多」、「去配置/去调整」、倍速（组内） |
+| 文字 | `prism.TextButton` / `.icon` | 弹窗取消侧、行尾链接式动作、「立即处理」、HUD/卡片「结束本段」 |
+| 图标按钮 | `prism.IconButton` / `.filled` / `.filledTonal` | 工具栏动作、日期切换箭头、录音状态卡大开关（录音中底改白 12%）、播放/暂停 |
+| 成组 | `prism.TonalButtonGroup` | 相邻小动作组合（片段详情页音源切换 + 倍速） |
+| 危险 | FilledButton/TextButton + `style` 传 dangerInk 前景色 | 危险动作色走页面显式 dangerInk（亮 0xFF945151 / 暗 0xFFB58585，`_dangerButtonStyle` 明暗配对），**不用** `AlertDialog(destructive: true)`（库固定 iOS 红，§2.3） |
+
+### 4.6 弹窗与弹层
+
+| 场景 | 组件 | 约定 |
+|---|---|---|
+| 确认/输入弹窗（15 处 showDialog 换） | `prism.showFloatingDialog` + `prism.AlertDialog` | 最后一个 action 是主操作；危险确认按钮 `style` 传 dangerInk 显式色（§2.3）；弹窗自带 alert 玻璃样式；进度弹窗 `dismissible: false` + `LinearProgressIndicator` |
+| 日历弹窗 | `prism.showFormSheet` | 宽屏居中表单卡 / 移动端底部 sheet，一个 API 两形态（日历面板保留自绘，§4.9） |
+| **桌面设置双栏弹窗** | `prism.showFloatingDialog` + 自绘表面卡 | **不用 showFormSheet**——其宽屏 FormSheetRoute 硬限宽 440（锁 ref 源码核实），装不下 960 双栏；showFloatingDialog 的 child 不限宽，保双栏形态（动画同为 Prism alert 弹簧转场），详见 §4.10 |
+| 轻提示（14 处 SnackBar 引用换） | `prism.BannerHost` + `BannerHostState` + `BannerLevel` | 顶部出现、`stackedBanners` 控制堆叠（桌面堆叠、移动单条）、同文案同级别自动合并（库行为）；**成功/处理中一律 `BannerLevel.info`（中性）**——`success`（库绿）/`warning`（库橙）禁用（§2.3）；失败 `error` 级保留 |
+| 上下文菜单 | `prism.ContextMenuRegion` + `PopupMenu` | 长按/右键菜单 |
+| 文本输入弹窗 | `prism.InputDialog`（showFloatingDialog 内） | 设置项文本输入 |
+
+### 4.7 加载与骨架
+
+| 场景 | 组件 |
+|---|---|
+| 行内/按钮内加载 | `prism.ActivityIndicator(size:, semanticLabel:)`（20 处 CircularProgressIndicator 全换，semanticLabel 必填；生成中按钮内 14px 细环） |
+| 页面首载 | `prism.ActivityIndicator.page()` |
+| 确定进度（下载、生成、迁移） | `prism.LinearProgressIndicator(value:)`；不确定态 `value: null`。下载进度填充固定主题主色蓝（「下载=主动」语义，走查确认观感后回填 UI.md §4.7 口径） |
+| 顶栏细进度条 | `prism.LoadingBar(active:)`（不占布局，覆盖在内容上方） |
+| 骨架占位 | `prism.SkeletonText` / `SkeletonPill`（列表首载占位优于转圈） |
+
+### 4.8 徽章（自组，M6）
+
+| 形态 | 组件 | 约定 |
+|---|---|---|
+| 元数据小标签 | `prism.MetaChip(label:)` | 非交互：时长、条数、日期 |
+| 语义状态徽章 | `prism.TonalChip(label:, color:, foregroundColor:)` | **状态色语义的唯一下沉点（显式传色，§2.3）**：待确认=primary 族、处理中=青灰 0xFF97A1B2、已确认正事=青瓷 0xFF8FBBA9、最近删除=dangerInk 0xFF945151；色值显式传，**不取 ColorSchemeExtension**（success 库绿/warning 库橙/destructive iOS 红） |
+| 可选/可删标签 | `prism.Chip(label:, selected:, onDeleted:)` | 过滤胶囊、建议词 |
+| 导航计数角标 | glyph 上叠自绘小角标 | 归置=待确认、总结=已确认段数（当天无总结时）；dangerInk 底 + 白字，≥2 位显示「9+」，尺寸随 textScaler 不撑破导航项；侧栏/dock 位置按锁 ref 常量推算（M9 升级 ref 前核对） |
+| 旧自绘徽章 | `StatusBadge` / `TriageBadge` 重写 | 内部改用 MetaChip/TonalChip 实现，对外 API 不变，页面迁移零改动 |
+
+### 4.9 保留自绘与外库（换 Prism token，不换实现）
+
+**自绘件**（prism_ui 无对应物，换 token 保留）：
+
+| 自绘件 | 保留理由 | token 换法 |
+|---|---|---|
+| 日历面板（calendar_panel.dart） | 库内无日历组件 | 弹层 = `showFormSheet`；选中 = recordingDeep 实心 + recordingOn 白字、今天 = 亮色 recordingInk / 暗色 recording 细环 + 淡底、确认日 = jade 族（显式传色）、有录音的日子在数字下方打 3px 点、未来日期置灰禁用；星期缩写与月年标题走 intl DateFormat（`initializeDateFormatting` 显式加载，中英各验）；数字 tabular figures |
+| 实时波形（live_waveform.dart） | 48 柱电平，无对应物 | 柱色 = 蓝族（录音中 = 录制档，暗色本色 / 亮色 Ink 档；监听中 = primary 族），静默柱 = onSurfaceVariant 淡化档；无人声保持 4% 低矮基线（让用户确认麦克风在工作） |
+| 说话人时间轴（speaker_timeline.dart） | 无对应物 | 色带用 speakerPalette 五色（原样保留），播放头 = primary；文字用 AppTextStyle；不设说话人图例（真实数据下不可用，2026-10-23 走查裁决） |
+| EchoStepper 步进器 | 无对应物 | 描边/禁用态走 outline/onSurfaceVariant |
+
+**保留外库（显式接线）**：
+
+- **gpt_markdown**：Prism 树下无 Material Theme 祖先，**必须用其样式表机制显式配色**（M5：`GptMarkdownTheme` + `GptMarkdownThemeData`，标题/正文/代码块/链接/引用/checkbox/table/alert 逐项接到 Prism ColorScheme 与 AppTextStyle），否则落紫色 M3 回落主题。正文衬线（Noto Serif SC + `height: 1.8`）+ 680px 限宽居中在这里落地；勾选 checkbox = 青瓷（确认语义）、alert tip = 青瓷 / note = 青灰 / important = primary / warning+caution = dangerInk（§2.3 纪律：不保留库默认 tip 绿 / warning 橙）；highlightColor 用 onSurfaceVariant 淡档（不落 M3 紫）。
+- **lucide 图标**：55 个内容图标照用（应用语义图标）；Prism `Glyphs`（20 个静态符号）只用于库内控件自带符号与导航结构图标。两轨并存，不互译。
+
+### 4.10 页面形态
+
+#### 今天页（`today_page.dart`）
+
+页头（衬线日期 22px w600 + `prism.IconButton` 前后箭头 + `prism.Tooltip` 包 `prism.PressSurface` 衬线日期锚点（点开日历，最小命中区 44×44）+ 状态胶囊 `_StatusPill`）→ 右端 `FilledButton`「总结今天」（历史日期 = 看/补生成那天的总结；点击切总结 Tab）→ 副标题（已确认/待确认计数）→ **连续记录行**（仅今天、N>0 时出现：`flame` 图标 + caption1 小字「连续记录 N 天」，全 `onSurfaceVariant` 近乎无彩——不是状态色，数字 tabular figures，textScaler 放大不溢出；N=0 返回 `SizedBox.shrink()` 不空占位）→ 暂停横幅（磁盘/权限/模型/其他分原因给不同标题与出口；`_WarnBanner` = primary 7% 淡底 + 35% 描边 + 图标 + `OutlinedButton` 出口）→ 过滤胶囊行（`prism.Chip` 四档：全部/已确认/待确认/最近删除 + 排序胶囊显示当前态「最近在前/最早在前」，点击翻转；时间线默认最近在前，LiveClip 永远置顶）→ 内联状态卡 → 时间线（`_TimelineTile` 系：56px 时钟列 + 时长 + 错误信息 + `TriageBadge`/`StatusBadge` + chevron）→ 底部隐私说明。宽屏内容 `maxWidth: 720` 居中。
+
+**录音状态卡**（`recording_status_card.dart`）：
 
 | 状态 | 容器 | 录制点（10px 圆） | 其他 |
 |---|---|---|---|
-| 录音中 | **墨黑块** `palette.inkBlock`（灯下誊写 `#1C1B18` / 月浸靛青 `#101722`），无边框，radius 20 | **accent** `palette.accent`（灯下誊写 `#E2A75C`） | 标题白色 w600；右侧大号计时白色 `headlineSmall` + tabular figures；波形 accent；按钮底白 12% + 白图标；波形下方右对齐「结束本段」（见下） |
-| 监听中 | 暖纸底 + 描边 | 暖灰常亮（`onSurfaceVariant`） | 波形用主色（accent 族，亮色 ink 档） |
-| 已暂停 | 暖纸底 + 描边 | `outlineVariant` | 显示暂停原因（`onSurfaceVariant`） |
-| 已停止 | 暖纸底 + 描边 | `outlineVariant` | — |
+| 录音中 | **墨黑块** = 暗色 scheme 的 `SurfaceLevel.card` 表面（亮暗两主题都取暗色档，inkBlock 语义不新造色值），无边框，`AppCorner.lg` | **蓝**（`scheme.primary`，呼吸） | 标题白 w600；右侧大号等宽计时（JetBrains Mono + tabular figures，24px）；波形白；大开关 `IconButton.filled`（深底白 12% + 白图标）；波形下方右对齐「结束本段」`TextButton.icon`（白 70%，Key `card-finish-segment`，与 HUD 的同名按钮对齐——HUD 侧按钮见下；收尾当前片段、不打断监听，与主窗大开关的「停止监听」分开） |
+| 监听中 | scheme card 表面 + `outlineVariant` 描边 | 暖灰常亮（`onSurfaceVariant`） | 波形用 primary 族（亮色 Ink 档） |
+| 已暂停 | 同上 | `outlineVariant` | 显示暂停原因（`onSurfaceVariant`） |
+| 已停止 | 同上 | `outlineVariant` | — |
 
-波形（`live_waveform.dart`）：48 根 3px 宽、2px 间距的电平条，高 40；录音中 `palette.accent`（灯下誊写 = 琥珀）、监听中 `scheme.primary`（同为 accent 族，亮色取 ink 档）；无人声也保持 4% 低矮基线，让用户确认麦克风在工作。录音中还有「还有 N 段待处理 + 立即处理」的后处理行（白 70% / `onSurfaceVariant` + TextButton）。录制中在波形下方另有独立一行**右对齐**的「结束本段」`TextButton.icon`（14px `square` 图标、`white70`、紧凑密度，Key `card-finish-segment`；收尾当前片段、不打断监听，与 HUD 的同名按钮对齐——HUD 侧按钮见 §4.2.1，主窗大开关继续承担「停止监听」）。不放标题行——计时 + 开关是定宽集群，textScaler 2.0 + 360px 窄宽实测右溢出 118px（收紧间距 / 字号补不回），故独立成行右对齐保住不溢出（`recording_status_card_test.dart`、`text_scale_test.dart` 固化）；监听 / 暂停 / 停止态不显示。
+「结束本段」不放标题行——计时 + 按钮 + 开关是定宽集群，textScaler 2.0 + 360px 窄宽实测右溢出 118px（收紧间距/字号补不回），独立成行右对齐保住不溢出。后处理「还有 N 段待处理 + 立即处理」行（`onSurfaceVariant` + `TextButton`，忙碌时禁用）。
 
-### 4.2.1 录制 HUD 小窗（`ui/hud/live_hud.dart`，独立窗口形态）
+**片段卡 ClipCard / LiveClip**（`clip_card.dart` / `today_page.dart`）：
 
-开始监听后弹出的常驻迷你窗（300×250，官方实验性 windowing API 独立窗口，非主窗收起；无系统标题栏与边框——经 `windowHandle` + objc `setStyleMask:` 改 Borderless，见 `hud_window_root.dart`，只剩自绘圆角纸面）：
+- 表面 = `SurfaceLevel.card` + `outlineVariant` 描边；头部按压 = `PressSurface`（tint）；时长 = `MetaChip`；状态徽章 = `TriageBadge`。
+- 展开态：文字稿 + **说话人进度带就地播放**（`SpeakerTimeline`，点/拖任意位置从该时刻出声，播放头 = primary；`nowPlayingCardIdProvider` 单实例互斥——播另一张卡时前一张自动让位；收起卡片即暂停）+ 「回放」按钮进详情页（`CardPageRoute` 推 `SegmentDetailPage(recordingId)`）。
+- 「重新转写」按钮（Key `retranscribe-clip`）：与「反悔/删除」并排；进行中禁用并换 12px `ActivityIndicator` + 文案「转写中…」；失败在按钮下方 `bodySmall` + danger 红字给出原因（`retranscribeFailed`），按钮随即恢复可再试；旧文字稿保留在卡上原位。
+- LiveClip（录制中置顶卡）：primary 淡底 + 描边；等宽时钟（tabular，放大 200% 时先省略保行不溢出）+ `LiveBadge`（primary 13% 底 + 5px 点）→ 等宽计时 → 28px 波形 → 实时转写（最近 **6 行** `maxVisibleLines`；partial 行用正文色 + 末尾闪烁光标，定稿行 `onSurfaceVariant`；说话人标签 `speakerPalette` 循环，实时阶段一律「说话人 1」）→ 说明行。实时字幕未启用时说明行改补全指引（`liveTranscriptUnavailable`）。
 
-- 结构：状态行（8px 状态点 + 标题 + 录制中的等宽大号计时）→ 26px 实时电平波形 → 最近两行转写（`LiveUtterance.text`，来自引擎的流式识别、时间升序取末尾两条；单行省略、partial 行尾不加光标——紧凑窗省空间，完整时间线在主窗「今天」页；空时占位文案；暂停时改为暂停原因）→ 底部按钮行；点按本体无动作，恢复主窗只走右下「打开主窗口」按钮（2026-11-11 用户定：别「点哪儿都回主窗」），pan 起手整窗拖动（见下「窗口限制」）。
-- 底部按钮行：左侧「结束本段」（仅录制中，`square` 图标，`onSurfaceVariant`，收尾当前片段不打断监听）+ 右侧「打开主窗口」。「结束本段」包 Wrap（textScaler 放大按按钮折行，不横向溢出）。**不放「停止监听」**（2026-10-21 移除，BACKLOG W4）：300px 窄窗按钮并排时一次误触 = 之后所有天静默无录音，代价过高且冗余——托盘菜单与主窗大开关均有入口。
-- 视觉：暗色 `surfaceDark` 底 + `lineSoft` 描边 radius 16，亮色 `paper` 底 + `paperHairline` 描边，无投影；HUD 窗常暗色（自带 MaterialApp 壳）。
-- 语义色同 §2.8：琥珀只出现在录制点 / 录制计时，青瓷只出现在监听点。
-- **窗口形态（2026-11-09 重写，desktop_multi_window 独立子窗）**：无边框、**窗口背景透明**（描边卡片外真透出桌面，透明配方见 CONTRIBUTING「多窗口备注」——关键是 `FlutterViewController.backgroundColor` 默认黑必须清）、**置顶**（floating level，推翻 2026-10-15 windowing 轨道「不能置顶」的被迫取舍）、全屏应用之上可见（canJoinAllSpaces + fullScreenAuxiliary）、无系统红叉（关闭走「停止监听」——入口在托盘菜单 / 主窗，状态回 stopped 自动隐藏窗）、不可拖边缩放（固定 300×250）、默认摆主屏右上角、移动方式**整窗可拖**（pan 起手经窗口私有通道 `today_echo/hud_window/startDrag` → AppKit `performDrag`，主线程执行；不用 `isMovableByWindowBackground`——原生拖动会在 pan 达到 touch slop 前吞掉移动事件，松手合成的 tap 会误触按钮）。手势竞技场语义（2026-11-11 起）：本体不挂 tap，原地松手无动作、恢复主窗只走右下按钮；位移超 touch slop 后 pan 胜出拖窗；按钮（结束本段 / 打开主窗口）无位移点击照常，从按钮上起手拖动也拖窗。
+#### 录制 HUD 小窗（`ui/hud/live_hud.dart` + `hud_sub_app.dart`，独立窗口形态）
 
-### 4.2.2 「今天」页录制中的片段卡 LiveClip（`today_page.dart` `_LiveClip`，原型 .clip.is-live）
+开始监听后弹出的常驻迷你窗（300×250，desktop_multi_window 独立子窗；无边框、**窗口背景透明**、置顶、全屏应用之上可见；整窗可拖）。**视觉永远暗色**（子 engine 独立 `PrismApp`，`theme/darkTheme` 同用 `EchoPrismTheme.dark()` + `themeMode: dark`）；**不用玻璃**（透明窗口采不到桌面壁纸 M3，维持自绘描边块）：悬浮块 = `SurfaceLevel.card` 表面 + `outlineVariant` 描边（悬停抬到 outline），圆角 `AppCorner.md`，无投影。
 
-时间线顶部的正在录制片段卡，实时字幕的主呈现处（HUD 只取末尾两行，这里负责完整近况）：
+- 结构：状态行（8px 状态点 + 标题 + 录制中的等宽大号计时）→ 26px 实时电平波形 → 最近两行转写（`LiveUtterance.text`，时间升序取末尾两条；单行省略、partial 行尾不加光标——完整时间线在主窗「今天」页；空时占位文案；暂停时改为暂停原因）→ 底部按钮行；点按本体无动作，恢复主窗只走右下「打开主窗口」按钮（2026-11-11 用户定：别「点哪儿都回主窗」），pan 起手整窗拖动。
+- 语义色走 §2.3 通道：蓝只出现在录制点呼吸（`recording` ↔ `recordingDeep` 900ms 循环，`TickerProviderStateMixin`——呼吸控制器随录制状态反复建/拆，Single 版一生只发一个 ticker，第二次建即抛 multiple tickers）与录制计时，青瓷只出现在监听点；**无库默认绿/橙**。
+- 底部按钮行：左侧「结束本段」（仅录制中，`square` 图标，收尾当前片段不打断监听）+ 右侧「打开主窗口」。**不放「停止监听」**（2026-10-21 移除：300px 窄窗按钮并排时一次误触 = 之后所有天静默无录音，代价过高——托盘菜单与主窗大开关均有入口）。
+- 窗口机制一律不动（AGENTS.md 红线）：一次创建 + show/hide 复用（上游 #484 句柄泄漏）、startDrag → performDrag 拖动手势链、`FlutterViewController.backgroundColor` 三处清黑、`isMovableByWindowBackground` 不开；主题变体通道保留推固定值（拍板 3 后变体已退役，HUD 端固定暗色 Prism）。
 
-- 容器与结构：accent 6% alpha 底 + 45% alpha accent 描边、radius 14（`context.echo.accent`，录制语义见 §2.8）——等宽时钟（tabular figures，文字放大 200% 时先省略、保行不溢出）+ `LiveBadge`（accent 13% 底小胶囊 + 5px accent 点，`triage_badge.dart`）→ 等宽计时（w600 + tabular）→ 28px `LiveWaveform` → 实时转写行 → 说明行（13px mic 图标 + `onSurfaceVariant` 小字）。
-- **转写行数上限**：行数随片段时长无上限增长，卡内只显示最近 **6 行**（`maxVisibleLines`，`today_page.dart`；完整文字稿在片段详情页）。HUD 同理只取末尾两行。
-- 转写行（`_LiveTranscriptLine`，原型 TLine）：等宽时间戳（tabular）+ 说话人标签（`surfaceContainerHigh` 底 radius 5、字色取 `speakerPalette` 循环；实时阶段一律「说话人 1」，分离在录完后做）+ 文本；**partial 行用正文色（更亮）+ 末尾闪烁光标**（`_BlinkingCaret`），已定稿行用 `onSurfaceVariant`。
-- 实时字幕未就绪（未选型号或所选型号文件不齐，实时字幕模型已目录化自选）且没有字幕行时，说明行从「实时转写中…」改为补全指引「实时字幕未启用：模型未安装，可在「设置 → 本机语音模型」补全。」（`liveTranscriptUnavailable`）；已有行（真实识别 / Demo 脚本模拟）则保持原说明。
+#### 归置页（`sort_page.dart`）
 
-### 4.2.3 「今天」页连续记录行（`today_page.dart` `_StreakLine`，2026-11-09）
+衬线页面标题 + 副标题 → **`SegmentedControl` Tab 行**（标签带计数：待确认 / 最近删除）→ 两列表（最新在前）：
 
-今日页副标题下的**低调一行**，只在 `isToday` 且 N>0 时出现（N=0 返回 `SizedBox.shrink()`，不空占位、不指责）：
+- **待确认**：`DecorationListItem` + `generateSection` 系（标题 / 时间区间 / `TriageBadge`）；按压展开文字稿与判定按钮（「是正事，参与总结」= `_jadeButtonStyle` 青瓷显式色、「不是正事」与「彻底删除」= `_dangerButtonStyle` dangerInk 显式色、「回放」）；展开区有行内就地播放条（2026-10-23 用户走查「不要打开新页面，就在这里播放」）。
+- **最近删除**：危险色（dangerInk 明暗配对）到期倒计时自绘进度条（§2.3 显式色，不用 `LinearProgressIndicator` 的 primary 填充——危险语义） + 「恢复」+「彻底删除」（`style` 传 dangerInk，二次确认走 `showFloatingDialog` + `AlertDialog`，主操作在最后、确认侧 `FilledButton`）。
 
-- 结构：13px `flame`（Lucide）+ 5px 间距 + `bodySmall` 小字「连续记录 N 天」（Key `today-streak`）；全部取 `onSurfaceVariant`（近乎无彩，不是状态色、不抢录音/监听语义），数字加 `FontFeature.tabularFigures()`（§3.4），单行 `TextOverflow.ellipsis` + `Flexible`，textScaler 放大不溢出。
-- 不用琥珀 / 青瓷 / 红：这是一条阅读用的读数，不是录音或确认状态（§2.8「状态即颜色」不触发）。
+#### 总结页（`summary_page.dart`）
 
-### 4.3 行式列表
+衬线页面标题 → **`SegmentedControl` 日/周切换**（默认日视图）→ 日视图（`DateSwitcher` 前后箭头 + 居中日期 → 未配模型时 `_LlmKeyHint` 引导卡（primary 7% 淡底 + 35% 描边 + 「去配置」`OutlinedButton` 直达设置大模型分组）→ 空态 / 待生成（左片段清单 + 右 `_PrivacyPanel` 隐私面板）/ 生成中（三步定时动画）/ 完成）。**宽屏 sum-grid 两栏**（右栏 292 固定宽），窄屏上下。
 
-列表不用卡片，用「留白分隔 / 发丝线」：
+- 完成态：`_markdownHost` = `GptMarkdownTheme` 显式配色的衬线 Markdown（§4.9）+ 操作行（「重新生成」`OutlinedButton.icon`，覆盖前确认弹窗；「发布到飞书」）+「已存至本机」小字 + 右栏隐私面板；失败文案经 `sanitizeSummaryError` 净化后 `scheme.error` 小字。
+- 周视图：标题「本周回响 · M月D日—M月D日」+ 说明 → 七天打点行（`_WeeklyDayDot`：有日总结 = primary 实心 8px 圆点，无 = 透明底 + `outlineVariant` 描边空心点；星期简称中文「一二…日」/ 英文单字母）→ 已有周总结的衬线 Markdown（同 `_markdownHost`，Key `weekly-summary-markdown`）/ 空态小字 → `FilledButton.icon`「生成本周回响」（已生成 =「重新生成本周回响」；生成中禁用并换 14px `ActivityIndicator`；失败在打点行与正文之间 `scheme.error` 小字）。
+- 飞书链接展示弹窗：`showFloatingDialog` + `AlertDialog` 内 `prism.SelectableText`（可选中复制，复制成功顶部 Banner info）。
+- 「去归置 / 回今天」切 Tab 写 `currentTabIndexProvider`（P2-2，与 push 独立实例的旧做法语义一致且按钮可见）。
 
-- **行内左右分置**（`ui/widgets/split_row.dart` 的 `SplitRow`）：左簇贴左、右簇贴右，同一行垂直居中；放不下（窄宽度 / 文字放大）时右簇换到下一行并保持右对齐，左簇先按可用宽折行，不产生 RenderFlex 溢出。设置页各行、「下载内容」清单与搜索页「包含最近删除」开关行（左 `labelMedium` 文案、右 `Switch`，`search_page.dart`）共用。**不要用 `Wrap(alignment: spaceBetween)` 实现左右分置**——Wrap 的 spaceBetween 要求子级自然宽，子级一旦撑满可用宽（如包一层 `Align` 让折行时也靠右）就每次必折行，行会退化成上下两行 / 行宽参差居中（2026-10-20 用户走查发现「下载内容」与设置项全变上下两行）。
-- **今日时间轴**（`today_page.dart` `_TimelineTile`）：透明 `Material` + `InkWell`（radius 12），行内边距 `vertical: 14, horizontal: 4`，行与行之间只靠留白分隔，无卡片无分隔线。结构：56px 时钟列 → 时长（`bodyLarge` w600）+ 错误信息（`EchoColors.error`）→ `StatusBadge` → 18px `chevronRight`（`outline` 色）。
-- **搜索结果**（`search_page.dart`，2026-10-21 追平）：按天分组——`_DayHeader` 天组头（`titleSmall` w600 + `onSurfaceVariant` + tabular figures，天倒序、最新在前）→ 片段命中卡片 `_ClipHitCard`（描边块：`surfaceContainerLow` 底 + `outlineVariant` 描边 radius 14；衬线标题 + 时长/说话人小字 +「N 处命中」琥珀数字（`accentOnSurface` + tabular figures）；命中句行 = 等宽时间戳 + `_HighlightedText` 命中词**加粗 + 主色**，行间发丝线分隔，先展示前 2 句、点击展开全部，逐句可点进片段详情定位）。列表底部分页脚 `_ResultListFooter`：还有下一页给居中 `OutlinedButton`「加载更多」（加载中换 16px 2px 细环并禁用，翻页失败保留按钮可重试），拉完换「没有更多结果了」小字（`labelSmall` + `onSurfaceVariant`）。
-- **转写句子列表**（`segment_detail_page.dart` `_TranscriptList`）：ListTile，当前播放句高亮为 `primaryContainer` 50% alpha（radius 12）；说话人标签用 container 色循环（`primaryContainer` → `secondaryContainer` → `tertiaryContainer` → `surfaceContainerHighest`，radius 6）。
-- **说话人进度带**（`ui/widgets/speaker_timeline.dart` `SpeakerTimeline`，2026-10-23）：把一段录音按总时长等比铺成 14px 的**播放进度带**（`surfaceContainerHigh` 底轨 radius 3），每句转写画成对应说话人色的色块（`speakerPalette` 五色循环，未归属句用 `onSurfaceVariant` 35% alpha 中性灰；radius 2，最窄 3px 保可见；近零宽不画）。**点按 / 横向拖动带上任意位置按比例 seek**，播放中画 2px 琥珀（`scheme.primary`）播放头跟随进度。**不设说话人图例**——31 分钟嘈杂片段曾分离出 57 个说话人，累计时长图例会变成一整墙不可用（2026-10-23 用户走查裁决）。入口与播放语义（2026-10-23 用户走查：**不要打开新页面，就在这里播放**）：「今天」片段卡片展开态文字稿上方 = **卡内就地播放**——播放器懒建（首次点带才装载，降噪版优先），点 / 拖任意位置即从该时刻出声；带左 13px 播放/暂停小键**常驻**（未播过点它 = 从头播；播过暂停后点它 = 原地续播），带右端等宽 tabular 数字「当前进度 / 总时间」（如 `0:42 / 3:12`，2026-10-23 用户走查），收起卡片即暂停；`nowPlayingCardIdProvider` 单实例互斥（播另一张卡时前一张自动让位）；「回放」按钮仍进详情页。片段详情页转写列表上方 = 就地 seek（带左不设小键，播放键在播放条上）；详情页另有头部元信息行——等宽 `09:00 – 09:03` 时间段 + 总时长；带定位跳入（`?t=` > 0，搜索命中）即自动播放。
+#### 搜索页（`search_page.dart`）
 
-### 4.4 状态徽标（`apps/today_echo/lib/ui/widgets/status_badge.dart`）
+`prism.SearchField`（300ms 防抖）→ 「包含最近删除」行（`ListRow` 插槽 + `prism.Switch`，默认关）→ 空态（`NullStatus` + `Illustration.search`）或建议词 `Chip` 行（「试一试」，点击填入立即检索）→ 结果（按天分组：`_DayHeader` 天组头 + 片段命中卡 `prism.Card(inert: true)` + `ListRow` 命中句行；命中词**加粗 + primary**；等宽时间戳；天倒序最新在前；先展示前 2 句、点击展开全部；逐句可点进片段详情定位——`SegmentDetailPage(recordingId, initialSeek)` 构造参数直传，`?t=` 已随 URL 路由退役）→ 分页脚（「加载更多」`OutlinedButton`，加载中换 `ActivityIndicator` 并禁用，翻页失败保留按钮可重试；拉完换「没有更多结果了」小字）。
 
-小圆角胶囊（radius 999，padding `h8 v2`，`labelSmall`），文字徽标为主；中性状态底为 `surface` + 1px `outlineVariant` 细描边，不再用 `surfaceContainerHighest` 的紫灰 tint（`status_badge.dart` 注释）：
+#### 设置页与设置弹窗（`settings_page.dart` / `settings_dialog.dart` / `settings_sections.dart`）
 
-| 状态 | 底 | 字 |
-|---|---|---|
-| 待处理 / 已降噪 | `surface` + `outlineVariant` 描边 | `onSurfaceVariant` |
-| 已转写 | `primaryContainer` | `onPrimaryContainer`（唯一带主色底的徽标） |
-| 失败 | `EchoColors.error` 12% alpha | `EchoColors.error` |
+**两条入口共用同一批分组构建函数**（`buildSettingsSection`，分组清单 `SettingsGroupId`：录音 / 总结 / 术语表 / 大模型 / 远程转写 / 飞书 / 存储 / 本机语音模型 / 外观 / 语言 / 隐私）：
 
-### 4.5 首启引导与模型安装面板（`onboarding_page.dart`、`model_setup_panel.dart`，2026-10-16 按原型重做）
+- **全屏形态**（Android / 窄屏）：`SafeArea` + `PageFrame`，两组分栏（左右各 `Expanded`、中缝 32px）+ 分栏后**通栏**隐私分组（隐私流向图要整行宽度，塞进半列只能纵排或被裁切）。「已保存」轻提示 = 顶部 Banner info。
+- **桌面弹窗形态**（macOS ≥840）：`showFloatingDialog` + 自绘表面卡（scheme surface + `outlineVariant` 1px 描边 + radius 16，无投影——容器层级靠描边表达；设计尺寸 960×640，小屏按可用空间收缩，`insetPadding` 水平 48 / 垂直 40）。内部 = 左列分组导航（176px，`surfaceContainerLow` 底 + 右描边；行式条目 = `PressSurface` tint 按压 + 图标 + 文字，选中浅底胶囊 + `Semantics selected`；11 个分组，textScaler 2.0 下 `Expanded` + 滚动防溢出）+ 右栏选中分组内容；底部 `TextButton.icon` 关闭。支持 `initialSection` 直达某分组（总结页「去配置」直达大模型接口）；弹窗内打开「本机语音模型」先 pop 弹窗再 push（顺序保持：先关弹窗再 push）。
+- **外观分组**（2026-11-23 拍板 4 项落地，旧「主色调变体」行已删）：
+  - **玻璃档位**（Key `glass-mode`）：`SegmentedControl<String>` 三档 关 / 标准 / 超清（`GlassMode.off/standard/ultra`），**双端默认 standard**（拍板 2）；写 `glassModeProvider` → `config/ui_prefs.json` 落盘 → `PrismApp(liquidGlass:)` watch 重建即时生效（off → null = 关）。
+  - **文字大小**（Key `text-size`）：`PopupAnchor` + `PopupMenu` 自组下拉，五档——跟随系统（null）/ 0.85 / 1.0 / 1.25 / 1.5（min/max 钳制 0.85/1.6 与 `PrismApp.textScale` 同口径）；写 `uiTextScaleProvider` 落盘同一文件。这是本轮唯一新增设置项。
+  - 持久化：`config/ui_prefs.json`（`UiPrefsService`，原子写 `.tmp` + rename；缺失/损坏回落默认，绝不阻断启动——容错哲学与 `LlmConfigRepository` 对齐）。
+- 分组行语言：`SettingsSection`（组外标题 + 描边块）+ `SettingsRow`（`ListRow` 插槽左标题右控件）；开关 ×11 = `prism.Switch`；飞书接收目标 = `PopupAnchor` + `PopupMenu` 自组（4 选项 open_id/user_id/chat_id/email）；密钥输入 = `SecretTextFormField`；供应商协议 = `SegmentedControl`；LLM 供应商域管理（`llm_providers_section.dart`）：指派区（总结/判定两行选择器，跨供应商聚合）+ 供应商列表 + 详情二级视图（内部状态切换，不走路由）+ 删除确认弹窗（dangerInk style）；「数据存储路径」行（`storage_path_row.dart`，仅 macOS）：`showFloatingDialog` 确认 / 进度（`dismissible: false` + `LinearProgressIndicator`）/ 失败（Banner error）。
 
-引导页（隐私说明 → 授权 → 模型下载三步）与「设置 → 本机语音模型」页共用 `ModelSetupPanel`，整页跟随系统亮暗的标准 EchoTheme、内容限宽 720 居中，版式对齐原型 `screens-onboard.jsx` / `screens-settings.jsx` 的 `.ob-steps` / `.envline` / `.tiers` / `.dl-wrap` / `.ob-foot`。「回响 · 极光」整页皮肤（AuroraBackground / AuroraRing / AuroraText / AuroraButton）已移除（§7.5），总量级下载状态由聚合进度条承载；2026-10-16 稍后在档位卡片与下载进度块之间新增「下载内容」逐文件清单（见下），与聚合进度条并存。颜色一律取 `ColorScheme` 语义角色与 `EchoColors`（§2.8）：琥珀 = 主动（下载按钮、进度条、推荐 tag、正在下载 / 校验中的文件行），青瓷 = 确认 / 成功（环境通过、已装 tag、下载完成、已完成的文件行）。
+#### 子页（`models_page.dart` / `model_setup_panel.dart` / `segment_detail_page.dart`）
 
-- **步骤指示**（`_StepHeader`，原型 .ob-steps）：引导页页头只有三步指示、无返回箭头——20px 圆圈（圈内等宽数字 + tabular figures）+ 步骤名 + 步骤间 40px 发丝线；已完成 = 青瓷对勾 + 青瓷 12% 淡底，当前 = 琥珀描边数字（`scheme.primary`），未来 = 灰（`outlineVariant` 描边 + `onSurfaceVariant`）；青瓷取暗 `jade` / 亮 `jadeDeep`。Semantics 读出「第几步 / 共几步：步骤名」；整行 FittedBox.scaleDown + minWidth（同今日页页头手法），textScaler 2.0 / 长文案整体收缩不溢出。
-- **引导正文与 ob-foot 操作行**：模型步 = 衬线大标题（`headlineSmall` w600 + `EchoFonts.serif`）+ lead（`onSurfaceVariant`）+ `ModelSetupPanel`（`leading` 参数承载「上一步」，`footer` 追加「开始使用」，Key `onboarding-finish`）；「上一步」等弱按钮一律放正文底部（左 quiet 按钮 + spacer + 右主按钮，`_ObFoot` / `_ActionRow`，FittedBox.scaleDown + minWidth 整行缩放不溢出）；步与步 250ms AnimatedSwitcher 过渡。
-- **环境 chips 行**（`_EnvLine` / `_EnvChip`，原型 .envline）：内存 / 剩余空间 / 下载源三枚小胶囊（radius 8 + `outlineVariant` 描边）+ 行尾「重新检查」TextButton（Key `env-recheck`，检查中 / 下载中禁用）；chip 前置 12px 级别图标——ok = 青瓷对勾、warning = 琥珀警（`scheme.primary`）、blocked = 红（`scheme.error`）、检查中 = 12px spinner；Wrap 排布，长 chip 允许折行不横向溢出。
-- **档位卡片**（`_TierCards` / `_TierCard`，原型 .tiers/.tier）：面板宽 ≥640px 四张并排（max 档 2026-11 加入，`Row` + `Expanded` 均分、`IntrinsicHeight` 等高，Row stretch 在无界高度里会断言）、窄屏单列；每张卡 = 档位全名 + 「已安装 / 推荐」小 tag（radius 5、青瓷 / 琥珀 12% 底 + 同色 30–35% 描边，已装 = 青瓷、推荐 = 琥珀）+ 等宽体积（JetBrainsMono + tabular figures）+ 三条要点（11px check 图标 + `onSurfaceVariant` 小字）；max 档卡在体积下方另有一行说明（`tierDetailLine`，11px `onSurfaceVariant`——环境推荐不会自动推荐 max，这行是其唯一的「桌面推荐」标注，不用推荐 tag 的琥珀语义）；选中 = 青瓷 45% alpha 描边 + 8% 淡底，未选中 = `surfaceContainerHigh` 底 + `outlineVariant` 描边，radius 13；下载中锁定切换（onTap 置 null）；Semantics button + selected。
-- **「下载内容」清单**（`_ManifestList` / `_ManifestRow`，2026-10-16 新增）：选中档位将下载的文件清单，位于档位卡片与下载进度块之间——小节标题（`titleSmall` w600 + `onSurfaceVariant`，下 8 间距）+ 描边块（radius 13 + `outlineVariant` 描边）内行式列表，行间发丝线分隔（暗 `EchoColors.lineSoft` / 亮 `outlineVariant`，末行无线），行内边距 `h16 v9`、行 Key `model-file-$i`。每行左右两簇（`SplitRow`、spacing 12，放大字号时右簇折到下一行右对齐，不溢出）：左 = 模型种类名（11.5px w500）+ 文件名小字（11px `onSurfaceVariant`），右 = 状态字（11.5px w500）+ 等宽计数（JetBrainsMono + tabular figures）。状态即颜色：待下载 = `onSurfaceVariant` 弱化、正在下载 / 校验中 = 琥珀（`scheme.primary`，主动）、已完成 = 青瓷（暗 `jade` / 亮 `jadeDeep`）+ 状态字前 12px check。等宽计数：待下载给总量、有 `.part` 断点给「已收 / 共」续传态、下载中给实时「已收 / 总量」、校验中 / 已完成给总量。显示 / 隐藏：未选档、清单为空或全部已完成（已装档位无需下载）时整节隐藏，不制造噪音；可见时自带与下方进度块的 12px 间距。取数：下载快照属于选中档位时用快照的逐文件实时状态，否则用按磁盘现状标注的清单（`ModelManager.manifestFor`，与 `install` 首快照同源）。
-- **下载进度块**（`_DownloadBlock` / `_ProgressBar`，原型 .dl-wrap/.dl-bar）：`surfaceContainerHigh` 底 + `outlineVariant` 描边 radius 12 的描边块，两行 + 5px 细条——行 1 状态标题（正在下载 / 正在校验 / 已暂停 / 失败）+ 右侧等宽「已收 / 总量」，中间 5px 进度条（`outlineVariant` 轨道 + 琥珀 `scheme.primary` 填充，300ms AnimatedContainer），行 2 速度 · 剩余时间 + 右侧百分比——其中速度行文字 0.5s 节流上屏（`_SpeedLine`：一次性 Timer + 待显缓存，值回退取消、挂载时直显当前值），进度条、字节计数与百分比仍每个快照实时；完成态收敛为一行：青瓷对勾 + 「下载完成 · sha256 校验通过」+ 总量。总量级进度由聚合进度条承载、逐文件状态由「下载内容」清单承载；Semantics label + value（已收 / 总量）。
-- **操作行**（`_Actions`）：标准 `FilledButton.icon`（暂停 / 继续 / 重试 / 开始或切换档位下载，Key `model-pause` / `model-resume` / `model-retry` / `model-start`）+ 可选 footer；切换档位时下方给出「新档下载完成后旧档自动删除、期间仍用旧档转写」说明（`onSurfaceVariant` 小字），失败错误用 `scheme.error` 小字（Key `model-error`）。
-- **实时字幕模型小节**（`_LiveAsrSection` / `_LiveAsrOptionRow`，2026-11 随实时字幕目录自选与伪流式选项定稿）：档位已装且不在档位下载中时显示在操作行下方的描边块（`surfaceContainerHigh` 底 + `outlineVariant` 描边 radius 16，Key `live-asr-section`），标题行 20px `captions` 图标（青瓷）+ `titleSmall` w600 标题 + 12px `onSurfaceVariant` 说明，下方目录逐型号一行（`SplitRow` 左右分置，行距 `vertical: 6`）：左 = 型号名（`bodyMedium` w600）+ 12px 说明（`onSurfaceVariant`），右 = 状态与动作——使用中 = 青瓷 `labelMedium` w600「使用中」+ 16px `trash2` 删除（`onSurfaceVariant`），已装未用 = `OutlinedButton`「设为使用」（Key `live-asr-select-$id`）+ 删除，未装 = `OutlinedButton.icon`「下载 · 体积」（Key `live-asr-install-$id`），该型号下载中 = 18px `pause` 暂停按钮、左簇换 220px 青瓷 4px 细进度条 + 等宽「% · 已收 / 总量」（tabular figures）；伪流式行免下载、恒为已装态（无下载按钮）；同一时刻只有一个型号在下载，其余行的下载按钮禁用。
+- **本机语音模型页**：`PrismScaffold` + `ScaffoldBar` + `AppBar`（返回键 = Prism Glyph chevronBack），限宽 720 居中，跟随系统亮暗。内容 = `ModelSetupPanel`（引导第 3 步共用）：
+  - 环境 chips 行：`TonalChip`（ok = 青瓷对勾、warning = primary、blocked = dangerInk、检查中 = 12px `ActivityIndicator`）+ 行尾「重新检查」`TextButton`；
+  - 档位卡：`PressSurface` 自绘（选中 = 青瓷 45% alpha 描边 + 8% 淡底，未选中 = `surfaceContainerHigh` 底 + `outlineVariant` 描边，radius 13；已装 = 青瓷 tag、推荐 = 蓝 tag、等宽体积；max 档卡另有「桌面推荐」说明行，不用推荐 tag 的蓝语义）；下载中锁定切换；
+  - 「下载内容」清单：`ListRow` 插槽（左文件名、右状态字 + 等宽计数），状态即颜色——待下载 = `onSurfaceVariant` 弱化、下载/校验中 = primary（主动）、已完成 = 青瓷 + check；全部完成时整节隐藏；
+  - 下载进度块：`LinearProgressIndicator(value:)`（primary 填充）+ 等宽「已收 / 总量 · 百分比」（0.5s 节流上屏，进度条与字节计数实时）；
+  - 操作行：`FilledButton.icon`（暂停/继续/重试/开始或切换档位下载）+ footer；失败错误用 `scheme.error` 小字；
+  - 实时字幕模型小节：目录逐型号 `ListRow`（左型号名 + 说明、右状态与动作：使用中 = 青瓷「使用中」+ 删除、已装未用 = `OutlinedButton`「设为使用」、未装 = `OutlinedButton.icon`「下载 · 体积」、下载中 = 暂停按钮 + 220px 青瓷 4px 细进度条——「下载=主动」在此用青瓷细条，走查确认观感后回填口径）。
+- **片段详情页**：`PrismScaffold` + `ScaffoldBar` + `AppBar`；头部元信息行（等宽 `09:00 – 09:03` 时间段 + 总时长）→ 播放条（`IconButton.filled` 播放/暂停 + `prism.Slider(divisions:)` 按秒吸附定位）+ 操作排（`TonalButtonGroup`：音源切换 降噪版/原始版 + 倍速 1.0/1.5/2.0）→ `SpeakerTimeline` seek（带定位跳入 `initialSeek > 0` 自动播放）→ 文字稿行（`ListRow` + `PressSurface`，当前播放句 primaryContainer 50% alpha 淡底；说话人标签 `speakerPalette` 循环）。
 
-### 4.5.1 隐私流向图（`ui/widgets/privacy_flow.dart`）
+#### 首启引导（`onboarding_page.dart`）
 
-隐私流向图（麦克风 → 降噪后音频 → 本机「音频不出第三方」→ 仅文字 → 你配置的大模型）在首启引导第 0 步与设置页「隐私 · 一直在你眼前」两处出现，是全应用唯一的隐私承诺图示。**任何窗口尺寸与字号下都必须完整可见**——它说明的是「音频不出第三方」这条红线（正式转写默认发用户自部署的识别服务，见 PRODUCT.md），被裁掉一半等于没承诺。
+三步（隐私说明 → 麦克风与通知授权 → 下载本地语音模型），整页 Prism（环 13 清零后无 Material 壳）。页头 `_StepHeader`：20px 圆圈（圈内等宽数字 + tabular figures）+ 步骤名 + 步骤间 40px 发丝线；已完成 = 青瓷对勾 + 青瓷 12% 淡底、当前 = primary 描边（非文字内容 3:1 达标）且数字走亮色 recordingInk / 暗色 recording（§2.4#6）、未来 = 灰（`outlineVariant` 描边 + `onSurfaceVariant`）；整行 `FittedBox.scaleDown` + minWidth（textScaler 2.0 不溢出）。操作行：`_ObFoot` = 正文底部左 quiet 按钮（「上一步」）+ spacer + 右主按钮（「开始使用」，Key `onboarding-finish`）；步与步 250ms AnimatedSwitcher 过渡。第 0 步含隐私流向图（§4.11）。
 
-- **版式由自身可用宽度决定，不读窗口宽度**：`LayoutBuilder` 实测后二选一。宽度够（≥ 688pt × 文字缩放）**且**三段说明实测行数都不超过 6 行时横排；否则改纵向堆叠（原型 `.phone .pflow`：向下箭头与标签同行、说明用 `privacyFlowLocalDescCompact`）。
-- **横排**：三条固定宽 `SizedBox` 按 3:4:3 分宽（本机节点说明最长），之间是 104pt 的箭头列（`arrowRight` + 居中标签），外层 `IntrinsicHeight` 让三张描边块等高。用固定 `SizedBox` 而不是 `Expanded`：`IntrinsicHeight` 按父级可用宽估高，`Expanded` 子级实际更窄，估出的高度偏小会把文字截掉。
+### 4.11 隐私流向图（`ui/widgets/privacy_flow.dart`）
+
+隐私流向图（麦克风 → 降噪后音频 → 本机「音频不出第三方」→ 仅文字 → 你配置的大模型）在首启引导第 0 步与设置页「隐私 · 一直在你眼前」两处出现，是全应用唯一的隐私承诺图示。**任何窗口尺寸与字号下都必须完整可见**——被裁掉一半等于没承诺。
+
+- **版式由自身可用宽度决定，不读窗口宽度**：`LayoutBuilder` 实测后二选一。宽度够（≥688pt × 文字缩放）**且**三段说明实测行数都不超过 6 行时横排；否则改纵向堆叠。
+- **横排**：三条节点按 3:4:3 分宽（本机节点说明最长），之间是 104pt 的箭头列（`arrowRight` + 居中标签），外层 `IntrinsicHeight` 让三张描边块等高。
 - **纵向**：三张节点按整行宽铺满，箭头为 `arrowDown` + 标签的 `Wrap`（窄处自动折行）。
-- **禁止**用固定节点宽 + 横向滚动（2026-10-20 之前的做法）：流图嵌在 720px 引导正文或设置页半列时右半截会被裁掉，而 macOS 滚动条默认不可见，用户根本发现不了还有内容。设置页因此把隐私分组从双列之一改成**分栏之后的通栏**（§3.2）。
-
-### 4.6 按钮
-
-| 层级 | 组件 | 场景 |
-|---|---|---|
-| 主要确认 | `FilledButton`（图标用 18px Lucide） | 空态「立即生成」、对话框「好」 |
-| 次要操作 | `OutlinedButton`（无图标）/ `OutlinedButton.icon` | 倍速切换、重新生成、打开飞书链接、搜索「加载更多」、片段卡「重新转写」（2026-10-28，见下） |
-| 行内/弱操作 | `TextButton` | 「立即处理」、取消、复制链接 |
-| 大开关 | `IconButton.filledTonal` | 录音状态卡的麦克风/停止按钮（录音中底改白 12%） |
-| 播放 | `IconButton.filled` | 片段详情的播放/暂停 |
-| 输入框 | `InputDecorationTheme(border: OutlineInputBorder())` | 全局统一描边输入框（`theme.dart`） |
-
-片段卡「重新转写」按钮（`clip_card.dart`，Key `retranscribe-clip`，2026-10-28）：已确认正事卡展开操作区里与「反悔 / 删除」并排的 `OutlinedButton.icon`（12px `audioLines` 图标，与行内其他操作按钮同款）；进行中禁用并把图标换成 12px 细环 spinner（`EchoColors.slate`，strokeWidth 1.6）+ 文案「转写中…」；失败在按钮下方用 `bodySmall` + `EchoColors.danger` 红字给出原因（「重新转写失败：{error}」，l10n `retranscribeFailed`），按钮随即恢复可再试——旧文字稿保留在卡上原位，不切错误态。文案取 l10n `retranscribeClip` / `retranscribing`。
-
-### 4.7 其他全局约定
-
-- AppBar：透明背景、`elevation: 0`、`scrolledUnderElevation: 0`、`surfaceTintColor` 透明、标题左对齐（`theme.dart`）。
-- 空态：居中列 = 40px Lucide 图标（`scheme.outline` 色）+ 8/12px 间距 + `onSurfaceVariant` 文案 + （可选）行动按钮（`today_page.dart` / `summary_page.dart`）。
-- 图标统一 Lucide（`lucide_icons_flutter`）；所有图标按钮带 `semanticLabel`/tooltip；对比度 ≥ AA；支持字号放大到 200% 不溢出（见 `today_page.dart` 注释）。
-
-### 4.8 总结页「每日 / 本周回响」视图切换与周视图（`summary_page.dart`，2026-11-09）
-
-总结页顶部新增安静的**行式分段**切换（`_ViewToggle`），默认「每日」；切换只换页内容、不动日期与导航：
-
-- **分段控件**：两个 `Expanded` 描边块（radius 8、`vertical: 8` 内边距）：选中 = `palette.accent` 描边 + `palette.accent` 字 + w600，未选中 = `scheme.outlineVariant` 描边 + `onSurfaceVariant` 字；两段间 8px 间距。不引入新色、不用 Material `SegmentedButton` 的默认胶囊气质（§6 第 3 条）。
-- **周视图 `_WeeklyBody`**：标题「本周回响 · M月D日—M月D日」+ `onSurfaceVariant` 小字说明 → 一周七天的**打点行**（`_WeeklyDayDot`，周一到周日；有日总结 = `palette.accent` 实心 8px 圆点，无 = `Colors.transparent` 底 + `outlineVariant` 描边空心点；星期简称中文「一二…日」、英文单字母）→ 已有周总结的 Markdown → 操作按钮。
-- **周总结 Markdown**：与日总结**同一套衬线渲染**（`GptMarkdown` + `EchoFonts.serif` / `serifFallback`、`height: 1.8`、680px 限宽居中，§2.7 / §3.2），Key `weekly-summary-markdown`；没有周总结时给 `bodySmall` + `onSurfaceVariant` 空态小字。
-- **生成按钮**：`FilledButton.icon`（Key `generate-weekly`），底 `palette.accent`、字 `palette.onAccent`，14px `feather` 图标；生成中禁用并换 14px 细环 spinner + 「正在生成…」；未生成时文案「生成本周回响」、已生成时「重新生成本周回响」。生成失败文案在打点行与周总结正文之间以 `scheme.error` 小字显示（净化后的用户语言，PRODUCT.md 总结链路）。
-
-### 4.9 桌面设置弹窗（`ui/pages/settings/settings_dialog.dart`，2026-11）
-
-宽屏（macOS ≥840）点侧栏「设置」不再进全屏 tab，而是弹出**双栏对话框**（`adaptive_scaffold.dart` 的入口分流；Android / 窄屏保持全屏设置页 `settings_page.dart`，两者共用同一批分组构建函数 `settings_sections.dart`）：
-
-- **壳样式对齐日历 Dialog 先例**（`today/calendar_panel.dart`，§4.1 / §6.3）：`Dialog` **elevation 0、radius 16、`outlineVariant` 1px 描边、无投影**——不用 Material 投影层级，容器层级靠描边表达；底色 `scheme.surface`。设计尺寸 960×640（`ConstrainedBox` 限宽限高，小屏按可用空间收缩），`insetPadding` 水平 48 / 垂直 40。
-- **内部结构**：左列分组导航（176px，侧栏 `_SideNavItem` 同款行式条目——图标 + 文字同行、选中浅底胶囊，`Semantics` selected 可达）+ 右栏内容（选中分组的完整 `SettingsSection` 描边块，与全屏页同源，§4.1 的 `_SettingsSection` 词汇即 `settings_widgets.dart` 的 `SettingsSection`）；支持 `initialSection` 直达某分组（总结页「去配置」直达大模型接口）。
-- 弹窗走根 Navigator（`showDialog` 默认 `useRootNavigator: true`）；弹窗内打开「本机语音模型」子页前先关弹窗（避免弹窗压住子页，`storage_path_row.dart` 注释）。
+- **禁止**用固定节点宽 + 横向滚动（2026-10-20 之前的做法）：macOS 滚动条默认不可见，用户根本发现不了还有内容。设置页因此把隐私分组从双列之一改成**分栏之后的通栏**（§3.2）。
 
 ---
 
-## 5. 两套主题：何时亮、何时暗
+## 5. 明暗与玻璃
 
-- **跟系统**：`MaterialApp` 同时注册 `theme: EchoTheme.light(variant:)` 与 `darkTheme: EchoTheme.dark(variant:)`；`themeMode` 由 `TodayEchoApp` 构造参数传入、默认 `ThemeMode.system`（`apps/today_echo/lib/ui/app.dart`）。**主色调变体**（灯下誊写 / 月浸靛青）由用户设置 `AppSettings.themeVariant` 决定（设置 → 外观 → 主色调，见 §2.0）；亮暗本身仍完全跟随系统，App 内不提供亮暗手动开关。
-- **亮色（暖纸灰 `#F1EEE8`）**：白天线下开会、MacBook 常亮桌面的主场景。
-- **暗色（深夜蓝黑 `#14161A`）**：晚上回看「今天干了什么」的场景——产品定位就是「夜里回响成文字」，系统切暗色时 App 自然进入夜色。
-- **例外**：
-  - 加载中 / 出错的过渡态 `MaterialApp` 只注册亮色主题（`app.dart`）。
+### 5.1 明暗
+
+- **跟系统**：`PrismApp` 同时注册 `theme` / `darkTheme`（`EchoPrismTheme.light/dark`），`themeMode` 由 `TodayEchoApp` 构造参数传入、默认 `ThemeMode.system`（`apps/today_echo/lib/ui/app.dart`）；亮暗切换走 Prism ThemeCrossFade 淡入淡出。App 内不提供手动亮暗开关。
+- **亮色（暖纸 `#F1EEE8`）**：白天线下开会、MacBook 常亮桌面的主场景。
+- **暗色（夜墨 `#0D1015`）**：晚上回看「今天干了什么」的场景——产品定位就是「夜里回响成文字」，系统切暗色时 App 自然进入夜色。暗色下 `toPureBlack` 不启用（夜墨底保留）。
+- **例外**：HUD 子窗永远暗色（§4.10）；加载/错误过渡态也走 Prism 主题（亮暗随系统）。
+
+### 5.2 玻璃三档与使用边界
+
+- **设置三档**：关（`liquidGlass` 不传 = null）/ 标准 `standard` / 超清 `ultra`；**双端默认 standard**（2026-11-23 拍板 2），ultra 永不做默认。
+- **用玻璃（浮起来的东西）**：
+
+| 表面 | 说明 |
+|---|---|
+| Android 浮动 `NavigationDock` | 唯一常驻玻璃；dock 阴影随配色亮度 |
+| `AlertDialog` / `showFloatingDialog` | 库内 alert 样式自带玻璃 |
+| `PopupMenu`（PopupMenuCard） | 菜单卡玻璃（含自组下拉的菜单层） |
+| Banner | 顶部轻提示玻璃 |
+| 浮动 sheet / showFormSheet 移动态 | 浮层玻璃 |
+
+- **不用玻璃（固定表面，慎用区）**：
+
+| 表面 | 原因 |
+|---|---|
+| **HUD 子窗** | 透明窗口采不到桌面壁纸（M3），玻璃 pane 只会采到「透明」；HUD 维持自绘描边块 |
+| 桌面 NavigationSidebar | 固定表面；玻璃对静态侧栏只有成本没有收益 |
+| 页面背景、Card、行式列表 | 内容层玻璃会毁掉可读性；玻璃只给浮层 |
+| 日历面板、录音状态卡、波形 | 自绘件贴 token 即可，不裹玻璃 |
+| 固定底栏 NavigationBar（回退形态） | docked 形态玻璃折射本就有限 |
+
+- **降级链（M1）**：设备不支持 shader 滤镜（`isShaderFilterSupported=false`）或 shader 加载失败 → 库内自动「只磨砂不折射」，无报错无感知；shader 加载失败进程内永久跳过属库行为，接受。
+- **动画收尾闪烁（M7）**：每个弹窗/菜单/Banner 走查时专门盯动画最后一帧（FlClash #3077/#3080 同类）——出现时处置顺序：① 记录（哪个弹层、明暗、档位）；② 该弹层局部关玻璃兜底（`prism.LiquidGlassScope(enabled: false, ...)` 包裹该弹层子树）；③ 不许带闪烁合并。Android 真机专项：玻璃开启（standard）下稳定性走查（Adreno Vulkan 前科，M2 必验项），异常时引导用户到设置改回关玻璃。
 
 ---
 
-## 6. 反例清单（明确不要做）
+## 6. 大字号 / 明暗 / 无障碍验收要点
+
+- **textScaler 2.0**：每个页面/弹窗必跑（旧口径沿用）。重点盯：行式列表 trailing 不被挤换行、`SegmentedControl` 标签省略而非溢出、弹窗按钮横排转纵排、自组下拉锚点行不撑破、侧栏/dock 计数角标不撑破导航项。溢出先自查布局，库内缺陷记 issue 并本地绕过（限高/换组件），**不许带溢出合并**（M8）。
+- **应用级文字大小 × 系统缩放叠加**：设置「文字大小」改 `PrismApp.textScale`（null = 跟随系统，min/max 钳制 0.85/1.6）；最坏组合（应用最大档 1.5 × textScaler 2.0）必须跑一遍；改动即时生效、持久化重启保持（拍板 4）。测试口径：PrismApp 的 `_TextScale` 在 textScale==null 时读 `platformDispatcher.textScaleFactor`（**不读继承的 MediaQuery**），用例必须设 `tester.platformDispatcher.textScaleFactorTestValue = 2.0`（外层包 MediaQuery textScaler 是假绿）。
+- **明暗**：每块明暗各跑一遍（M12）；明暗切换观察 Prism ThemeCrossFade 淡入淡出正常；页面取色若出现旧色值残留按缺陷处理。
+- **对比度**：正文 AA（4.5:1）；蓝 0xFF3B82F6 在亮色暖纸底上只有 3.2:1——**亮色下的蓝文本/图标一律用 Ink 档（`recordingInk` 0xFF1D4ED8）**，实心底上才用蓝本色；暗色下 TextButton 主要落点是弹窗（block 表面 0x2F323C）与卡片（card 表面 0x22262F），蓝文本一律用 `recordingInkDark`（0xFF60A5FA，对 card 5.96:1、block 5.03:1 ≥4.5:1）——「recording 本色对夜墨底 5.2:1 / 对图标墨黑底 4.7:1」只适用 scaffold 夜墨与菜单栏图标两个固定表面，不构成按钮落点达标依据（换蓝复检 P2）；青瓷文本亮色下用 `jadeDeep`（0xFF477462）；危险亮色用 `dangerInk`（0xFF945151）。
+- **语义与键盘**：Switch/ActivityIndicator/Slider 必须给 `semanticLabel` 或确认库内默认语义；焦点环（FocusRing）可见；「减少动态效果」开启时玻璃与动效的表现列入走查（ActivityIndicator/骨架停止动画、HUD 呼吸点不启动属预期）。
+- **可点击区域** ≥44×44；桌面密度 compact 下也要保住触控下限（行内播放键 40×40 为既有产品决策，BACKLOG 环 6 记录在案）。
+
+---
+
+## 7. 反例清单（明确不要做）
 
 1. **不要绿色（青瓷一族除外）**——用户明确不喜欢绿色；2026-10-14 裁决：唯一豁免是青瓷一族（`jade #8FBBA9` / 亮色 `jadeDeep #477462`），只用于监听·确认·成功语义，其他任何状态/图表/徽标仍不引入绿色。
-2. **不要双色/多色渐变**——进度条、按钮、文字都不用渐变；进度强调从头到尾单一琥珀（`model_setup_panel.dart` 的 `_ProgressBar` 填充色）。
-3. **不使用 Material 风格设计语言**——AppBar 与 Card 的 elevation 一律 0；容器层级用「1px outlineVariant 描边 + 16–20px 圆角」表达，不用阴影。内容列表用行式 + 留白/发丝线，不用 `Card` 包每一行。`ColorScheme` 只是实现底座（token 的取色通道），不是视觉方向：不接受 Material You 的 tonal 紫灰 tint（见 §2.4 的中和处理）、不用 Material 的投影层级与悬浮感、组件气质一律向「纸面 + 墨 + 发丝线」收敛。
-4. **不要 FAB**——导航只有宽屏侧栏与窄屏底栏，页面内不放悬浮按钮；主要动作用 FilledButton / IconButton.filledTonal 放在固定位置。
-5. **状态色不得当装饰**——2026-10-14 裁决后的语义：琥珀（`recording` 琥珀 `#E2A75C`，亮色文本档 `recordingInk`）= 录制与主动操作；青瓷 = 监听与确认；红（`danger`/`dangerInk`）= 最近删除与危险；交互选中态也走琥珀一族（`seed` 已换 `#E2A75C`，代码中已无靛紫 token，见 §2.8 第 2 条）。其余界面保持近乎无彩。
-6. **不要硬编码散落的 hex**——品牌色/状态色只允许在 `EchoColors`（`theme.dart`，含 `speakerPalette` 说话人五色）一处定义，页面代码一律取 `ColorScheme` 语义角色或 `EchoColors` 常量。
-7. **不要让数字跳动**——所有随时间变化的数字必须加 `FontFeature.tabularFigures()`（见 §3.4）。
-8. **不要用暗色 token 直接上亮色**——暗色族状态色（琥珀/青瓷/青灰/红）对暖纸底对比度仅 1.8–2.7:1，亮色一律用对应 Ink 档（`recordingInk`/`jadeDeep`/`slateInk`/`dangerInk`，均 ≥4.5:1）。
+2. **不要多色渐变**——进度条、按钮、文字都不用渐变；进度强调从头到尾单一蓝（下载进度条填充 = primary）。
+3. **不要 Material 组件与 Material 风格**——仓库已 Material 清零（`material.dart` import 归零、Material 本地化委托已删）；不引回 Material 组件（它们需要 Material ThemeData 祖先，且默认色是库绿/库橙/iOS 红）。组件一律 `prism.` 前缀。
+4. **界面不许出现库默认绿/橙/iOS 红**——successContainer/warningContainer（绿 0xFF4CAF50 系 / 橙 0xFFFF9800 系）、BannerLevel.success/warning、`AlertDialog(destructive: true)` 全部禁用（§2.3）。
+5. **不要 FAB**——导航只有宽屏侧栏与窄屏浮动 dock，页面内不放悬浮按钮；主要动作用 FilledButton 放在固定位置。
+6. **状态色不得当装饰**——蓝 = 录制与主动操作（含交互选中态，primary 族）；青瓷 = 监听与确认；青灰 = 处理中；dangerInk = 最近删除与危险。其余界面保持近乎无彩。
+7. **不要硬编码散落的 hex**——品牌色/状态色只允许在 `EchoColors`（`theme.dart`，含 `speakerPalette` 说话人五色）一处定义；页面代码一律取 `ColorScheme` 语义角色或 `EchoColors` 常量；裸 `Color(0x…)` 只允许在 §2.4 第 5 条例外里（自绘件深/亮档、透明底、文件级命名常量）。
+8. **不要让数字跳动**——所有随时间变化的数字必须加 `FontFeature.tabularFigures()`（见 §3.4）。
+9. **不要用暗色 token 直接上亮色**——主色/暗色族状态色（蓝/青瓷/青灰/红）对暖纸底对比度不足（蓝 3.2:1，青瓷/青灰/红 1.8–2.7:1），亮色一律用对应 Ink 档（`recordingInk`/`jadeDeep`/`slateInk`/`dangerInk`，均 ≥4.5:1）。
+10. **玻璃不要给固定表面**——玻璃只给浮层（浮动 dock、弹窗、菜单、Banner、浮动 sheet）；页面背景/卡片/行式列表/自绘件/HUD/桌面侧栏不玻璃（§5.2）。
 
 ---
 
-## 7. 设计原型方向（`docs/今日回响 产品设计原型/`）
+## 8. 交互基准与裁决记录
 
-2026-10-14 新增的可交互 HTML 原型（React + Babel，无构建依赖，浏览器直接打开 `index.html`）。它对齐 2026-10-13 定稿的产品调整（实时转写、三分类、点击才总结），并给出下一版界面结构与视觉方向。实现新功能界面时以它为交互行为基准。**2026-10-14 第二轮：原型方向已按 §7.5 裁决落码（见各页面与 theme.dart），§7.4 的差异清单已定案。**
-**2026-10-19 口径修正**：原型中的「降噪前置开录 / 降噪就绪中」等待态与当前实现不符——本版本在片段录完后统一降噪，不存在该等待态（见 PRODUCT.md 录音链路）。原型里的这个演练场景仅作视觉参考，不要据此实现暂停原因或横幅。
+### 8.1 原型交互基准（`docs/今日回响 产品设计原型/`）
 
-### 7.1 原型形态
+2026-10-14 新增的可交互 HTML 原型（React + Babel，无构建依赖，浏览器直接打开 `index.html`），实现新功能界面时以它为**交互行为**基准：双端外壳（macOS 菜单栏 + 常驻侧栏、Android 底部导航）、五页面（今天 / 归置 / 搜索 / 总结 / 设置）、四个演练场景（常规 / 降噪未就绪 / 磁盘空间不足 / 无可总结片段）、首启引导三步。**该原型的视觉语言（「灯下誊写」与「月浸靛青」两套主题与 token）已被 Prism 液态玻璃取代，只取行为不取色**；组件行为以 prism_ui 技能条目（`.agents/skills/prism-ui/references/`）为准。
 
-- **双端并排**：macOS（菜单栏胶囊 + 红绿灯主窗口 + 常驻侧栏，关窗隐藏到菜单栏、录音继续）与 Android（前台服务常驻通知 + 底部导航），可单看或并排对比。
-- **五页面**：今天（时间线 + 实时转写）/ 归置（待确认 + 最近删除）/ 搜索 / 总结 / 设置；手机端「总结」从底部导航里省去（入口在「今天」页头）。
-- **演练场景**（Tweaks 面板切换）：常规 / 降噪未就绪（监听等待态）/ 磁盘空间不足（暂停并解释）/ 无可总结片段（空态）。
-- **首启引导三步**：隐私说明 → 麦克风与通知授权 → 模型下载（档位选择 + 下载进度）。
-
-### 7.2 视觉语言：「灯下誊写」
-
-默认主题 **灯下誊写**（`styles.css` `:root`）：夜墨底 `#0D1015` + 暖象牙文字 `#E9E6DD`，双强调色语义——
-
-| 语义 | 色 | 用途 |
-|---|---|---|
-| 灯色琥珀（录制 · 主动） | `#E2A75C`（accent） | 录制中胶囊、实时转写行、进行中时间戳、主按钮、演示徽标 |
-| 青瓷（监听 · 确认） | `#8FBBA9`（jade） | 监听中胶囊、「已确认·正事」徽标、「是正事，参与总结」按钮、成功提示 |
-| 处理中 | `#97A1B2`（slate） | 处理中/降噪就绪中胶囊 |
-| 危险 | `#B58585`（red） | 「最近删除」徽标、到期倒计时、彻底删除按钮 |
-
-辅助色：说话人标签五色循环（`#9FB4C7 / #A9C4B4 / #C9B48A / #B7A9C7 / #C7A9A9`，低饱和不抢状态色）；总结 Markdown 用衬线字体 + 「纸色」`#DDD9CF` 呈现「誊写」质感。备选主题 **月浸靛青**（`html[data-theme="moon"]`）：底色不变，accent 换月色靛青 `#8FAEDC`。品牌字体：标题/衬线 Noto Serif SC，正文 Noto Sans SC，时间戳与数字 JetBrains Mono（等宽）。
-
-### 7.3 关键界面行为（与产品链路一一对应）
-
-- **实时转写**：「今天」页顶部「正在录制」卡片逐字出现（光标闪烁），静默 3 分钟自动结束转「处理中」；处理中卡片说明「实时 + 整段兜底，本机区分说话人中」。
-- **三分类**：待确认卡片展开文字稿 + 「是正事，参与总结 / 不是正事」双按钮；最近删除带到期倒计时进度条、恢复 / 立即彻底删除。
-- **总结**：待生成（参与片段清单 + 「这次请求发送了什么」面板：✓ 文字稿 ✓ 术语表 ✕ 音频 ✕ 文件路径）→ 三步生成动画 → Markdown 视图 + 可选飞书发布。空态明确「未调用模型」。
-- **设置**：模型档位（低 Paraformer small / 中 SenseVoice 推荐 / 高 Qwen3-ASR 0.6B）、大模型接口（Anthropic Messages 协议端点）、飞书、术语表、保留策略、磁盘阈值、仅充电时后处理、外观（主色调：灯下誊写 / 月浸靛青）、隐私说明常驻。
-
-### 7.4 与 §1–6 现行系统的差异清单（已全部裁决，见 §7.5）
-
-原型在视觉方向上与已落地代码曾有六项差异，2026-10-14 用户裁决后按下列结论落码：
-
-1. **青瓷绿 vs 无绿色**：~~保留 / 换灰 / 换靛紫待定~~ → **已裁决：按原型保留**（用户拍板「按照原型来做」）。青瓷 `#8FBBA9` 做监听/确认的正向状态色，§6 反例第 1 条改写为「绿色仅限青瓷一族」；亮色主题用深青瓷 `jadeDeep #477462` 保 AA。
-2. **暖琥珀 vs 红橙**：**已裁决：琥珀 = 录制与主动操作**。`recording` 红橙 `#C9412E` → 琥珀 `#E2A75C`（附 `recordingDeep`/亮色文本档 `recordingInk #8A5F26`）。
-3. **暗色为默认**：原型默认夜墨底是演示叙事；实现仍按 §5 跟系统，但暗色 token 全面对齐原型（night `#0D1015`、nightInk `#E9E6DD`、nightMuted `#A8ACB4`、分层 surfaceDark `#1B212B`）。
-4. **信息架构五页**：**已落地**——今天/归置/总结/搜索/设置五 tab（`router.dart` BranchIndex），「归置」页承载三分类。
-5. **字体系统**：**已落地**——Noto Serif SC（Regular/SemiBold，衬线）与 JetBrains Mono（3 字重，等宽）资产已注册（`EchoFonts`），标题/总结正文用衬线、时间戳/计时用等宽。
-6. **默认主题漂移（原型工件内部矛盾）**：`index.html` 的 TWEAK_DEFAULTS 写死「月浸靛青」与文档矛盾——原型工件问题，与代码无关，已关闭。**2026-10-19：备选主题「月浸靛青」已正式落码**为用户可选的主色调变体（§2.0），默认仍为灯下誊写。
-
-原型遗留工件问题（不影响代码）：三级灰 `--ink3 #787E88` 对 surface 仅 3.96:1 低于 AA，**代码侧已用提亮档 `nightFaint #8B929E` 落实**；jade/red/slate 的 dim/line token 与月浸靛青换肤不完整仍是原型工件自身的待修项。
-
-### 7.5 裁决记录
+### 8.2 裁决记录
 
 **2026-10-14（用户）**
 
 - **青瓷保留**（「按照原型来做」）：jade `#8FBBA9` = 监听/确认/成功；亮色文本档 jadeDeep `#477462`（对 paper 4.6:1）。
-- **琥珀 = 录制 + 主动**：取代「红橙只属录音中」旧条款；亮色文本档 recordingInk `#8A5F26`、slateInk `#626C7D`、dangerInk `#945151`（全部对 paper ≥4.5:1，WCAG 实测）。
+- **蓝 = 录制 + 主动**（2026-11-24 起主色换蓝，琥珀退役）：取代旧「红橙只属录音中」条款；亮色文本档 recordingInk `#1D4ED8`、slateInk `#626C7D`、dangerInk `#945151`（全部对 paper ≥4.5:1，WCAG 实测）。
 - **两套品牌字体引入**：NotoSerifSC + JetBrainsMono（pubspec fonts 注册，`EchoFonts` 为唯一定义处）。
-- **说话人五色**：属品牌色定义，集中在 `EchoColors.speakerPalette`（§6 第 6 条的「唯一定义处」规则不豁免、以集中定义满足）。
-- **判定口径（产品层随裁决落码）**：任务意义判定发大模型且每段自动（只发文字）——归置页副标题、隐私流向图、首启文案均已按此口径（privacyFlowLocalDesc 止于「区分说话人」，privacyFlowWhenSummary =「判定每段自动 · 总结在你点击时」）。
+- **说话人五色**：属品牌色定义，集中在 `EchoColors.speakerPalette`。
 
 **2026-10-16（用户）**
 
-- **「回响 · 极光」皮肤移除**（用户反馈「第一次的模型引导和下载和原型的样式不一样」）：首启引导页与「设置 → 本机语音模型」页按原型回归「灯下誊写」标准主题（整页跟随系统亮暗）；`aurora.dart`（Aurora token、AuroraBackground / AuroraRing / AuroraText / AuroraButton）与旧逐文件清单全部删除，下载进度改用 5px 聚合进度条，品牌色唯一定义处回到 `theme.dart` 的 `EchoColors`（组件语言见 §4.5）。同日稍后另新增行式「下载内容」清单展示逐文件状态（见 §4.5），是新组件而非 Aurora 回潮。
-- **HUD 整窗可拖**（推翻同日去边框时「不可拖动（用户拍板接受）」的旧取舍）：用户明确要求去边框小窗整窗可拖；pan 手势 + FFI `performWindowDragWithEvent:` 派发 AppKit 主线程的实现与手势竞技场语义见 §4.2.1。
+- **「回响 · 极光」皮肤移除**：首启引导页与「设置 → 本机语音模型」页按原型标准主题回归；下载进度改用聚合进度条，品牌色唯一定义处回到 `theme.dart` 的 `EchoColors`。
+- **HUD 整窗可拖**：pan 手势 + FFI `performWindowDragWithEvent:` 派发 AppKit 主线程的实现与手势竞技场语义见 §4.10 HUD。
 
 **2026-11-09（用户）**
 
-- **HUD 小窗换 desktop_multi_window 重做**（推翻 windowing 轨道的「不能置顶 / 无透明窗口」两条被迫取舍）：窗口无边框 + 背景透明 + 置顶（floating）+ 全屏可见；实现走原生回调配样式（见 §4.2.1 与 CONTRIBUTING「多窗口备注」），仓库整体回 stable 模板壳，windowing 构建轨道拆除。透明根因（`FlutterViewController.backgroundColor` 默认黑）与拖动手法（手势 → startDrag 通道 → `performDrag`，弃 `isMovableByWindowBackground` 的原因）见 §4.2.1。
+- **HUD 小窗换 desktop_multi_window 重做**：窗口无边框 + 背景透明 + 置顶（floating）+ 全屏可见；实现走原生回调配样式（§4.10 HUD 与 CONTRIBUTING「多窗口备注」）。透明根因（`FlutterViewController.backgroundColor` 默认黑）与拖动手法（手势 → startDrag 通道 → `performDrag`，弃 `isMovableByWindowBackground` 的原因）见 §4.10。
+- **HUD 点按不恢复主窗**（2026-11-11 起）：恢复只走右下「打开主窗口」按钮，本体不挂 tap。
+
+**2026-11-23（用户，Prism 迁移轮拍板 4 项）**
+
+1. **Android 底栏 = 浮动 NavigationDock 玻璃 dock**（用户主动选玻璃质感，接受误触风险）；固定 `NavigationBar` 仅作异常回退，dock 误触列入 Android 专项观察项（M2 必验）。
+2. **玻璃双端默认 standard**：macOS 与 Android 均默认标准档；设置三档 关 / 标准 / 超清，ultra 永不做默认；Android 真机走查必须专项验玻璃开启下的稳定性，异常时建议用户改回关。
+3. **旧「灯下誊写 / 月浸靛青」主题全删**：AppThemeVariant 变体机制一并移除，只留 Prism 新主题一套；蓝 seed 色值迁入 Prism 主题（2026-11-24 主色由琥珀换标准蓝，见下条记录）。
+4. **设置新增「文字大小」行接 `PrismApp.textScale`**：本轮唯一新增设置项；验收须覆盖设置改动即时生效、与系统 textScaler 叠加不溢出（textScaler 2.0 × 应用最大档最坏组合）、持久化重启后保持。
+
+**2026-11-23（语义色通道定夺）**
+
+- `ColorSchemeExtension.success/warning/destructive` 是只读 getter 且值库内固定（success=绿 0xFF4CAF50 系、warning=橙 0xFFFF9800 系、destructive=iOS 红），无法覆盖 → 青瓷/青灰/dangerInk 全部以**页面显式色**表达（§2.3 通道表）。
+- `BannerHost` 成功/处理中一律 `BannerLevel.info`（中性）；危险按钮不用 `AlertDialog(destructive: true)` 用 `style` 传 dangerInk；走查验收新增「界面不许出现库默认绿/橙」。
+
+**2026-11-24（用户，主题主色换蓝）**
+
+- **主色 = 标准蓝 `#3B82F6`，琥珀全退役**：seed/recording 换 `#3B82F6`（tinted fromSeed 亮色 primary 即种子本色，暗色抬亮为 `#458AFE`）；recordingDeep `#2F6BD8`（按下/呼吸档）、recordingInk `#1D4ED8`（亮底文本，对 paper 5.8:1 ≥4.5:1）、recordingOn `#FFFFFF`（蓝底文字，对 `#3B82F6` 3.7:1 AA-large 达标；正文级蓝底建议用 recordingDeep 实心底，白字 5.0:1）。录制点/波形/计时等「录制与主动」语义全部换蓝，不再保留琥珀。
+- **界面最终色板**：蓝（主色）+ 青瓷（监听/确认）+ 青灰（处理中）+ dangerInk（危险）；青瓷/青灰/dangerInk 色值不变。

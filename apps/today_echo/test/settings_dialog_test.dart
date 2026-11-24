@@ -2,43 +2,27 @@
 /// 「本机语音模型」入口先关弹窗再 push /models。
 library;
 
-import 'package:flutter/material.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter/rendering.dart' show RenderParagraph;
+import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:go_router/go_router.dart';
-import 'package:today_echo/l10n/app_localizations.dart';
+import 'package:prism_ui/prism_ui.dart' as prism;
+import 'package:today_echo/ui/models/models_page.dart';
 import 'package:today_echo/ui/pages/settings/settings_dialog.dart';
 import 'package:today_echo/ui/pages/settings/settings_sections.dart';
 
 import 'helpers.dart';
 
 void main() {
-  /// pump 弹窗面板本体（不套 Dialog——结构断言只关心双栏与内容）。
+  /// pump 弹窗面板本体（不套弹窗 route——结构断言只关心双栏与内容）。
+  /// 环 10 起一律 pumpPage（PrismApp 壳，TECH §6.1）。
   Future<void> pumpPanel(
     WidgetTester tester, {
     required Size size,
     SettingsGroupId? initialSection,
   }) async {
     final backend = await onboardedBackend();
-    tester.view.physicalSize = size;
-    tester.view.devicePixelRatio = 1.0;
-    addTearDown(tester.view.reset);
-    tester.platformDispatcher.accessibilityFeaturesTestValue = const FakeAccessibilityFeatures(
-      disableAnimations: true,
-    );
-    addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
-    await tester.pumpWidget(
-      ProviderScope(
-        overrides: backend.overrides,
-        child: MaterialApp(
-          locale: const Locale('zh'),
-          supportedLocales: AppLocalizations.supportedLocales,
-          localizationsDelegates: AppLocalizations.localizationsDelegates,
-          home: SettingsDialogPanel(initialSection: initialSection),
-        ),
-      ),
-    );
-    await tester.pumpAndSettle();
+    setWindowSize(tester, size);
+    await pumpPage(tester, SettingsDialogPanel(initialSection: initialSection), backend.overrides);
   }
 
   testWidgets('1536 宽（新桌面默认）：左列导航 + 右栏内容，默认第一组「录音」', (tester) async {
@@ -64,6 +48,29 @@ void main() {
     expect(find.byKey(const Key('llm-provider-demo')), findsOneWidget);
     // 不是默认组的内容。
     expect(find.text('静音停止时长'), findsNothing);
+  });
+
+  testWidgets('远程转写分组：实时字幕引擎行标题横排，分段控件不撑满行宽（用户报障回归）', (tester) async {
+    // 用户截图报障点：弹窗「远程转写」分组说明文字被压成竖排一列。根因是
+    // SegmentedControl intrinsic 极小、裸放 ListRow trailing 槽会撑满整行。
+    await pumpPanel(
+      tester,
+      size: const Size(1536, 1050),
+      initialSection: SettingsGroupId.asrRemote,
+    );
+
+    final control = find.descendant(
+      of: find.byKey(const Key('live-asr-source')),
+      matching: find.byType(prism.SegmentedControl<String>),
+    );
+    expect(control, findsOneWidget);
+    expect(tester.getSize(control).width, lessThanOrEqualTo(220));
+    // 标题（「实时字幕引擎」）与说明都拿得到正宽，正常横向换行。
+    final title = tester.renderObject<RenderParagraph>(find.text('实时字幕引擎'));
+    expect(title.size.width, greaterThan(0));
+    final desc = tester.renderObject<RenderParagraph>(find.textContaining('录制中字幕的识别来源'));
+    expect(desc.size.width, greaterThan(200));
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('切换分组：点左列「存储」右栏换内容', (tester) async {
@@ -94,51 +101,25 @@ void main() {
     expect(find.text('你配置的大模型'), findsOneWidget);
   });
 
-  testWidgets('「本机语音模型」入口：先关弹窗再 push /models', (tester) async {
+  testWidgets('「本机语音模型」入口：先关弹窗再 push ModelsPage（CardPageRoute）', (tester) async {
     final backend = await onboardedBackend();
-    tester.view.physicalSize = const Size(1536, 1050);
-    tester.view.devicePixelRatio = 1.0;
-    addTearDown(tester.view.reset);
-    final router = GoRouter(
-      initialLocation: '/',
-      routes: [
-        GoRoute(
-          path: '/',
-          builder: (context, state) => const Scaffold(body: Text('主页')),
-        ),
-        GoRoute(
-          path: '/models',
-          builder: (context, state) => const Scaffold(body: Text('模型页')),
-        ),
-      ],
-    );
-    await tester.pumpWidget(
-      ProviderScope(
-        overrides: backend.overrides,
-        child: MaterialApp.router(
-          locale: const Locale('zh'),
-          supportedLocales: AppLocalizations.supportedLocales,
-          localizationsDelegates: AppLocalizations.localizationsDelegates,
-          routerConfig: router,
-        ),
-      ),
-    );
-    await tester.pumpAndSettle();
+    setWindowSize(tester, const Size(1536, 1050));
+    // 主页占位（设置页本体也渲染 llm 分组，会与弹窗内的同名入口重复，
+    // 无法唯一定位弹窗中的 key）。
+    await pumpPage(tester, const Center(child: Text('主页')), backend.overrides);
 
-    // 弹出设置弹窗（直达大模型接口）。
+    // 通过真实入口弹出设置弹窗（环 10 起 = Prism showFloatingDialog，
+    // 不是 Material Dialog）。
     // ignore: unawaited_futures
-    showDialog<void>(
-      context: tester.element(find.text('主页')),
-      builder: (dialogContext) =>
-          const Dialog(child: SettingsDialogPanel(initialSection: SettingsGroupId.llm)),
-    );
+    showSettingsDialog(tester.element(find.text('主页')), initialSection: SettingsGroupId.llm);
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('llm-open-models')), findsOneWidget);
+    // 弹窗为 Prism 形态（环 13 清零后 Material 已全删，无 Material Dialog）。
 
-    // 点击「本机语音模型」：弹窗关闭 + 路由到 /models。
+    // 点击「本机语音模型」：弹窗关闭 + 根 Navigator push ModelsPage。
     await tester.tap(find.byKey(const Key('llm-open-models')));
     await tester.pumpAndSettle();
-    expect(find.text('模型页'), findsOneWidget);
-    expect(find.byKey(const Key('llm-open-models')), findsNothing);
+    expect(find.byKey(const Key('llm-open-models')), findsNothing, reason: '弹窗应先关闭');
+    expect(find.byType(ModelsPage), findsOneWidget, reason: '子页应已推入');
   });
 }

@@ -116,6 +116,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get denoisedAudio => 'Denoised';
 
   @override
+  String get noDenoisedHint => 'No denoised version; using the original recording';
+
+  @override
   String get playbackSpeed => 'Speed';
 
   @override
@@ -538,6 +541,60 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get cancel => 'Cancel';
+
+  @override
+  String get back => 'Back';
+
+  @override
+  String get clearSearch => 'Clear search';
+
+  @override
+  String get copy => 'Copy';
+
+  @override
+  String get cut => 'Cut';
+
+  @override
+  String get dialog => 'Dialog';
+
+  @override
+  String get hidePassword => 'Hide password';
+
+  @override
+  String get more => 'More';
+
+  @override
+  String get noSearchResults => 'No search results';
+
+  @override
+  String get paste => 'Paste';
+
+  @override
+  String get reset => 'Reset';
+
+  @override
+  String get select => 'Select';
+
+  @override
+  String get search => 'Search';
+
+  @override
+  String get selectAll => 'Select all';
+
+  @override
+  String get showLess => 'Show less';
+
+  @override
+  String get showMore => 'Show more';
+
+  @override
+  String get showPassword => 'Show password';
+
+  @override
+  String get sort => 'Sort';
+
+  @override
+  String get submit => 'Submit';
 
   @override
   String get ok => 'OK';
@@ -1302,14 +1359,41 @@ class AppLocalizationsEn extends AppLocalizations {
   String get themeVariant => 'Accent theme';
 
   @override
-  String get themeVariantDesc =>
-      'Changes the accent, not the layout; light/dark still follows the system';
+  String get glassModeTitle => 'Glass effect';
 
   @override
-  String get themeLamp => 'Lamplight';
+  String get glassModeDesc =>
+      'Intensity of the liquid glass look; turning it off improves compatibility';
 
   @override
-  String get themeMoon => 'Moonlit Indigo';
+  String get glassModeOff => 'Off';
+
+  @override
+  String get glassModeStandard => 'Standard';
+
+  @override
+  String get glassModeUltra => 'Ultra';
+
+  @override
+  String get textSizeTitle => 'Text size';
+
+  @override
+  String get textSizeDesc => 'Scales all app text; follows the system when not set';
+
+  @override
+  String get textSizeFollowSystem => 'Follow system';
+
+  @override
+  String get textSizeSmall => 'Small';
+
+  @override
+  String get textSizeStandard => 'Standard';
+
+  @override
+  String get textSizeLarge => 'Large';
+
+  @override
+  String get textSizeExtraLarge => 'Extra large';
 
   @override
   String get settingsStoragePath => 'Data location';

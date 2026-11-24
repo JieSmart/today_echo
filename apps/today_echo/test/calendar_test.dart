@@ -4,8 +4,10 @@
 library;
 
 import 'package:echo_core/echo_core.dart';
-import 'package:flutter/material.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:intl/intl.dart';
+import 'package:prism_ui/prism_ui.dart' as prism;
 
 import 'package:today_echo/ui/demo/demo.dart';
 import 'package:today_echo/ui/pages/today/today_page.dart';
@@ -33,11 +35,11 @@ void main() {
     await tester.tap(find.byTooltip('选择日期'));
     await tester.pumpAndSettle();
 
-    // 月标题（MaterialLocalizations.formatMonthYear，zh 为「2026年10月」）。
+    // 月标题（intl yMMMM，zh 为「2026年10月」）。
     final now = DateTime.now();
     expect(find.text('${now.year}年${now.month}月'), findsOneWidget);
-    // 星期标题行（zh narrowWeekdays 含「一」）与今天环形格子。
-    expect(find.text('一'), findsOneWidget);
+    // 星期标题行（intl 'E' zh 为「周一…」）与今天环形格子。
+    expect(find.text('周一'), findsOneWidget);
     expect(find.byKey(_dayKey(now)), findsOneWidget);
 
     // 点对话框外部（barrier）关闭，不做任何跳转。
@@ -71,7 +73,7 @@ void main() {
     expect(find.text('${nextMonth.year}年${nextMonth.month}月'), findsOneWidget);
   });
 
-  testWidgets('有数据的日期打琥珀点；选中日不显示点（选中样式已表达）', (tester) async {
+  testWidgets('有数据的日期打蓝点；选中日不显示点（选中样式已表达）', (tester) async {
     _tallWindow(tester);
     final backend = DemoBackend();
     final now = DateTime.now();
@@ -110,6 +112,21 @@ void main() {
     final prevMonth = DateTime(now.year, now.month - 1);
     expect(find.byKey(_dotKey(DateTime(prevMonth.year, prevMonth.month, 10))), findsOneWidget);
     expect(find.byKey(_dotKey(DateTime(prevMonth.year, prevMonth.month, 11))), findsNothing);
+  });
+
+  testWidgets('英文 locale：月标题/星期行按 intl 英文格式（zh/en 各验，M11）', (tester) async {
+    _tallWindow(tester);
+    final backend = DemoBackend();
+    await pumpPage(tester, const TodayPage(), backend.overrides, locale: const Locale('en'));
+
+    await tester.tap(find.byTooltip('Pick a date'));
+    await tester.pumpAndSettle();
+
+    // DateFormat.yMMMM(en) = 「October 2026」；DateFormat.E(en) = Mon…Sun。
+    final now = DateTime.now();
+    final expectedMonth = DateFormat.yMMMM('en').format(DateTime(now.year, now.month));
+    expect(find.text(expectedMonth), findsOneWidget);
+    expect(find.text('Mon'), findsOneWidget);
   });
 
   testWidgets('点选日期跳转：面板关闭，页头日期与时间轴随之变化', (tester) async {
@@ -161,9 +178,9 @@ void main() {
     }
     final future = DateTime(now.year, now.month, futureDay);
 
-    // 未来格子的 InkWell.onTap 为 null（禁用）。
-    final cell = tester.widget<InkWell>(find.byKey(_dayKey(future)));
-    expect(cell.onTap, isNull);
+    // 未来格子的 PressSurface.onPressed 为 null（禁用）。
+    final cell = tester.widget<prism.PressSurface>(find.byKey(_dayKey(future)));
+    expect(cell.onPressed, isNull);
 
     // 点击不关闭面板（仍在当前月份标题上）。
     await tester.tap(find.byKey(_dayKey(future)));

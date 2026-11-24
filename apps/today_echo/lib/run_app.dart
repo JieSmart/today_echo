@@ -8,12 +8,13 @@ import 'dart:io';
 
 import 'package:echo_core/echo_core.dart';
 import 'package:flutter/foundation.dart' show kDebugMode;
-import 'package:flutter/material.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_foreground_task/flutter_foreground_task.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart' as riverpod;
 
 import 'bootstrap/app_bootstrap.dart';
 import 'ui/app.dart';
+import 'ui/widgets/format.dart';
 
 /// 装配并运行 App。
 ///
@@ -42,6 +43,9 @@ Future<AppAssembly?> runTodayEchoApp({
     enableDesktopShell: enableDesktopShell,
   );
   final assembly = await bootstrap.assemble();
+  // intl 日期符号数据显式初始化（环 13 起无 GlobalMaterialLocalizations
+  // 隐式来源）：符号表构建开销放在首帧之前；format.dart 内还有同步兜底。
+  await initDateFormats();
   runApp(riverpod.ProviderScope(overrides: assembly.overrides, child: const TodayEchoApp()));
   return assembly;
 }

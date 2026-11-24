@@ -12,8 +12,9 @@ import 'package:echo_data/echo_data.dart';
 // ignore: depend_on_referenced_packages
 import 'package:file_selector_platform_interface/file_selector_platform_interface.dart';
 import 'package:flutter/foundation.dart';
-import 'package:flutter/material.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:prism_ui/prism_ui.dart' as prism;
 
 import 'package:today_echo/services/storage_location_service.dart';
 import 'package:today_echo/ui/pages/settings/settings_page.dart';
@@ -215,7 +216,9 @@ void main() {
       await waitConfirmDialog(tester);
 
       // _busy 未复位：按钮禁用（双击不会二次进入流程）。
-      final button = tester.widget<OutlinedButton>(find.byKey(const Key('storage-path-change')));
+      final button = tester.widget<prism.OutlinedButton>(
+        find.byKey(const Key('storage-path-change')),
+      );
       expect(button.onPressed, isNull);
 
       // 确认对话框可点外关闭：点行按钮坐标（此刻被 barrier 覆盖）= 点外取消。

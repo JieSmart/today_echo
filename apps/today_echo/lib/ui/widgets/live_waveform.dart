@@ -1,15 +1,18 @@
 /// 录音状态卡里的实时电平波形：订阅引擎的电平流，滚动显示最近几秒的声音起伏。
 ///
 /// - 监听中 / 录音中显示；停止 / 暂停时隐藏；
-/// - 监听中用主色（accent seed 派生），录音中用录制档 accent（EchoPalette.accent）；
+/// - 监听中用主色（Prism primary 族，seed 蓝派生），录音中用录制档蓝
+///   （暗色本色 / 亮色 Ink 档，UI.md §3.1 自绘处显式色）；
 /// - 无人声时也保持一条低矮的基线，让用户确认麦克风在工作。
+/// 保留自绘换 token（UI.md §4.9）：柱色 = 蓝族，几何常量 48/3/2/0.04/0.92。
 library;
 
 import 'dart:async';
 
 import 'package:echo_core/echo_core.dart';
-import 'package:flutter/material.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:prism_ui/prism_ui.dart' as prism;
 
 import '../providers/providers.dart';
 import '../theme/theme.dart';
@@ -72,10 +75,16 @@ final class _LiveWaveformState extends ConsumerState<LiveWaveform> {
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
+    final scheme = prism.ColorScheme.of(context);
+    final dark = prism.Theme.brightnessOf(context) == Brightness.dark;
     final phase = ref.watch(recorderStatusProvider).value?.phase ?? RecorderPhase.stopped;
     final visible = phase == RecorderPhase.listening || phase == RecorderPhase.recording;
-    final color = phase == RecorderPhase.recording ? context.echo.accent : scheme.primary;
+    // 录音中 = 蓝录制档（暗色本色 / 亮色 Ink 档保对比度）；监听中 =
+    // scheme.primary（seed 蓝派生的主题角色）。静默柱由 painter 用
+    // onSurfaceVariant 淡化档绘制（UI.md §4.9）。
+    final color = phase == RecorderPhase.recording
+        ? (dark ? EchoColors.recording : EchoColors.recordingInk)
+        : scheme.primary;
 
     if (!visible) {
       return const SizedBox.shrink();
@@ -86,6 +95,7 @@ final class _LiveWaveformState extends ConsumerState<LiveWaveform> {
       painter: _WaveformPainter(
         levels: List<double>.of(_levels),
         color: color,
+        silentColor: scheme.onSurfaceVariant.withValues(alpha: 0.35),
         barWidth: _barWidth,
         barGap: _barGap,
         floor: _floor,
@@ -96,10 +106,12 @@ final class _LiveWaveformState extends ConsumerState<LiveWaveform> {
 }
 
 /// 圆角竖条波形：最近一帧在最右，向左滚动，透明度随新旧递减形成拖尾。
+/// 电平低于阈值（静默）的柱用 onSurfaceVariant 淡化档，有声柱用蓝。
 final class _WaveformPainter extends CustomPainter {
   _WaveformPainter({
     required this.levels,
     required this.color,
+    required this.silentColor,
     required this.barWidth,
     required this.barGap,
     required this.floor,
@@ -108,10 +120,16 @@ final class _WaveformPainter extends CustomPainter {
 
   final List<double> levels;
   final Color color;
+
+  /// 静默柱色（UI.md §4.9：静默柱 = onSurfaceVariant 淡化档）。
+  final Color silentColor;
   final double barWidth;
   final double barGap;
   final double floor;
   final double ceiling;
+
+  /// 低于该电平视为静默（无声基线以上才算有声）。
+  static const _voiceFloor = 0.1;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -131,8 +149,9 @@ final class _WaveformPainter extends CustomPainter {
         Rect.fromLTWH(x, (size.height - barHeight) / 2, barWidth, barHeight),
         radius,
       );
-      // 越靠左越旧，透明度递减。
-      barPaint.color = color.withValues(alpha: 0.3 + 0.7 * (1 - i / levels.length));
+      // 越靠左越旧，透明度递减；静默柱另取淡化档色（比有声柱弱一档）。
+      final base = level < _voiceFloor ? silentColor : color;
+      barPaint.color = base.withValues(alpha: 0.3 + 0.7 * (1 - i / levels.length));
       canvas.drawRRect(rect, barPaint);
     }
   }

@@ -1,47 +1,32 @@
-/// 「选择日期」日历面板：点「今天」页头衬线日期后弹出的月历对话框。
+/// 「选择日期」日历面板：点「今天」页头衬线日期后弹出的月历。
 ///
-/// 自绘月历 Grid（Flutter 没有内置月历，也不引入 Material 日期选择器的
-/// 默认气质）：「灯下誊写」语言——surface 底 + 1px outlineVariant 描边
-/// （radius 16 细描边块）+ 无投影（DESIGN.md §4.1 / §6.3，Dialog 关掉
-/// elevation、描边用 Container 自绘）。用色按 §2.8：琥珀 = 选中 / 主动，
-/// 有片段的日子在数字下方打 3px 琥珀点，未来日期置灰禁用（还没发生）。
-/// 「今天」用琥珀细环强调；星期标题行与月标题直接取
-/// MaterialLocalizations（narrowWeekdays / formatMonthYear），中英文
-/// 都随 locale 正确。数字统一 tabular figures（§3.4）。
+/// 保留自绘月历 Grid（Flutter 没有内置月历；Prism 亦无日历组件，UI.md
+/// §4.9）。环 5 起：弹层换 `prism.showFormSheet`（宽屏居中表单卡 / 移动端
+/// 底部 sheet，UI.md §4.6）；用色换 Prism token——选中 = recordingDeep
+/// 实心 + 白字、今天 = 蓝细环 + 淡底（亮色走 recordingInk 档，§2.4#6）、
+/// 有录音的日子在数字下方打 3px 点、未来日期置灰禁用；星期缩写与月年
+/// 标题走 intl DateFormat（`initializeDateFormatting` 显式加载，中英各验，
+/// M11 提前闭环——口径与样张 self_drawn_section 7.1 一致）。数字统一
+/// tabular figures。
 library;
 
-import 'package:flutter/material.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:intl/date_symbol_data_local.dart' show initializeDateFormatting;
+import 'package:intl/intl.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
+import 'package:prism_ui/prism_ui.dart' as prism;
 
 import '../../../l10n/app_localizations.dart';
 import '../../providers/providers.dart';
 import '../../theme/theme.dart';
 
-/// 弹出日历对话框；选中某天后 pop 回该日期（取消 / 点外部返回 null），
+/// 弹出日历；选中某天后 pop 回该日期（取消 / 点外部返回 null），
 /// 由调用方决定跳转（today_page 写回 selectedDayProvider）。
 Future<DateTime?> showEchoCalendarDialog(BuildContext context, {required DateTime selectedDay}) {
-  final scheme = Theme.of(context).colorScheme;
-  return showDialog<DateTime>(
+  return prism.showFormSheet<DateTime>(
     context: context,
-    builder: (dialogContext) => Dialog(
-      backgroundColor: scheme.surface,
-      // DESIGN.md §6.3：不用 Material 投影层级，容器层级靠 1px 描边表达。
-      elevation: 0,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-      // 7 列日历格（7 × 44）+ 左右 16 内边距 → 面板定宽，月标题与网格对齐。
-      child: SizedBox(
-        width: 340,
-        child: Container(
-          // Dialog 没有边框参数，细描边块在这里自绘。
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(16),
-            border: Border.all(color: scheme.outlineVariant),
-          ),
-          child: EchoCalendarPanel(selectedDay: selectedDay),
-        ),
-      ),
-    ),
+    builder: (sheetContext) => EchoCalendarPanel(selectedDay: selectedDay),
   );
 }
 
@@ -57,8 +42,31 @@ final class EchoCalendarPanel extends ConsumerStatefulWidget {
 }
 
 final class _EchoCalendarPanelState extends ConsumerState<EchoCalendarPanel> {
+  /// 已触发过 intl 初始化请求的 locale（幂等：同 locale 重复构建不重复加载）。
+  static final _initializing = <String>{};
+
+  /// 日期符号数据已就绪的 locale（就绪前先不画网格，避免 DateFormat
+  /// 抛 LocaleDataException；首帧占位，数据加载在下一帧完成）。
+  static final _ready = <String>{};
+
   /// 正在浏览的月份（取该月 1 号；翻月只改这个，不写回 selectedDay）。
   late DateTime _month = DateTime(widget.selectedDay.year, widget.selectedDay.month);
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final locale = Localizations.localeOf(context).toString();
+    if (!_ready.contains(locale) && _initializing.add(locale)) {
+      // intl 的 date_symbol_data_local.dart 内置全 locale 数据，加载是
+      // 同步的，Future 只跨一个微任务；完成后重建网格（样张同口径）。
+      initializeDateFormatting(locale).then((_) {
+        _ready.add(locale);
+        if (mounted) {
+          setState(() {});
+        }
+      });
+    }
+  }
 
   void _shiftMonth(int months) =>
       setState(() => _month = DateTime(_month.year, _month.month + months));
@@ -87,21 +95,31 @@ final class _EchoCalendarPanelState extends ConsumerState<EchoCalendarPanel> {
 
   @override
   Widget build(BuildContext context) {
-    final localizations = MaterialLocalizations.of(context);
     final l10n = AppLocalizations.of(context)!;
-    final scheme = Theme.of(context).colorScheme;
-    final textTheme = Theme.of(context).textTheme;
+    final scheme = prism.ColorScheme.of(context);
+    final locale = Localizations.localeOf(context);
+    if (!_ready.contains(locale.toString())) {
+      // intl 符号数据就绪前的首帧占位（不产生可见闪烁，样张同口径）。
+      return const SizedBox.shrink();
+    }
 
     final monthKey = _month.year * 100 + _month.month;
     final recordedDays = ref.watch(recordedDaysProvider(monthKey)).value ?? const <DateTime>{};
 
     final firstDay = DateTime(_month.year, _month.month, 1);
     final daysInMonth = DateTime(_month.year, _month.month + 1, 0).day;
-    // narrowWeekdays 以周日为下标 0；按 locale 的首日（firstDayOfWeekIndex）
-    // 重排星期标题行，再算 1 号前面要补几个空格。
-    final narrowWeekdays = localizations.narrowWeekdays;
-    final start = localizations.firstDayOfWeekIndex;
-    final leadingBlanks = (firstDay.weekday % 7 - start + 7) % 7;
+    // 星期标题行：intl 'E'（zh=周一…周日 / en=Mon…），列序从周一开始
+    // （Dart weekday 1=周一，与样张 7.1 口径一致）；1 号前面补空格对齐。
+    final weekdayLabels = <String>[];
+    for (var day = 1; day <= 7; day++) {
+      weekdayLabels.add(
+        DateFormat.E(locale.toString()).format(DateTime(_month.year, _month.month, day)),
+      );
+    }
+    final leadingBlanks = firstDay.weekday - 1;
+    // 第 i 列（0 起）对应 weekday = i+1；取当月 day 1..7 里该星期几的标签。
+    String weekdayLabel(int column) => weekdayLabels[(column - leadingBlanks + 14) % 7];
+
     final cells = <int?>[
       ...List.filled(leadingBlanks, null),
       for (var day = 1; day <= daysInMonth; day++) day,
@@ -122,9 +140,8 @@ final class _EchoCalendarPanelState extends ConsumerState<EchoCalendarPanel> {
           // 月标题行：衬线「2026年10月」（与页头日期同一衬线语言）+ 翻月箭头。
           Row(
             children: [
-              IconButton(
+              prism.IconButton(
                 tooltip: l10n.prevMonth,
-                visualDensity: VisualDensity.compact,
                 onPressed: () => _shiftMonth(-1),
                 icon: const Icon(
                   LucideIcons.chevronLeft,
@@ -134,8 +151,8 @@ final class _EchoCalendarPanelState extends ConsumerState<EchoCalendarPanel> {
               ),
               Expanded(
                 child: Text(
-                  // formatMonthYear 随 locale 出「2026年10月」/「October 2026」。
-                  localizations.formatMonthYear(firstDay),
+                  // DateFormat.yMMMM 随 locale 出「2026年10月」/「October 2026」。
+                  DateFormat.yMMMM(locale.toString()).format(firstDay),
                   textAlign: TextAlign.center,
                   style: TextStyle(
                     fontFamily: EchoFonts.serif,
@@ -148,16 +165,15 @@ final class _EchoCalendarPanelState extends ConsumerState<EchoCalendarPanel> {
                   ),
                 ),
               ),
-              IconButton(
+              prism.IconButton(
                 tooltip: l10n.nextMonth,
-                visualDensity: VisualDensity.compact,
                 onPressed: () => _shiftMonth(1),
                 icon: const Icon(LucideIcons.chevronRight, size: 18, semanticLabel: 'next month'),
               ),
             ],
           ),
           const SizedBox(height: 4),
-          // 星期标题行（narrowWeekdays 随 locale：中「一二三…」/ en S M T…）。
+          // 星期标题行（intl 'E' 随 locale：中「周一…」/ en Mon…）。
           SizedBox(
             height: 24,
             child: Row(
@@ -165,11 +181,16 @@ final class _EchoCalendarPanelState extends ConsumerState<EchoCalendarPanel> {
                 for (var i = 0; i < 7; i++)
                   Expanded(
                     child: Center(
-                      child: Text(
-                        narrowWeekdays[(start + i) % 7],
-                        style: textTheme.labelSmall?.copyWith(
-                          color: scheme.onSurfaceVariant,
-                          fontWeight: FontWeight.w500,
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Text(
+                          weekdayLabel(i),
+                          style: prism.AppTextStyle.caption2
+                              .of(context)
+                              .copyWith(
+                                color: scheme.onSurfaceVariant,
+                                fontWeight: FontWeight.w500,
+                              ),
                         ),
                       ),
                     ),
@@ -200,9 +221,9 @@ final class _EchoCalendarPanelState extends ConsumerState<EchoCalendarPanel> {
 
 /// 单个日期格：圆形可点区域 + 状态表达。
 ///
-/// - 选中（当前查看日）= 琥珀实心圆底 + onPrimary 字（§2.8 琥珀 = 选中）；
-/// - 今天 = 琥珀细环 + 琥珀字（Tooltip「今天」保证可达性）；
-/// - 有片段 = 数字下方 3px 琥珀点（选中日不显示点，选中样式本身已表达；
+/// - 选中（当前查看日）= recordingDeep 实心圆底 + 白字（5.0:1，P2b）；
+/// - 今天 = primary/Ink 细环 + 淡底（Tooltip「今天」保证可达性）；
+/// - 有片段 = 数字下方 3px 点（选中日不显示点，选中样式本身已表达；
 ///   最近删除的片段也算「有数据」，见 recordedDaysProvider 的取舍注释）；
 /// - 未来日期 = 置灰禁用（产品逻辑：还没发生）；无数据的日子仍可点
 ///   （允许跳到空日看时间轴空态）。
@@ -223,60 +244,68 @@ final class _DayCell extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    // 亮色取 scheme.primary（= 琥珀 recordingInk 档，对暖纸底 ≥4.5:1），
-    // 暗色即琥珀本色——打点与环都走语义色，不散落 hex（§6.6）。
-    final accent = scheme.primary;
-
-    final BoxDecoration circle;
-    final Color numberColor;
-    if (isSelected) {
-      circle = BoxDecoration(shape: BoxShape.circle, color: accent);
-      numberColor = scheme.onPrimary;
-    } else if (isToday) {
-      circle = BoxDecoration(
-        shape: BoxShape.circle,
-        border: Border.all(color: accent, width: 1.5),
-        color: accent.withValues(alpha: 0.08),
-      );
-      numberColor = accent;
-    } else {
-      circle = const BoxDecoration();
-      numberColor = isFuture ? scheme.onSurfaceVariant.withValues(alpha: 0.45) : scheme.onSurface;
-    }
+    final scheme = prism.ColorScheme.of(context);
+    final l10n = AppLocalizations.of(context)!;
+    final dark = prism.Theme.brightnessOf(context) == Brightness.dark;
+    // 选中/今日走蓝族（UI.md §2.4#6 / §3.1）：亮色今日数字/描边显式走
+    // recordingInk 档（对暖纸底 5.8:1 ≥4.5:1 AA，scheme.primary 即种子
+    // 本色 3.18:1 不达标）；暗色用 recording 本色。选中实心底用
+    // recordingDeep（白字 5.0:1，P2b），不取 scheme.primary 实心底
+    //（白字 onPrimary 仅 3.68:1）。「有录音日」打点 = 青瓷显式语义色
+    // （UI.md §2.2a / §4.9：确认日 = success 语义走 jade 族，不是
+    // successContainer 库绿）。不散落 hex。
+    final accent = dark ? EchoColors.recording : EchoColors.recordingInk;
+    final selectedFill = EchoColors.recordingDeep;
+    final dotColor = dark ? EchoColors.jade : EchoColors.jadeDeep;
 
     // 选中优先于「未来禁用」：选中态是用户刚点的查看日，永远可再点。
     final disabled = isFuture && !isSelected;
     final showDot = hasRecords && !isSelected;
 
-    Widget cell = InkWell(
+    final cell = prism.PressSurface(
       key: Key(
         'calendar-day-${day.year}-${day.month.toString().padLeft(2, '0')}-'
         '${day.day.toString().padLeft(2, '0')}',
       ),
-      borderRadius: BorderRadius.circular(20),
-      onTap: disabled ? null : () => Navigator.of(context).pop(day),
-      child: Center(
-        child: Container(
-          width: 36,
-          height: 36,
-          decoration: circle,
-          alignment: Alignment.center,
+      // 选中 = recordingDeep 实心；今天 = primary/Ink 淡底 + 细环；其余透明
+      //（字面透明：本文件不 import material，Colors 不在 widgets 导出）。
+      fill: isSelected
+          ? selectedFill
+          : isToday
+          ? accent.withValues(alpha: 0.08)
+          : const Color(0x00000000),
+      shape: prism.AppShape.circle,
+      side: isToday ? BorderSide(color: accent, width: 1.5) : BorderSide.none,
+      look: prism.PressLook.tint,
+      onPressed: disabled ? null : () => Navigator.of(context).pop(day),
+      child: SizedBox(
+        width: 36,
+        height: 36,
+        child: Center(
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Text(
-                '${day.day}',
-                style: TextStyle(
-                  fontSize: 14,
-                  height: 1.15,
-                  fontWeight: isSelected || isToday ? FontWeight.w600 : FontWeight.w400,
-                  color: numberColor,
-                  fontFeatures: const [FontFeature.tabularFigures()],
+              FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text(
+                  '${day.day}',
+                  style: TextStyle(
+                    fontSize: 14,
+                    height: 1.15,
+                    fontWeight: isSelected || isToday ? FontWeight.w600 : FontWeight.w400,
+                    color: isSelected
+                        ? EchoColors.recordingOn
+                        : isToday
+                        ? accent
+                        : isFuture
+                        ? scheme.onSurfaceVariant.withValues(alpha: 0.45)
+                        : scheme.onSurface,
+                    fontFeatures: const [FontFeature.tabularFigures()],
+                  ),
                 ),
               ),
               const SizedBox(height: 1),
-              // 固定 4px 高的点区：有数据显示 3px 琥珀点，没有则留空，
+              // 固定 4px 高的点区：有数据显示 3px 点，没有则留空，
               // 数字不因打点出现/消失而上下跳动。
               SizedBox(
                 height: 4,
@@ -289,7 +318,7 @@ final class _DayCell extends StatelessWidget {
                         ),
                         width: 3,
                         height: 3,
-                        decoration: BoxDecoration(shape: BoxShape.circle, color: accent),
+                        decoration: BoxDecoration(shape: BoxShape.circle, color: dotColor),
                       )
                     : null,
               ),
@@ -299,7 +328,12 @@ final class _DayCell extends StatelessWidget {
       ),
     );
     if (isToday) {
-      cell = Tooltip(message: MaterialLocalizations.of(context).currentDateLabel, child: cell);
+      // 今天格子：tooltip 提示「今天」（l10n.tabToday，可达性）。
+      return SizedBox(
+        width: double.infinity,
+        height: 40,
+        child: prism.Tooltip(message: l10n.tabToday, child: cell),
+      );
     }
     return SizedBox(width: double.infinity, height: 40, child: cell);
   }

@@ -1,12 +1,13 @@
 /// 说话人时间轴：把一段录音按总时长等比铺成一条**播放进度带**，每句转写按
 /// 其说话人颜色画在对应位置上；点按 / 横向拖动带上任意位置即跳转到该时刻，
-/// 有播放进度时以琥珀色播放头指示当前位置。
+/// 有播放进度时以蓝色播放头指示当前位置。
 /// 灯下誊写基调：细条 + 低饱和色块，无渐变无装饰；不设图例——57 个说话人
 /// 的累计时长墙证明图例在真实数据下不可用（2026-10-23 用户走查）。
 library;
 
 import 'package:echo_core/echo_core.dart';
-import 'package:flutter/material.dart';
+import 'package:flutter/widgets.dart';
+import 'package:prism_ui/prism_ui.dart' as prism;
 
 import '../theme/theme.dart';
 
@@ -50,7 +51,7 @@ final class SpeakerTimeline extends StatelessWidget {
     if (span <= Duration.zero) {
       return const SizedBox.shrink();
     }
-    final scheme = Theme.of(context).colorScheme;
+    final scheme = prism.ColorScheme.of(context);
     return LayoutBuilder(
       builder: (context, constraints) {
         final width = constraints.maxWidth;

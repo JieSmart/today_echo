@@ -5,7 +5,7 @@ library;
 import 'dart:async';
 
 import 'package:echo_core/echo_core.dart' hide Notifier;
-import 'package:flutter/material.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -368,7 +368,7 @@ void main() {
       expect(find.descendant(of: row(2), matching: find.text('待下载')), findsOneWidget);
       expect(find.descendant(of: row(2), matching: find.textContaining('1 MB')), findsOneWidget);
 
-      // 第二个快照：标点文件进入校验中（琥珀），语音识别文件已完成。
+      // 第二个快照：标点文件进入校验中（蓝），语音识别文件已完成。
       await tester.pump(const Duration(milliseconds: 100));
       expect(find.descendant(of: row(1), matching: find.text('已完成')), findsOneWidget);
       expect(find.descendant(of: row(2), matching: find.text('校验中')), findsOneWidget);

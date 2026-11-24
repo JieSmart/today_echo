@@ -8,16 +8,15 @@ import 'dart:io';
 import 'dart:ui' as ui;
 
 import 'package:echo_core/echo_core.dart';
-import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
 
-import 'package:today_echo/l10n/app_localizations.dart';
+import 'package:prism_ui/prism_ui.dart' as prism;
 import 'package:today_echo/ui/app.dart';
 import 'package:today_echo/ui/demo/demo.dart';
-import 'package:today_echo/ui/theme/theme.dart';
 
 final _key = GlobalKey();
 
@@ -33,7 +32,7 @@ Future<void> _shot(WidgetTester tester, String name) async {
 Future<void> _pump(
   WidgetTester tester,
   Size size, {
-  ThemeMode mode = ThemeMode.light,
+  prism.ThemeMode mode = prism.ThemeMode.light,
   AppThemeVariant variant = AppThemeVariant.lamp,
 }) async {
   tester.view.physicalSize = size * 2;
@@ -48,16 +47,7 @@ Future<void> _pump(
       overrides: backend.overrides,
       child: RepaintBoundary(
         key: _key,
-        child: MaterialApp(
-          debugShowCheckedModeBanner: false,
-          theme: EchoTheme.light(variant: variant),
-          darkTheme: EchoTheme.dark(variant: variant),
-          themeMode: mode,
-          locale: const Locale('zh'),
-          supportedLocales: AppLocalizations.supportedLocales,
-          localizationsDelegates: AppLocalizations.localizationsDelegates,
-          home: TodayEchoApp(themeMode: mode),
-        ),
+        child: TodayEchoApp(themeMode: mode, locale: const Locale('zh')),
       ),
     ),
   );
@@ -103,13 +93,13 @@ void main() {
 
   testWidgets('截图：暗色桌面', (tester) async {
     const desktop = Size(1280, 800);
-    await _pump(tester, desktop, mode: ThemeMode.dark);
+    await _pump(tester, desktop, mode: prism.ThemeMode.dark);
     await _shot(tester, 'desktop-today-dark');
   });
 
   testWidgets('截图：月浸靛青（暗色桌面 + 今日/设置）', (tester) async {
     const desktop = Size(1280, 800);
-    await _pump(tester, desktop, mode: ThemeMode.dark, variant: AppThemeVariant.moon);
+    await _pump(tester, desktop, mode: prism.ThemeMode.dark, variant: AppThemeVariant.moon);
     await _shot(tester, 'desktop-today-moon-dark');
     await _openTab(tester, '设置');
     await _shot(tester, 'desktop-settings-moon-dark');

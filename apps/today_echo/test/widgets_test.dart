@@ -2,20 +2,31 @@
 library;
 
 import 'package:echo_core/echo_core.dart';
-import 'package:flutter/material.dart';
+import 'package:flutter/widgets.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:intl/intl.dart';
+import 'package:prism_ui/prism_ui.dart' as prism;
 
 import 'package:today_echo/l10n/app_localizations.dart';
+import 'package:today_echo/ui/l10n/app_ui_localizations.dart';
+import 'package:today_echo/ui/theme/theme.dart';
 import 'package:today_echo/ui/widgets/format.dart';
 import 'package:today_echo/ui/widgets/triage_badge.dart';
 
-Widget _l10nWrap(Widget child) => MaterialApp(
+/// l10n + Prism 主题壳（TriageBadge 是 Prism Chip，需要 PrismApp）。
+Widget _l10nWrap(Widget child) => prism.PrismApp(
   locale: const Locale('zh'),
   supportedLocales: AppLocalizations.supportedLocales,
-  localizationsDelegates: AppLocalizations.localizationsDelegates,
-  home: Scaffold(body: Center(child: child)),
+  localizationsDelegates: const [
+    AppLocalizations.delegate,
+    AppUiLocalizations.delegate,
+    GlobalWidgetsLocalizations.delegate,
+  ],
+  theme: EchoPrismTheme.light(),
+  darkTheme: EchoPrismTheme.dark(),
+  home: Center(child: child),
 );
 
 void main() {

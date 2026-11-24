@@ -2,9 +2,10 @@
 /// 点击日历入口见 today_page 的 _TodayHead）。
 library;
 
-import 'package:flutter/material.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
+import 'package:prism_ui/prism_ui.dart' as prism;
 
 import '../../../l10n/app_localizations.dart';
 import '../../providers/providers.dart';
@@ -27,27 +28,29 @@ final class DateSwitcher extends ConsumerWidget {
     final l10n = AppLocalizations.of(context)!;
     return Row(
       children: [
-        IconButton(
+        prism.IconButton(
           tooltip: l10n.prevDay,
           onPressed: () => _shift(ref, -1),
-          icon: const Icon(LucideIcons.chevronLeft, semanticLabel: 'prev'),
+          icon: const Icon(LucideIcons.chevronLeft, size: 18, semanticLabel: 'prev'),
         ),
         Expanded(
           child: Center(
             child: Text(
               // 跟随界面语言（而非机器 locale），避免中文界面里混出英文日期。
               formatDate(_startOfDay, locale: Localizations.maybeLocaleOf(context)?.toString()),
-              style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                fontWeight: FontWeight.w600,
-                fontFeatures: const [FontFeature.tabularFigures()],
-              ),
+              style: prism.AppTextStyle.title3
+                  .of(context)
+                  .copyWith(
+                    fontWeight: FontWeight.w600,
+                    fontFeatures: const [FontFeature.tabularFigures()],
+                  ),
             ),
           ),
         ),
-        IconButton(
+        prism.IconButton(
           tooltip: l10n.nextDay,
           onPressed: () => _shift(ref, 1),
-          icon: const Icon(LucideIcons.chevronRight, semanticLabel: 'next'),
+          icon: const Icon(LucideIcons.chevronRight, size: 18, semanticLabel: 'next'),
         ),
       ],
     );

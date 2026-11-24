@@ -9,14 +9,17 @@ import 'dart:io';
 import 'dart:ui' as ui;
 
 import 'package:echo_core/echo_core.dart' hide Notifier;
-import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
+import 'package:flutter/widgets.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
+import 'package:prism_ui/prism_ui.dart' as prism;
 
 import 'package:today_echo/l10n/app_localizations.dart';
 import 'package:today_echo/ui/demo/demo.dart';
+import 'package:today_echo/ui/l10n/app_ui_localizations.dart';
 import 'package:today_echo/ui/models/models_page.dart';
 import 'package:today_echo/ui/pages/onboarding/onboarding_page.dart';
 import 'package:today_echo/ui/theme/theme.dart';
@@ -59,12 +62,19 @@ Future<void> _pump(WidgetTester tester, Widget page, DemoModelManager models, Si
       overrides: backend.overrides,
       child: RepaintBoundary(
         key: _key,
-        child: MaterialApp(
+        // 环 13 清零：页面已全 Prism，壳用 PrismApp + EchoPrismTheme，
+        // 委托全套（AppLocalizations + AppUiLocalizations + GlobalWidgets）。
+        child: prism.PrismApp(
           debugShowCheckedModeBanner: false,
-          theme: EchoTheme.light(),
+          theme: EchoPrismTheme.light(),
+          darkTheme: EchoPrismTheme.dark(),
           locale: const Locale('zh'),
           supportedLocales: AppLocalizations.supportedLocales,
-          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          localizationsDelegates: const [
+            AppLocalizations.delegate,
+            AppUiLocalizations.delegate,
+            GlobalWidgetsLocalizations.delegate,
+          ],
           home: page,
         ),
       ),

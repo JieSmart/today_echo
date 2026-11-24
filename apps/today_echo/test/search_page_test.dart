@@ -2,19 +2,16 @@
 library;
 
 import 'package:echo_core/echo_core.dart';
-import 'package:flutter/material.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/intl.dart';
-
-import 'package:today_echo/l10n/app_localizations.dart';
 import 'package:today_echo/ui/demo/demo.dart';
 import 'package:today_echo/ui/pages/search/search_page.dart';
 
 import 'helpers.dart';
 
 Future<void> _pumpWithRouter(WidgetTester tester, DemoBackend backend) async {
-  // 用完整 App（含 go_router）验证点击结果跳转。
+  // 用完整 App（PrismApp 壳）验证点击结果跳转（CardPageRoute 子页）。
   setWindowSize(tester, const Size(900, 1000));
   await pumpApp(tester, backend);
   // 进入搜索 Tab。
@@ -372,21 +369,14 @@ void main() {
 
   testWidgets('textScaler 2.0 不溢出', (tester) async {
     final backend = await onboardedBackend();
+    // 口径与 adaptive_test / sort_page_test 一致：PrismApp 的 _TextScale 读
+    // platformDispatcher.textScaleFactor（不读继承的 MediaQuery——外层包
+    // textScaler 会被 _TextScaler 覆盖成假绿），pumpPage 的 PrismApp 与
+    // app.dart 同配 min/max 0.85/1.6——系统 2.0 输入实际渲染 1.6。
+    tester.platformDispatcher.textScaleFactorTestValue = 2.0;
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
     setWindowSize(tester, const Size(800, 1200));
-    await tester.pumpWidget(
-      ProviderScope(
-        overrides: backend.overrides,
-        child: MediaQuery(
-          data: const MediaQueryData(textScaler: TextScaler.linear(2.0)),
-          child: MaterialApp(
-            localizationsDelegates: AppLocalizations.localizationsDelegates,
-            supportedLocales: AppLocalizations.supportedLocales,
-            home: const SearchPage(),
-          ),
-        ),
-      ),
-    );
-    await tester.pumpAndSettle();
+    await pumpPage(tester, const SearchPage(), backend.overrides);
     expect(tester.takeException(), isNull);
   });
 }

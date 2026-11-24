@@ -1,11 +1,10 @@
 /// 片段详情页测试：文字稿渲染、点击句子 seek、倍速切换、音源切换、搜索定位。
 library;
 
-import 'package:flutter/material.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:prism_ui/prism_ui.dart' as prism;
 
-import 'package:today_echo/l10n/app_localizations.dart';
 import 'package:today_echo/ui/demo/demo.dart';
 import 'package:today_echo/ui/pages/segment/segment_detail_page.dart';
 import 'package:today_echo/ui/widgets/speaker_timeline.dart';
@@ -136,10 +135,31 @@ void main() {
     expect(createdPlayers.last.lastLoadedPath, '/demo/demo-20260101-090000-000.wav');
   });
 
+  testWidgets('音源切换后选中勾选跟随激活项', (tester) async {
+    final backend = DemoBackend(audioFactory: _factory);
+    await _pump(tester, backend);
+
+    prism.TonalButton tonal(String label) =>
+        tester.widget<prism.TonalButton>(find.widgetWithText(prism.TonalButton, label));
+
+    // 默认选中降噪版：勾选 glyph 在「降噪版」上，不在「原始」上。
+    expect(tonal('降噪版').glyph, isNotNull);
+    expect(tonal('原始').glyph, isNull);
+
+    await tester.tap(find.text('原始'));
+    await tester.pumpAndSettle();
+    expect(tonal('原始').glyph, isNotNull);
+    expect(tonal('降噪版').glyph, isNull);
+  });
+
   testWidgets('没有降噪文件时默认原始版', (tester) async {
     final backend = DemoBackend(audioFactory: _factory);
     await _pump(tester, backend, recordingId: 'demo-20260101-140000-000');
     expect(createdPlayers.last.lastLoadedPath, '/demo/demo-20260101-140000-000.wav');
+    // 选中勾在「原始」上，「降噪版」禁用无勾；注记说明已用原始录音。
+    final tonal = tester.widget<prism.TonalButton>(find.widgetWithText(prism.TonalButton, '原始'));
+    expect(tonal.glyph, isNotNull);
+    expect(find.text('此片段无降噪版，已用原始录音'), findsOneWidget);
   });
 
   testWidgets('从搜索跳转时按 ?t= 定位', (tester) async {
@@ -156,20 +176,20 @@ void main() {
     await tester.tap(find.byTooltip('播放'));
     await tester.pump(const Duration(milliseconds: 600));
 
-    // 第一句（0–6s）高亮：取其 ListTile 外层 Material 的颜色。
-    Material materialOf(String text) {
-      final tile = find.ancestor(of: find.text(text), matching: find.byType(ListTile));
-      return tester.widget<Material>(
-        find.ancestor(of: tile, matching: find.byType(Material)).first,
-      );
+    // 第一句（0–6s）高亮：取其行 PressSurface 的填充色。
+    prism.PressSurface surfaceOf(String text) {
+      final row = find
+          .ancestor(of: find.text(text), matching: find.byType(prism.PressSurface))
+          .first;
+      return tester.widget<prism.PressSurface>(row);
     }
 
-    final first = materialOf('今天的站会先过一遍进展。');
-    final second = materialOf('转写链路已经跑通了，明天开始联调。');
+    final first = surfaceOf('今天的站会先过一遍进展。');
+    final second = surfaceOf('转写链路已经跑通了，明天开始联调。');
 
-    final scheme = Theme.of(tester.element(find.text('今天的站会先过一遍进展。'))).colorScheme;
-    expect(first.color, scheme.primaryContainer.withValues(alpha: 0.5));
-    expect(second.color, Colors.transparent);
+    final scheme = prism.ColorScheme.of(tester.element(find.text('今天的站会先过一遍进展。')));
+    expect(first.fill, scheme.primaryContainer.withValues(alpha: 0.5));
+    expect(second.fill, const Color(0x00000000));
   });
 
   testWidgets('进度条拖动触发 seek', (tester) async {
@@ -177,10 +197,10 @@ void main() {
     await _pump(tester, backend);
 
     // demo 时长 2 分钟（120000ms）。拖到滑条中点 ≈ 60s。
-    final slider = find.byType(Slider);
+    final slider = find.byType(prism.Slider);
     expect(slider, findsOneWidget);
     final Rect rect = tester.getRect(slider);
-    // 在滑条轨道 75% 处松手 ≈ 90s。
+    // 在滑条轨道 75% 处松手 ≈ 90s（定位按秒吸附，75% → 90 秒整）。
     final offset = Offset(rect.left + rect.width * 0.75, rect.center.dy);
     final gesture = await tester.startGesture(offset);
     await tester.pump();
@@ -216,20 +236,25 @@ void main() {
   testWidgets('textScaler 2.0 不溢出', (tester) async {
     final backend = DemoBackend(audioFactory: _factory);
     setWindowSize(tester, const Size(800, 1200));
-    await tester.pumpWidget(
-      ProviderScope(
-        overrides: backend.overrides,
-        child: MediaQuery(
-          data: const MediaQueryData(textScaler: TextScaler.linear(2.0)),
-          child: MaterialApp(
-            localizationsDelegates: AppLocalizations.localizationsDelegates,
-            supportedLocales: AppLocalizations.supportedLocales,
-            home: const SegmentDetailPage(recordingId: 'demo-20260101-090000-000'),
-          ),
-        ),
-      ),
-    );
-    await tester.pumpAndSettle();
+    // PrismApp 的 textScale 读 platformDispatcher（外层 MediaQuery 包法是
+    // 假绿，见 helpers.pumpPage 注释）；2.0 输入按 min/max 钳制到 1.6。
+    tester.platformDispatcher.textScaleFactorTestValue = 2.0;
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    await _pump(tester, backend);
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('textScaler 2.0 手机窄宽（390）不溢出', (tester) async {
+    final backend = DemoBackend(audioFactory: _factory);
+    setWindowSize(tester, const Size(390, 844));
+    // 2.0 输入按 min/max 钳制到 1.6（同 models_page_test 的 390 档写法）。
+    tester.platformDispatcher.textScaleFactorTestValue = 2.0;
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    final errors = <FlutterErrorDetails>[];
+    final old = FlutterError.onError;
+    FlutterError.onError = errors.add;
+    await _pump(tester, backend);
+    FlutterError.onError = old;
+    expect(errors.map((e) => e.exceptionAsString()), isEmpty);
   });
 }

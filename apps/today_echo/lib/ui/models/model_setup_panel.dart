@@ -4,22 +4,33 @@
 /// （.dl-wrap/.dl-line/.dl-bar）→ 操作行（.ob-foot：左 quiet 按钮 + spacer +
 /// 右主按钮）。
 ///
-/// 颜色一律取 ColorScheme 语义角色与 EchoColors（DESIGN.md §2.8）：琥珀 = 主动
-/// （下载按钮、进度条、推荐 tag、正在下载/校验中的文件行），青瓷 = 确认 / 成功
-/// （环境通过、当前档 tag、下载完成、已完成的文件行），整页跟随系统亮暗。
+/// 颜色一律取 Prism ColorScheme 语义角色与显式语义色（UI.md §2.2a）：蓝 =
+/// 主动（下载按钮、进度条、推荐 tag、正在下载/校验中的文件行），青瓷 = 确认 /
+/// 成功（环境通过、当前档 tag、下载完成、已完成的文件行），青灰 = 处理中
+/// （环境检查中），dangerInk = 危险（空间不足、下载源不可达），整页跟随系统亮暗。
+///
+/// 环 10（TECH §3.7）：忙态转圈 = `prism.ActivityIndicator`。
+/// 环 11（TECH §3.8）全 Prism：环境胶囊 `_EnvChip` 自绘 → `prism.TonalChip`
+/// （blocked=dangerInk / 处理中=青灰 显式传色，不走 ColorSchemeExtension）；
+/// 下载内容清单与实时字幕目录 SplitRow → `prism.ListRow` 插槽（文件名左、
+/// 状态右）；档位卡 Material+InkWell → `prism.PressSurface`（自绘保留、
+/// 只换 token）；下载进度条（聚合进度自绘细条 + 档位行内）→
+/// `prism.LinearProgressIndicator`（填充固定主题主色蓝，「下载=主动」
+/// 语义）；按钮全换 prism 系（FilledButton / OutlinedButton / TextButton /
+/// IconButton）。
 library;
 
 import 'dart:async';
 
 import 'package:echo_core/echo_core.dart';
 import 'package:echo_speech/echo_speech.dart' show kPseudoLiveAsrOptionId;
-import 'package:flutter/material.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
+import 'package:prism_ui/prism_ui.dart' as prism;
 
 import '../../l10n/app_localizations.dart';
 import '../theme/theme.dart';
-import '../widgets/split_row.dart';
 import 'model_setup_controller.dart';
 import 'model_setup_format.dart';
 
@@ -116,16 +127,12 @@ final class _EnvLine extends StatelessWidget {
       );
     }
     chips.add(
-      TextButton.icon(
+      prism.TextButton.icon(
         key: const Key('env-recheck'),
         onPressed: checking || state.phase == SetupPhase.downloading ? null : onRecheck,
         icon: const Icon(LucideIcons.refreshCw, size: 14),
         label: Text(l10n.envRecheck),
-        style: TextButton.styleFrom(
-          visualDensity: VisualDensity.compact,
-          padding: const EdgeInsets.symmetric(horizontal: 10),
-          minimumSize: const Size(0, 32),
-        ),
+        style: prism.ButtonStyle.from(padding: const EdgeInsets.symmetric(horizontal: 10)),
       ),
     );
     return Wrap(
@@ -137,7 +144,8 @@ final class _EnvLine extends StatelessWidget {
   }
 }
 
-/// 一枚环境胶囊：ok = 青瓷对勾、warning = 琥珀警、blocked = 红、null = 检查中 spinner。
+/// 一枚环境胶囊（UI.md §4.8 语义徽章，显式传色）：ok = 青瓷、warning =
+/// 蓝（primary 族）、blocked = dangerInk、null（检查中）= 青灰。
 final class _EnvChip extends StatelessWidget {
   const _EnvChip({required this.text, required this.level});
 
@@ -146,40 +154,27 @@ final class _EnvChip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    final textTheme = Theme.of(context).textTheme;
-    final dark = Theme.of(context).brightness == Brightness.dark;
-    final (IconData? icon, Color color) = switch (level) {
-      null => (null, scheme.onSurfaceVariant),
-      CheckLevel.ok => (LucideIcons.check, dark ? EchoColors.jade : EchoColors.jadeDeep),
-      CheckLevel.warning => (LucideIcons.triangleAlert, scheme.primary),
-      CheckLevel.blocked => (LucideIcons.circleX, scheme.error),
+    final scheme = prism.ColorScheme.of(context);
+    final dark = prism.Theme.brightnessOf(context) == Brightness.dark;
+    // 语义色显式通道（UI.md §2.2a）：青瓷 / 青灰 / dangerInk 色值
+    // 集中在 EchoColors，不走 ColorSchemeExtension（success 库绿 /
+    // warning 库橙 / destructive iOS 红均禁用）。
+    final (Color color, Color foreground) = switch (level) {
+      null => (
+        EchoColors.slate.withValues(alpha: 0.15),
+        dark ? EchoColors.slate : EchoColors.slateInk,
+      ),
+      CheckLevel.ok => (
+        EchoColors.jade.withValues(alpha: 0.15),
+        dark ? EchoColors.jade : EchoColors.jadeDeep,
+      ),
+      CheckLevel.warning => (scheme.primaryContainer, scheme.onPrimaryContainer),
+      CheckLevel.blocked => (
+        EchoColors.danger.withValues(alpha: 0.15),
+        dark ? EchoColors.danger : EchoColors.dangerInk,
+      ),
     };
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(8),
-        border: Border.all(color: scheme.outlineVariant),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.center,
-        children: [
-          if (icon == null)
-            const SizedBox.square(dimension: 12, child: CircularProgressIndicator(strokeWidth: 1.6))
-          else
-            Icon(icon, size: 12, color: color),
-          const SizedBox(width: 6),
-          // 大字号下长 chip（如空间结论）允许折行，不横向溢出。
-          Flexible(
-            child: Text(
-              text,
-              style: textTheme.bodySmall?.copyWith(fontSize: 11.5, color: scheme.onSurfaceVariant),
-            ),
-          ),
-        ],
-      ),
-    );
+    return prism.TonalChip(label: text, color: color, foregroundColor: foreground);
   }
 }
 
@@ -232,6 +227,7 @@ final class _TierCards extends StatelessWidget {
 
 /// 一张档位卡：档名 + 「已安装 / 推荐」tag + 等宽体积 + 三条卖点；
 /// 选中卡 = 青瓷描边 + 淡底，下载中锁定不可切换。
+/// 环 11 起按压面 = `prism.PressSurface`（自绘保留，只换 Prism token）。
 final class _TierCard extends StatelessWidget {
   const _TierCard({super.key, required this.state, required this.tier, required this.onSelect});
 
@@ -242,9 +238,8 @@ final class _TierCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
-    final scheme = Theme.of(context).colorScheme;
-    final textTheme = Theme.of(context).textTheme;
-    final dark = Theme.of(context).brightness == Brightness.dark;
+    final scheme = prism.ColorScheme.of(context);
+    final dark = prism.Theme.brightnessOf(context) == Brightness.dark;
     final jade = dark ? EchoColors.jade : EchoColors.jadeDeep;
 
     final selected = state.selected == tier;
@@ -264,18 +259,22 @@ final class _TierCard extends StatelessWidget {
         ? EchoColors.jade.withValues(alpha: 0.08)
         : scheme.surfaceContainerHigh;
 
-    Widget buildTag(String label, {required bool amber}) {
-      final fg = amber ? scheme.primary : jade;
+    Widget buildTag(String label, {required bool accent}) {
+      // 推荐 tag 的蓝文本：亮色走 recordingInk 档（scheme.primary 对暖纸
+      // 3.18:1 不达正文 AA，UI.md §2.4#6）。
+      final fg = accent ? (dark ? EchoColors.recording : EchoColors.recordingInk) : jade;
       return Container(
         padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
         decoration: BoxDecoration(
           color: fg.withValues(alpha: 0.12),
           borderRadius: BorderRadius.circular(5),
-          border: Border.all(color: fg.withValues(alpha: amber ? 0.35 : 0.30)),
+          border: Border.all(color: fg.withValues(alpha: accent ? 0.35 : 0.30)),
         ),
         child: Text(
           label,
-          style: textTheme.labelSmall?.copyWith(fontSize: 10, color: fg, height: 1.4),
+          style: prism.AppTextStyle.caption2
+              .of(context)
+              .copyWith(fontSize: 10, color: fg, height: 1.4),
         ),
       );
     }
@@ -285,85 +284,82 @@ final class _TierCard extends StatelessWidget {
       selected: selected,
       label: tag == null ? name : '$name，$tag',
       excludeSemantics: true,
-      child: Material(
-        color: background,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(13),
-          side: BorderSide(color: borderColor),
-        ),
-        child: InkWell(
-          onTap: locked ? null : () => onSelect(tier),
-          customBorder: RoundedRectangleBorder(borderRadius: BorderRadius.circular(13)),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 4,
-                  crossAxisAlignment: WrapCrossAlignment.center,
-                  children: [
-                    Text(
-                      name,
-                      style: textTheme.bodyMedium?.copyWith(
-                        color: scheme.onSurface,
-                        fontWeight: FontWeight.w500,
+      child: prism.PressSurface(
+        fill: background,
+        shape: prism.AppShape.all(prism.AppCorner.md),
+        side: BorderSide(color: borderColor),
+        look: prism.PressLook.tint,
+        onPressed: locked ? null : () => onSelect(tier),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Wrap(
+                spacing: 8,
+                runSpacing: 4,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  Text(
+                    name,
+                    style: prism.AppTextStyle.body
+                        .of(context)
+                        .copyWith(color: scheme.onSurface, fontWeight: FontWeight.w500),
+                  ),
+                  if (tag != null) buildTag(tag, accent: recommended),
+                ],
+              ),
+              if (info != null) ...[
+                const SizedBox(height: 2),
+                Text(
+                  formatBytes(info.downloadBytes),
+                  style: prism.AppTextStyle.caption2
+                      .of(context)
+                      .copyWith(
+                        fontSize: 11,
+                        color: scheme.onSurfaceVariant,
+                        fontFamily: EchoFonts.mono,
+                        fontFamilyFallback: EchoFonts.monoFallback,
+                        fontFeatures: const [FontFeature.tabularFigures()],
                       ),
-                    ),
-                    if (tag != null) buildTag(tag, amber: recommended),
-                  ],
                 ),
-                if (info != null) ...[
-                  const SizedBox(height: 2),
-                  Text(
-                    formatBytes(info.downloadBytes),
-                    style: textTheme.bodySmall?.copyWith(
-                      fontSize: 11,
-                      color: scheme.onSurfaceVariant,
-                      fontFamily: EchoFonts.mono,
-                      fontFamilyFallback: EchoFonts.monoFallback,
-                      fontFeatures: const [FontFeature.tabularFigures()],
-                    ),
-                  ),
-                ],
-                // max 档的附加说明（桌面推荐等）：环境推荐逻辑不会自动推荐
-                // max，这行是唯一的「桌面推荐」标注，不用推荐 tag 的配色语义。
-                if (tierDetailLine(tier, l10n) case final detail?) ...[
-                  const SizedBox(height: 2),
-                  Text(
-                    detail,
-                    style: textTheme.bodySmall?.copyWith(
-                      fontSize: 11,
-                      color: scheme.onSurfaceVariant,
-                      height: 1.4,
-                    ),
-                  ),
-                ],
-                const SizedBox(height: 8),
-                for (final point in tierPoints(tier, l10n))
-                  Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 1.5),
-                    child: Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Icon(LucideIcons.check, size: 11, color: scheme.onSurfaceVariant),
-                        const SizedBox(width: 6),
-                        Expanded(
-                          child: Text(
-                            point,
-                            style: textTheme.bodySmall?.copyWith(
-                              fontSize: 11.5,
-                              color: scheme.onSurfaceVariant,
-                              height: 1.45,
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
               ],
-            ),
+              // max 档的附加说明（桌面推荐等）：环境推荐逻辑不会自动推荐
+              // max，这行是唯一的「桌面推荐」标注，不用推荐 tag 的配色语义。
+              if (tierDetailLine(tier, l10n) case final detail?) ...[
+                const SizedBox(height: 2),
+                Text(
+                  detail,
+                  style: prism.AppTextStyle.caption2
+                      .of(context)
+                      .copyWith(fontSize: 11, color: scheme.onSurfaceVariant, height: 1.4),
+                ),
+              ],
+              const SizedBox(height: 8),
+              for (final point in tierPoints(tier, l10n))
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 1.5),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Icon(LucideIcons.check, size: 11, color: scheme.onSurfaceVariant),
+                      const SizedBox(width: 6),
+                      Expanded(
+                        child: Text(
+                          point,
+                          style: prism.AppTextStyle.caption2
+                              .of(context)
+                              .copyWith(
+                                fontSize: 11.5,
+                                color: scheme.onSurfaceVariant,
+                                height: 1.45,
+                              ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+            ],
           ),
         ),
       ),
@@ -394,8 +390,7 @@ final class _ManifestList extends StatelessWidget {
     if (files.every((f) => f.state == FileState.done)) return const SizedBox.shrink();
 
     final l10n = AppLocalizations.of(context)!;
-    final scheme = Theme.of(context).colorScheme;
-    final textTheme = Theme.of(context).textTheme;
+    final scheme = prism.ColorScheme.of(context);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -403,10 +398,9 @@ final class _ManifestList extends StatelessWidget {
           padding: const EdgeInsets.only(bottom: 8),
           child: Text(
             l10n.manifestTitle,
-            style: textTheme.titleSmall?.copyWith(
-              color: scheme.onSurfaceVariant,
-              fontWeight: FontWeight.w600,
-            ),
+            style: prism.AppTextStyle.subheadline
+                .of(context)
+                .copyWith(color: scheme.onSurfaceVariant, fontWeight: FontWeight.w600),
           ),
         ),
         Container(
@@ -414,18 +408,14 @@ final class _ManifestList extends StatelessWidget {
             borderRadius: BorderRadius.circular(13),
             border: Border.all(color: scheme.outlineVariant),
           ),
-          child: ClipRRect(
-            borderRadius: BorderRadius.circular(12),
-            child: Column(
-              children: [
-                for (var i = 0; i < files.length; i++)
-                  _ManifestRow(
-                    key: Key('model-file-$i'),
-                    file: files[i],
-                    isLast: i == files.length - 1,
-                  ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              for (var i = 0; i < files.length; i++) ...[
+                if (i > 0) prism.Divider(height: 1, thickness: 1),
+                _ManifestRow(key: Key('model-file-$i'), file: files[i]),
               ],
-            ),
+            ],
           ),
         ),
         const SizedBox(height: 12),
@@ -434,29 +424,32 @@ final class _ManifestList extends StatelessWidget {
   }
 }
 
-/// 清单中的一行：左「模型种类 + 文件名小字」，右「状态 + 等宽体积/进度」。
+/// 清单中的一行（ListRow 插槽，UI.md §4.2）：左「模型种类 + 文件名小字」，
+/// 右「状态 + 等宽体积/进度」，天然左右分置。
 ///
-/// 状态配色：待下载 = 弱化、正在下载 / 校验中 = 琥珀（主动）、已完成 = 青瓷
-/// （确认）。放大字号时左右各占一行折行（Wrap），不横向溢出。
+/// 状态配色：待下载 = 弱化、正在下载 / 校验中 = 蓝（主动）、已完成 = 青瓷
+/// （确认）。放大字号时两侧在各自插槽内折行，不横向溢出。
 final class _ManifestRow extends StatelessWidget {
-  const _ManifestRow({super.key, required this.file, this.isLast = false});
+  const _ManifestRow({super.key, required this.file});
 
   final FileProgress file;
-
-  /// 是否最后一行（不加底部分隔线）。
-  final bool isLast;
 
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
-    final scheme = Theme.of(context).colorScheme;
-    final textTheme = Theme.of(context).textTheme;
-    final dark = Theme.of(context).brightness == Brightness.dark;
+    final scheme = prism.ColorScheme.of(context);
+    final dark = prism.Theme.brightnessOf(context) == Brightness.dark;
     final jade = dark ? EchoColors.jade : EchoColors.jadeDeep;
 
     final done = file.state == FileState.done;
     final active = file.state == FileState.downloading || file.state == FileState.verifying;
-    final statusColor = done ? jade : (active ? scheme.primary : scheme.onSurfaceVariant);
+    // 下载/校验中的状态字 = 蓝：亮色走 recordingInk 档（§2.4#6，scheme.
+    // primary 对暖纸 3.18:1 不达正文 AA）。
+    final statusColor = done
+        ? jade
+        : (active
+              ? (dark ? EchoColors.recording : EchoColors.recordingInk)
+              : scheme.onSurfaceVariant);
     final status = switch (file.state) {
       FileState.waiting => l10n.fileStateWaiting,
       FileState.downloading => l10n.fileStateDownloading,
@@ -475,60 +468,55 @@ final class _ManifestRow extends StatelessWidget {
       count = formatBytes(file.totalBytes);
     }
 
-    final lineStyle = textTheme.bodySmall?.copyWith(fontSize: 11.5, color: scheme.onSurface);
-    final monoStyle = lineStyle?.copyWith(
-      color: scheme.onSurfaceVariant,
-      fontFamily: EchoFonts.mono,
-      fontFamilyFallback: EchoFonts.monoFallback,
-      fontFeatures: const [FontFeature.tabularFigures()],
-    );
+    final monoStyle = prism.AppTextStyle.caption2
+        .of(context)
+        .copyWith(
+          color: scheme.onSurfaceVariant,
+          fontFamily: EchoFonts.mono,
+          fontFamilyFallback: EchoFonts.monoFallback,
+          fontFeatures: const [FontFeature.tabularFigures()],
+        );
 
-    return Container(
+    return prism.ListRow(
+      alignment: prism.ListRowAlignment.top,
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 9),
-      decoration: BoxDecoration(
-        border: isLast ? null : Border(bottom: BorderSide(color: context.echo.hairline)),
+      title: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            kindLabel(file.kind, l10n),
+            style: prism.AppTextStyle.caption1
+                .of(context)
+                .copyWith(color: scheme.onSurface, fontWeight: FontWeight.w500),
+          ),
+          const SizedBox(height: 1),
+          Text(
+            file.name,
+            style: prism.AppTextStyle.caption2.of(context).copyWith(color: scheme.onSurfaceVariant),
+          ),
+        ],
       ),
-      child: SplitRow(
-        spacing: 12,
-        runSpacing: 4,
-        leading: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              kindLabel(file.kind, l10n),
-              style: lineStyle?.copyWith(fontWeight: FontWeight.w500),
-            ),
-            const SizedBox(height: 1),
-            Text(
-              file.name,
-              style: textTheme.bodySmall?.copyWith(fontSize: 11, color: scheme.onSurfaceVariant),
-            ),
-          ],
-        ),
-        trailing: Column(
-          crossAxisAlignment: CrossAxisAlignment.end,
-          children: [
-            Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                if (done) ...[
-                  Icon(LucideIcons.check, size: 12, color: jade),
-                  const SizedBox(width: 4),
-                ],
-                Text(
-                  status,
-                  style: textTheme.bodySmall?.copyWith(
-                    fontSize: 11.5,
-                    color: statusColor,
-                    fontWeight: FontWeight.w500,
-                  ),
-                ),
+      trailing: Column(
+        crossAxisAlignment: CrossAxisAlignment.end,
+        children: [
+          Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (done) ...[
+                Icon(LucideIcons.check, size: 12, color: jade),
+                const SizedBox(width: 4),
               ],
-            ),
-            const SizedBox(height: 1),
-            Text(count, style: monoStyle),
-          ],
-        ),
+              Text(
+                status,
+                style: prism.AppTextStyle.caption2
+                    .of(context)
+                    .copyWith(fontSize: 11.5, color: statusColor, fontWeight: FontWeight.w500),
+              ),
+            ],
+          ),
+          const SizedBox(height: 1),
+          Text(count, style: monoStyle),
+        ],
       ),
     );
   }
@@ -538,7 +526,7 @@ final class _ManifestRow extends StatelessWidget {
 // 下载进度（原型 .dl-wrap/.dl-line/.dl-bar）
 // ---------------------------------------------------------------------------
 
-/// 描边块内两行 + 5px 细条：聚合进度替代旧光环与逐文件清单。
+/// 描边块内两行 + 细进度条：聚合进度替代旧光环与逐文件清单。
 final class _DownloadBlock extends StatelessWidget {
   const _DownloadBlock({required this.state});
 
@@ -553,9 +541,8 @@ final class _DownloadBlock extends StatelessWidget {
     }
 
     final l10n = AppLocalizations.of(context)!;
-    final scheme = Theme.of(context).colorScheme;
-    final textTheme = Theme.of(context).textTheme;
-    final dark = Theme.of(context).brightness == Brightness.dark;
+    final scheme = prism.ColorScheme.of(context);
+    final dark = prism.Theme.brightnessOf(context) == Brightness.dark;
     final jade = dark ? EchoColors.jade : EchoColors.jadeDeep;
 
     final done = phase == SetupPhase.done;
@@ -568,8 +555,10 @@ final class _DownloadBlock extends StatelessWidget {
               ? l10n.ringEtaUnknown
               : l10n.ringSpeed(formatSpeed(snap.bytesPerSecond), formatEta(eta, l10n))
         : null;
-    final lineStyle = textTheme.bodySmall?.copyWith(fontSize: 11.5, color: scheme.onSurfaceVariant);
-    final monoStyle = lineStyle?.copyWith(
+    final lineStyle = prism.AppTextStyle.caption2
+        .of(context)
+        .copyWith(fontSize: 11.5, color: scheme.onSurfaceVariant);
+    final monoStyle = lineStyle.copyWith(
       fontFamily: EchoFonts.mono,
       fontFamilyFallback: EchoFonts.monoFallback,
       fontFeatures: const [FontFeature.tabularFigures()],
@@ -608,11 +597,9 @@ final class _DownloadBlock extends StatelessWidget {
                   Expanded(
                     child: Text(
                       l10n.dlDone,
-                      style: textTheme.bodySmall?.copyWith(
-                        fontSize: 11.5,
-                        color: jade,
-                        fontWeight: FontWeight.w500,
-                      ),
+                      style: prism.AppTextStyle.caption2
+                          .of(context)
+                          .copyWith(fontSize: 11.5, color: jade, fontWeight: FontWeight.w500),
                     ),
                   ),
                   Text(formatBytes(snap.totalBytes), style: monoStyle),
@@ -626,7 +613,12 @@ final class _DownloadBlock extends StatelessWidget {
                     l10n.ringBytes(formatBytes(snap.receivedBytes), formatBytes(snap.totalBytes)),
                   ),
                   const SizedBox(height: 7),
-                  _ProgressBar(value: snap.fraction),
+                  // 环 11 起聚合进度 = prism.LinearProgressIndicator（填充
+                  // 固定主题主色蓝，「下载=主动」语义），替代自绘 5px 细条。
+                  prism.LinearProgressIndicator(
+                    value: snap.fraction.clamp(0.0, 1.0),
+                    backgroundColor: scheme.outlineVariant,
+                  ),
                   if (speedLine != null) ...[
                     const SizedBox(height: 6),
                     // 只有「速度 · 剩余时间」做 0.5s 节流（数值变化太快晃眼）；
@@ -709,33 +701,6 @@ final class _SpeedLineState extends State<_SpeedLine> {
       Text(_shown, style: widget.style, maxLines: 1, overflow: TextOverflow.ellipsis);
 }
 
-/// 5px 细进度条：琥珀填充、发丝线轨道（原型 .dl-bar）。
-final class _ProgressBar extends StatelessWidget {
-  const _ProgressBar({required this.value});
-
-  final double value;
-
-  @override
-  Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    return LayoutBuilder(
-      builder: (context, constraints) => ClipRRect(
-        borderRadius: BorderRadius.circular(3),
-        child: Container(
-          height: 5,
-          color: scheme.outlineVariant,
-          child: AnimatedContainer(
-            duration: const Duration(milliseconds: 300),
-            curve: Curves.easeOutCubic,
-            width: constraints.maxWidth * value.clamp(0.0, 1.0),
-            color: scheme.primary,
-          ),
-        ),
-      ),
-    );
-  }
-}
-
 // ---------------------------------------------------------------------------
 // 操作行（原型 .ob-foot）与附加提示
 // ---------------------------------------------------------------------------
@@ -751,8 +716,7 @@ final class _Actions extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
-    final scheme = Theme.of(context).colorScheme;
-    final textTheme = Theme.of(context).textTheme;
+    final scheme = prism.ColorScheme.of(context);
     final selected = state.selected;
     final info = selected == null ? null : state.infoOf(selected);
     final size = info == null ? '' : formatBytes(info.downloadBytes);
@@ -760,25 +724,25 @@ final class _Actions extends StatelessWidget {
 
     final Widget? primary = switch (state.phase) {
       SetupPhase.checking => null,
-      SetupPhase.downloading => FilledButton.icon(
+      SetupPhase.downloading => prism.FilledButton.icon(
         key: const Key('model-pause'),
         onPressed: controller.pause,
         icon: const Icon(LucideIcons.pause, size: 18),
         label: Text(l10n.pauseDownload),
       ),
-      SetupPhase.paused => FilledButton.icon(
+      SetupPhase.paused => prism.FilledButton.icon(
         key: const Key('model-resume'),
         onPressed: state.canStart ? controller.start : null,
         icon: const Icon(LucideIcons.play, size: 18),
         label: Text(l10n.resumeDownload),
       ),
-      SetupPhase.failed => FilledButton.icon(
+      SetupPhase.failed => prism.FilledButton.icon(
         key: const Key('model-retry'),
         onPressed: state.canStart ? controller.start : null,
         icon: const Icon(LucideIcons.rotateCcw, size: 18),
         label: Text(l10n.retryDownload),
       ),
-      SetupPhase.ready => FilledButton.icon(
+      SetupPhase.ready => prism.FilledButton.icon(
         key: const Key('model-start'),
         onPressed: state.canStart ? controller.start : null,
         icon: const Icon(LucideIcons.download, size: 18),
@@ -803,18 +767,18 @@ final class _Actions extends StatelessWidget {
           Text(
             state.error!,
             key: const Key('model-error'),
-            style: textTheme.bodySmall?.copyWith(color: scheme.error, fontSize: 12, height: 1.5),
+            style: prism.AppTextStyle.caption2
+                .of(context)
+                .copyWith(color: scheme.error, fontSize: 12, height: 1.5),
           ),
         ],
         if (switching && state.phase != SetupPhase.done) ...[
           const SizedBox(height: 12),
           Text(
             l10n.switchNote,
-            style: textTheme.bodySmall?.copyWith(
-              color: scheme.onSurfaceVariant,
-              fontSize: 11.5,
-              height: 1.6,
-            ),
+            style: prism.AppTextStyle.caption2
+                .of(context)
+                .copyWith(color: scheme.onSurfaceVariant, fontSize: 11.5, height: 1.6),
           ),
         ],
       ],
@@ -872,9 +836,8 @@ final class _LiveAsrSection extends ConsumerWidget {
     final live = ref.watch(liveAsrSetupProvider);
     final controller = ref.read(liveAsrSetupProvider.notifier);
     final l10n = AppLocalizations.of(context)!;
-    final scheme = Theme.of(context).colorScheme;
-    final textTheme = Theme.of(context).textTheme;
-    final dark = Theme.of(context).brightness == Brightness.dark;
+    final scheme = prism.ColorScheme.of(context);
+    final dark = prism.Theme.brightnessOf(context) == Brightness.dark;
     final jade = dark ? EchoColors.jade : EchoColors.jadeDeep;
     return Container(
       key: const Key('live-asr-section'),
@@ -894,10 +857,9 @@ final class _LiveAsrSection extends ConsumerWidget {
               Expanded(
                 child: Text(
                   l10n.liveAsrSectionTitle,
-                  style: textTheme.titleSmall?.copyWith(
-                    color: scheme.onSurface,
-                    fontWeight: FontWeight.w600,
-                  ),
+                  style: prism.AppTextStyle.subheadline
+                      .of(context)
+                      .copyWith(color: scheme.onSurface, fontWeight: FontWeight.w600),
                 ),
               ),
             ],
@@ -905,11 +867,9 @@ final class _LiveAsrSection extends ConsumerWidget {
           const SizedBox(height: 4),
           Text(
             l10n.liveAsrSectionBody,
-            style: textTheme.bodySmall?.copyWith(
-              color: scheme.onSurfaceVariant,
-              fontSize: 12,
-              height: 1.5,
-            ),
+            style: prism.AppTextStyle.caption1
+                .of(context)
+                .copyWith(color: scheme.onSurfaceVariant, fontSize: 12, height: 1.5),
           ),
           const SizedBox(height: 12),
           for (final option in live.options)
@@ -918,7 +878,9 @@ final class _LiveAsrSection extends ConsumerWidget {
             const SizedBox(height: 8),
             Text(
               live.error!,
-              style: textTheme.bodySmall?.copyWith(color: scheme.error, fontSize: 12),
+              style: prism.AppTextStyle.caption2
+                  .of(context)
+                  .copyWith(color: scheme.error, fontSize: 12),
             ),
           ],
         ],
@@ -927,7 +889,7 @@ final class _LiveAsrSection extends ConsumerWidget {
   }
 }
 
-/// 目录里一个型号行：左名称与说明，右状态与动作（SplitRow 左右分置）。
+/// 目录里一个型号行（ListRow 插槽，UI.md §4.2）：左名称与说明，右状态与动作。
 final class _LiveAsrOptionRow extends ConsumerWidget {
   const _LiveAsrOptionRow({required this.option, required this.live, required this.controller});
 
@@ -938,9 +900,8 @@ final class _LiveAsrOptionRow extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context)!;
-    final scheme = Theme.of(context).colorScheme;
-    final textTheme = Theme.of(context).textTheme;
-    final dark = Theme.of(context).brightness == Brightness.dark;
+    final scheme = prism.ColorScheme.of(context);
+    final dark = prism.Theme.brightnessOf(context) == Brightness.dark;
     final jade = dark ? EchoColors.jade : EchoColors.jadeDeep;
     final installing = live.downloadingId == option.id;
     final selected = live.selectedId == option.id && !installing;
@@ -949,7 +910,7 @@ final class _LiveAsrOptionRow extends ConsumerWidget {
 
     final Widget action;
     if (installing) {
-      action = IconButton(
+      action = prism.IconButton(
         key: Key('live-asr-pause-${option.id}'),
         tooltip: l10n.pauseDownload,
         onPressed: controller.pause,
@@ -961,14 +922,15 @@ final class _LiveAsrOptionRow extends ConsumerWidget {
         children: [
           Text(
             l10n.liveAsrInUse,
-            style: textTheme.labelMedium?.copyWith(color: jade, fontWeight: FontWeight.w600),
+            style: prism.AppTextStyle.caption1
+                .of(context)
+                .copyWith(color: jade, fontWeight: FontWeight.w600),
           ),
-          IconButton(
+          prism.IconButton(
             key: Key('live-asr-delete-${option.id}'),
             tooltip: l10n.liveAsrDelete,
             onPressed: () => controller.remove(option.id),
             icon: const Icon(LucideIcons.trash2, size: 16),
-            color: scheme.onSurfaceVariant,
           ),
         ],
       );
@@ -976,22 +938,21 @@ final class _LiveAsrOptionRow extends ConsumerWidget {
       action = Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          OutlinedButton(
+          prism.OutlinedButton(
             key: Key('live-asr-select-${option.id}'),
             onPressed: () => controller.select(option.id),
             child: Text(l10n.liveAsrSetUse),
           ),
-          IconButton(
+          prism.IconButton(
             key: Key('live-asr-delete-${option.id}'),
             tooltip: l10n.liveAsrDelete,
             onPressed: () => controller.remove(option.id),
             icon: const Icon(LucideIcons.trash2, size: 16),
-            color: scheme.onSurfaceVariant,
           ),
         ],
       );
     } else {
-      action = OutlinedButton.icon(
+      action = prism.OutlinedButton.icon(
         key: Key('live-asr-install-${option.id}'),
         onPressed: live.downloadingId == null ? () => controller.install(option.id) : null,
         icon: const Icon(LucideIcons.download, size: 18),
@@ -999,56 +960,49 @@ final class _LiveAsrOptionRow extends ConsumerWidget {
       );
     }
 
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 6),
-      child: SplitRow(
-        leading: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              _optionName(option.id, l10n),
-              style: textTheme.bodyMedium?.copyWith(
-                color: scheme.onSurface,
-                fontWeight: FontWeight.w600,
+    return prism.ListRow(
+      title: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            _optionName(option.id, l10n),
+            style: prism.AppTextStyle.body
+                .of(context)
+                .copyWith(color: scheme.onSurface, fontWeight: FontWeight.w600),
+          ),
+          Text(
+            _optionDesc(option.id, l10n),
+            style: prism.AppTextStyle.caption2
+                .of(context)
+                .copyWith(color: scheme.onSurfaceVariant, fontSize: 12, height: 1.4),
+          ),
+          if (progress != null) ...[
+            const SizedBox(height: 6),
+            SizedBox(
+              width: 220,
+              child: prism.LinearProgressIndicator(
+                value: progress.fraction.clamp(0.0, 1.0),
+                minHeight: 4,
+                backgroundColor: scheme.surfaceContainerHighest,
               ),
             ),
+            const SizedBox(height: 4),
             Text(
-              _optionDesc(option.id, l10n),
-              style: textTheme.bodySmall?.copyWith(
-                color: scheme.onSurfaceVariant,
-                fontSize: 12,
-                height: 1.4,
-              ),
-            ),
-            if (progress != null) ...[
-              const SizedBox(height: 6),
-              SizedBox(
-                width: 220,
-                child: ClipRRect(
-                  borderRadius: BorderRadius.circular(4),
-                  child: LinearProgressIndicator(
-                    value: progress.fraction.clamp(0.0, 1.0),
-                    minHeight: 4,
-                    color: jade,
-                    backgroundColor: scheme.surfaceContainerHighest,
+              '${(progress.fraction * 100).toStringAsFixed(0)}% · '
+              '${formatBytes(progress.receivedBytes)} / ${formatBytes(progress.totalBytes)}',
+              style: prism.AppTextStyle.caption2
+                  .of(context)
+                  .copyWith(
+                    color: scheme.onSurfaceVariant,
+                    fontSize: 11,
+                    fontFeatures: const [FontFeature.tabularFigures()],
                   ),
-                ),
-              ),
-              const SizedBox(height: 4),
-              Text(
-                '${(progress.fraction * 100).toStringAsFixed(0)}% · '
-                '${formatBytes(progress.receivedBytes)} / ${formatBytes(progress.totalBytes)}',
-                style: textTheme.bodySmall?.copyWith(
-                  color: scheme.onSurfaceVariant,
-                  fontSize: 11,
-                  fontFeatures: const [FontFeature.tabularFigures()],
-                ),
-              ),
-            ],
+            ),
           ],
-        ),
-        trailing: action,
+        ],
       ),
+      trailing: action,
+      padding: const EdgeInsets.symmetric(vertical: 6),
     );
   }
 

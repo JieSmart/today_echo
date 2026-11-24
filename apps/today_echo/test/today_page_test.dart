@@ -3,8 +3,10 @@
 library;
 
 import 'package:echo_core/echo_core.dart';
-import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart' show RenderParagraph;
+import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:prism_ui/prism_ui.dart' as prism;
 
 import 'package:today_echo/services/triage_service.dart' show triageRetryExhaustedNote;
 import 'package:today_echo/ui/demo/demo.dart';
@@ -64,6 +66,17 @@ void main() {
     // 页头一行：衬线日期 + 状态胶囊 + 总结按钮同页可见。
     expect(find.textContaining('月'), findsWidgets);
     expect(find.byKey(const Key('summary-today')), findsOneWidget);
+    // 用户报障回归（页头日期黄色双下划线）：日期是裸手写衬线 TextStyle，
+    // 原先继承 PrismApp 的 WidgetsApp 诊断 fallback（红字 + 黄双下划线）。
+    // 测试壳 builder 与 app.dart 同构、已用主题 body 覆盖默认文本样式，
+    // 渲染出的样式须无下划线。
+    final now = DateTime.now();
+    final dateStyle = tester
+        .renderObject<RenderParagraph>(find.text('${now.month}月${now.day}日'))
+        .text
+        .style;
+    expect(dateStyle?.decoration, TextDecoration.none, reason: '页头日期不得继承诊断 fallback 的黄双下划线');
+    expect(dateStyle?.decorationStyle, isNull);
   });
 
   testWidgets('时间轴：默认最近在前（倒序），点排序胶囊切回正序', (tester) async {
@@ -237,7 +250,7 @@ void main() {
     final button = find.byKey(const Key('go-settings'));
     expect(button, findsOneWidget);
     // 按钮可点：onPressed 已接（指向 /settings 的跳转）。
-    expect(tester.widget<OutlinedButton>(button).onPressed, isNotNull);
+    expect(tester.widget<prism.OutlinedButton>(button).onPressed, isNotNull);
     // 状态胶囊切到「已暂停」。
     expect(find.text('已暂停'), findsWidgets);
   });
@@ -278,7 +291,7 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    // 琥珀徽标（状态胶囊与 LiveBadge 同文案，至少出现一处）+ 说明行。
+    // 蓝徽标（状态胶囊与 LiveBadge 同文案，至少出现一处）+ 说明行。
     expect(find.text('录制中 · 实时转写'), findsWidgets);
     expect(find.textContaining('实时转写中 · 连续 3 分钟无人说话'), findsOneWidget);
 

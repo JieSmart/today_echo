@@ -4,18 +4,29 @@
 /// 每个分组吃 [AppSettings] 与回调（写回由调用方负责——全屏页走
 /// SettingsRepository.save，弹窗同一套），返回「组外标题 + 描边块」的
 /// [SettingsSection]。分组清单见 [SettingsGroupId]。
+///
+/// 环 9 起全 Prism（TECH §3.6）：开关 = `prism.Switch`（semanticLabel 必填，
+/// UI.md §4.4）；分段 = `prism.SegmentedControl`（高度固定 44）；飞书接收
+/// 目标下拉 = `PopupAnchor` + `PopupMenu` 自组（UI.md §4.4，行式锚点 +
+/// `Glyphs.caretDown`，4 选项 open_id/user_id/chat_id/email）；密钥输入 =
+/// `prism.SecretTextFormField`；「文字大小」「玻璃档位」两行新增于此
+/// （TECH §2.6 provider 链路，旧「主色调变体」行按拍板 3 删除）。
 library;
 
 import 'package:echo_core/echo_core.dart';
 import 'package:flutter/foundation.dart' show defaultTargetPlatform, TargetPlatform;
-import 'package:flutter/material.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
+import 'package:prism_ui/icons/icons.dart' as icons;
+import 'package:prism_ui/prism_ui.dart' as prism;
 
 import '../../../l10n/app_localizations.dart';
 import '../../../platform/android/battery_optimization.dart';
+import '../../../services/ui_prefs.dart';
 import '../../models/model_setup_controller.dart';
 import '../../models/model_setup_format.dart';
+import '../../providers/ui_prefs_provider.dart';
 import '../../widgets/privacy_flow.dart';
 import 'llm_providers_section.dart';
 import 'settings_widgets.dart';
@@ -78,11 +89,11 @@ Widget buildSettingsSection(
     case SettingsGroupId.model:
       return _modelSection(context, ref, onOpenModels);
     case SettingsGroupId.appearance:
-      return _appearanceSection(context, settings, onSave);
+      return _appearanceSection(context, ref);
     case SettingsGroupId.language:
       return _languageSection(settings, onSave);
     case SettingsGroupId.privacy:
-      return _privacySection(context, ref, onReplayOnboarding);
+      return _privacySection(context, onReplayOnboarding);
   }
 }
 
@@ -155,35 +166,34 @@ Widget _asrSection(BuildContext context, AppSettings settings, SettingsSaver onS
           SettingsRow(
             title: l10n.asrRemoteEnabled,
             desc: l10n.asrRemoteDesc,
-            trailing: EchoSwitch(
-              switchKey: const Key('asr-remote-enabled'),
+            trailing: prism.Switch(
+              key: const Key('asr-remote-enabled'),
               value: settings.asrRemoteEnabled,
+              // semanticLabel 必填（UI.md §4.4，读屏）。
+              semanticLabel: l10n.asrRemoteEnabled,
               onChanged: (v) => onSave((s) => s.copyWith(asrRemoteEnabled: v)),
             ),
           ),
           // 实时字幕档位：本地（本机模型，默认） / 远程（流式上传自部署服务）。
+          // 分段控件必须包确定宽（同「玻璃档位」行先例）：SegmentedControl
+          // 的 intrinsic 宽极小（内部 Stack + Row(全 Expanded)，tight flex
+          // 子在 intrinsic 测量里贡献近 0），裸放 ListRow trailing 槽会被
+          // 误判为小控件、按宽松约束布局 → 撑满整行、标题拿 0 宽（说明文字
+          // 竖排成一列，用户报障点）。SizedBox 给确定宽 220——两段仅 4 字
+          // （本地识别/远程识别、Local/Remote），1× 下留足余量。
+          // prism_ui 6c47901 行为，上游修复后可撤。
           SettingsRow(
             key: const Key('live-asr-source'),
             title: l10n.liveAsrSource,
             desc: l10n.liveAsrSourceDesc,
-            trailing: EchoSegmented(
-              segmentKey: const ValueKey('live-asr-segmented'),
-              children: [
-                SegmentedOption(
-                  key: const Key('live-asr-local'),
-                  label: l10n.liveAsrLocal,
-                  selected: settings.liveAsrSource != 'remote',
-                  showDivider: true,
-                  onTap: () => onSave((s) => s.copyWith(liveAsrSource: 'local')),
-                ),
-                SegmentedOption(
-                  key: const Key('live-asr-remote'),
-                  label: l10n.liveAsrRemote,
-                  selected: settings.liveAsrSource == 'remote',
-                  showDivider: false,
-                  onTap: () => onSave((s) => s.copyWith(liveAsrSource: 'remote')),
-                ),
-              ],
+            trailing: SizedBox(
+              width: 220,
+              child: prism.SegmentedControl<String>(
+                key: const ValueKey('live-asr-segmented'),
+                segments: [('local', l10n.liveAsrLocal), ('remote', l10n.liveAsrRemote)],
+                value: settings.liveAsrSource,
+                onChanged: (v) => onSave((s) => s.copyWith(liveAsrSource: v)),
+              ),
             ),
           ),
           SettingsRow(
@@ -217,9 +227,10 @@ Widget _feishuSection(
         children: [
           SettingsRow(
             title: l10n.feishuEnabled,
-            trailing: EchoSwitch(
-              switchKey: const Key('feishu-enabled'),
+            trailing: prism.Switch(
+              key: const Key('feishu-enabled'),
               value: settings.feishuEnabled,
+              semanticLabel: l10n.feishuEnabled,
               onChanged: (v) => onSave((s) => s.copyWith(feishuEnabled: v)),
             ),
           ),
@@ -241,55 +252,130 @@ Widget _feishuSection(
               onSubmit: (v) => onSave((s) => s.copyWith(feishuReceiveId: v.trim())),
             ),
           ),
+          // 接收目标类型：DropdownButtonFormField 退役 → PopupAnchor + PopupMenu
+          // 自组（UI.md §4.4；环 4 样张 §3.8 同款：行式锚点 + caretDown，4 选项）。
           SettingsRow(
             title: l10n.feishuReceiveIdType,
-            // ConstrainedBox 而非固定宽：文字放大时输入行内部内容按需变宽，
-            // 不产生 RenderFlex 溢出；常规字号下按 240 上限撑满。
-            trailing: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 240),
-              child: SizedBox(
-                width: double.infinity,
-                child: DropdownButtonFormField<String>(
-                  key: const Key('feishu-receive-id-type'),
-                  initialValue: settings.feishuReceiveIdType,
-                  style: Theme.of(context).textTheme.labelMedium
-                      ?.copyWith(color: Theme.of(context).colorScheme.onSurface),
-                  decoration: const InputDecoration(
-                    isDense: true,
-                    border: OutlineInputBorder(),
-                    contentPadding: EdgeInsets.symmetric(horizontal: 10, vertical: 9),
-                  ),
-                  items: const [
-                    DropdownMenuItem(value: 'open_id', child: Text('open_id')),
-                    DropdownMenuItem(value: 'user_id', child: Text('user_id')),
-                    DropdownMenuItem(value: 'chat_id', child: Text('chat_id')),
-                    DropdownMenuItem(value: 'email', child: Text('email')),
-                  ],
-                  onChanged: (v) {
-                    if (v != null) {
-                      onSave((s) => s.copyWith(feishuReceiveIdType: v));
-                    }
-                  },
-                ),
-              ),
+            trailing: _ReceiveTargetDropdown(
+              value: settings.feishuReceiveIdType,
+              onChanged: (v) => onSave((s) => s.copyWith(feishuReceiveIdType: v)),
             ),
           ),
           SettingsRow(
             isLast: true,
             title: l10n.feishuAppSecret,
-            trailing: InlineTextField(
-              textFieldKey: const Key('feishu-app-secret'),
-              label: l10n.feishuAppSecret,
-              initialValue: null,
-              obscureText: true,
-              onSubmit: (v) => onSaveFeishuSecret(v.trim()),
-            ),
+            trailing: _FeishuSecretField(onSubmit: (v) => onSaveFeishuSecret(v.trim())),
           ),
         ],
       );
     },
   );
 }
+
+/// 飞书接收目标下拉（4 选项：open_id / user_id / chat_id / email）。
+final class _ReceiveTargetDropdown extends StatelessWidget {
+  const _ReceiveTargetDropdown({required this.value, required this.onChanged});
+
+  /// 当前值（空串 = 未设置）。
+  final String value;
+  final ValueChanged<String> onChanged;
+
+  static const _options = ['open_id', 'user_id', 'chat_id', 'email'];
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = prism.ColorScheme.of(context);
+    return prism.PopupAnchor(
+      targetBuilder: (open) => DropdownAnchor(
+        key: const Key('feishu-receive-id-type'),
+        onTap: open,
+        // 值文本用普通 Text + Flexible（不用 PopupValueText：其 AnimatedSize
+        // 在窗口尺寸变化 / 减少动效零时长下触发库内 RenderAnimatedSize 断言，
+        // 见 adaptive_test；值切换动画是纯装饰，省略）。
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Flexible(
+              child: Text(
+                value,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: prism.AppTextStyle.footnote.of(context).copyWith(color: scheme.onSurface),
+              ),
+            ),
+            const SizedBox(width: 6),
+            icons.GlyphIcon(icons.Glyphs.caretDown, size: 14, color: scheme.onSurfaceVariant),
+          ],
+        ),
+      ),
+      popupBuilder: (_) => prism.PopupMenu(
+        items: [
+          for (final option in _options)
+            prism.PopupMenuItem(
+              label: option,
+              checked: option == value,
+              onPressed: () => onChanged(option),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+/// 飞书 App Secret：SecretTextFormField（自带显隐切换，UI.md §4.4；
+/// 本地化来自 UiLocalizations.showPassword/hidePassword）。
+final class _FeishuSecretField extends StatefulWidget {
+  const _FeishuSecretField({required this.onSubmit});
+
+  final Future<void> Function(String value) onSubmit;
+
+  @override
+  State<_FeishuSecretField> createState() => _FeishuSecretFieldState();
+}
+
+final class _FeishuSecretFieldState extends State<_FeishuSecretField> {
+  final TextEditingController _controller = TextEditingController();
+  final FocusNode _focus = FocusNode();
+
+  @override
+  void initState() {
+    super.initState();
+    // 失焦提交（与 InlineTextField 同语义）：内容变化才写回。
+    _focus.addListener(() {
+      if (!_focus.hasFocus && _controller.text.isNotEmpty) {
+        widget.onSubmit(_controller.text);
+      }
+    });
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    _focus.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      width: 240,
+      child: prism.SecretTextFormField(
+        key: const Key('feishu-app-secret'),
+        controller: _controller,
+        focusNode: _focus,
+        decoration: prism.InputDecoration(
+          isDense: true,
+          hintText: AppLocalizations.of(context)!.feishuAppSecret,
+          contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
+        ),
+        onFieldSubmitted: (v) => widget.onSubmit(v),
+      ),
+    );
+  }
+}
+
+/// 下拉锚点（DropdownAnchor 在 settings_widgets.dart，飞书接收目标与文字
+/// 大小下拉共用）。
 
 Widget _storageSection(BuildContext context, AppSettings settings, SettingsSaver onSave) {
   return Builder(
@@ -360,9 +446,10 @@ Widget _storageSection(BuildContext context, AppSettings settings, SettingsSaver
           ),
           SettingsRow(
             title: l10n.chargeOnly,
-            trailing: EchoSwitch(
-              switchKey: const Key('charge-only'),
+            trailing: prism.Switch(
+              key: const Key('charge-only'),
               value: settings.processOnlyWhenCharging,
+              semanticLabel: l10n.chargeOnly,
               onChanged: (v) => onSave((s) => s.copyWith(processOnlyWhenCharging: v)),
             ),
           ),
@@ -370,18 +457,20 @@ Widget _storageSection(BuildContext context, AppSettings settings, SettingsSaver
           SettingsRow(
             title: l10n.streakReminder,
             desc: l10n.streakReminderDesc,
-            trailing: EchoSwitch(
-              switchKey: const Key('streak-reminder'),
+            trailing: prism.Switch(
+              key: const Key('streak-reminder'),
               value: settings.streakReminderEnabled,
+              semanticLabel: l10n.streakReminder,
               onChanged: (v) => onSave((s) => s.copyWith(streakReminderEnabled: v)),
             ),
           ),
           SettingsRow(
             isLast: defaultTargetPlatform != TargetPlatform.android,
             title: l10n.launchAtStartup,
-            trailing: EchoSwitch(
-              switchKey: const Key('launch-at-startup'),
+            trailing: prism.Switch(
+              key: const Key('launch-at-startup'),
               value: settings.launchAtStartup,
+              semanticLabel: l10n.launchAtStartup,
               onChanged: (v) => onSave((s) => s.copyWith(launchAtStartup: v)),
             ),
           ),
@@ -395,7 +484,7 @@ Widget _storageSection(BuildContext context, AppSettings settings, SettingsSaver
               trailing: Icon(
                 LucideIcons.chevronRight,
                 size: 16,
-                color: Theme.of(context).colorScheme.onSurfaceVariant,
+                color: prism.ColorScheme.of(context).onSurfaceVariant,
               ),
             ),
         ],
@@ -419,16 +508,23 @@ Widget _modelSection(BuildContext context, WidgetRef ref, OpenModelsPage onOpenM
       return SettingsSection(
         title: l10n.sectionModel,
         children: [
-          ListTile(
+          SettingsRow(
             key: const Key('open-models'),
+            title: l10n.modelsTitle,
+            desc: subtitle,
+            onTap: onOpenModels,
             leading: Icon(
               installed == null ? LucideIcons.download : LucideIcons.audioWaveform,
-              color: installed == null ? null : Theme.of(context).colorScheme.primary,
+              size: 18,
+              color: installed == null
+                  ? prism.ColorScheme.of(context).onSurfaceVariant
+                  : prism.ColorScheme.of(context).primary,
             ),
-            title: Text(l10n.modelsTitle),
-            subtitle: Text(subtitle),
-            trailing: const Icon(LucideIcons.chevronRight),
-            onTap: onOpenModels,
+            trailing: Icon(
+              LucideIcons.chevronRight,
+              size: 16,
+              color: prism.ColorScheme.of(context).onSurfaceVariant,
+            ),
           ),
         ],
       );
@@ -436,37 +532,118 @@ Widget _modelSection(BuildContext context, WidgetRef ref, OpenModelsPage onOpenM
   );
 }
 
-Widget _appearanceSection(BuildContext context, AppSettings settings, SettingsSaver onSave) {
+/// 外观：玻璃档位（拍板 2：三档、双端默认 standard）与文字大小（拍板 4：
+/// 应用级 textScale，null = 跟随系统；本轮唯一新增设置项）。持久化走
+/// UiPrefsService（config/ui_prefs.json，TECH §2.6）；provider set 后
+/// PrismApp watch 重建即时生效。旧「主色调变体」行按拍板 3 删除。
+Widget _appearanceSection(BuildContext context, WidgetRef ref) {
+  final l10n = AppLocalizations.of(context)!;
+  final glassMode = ref.watch(glassModeProvider);
+  final textScale = ref.watch(uiTextScaleProvider);
   return Builder(
     builder: (context) {
-      final l10n = AppLocalizations.of(context)!;
-      // 外观：主色调变体（原型 Tweaks 面板「主色调」两档）。
-      // 亮暗仍跟随系统——这里只换强调色与结构色的冷暖。
       return SettingsSection(
         title: l10n.sectionAppearance,
         children: [
           SettingsRow(
+            key: const Key('glass-mode'),
+            title: l10n.glassModeTitle,
+            desc: l10n.glassModeDesc,
+            trailing: SizedBox(
+              width: 220,
+              child: prism.SegmentedControl<String>(
+                key: const Key('glass-mode-segmented'),
+                segments: [
+                  (GlassMode.off.name, l10n.glassModeOff),
+                  (GlassMode.standard.name, l10n.glassModeStandard),
+                  (GlassMode.ultra.name, l10n.glassModeUltra),
+                ],
+                value: glassMode.name,
+                onChanged: (v) =>
+                    ref.read(glassModeProvider.notifier).set(GlassMode.values.byName(v)),
+              ),
+            ),
+          ),
+          SettingsRow(
+            key: const Key('text-size'),
+            title: l10n.textSizeTitle,
+            desc: l10n.textSizeDesc,
             isLast: true,
-            key: const Key('theme-variant'),
-            title: l10n.themeVariant,
-            desc: l10n.themeVariantDesc,
-            trailing: EchoSegmented(
-              children: [
-                for (final variant in AppThemeVariant.values)
-                  SegmentedOption(
-                    key: Key('theme-${variant.name}'),
-                    label: variant == AppThemeVariant.lamp ? l10n.themeLamp : l10n.themeMoon,
-                    selected: variant == settings.themeVariant,
-                    showDivider: variant != AppThemeVariant.values.last,
-                    onTap: () => onSave((s) => s.copyWith(themeVariant: variant)),
-                  ),
-              ],
+            trailing: _TextSizeDropdown(
+              value: textScale,
+              onChanged: (v) => ref.read(uiTextScaleProvider.notifier).set(v),
             ),
           ),
         ],
       );
     },
   );
+}
+
+/// 文字大小档位：跟随系统（null）+ 四档应用级缩放（min/max 钳制 0.85/1.6，
+/// app.dart 与 TECH §2.1 口径）。「跟随系统」= set(null)，provider 落盘时
+/// 直接构造 `UiPrefs(glassMode:…, textScale: null)`（绕开 copyWith 的
+/// null 语义，BACKLOG），toJson 省略字段 → 重启读回 null。
+final class _TextSizeDropdown extends StatelessWidget {
+  const _TextSizeDropdown({required this.value, required this.onChanged});
+
+  /// 当前档位（null = 跟随系统）。
+  final double? value;
+  final ValueChanged<double?> onChanged;
+
+  List<({double? scale, String label})> _options(AppLocalizations l10n) => [
+    (scale: null, label: l10n.textSizeFollowSystem),
+    (scale: 0.85, label: l10n.textSizeSmall),
+    (scale: 1.0, label: l10n.textSizeStandard),
+    (scale: 1.25, label: l10n.textSizeLarge),
+    (scale: 1.5, label: l10n.textSizeExtraLarge),
+  ];
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context)!;
+    final options = _options(l10n);
+    final current = options.firstWhere((o) => o.scale == value);
+    return prism.PopupAnchor(
+      targetBuilder: (open) => DropdownAnchor(
+        key: const Key('text-size-anchor'),
+        onTap: open,
+        // 值文本用普通 Text + Flexible（同 feishu 锚点：不用 PopupValueText，
+        // 避免 AnimatedSize 在窗口尺寸变化 / 减少动效零时长下的库内断言）。
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Flexible(
+              child: Text(
+                current.label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: prism.AppTextStyle.footnote
+                    .of(context)
+                    .copyWith(color: prism.ColorScheme.of(context).onSurface),
+              ),
+            ),
+            const SizedBox(width: 6),
+            icons.GlyphIcon(
+              icons.Glyphs.caretDown,
+              size: 14,
+              color: prism.ColorScheme.of(context).onSurfaceVariant,
+            ),
+          ],
+        ),
+      ),
+      popupBuilder: (_) => prism.PopupMenu(
+        items: [
+          for (final option in options)
+            prism.PopupMenuItem(
+              label: option.label,
+              checked: option.scale == value,
+              onPressed: () => onChanged(option.scale),
+            ),
+        ],
+      ),
+    );
+  }
 }
 
 Widget _languageSection(AppSettings settings, SettingsSaver onSave) {
@@ -479,9 +656,10 @@ Widget _languageSection(AppSettings settings, SettingsSaver onSave) {
           SettingsRow(
             isLast: true,
             title: l10n.followSystemLocale,
-            trailing: EchoSwitch(
-              switchKey: const Key('follow-system-locale'),
+            trailing: prism.Switch(
+              key: const Key('follow-system-locale'),
               value: settings.followSystemLocale,
+              semanticLabel: l10n.followSystemLocale,
               onChanged: (v) => onSave((s) => s.copyWith(followSystemLocale: v)),
             ),
           ),
@@ -491,11 +669,7 @@ Widget _languageSection(AppSettings settings, SettingsSaver onSave) {
   );
 }
 
-Widget _privacySection(
-  BuildContext context,
-  WidgetRef ref,
-  Future<void> Function()? onReplayOnboarding,
-) {
+Widget _privacySection(BuildContext context, Future<void> Function()? onReplayOnboarding) {
   return Builder(
     builder: (context) {
       final l10n = AppLocalizations.of(context)!;
@@ -515,7 +689,7 @@ Widget _privacySection(
                   runSpacing: 8,
                   crossAxisAlignment: WrapCrossAlignment.center,
                   children: [
-                    OutlinedButton.icon(
+                    prism.OutlinedButton.icon(
                       key: const Key('replay-onboarding'),
                       onPressed: onReplayOnboarding,
                       icon: const Icon(LucideIcons.history, size: 14),
@@ -523,8 +697,9 @@ Widget _privacySection(
                     ),
                     Text(
                       l10n.privacyJudgementNote,
-                      style: Theme.of(context).textTheme.bodySmall
-                          ?.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant),
+                      style: prism.AppTextStyle.caption1
+                          .of(context)
+                          .copyWith(color: prism.ColorScheme.of(context).onSurfaceVariant),
                     ),
                   ],
                 ),
@@ -566,7 +741,7 @@ final class GlossarySection extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
-    final text = Theme.of(context).textTheme;
+    final scheme = prism.ColorScheme.of(context);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -577,14 +752,12 @@ final class GlossarySection extends StatelessWidget {
               Expanded(
                 child: Text(
                   l10n.sectionGlossary,
-                  style: text.labelLarge?.copyWith(
-                    color: Theme.of(context).colorScheme.onSurfaceVariant,
-                    fontWeight: FontWeight.w600,
-                    letterSpacing: 0.08,
-                  ),
+                  style: prism.AppTextStyle.subheadline
+                      .of(context, emphasized: true)
+                      .copyWith(color: scheme.onSurfaceVariant),
                 ),
               ),
-              TextButton.icon(
+              prism.TextButton.icon(
                 key: const Key('add-term'),
                 onPressed: () => _showAddDialog(context),
                 icon: const Icon(LucideIcons.plus, size: 18),
@@ -596,21 +769,28 @@ final class GlossarySection extends StatelessWidget {
         Container(
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(16),
-            border: Border.all(color: Theme.of(context).colorScheme.outlineVariant),
+            border: Border.all(color: scheme.outlineVariant),
           ),
           child: Padding(
             padding: const EdgeInsets.all(12),
             child: settings.glossary.isEmpty
-                ? Text(l10n.glossaryHint, style: Theme.of(context).textTheme.bodySmall)
+                ? Text(
+                    l10n.glossaryHint,
+                    style: prism.AppTextStyle.body
+                        .of(context)
+                        .copyWith(color: scheme.onSurfaceVariant),
+                  )
                 : Wrap(
                     spacing: 8,
                     runSpacing: 4,
                     children: [
                       for (final term in settings.glossary)
-                        InputChip(
-                          label: Text(term),
+                        // 可删胶囊：整颗 chip 即删除目标（prism.Chip 语义，
+                        // UI.md §4.8），无独立删除图标 tooltip。
+                        prism.Chip(
+                          key: Key('glossary-term-$term'),
+                          label: term,
                           onDeleted: () => onDelete(term),
-                          deleteButtonTooltipMessage: l10n.delete,
                         ),
                     ],
                   ),

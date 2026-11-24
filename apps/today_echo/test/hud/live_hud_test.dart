@@ -1,19 +1,27 @@
-/// LiveHud 组件测试：状态行（青瓷监听点 / 琥珀录制点 + 等宽计时递增）、
+/// LiveHud 组件测试：状态行（青瓷监听点 / 蓝录制点 + 等宽计时递增）、
 /// 波形、最近两行转写（LiveUtterance 契约）渲染与空态占位、点击恢复主
 /// 窗口回调、暂停原因、「结束本段」按钮（仅录制中）、HUD 不提供「停止
 /// 监听」（防误触回归）、整窗拖动手势（pan 起手触发 onStartDrag，tap
 /// 路径不触发）。
+///
+/// 环 12：测试壳与生产一致（hud_sub_app.dart）——PrismApp 永远暗色、无
+/// 玻璃、不注册 Material 本地化委托也不包 Material 主题桥：LiveHud
+/// 全 Prism，任何残留 Material 依赖点在这里都会当场断言，顺带验证「HUD
+/// 不需要 Material l10n」的环 13 清零前提。
 library;
 
 import 'package:echo_core/echo_core.dart';
-import 'package:flutter/material.dart';
+import 'package:flutter/widgets.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
+import 'package:prism_ui/prism_ui.dart' as prism;
 
 import 'package:today_echo/l10n/app_localizations.dart';
 import 'package:today_echo/ui/demo/demo.dart';
 import 'package:today_echo/ui/hud/live_hud.dart';
+import 'package:today_echo/ui/l10n/app_ui_localizations.dart';
 import 'package:today_echo/ui/providers/providers.dart';
 import 'package:today_echo/ui/theme/theme.dart';
 
@@ -42,13 +50,22 @@ Future<void> _pump(
   await tester.pumpWidget(
     ProviderScope(
       overrides: overridesOnly ?? [...backend.overrides, ...extra],
-      child: MaterialApp(
+      child: prism.PrismApp(
         locale: const Locale('zh'),
-        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        theme: EchoPrismTheme.dark(),
+        darkTheme: EchoPrismTheme.dark(),
+        themeMode: prism.ThemeMode.dark,
         supportedLocales: AppLocalizations.supportedLocales,
-        home: Scaffold(
-          body: LiveHud(onRestoreMain: onRestoreMain ?? () {}, onStartDrag: onStartDrag),
-        ),
+        localizationsDelegates: const [
+          AppLocalizations.delegate,
+          AppUiLocalizations.delegate,
+          GlobalWidgetsLocalizations.delegate,
+        ],
+        // 与生产 hud_sub_app.dart 同构：覆盖 WidgetsApp 诊断 fallback
+        // （红字黄双下划线），裸手写样式文本（计时等）走暗色主题 body。
+        builder: (context, child) =>
+            DefaultTextStyle(style: prism.AppTextStyle.body.of(context), child: child!),
+        home: LiveHud(onRestoreMain: onRestoreMain ?? () {}, onStartDrag: onStartDrag),
       ),
     ),
   );
@@ -65,9 +82,10 @@ void main() {
     expect(find.text('检测到人声会自动开始录音，实时字幕随录音显示'), findsOneWidget);
     expect(find.byKey(const Key('hud-timer')), findsNothing);
 
-    // 亮色测试环境：青瓷用 Deep 档（§2.8 亮色用 Deep/Ink 档保对比度）。
+    // 暗色测试环境（HUD 永远暗色，与生产一致）：青瓷本色（UI.md §2.2a
+    // 语义色显式通道，不落库绿）。
     final dot = tester.widget<Container>(find.byKey(const Key('hud-status-dot')));
-    expect((dot.decoration as BoxDecoration).color, EchoColors.jadeDeep);
+    expect((dot.decoration as BoxDecoration).color, EchoColors.jade);
   });
 
   testWidgets('最近两行转写（LiveUtterance）：三行只显示末尾两行，不显示占位', (tester) async {
@@ -92,7 +110,7 @@ void main() {
     expect(find.text('检测到人声会自动开始录音，实时字幕随录音显示'), findsNothing);
   });
 
-  testWidgets('录制态：琥珀点 + 等宽计时随秒递增', (tester) async {
+  testWidgets('录制态：蓝点 + 等宽计时随秒递增', (tester) async {
     final backend = DemoBackend();
     await _pump(tester, backend);
 

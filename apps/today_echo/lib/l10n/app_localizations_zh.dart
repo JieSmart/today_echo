@@ -115,6 +115,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get denoisedAudio => '降噪版';
 
   @override
+  String get noDenoisedHint => '此片段无降噪版，已用原始录音';
+
+  @override
   String get playbackSpeed => '倍速';
 
   @override
@@ -526,6 +529,60 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get cancel => '取消';
+
+  @override
+  String get back => '返回';
+
+  @override
+  String get clearSearch => '清除搜索';
+
+  @override
+  String get copy => '复制';
+
+  @override
+  String get cut => '剪切';
+
+  @override
+  String get dialog => '对话框';
+
+  @override
+  String get hidePassword => '隐藏密码';
+
+  @override
+  String get more => '更多';
+
+  @override
+  String get noSearchResults => '无搜索结果';
+
+  @override
+  String get paste => '粘贴';
+
+  @override
+  String get reset => '重置';
+
+  @override
+  String get select => '选择';
+
+  @override
+  String get search => '搜索';
+
+  @override
+  String get selectAll => '全选';
+
+  @override
+  String get showLess => '收起';
+
+  @override
+  String get showMore => '展开';
+
+  @override
+  String get showPassword => '显示密码';
+
+  @override
+  String get sort => '排序';
+
+  @override
+  String get submit => '提交';
 
   @override
   String get ok => '确定';
@@ -1266,13 +1323,40 @@ class AppLocalizationsZh extends AppLocalizations {
   String get themeVariant => '主色调';
 
   @override
-  String get themeVariantDesc => '换主色调不换版式；亮暗仍跟随系统';
+  String get glassModeTitle => '玻璃档位';
 
   @override
-  String get themeLamp => '灯下誊写';
+  String get glassModeDesc => '液态玻璃效果的强度；关闭可提升兼容性';
 
   @override
-  String get themeMoon => '月浸靛青';
+  String get glassModeOff => '关';
+
+  @override
+  String get glassModeStandard => '标准';
+
+  @override
+  String get glassModeUltra => '超清';
+
+  @override
+  String get textSizeTitle => '文字大小';
+
+  @override
+  String get textSizeDesc => '放大全应用文字；「跟随系统」则用系统字号';
+
+  @override
+  String get textSizeFollowSystem => '跟随系统';
+
+  @override
+  String get textSizeSmall => '较小';
+
+  @override
+  String get textSizeStandard => '标准';
+
+  @override
+  String get textSizeLarge => '较大';
+
+  @override
+  String get textSizeExtraLarge => '特大';
 
   @override
   String get settingsStoragePath => '数据存储位置';
