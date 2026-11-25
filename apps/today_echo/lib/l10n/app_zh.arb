@@ -520,7 +520,7 @@
       }
     }
   },
-  "todaySubConfirmed": "已确认 {confirmed} 段正事 · {pending} 段待你确认 · 点击卡片展开文字稿",
+  "todaySubConfirmed": "已确认 {confirmed} 段正事 · {pending} 段待你确认",
   "@todaySubConfirmed": {
     "placeholders": {
       "confirmed": {

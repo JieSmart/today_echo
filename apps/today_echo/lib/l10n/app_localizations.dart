@@ -1728,7 +1728,7 @@ abstract class AppLocalizations {
   /// No description provided for @todaySubConfirmed.
   ///
   /// In zh, this message translates to:
-  /// **'已确认 {confirmed} 段正事 · {pending} 段待你确认 · 点击卡片展开文字稿'**
+  /// **'已确认 {confirmed} 段正事 · {pending} 段待你确认'**
   String todaySubConfirmed(int confirmed, int pending);
 
   /// No description provided for @todayFilterEmpty.

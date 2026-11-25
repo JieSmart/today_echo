@@ -890,7 +890,7 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String todaySubConfirmed(int confirmed, int pending) {
-    return '已确认 $confirmed 段正事 · $pending 段待你确认 · 点击卡片展开文字稿';
+    return '已确认 $confirmed 段正事 · $pending 段待你确认';
   }
 
   @override

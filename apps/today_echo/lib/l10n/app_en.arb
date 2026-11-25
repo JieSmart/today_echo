@@ -519,7 +519,7 @@
       }
     }
   },
-  "todaySubConfirmed": "{confirmed} work clips confirmed · {pending} awaiting you · tap a card to expand",
+  "todaySubConfirmed": "{confirmed} work clips confirmed · {pending} awaiting you",
   "@todaySubConfirmed": {
     "placeholders": {
       "confirmed": {

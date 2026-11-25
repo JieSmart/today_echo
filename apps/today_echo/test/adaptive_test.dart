@@ -32,9 +32,8 @@ void main() {
 
     expect(find.byType(prism.NavigationSidebar), findsOneWidget);
     expect(find.byType(prism.NavigationDock), findsNothing);
-    // 品牌区与底部常驻隐私注记保留。
+    // 品牌区保留（底部常驻隐私注记已删：隐私承诺在设置页与总结页）。
     expect(find.text('今日回响'), findsOneWidget);
-    expect(find.text('降噪与说话人分离在本机完成；正式转写默认本机，可选发你自部署的服务，不出第三方。'), findsOneWidget);
     // 用户报障回归（品牌名黄色双下划线）：品牌名是裸手写 TextStyle，
     // 原先继承 PrismApp 的 WidgetsApp 诊断 fallback（红字 + 黄双下划线）。
     // app.dart builder 现以主题 body 样式覆盖默认文本样式，渲染出的
@@ -137,11 +136,6 @@ void main() {
     await tester.pump(Duration.zero);
     expect(tester.takeException(), isNull, reason: '展开动画首帧（收缩宽）不得 RenderFlex overflow');
     expect(find.text('今日回响'), findsNothing, reason: '首帧宽度不足，品牌文字应隐藏');
-    expect(
-      find.text('降噪与说话人分离在本机完成；正式转写默认本机，可选发你自部署的服务，不出第三方。'),
-      findsNothing,
-      reason: '首帧宽度不足，隐私注记文字应隐藏（避免「每行一个字」）',
-    );
 
     // 逐帧推进动画（250ms / standard），任一时间点都不得溢出。
     for (var i = 0; i < 8; i++) {
@@ -151,11 +145,6 @@ void main() {
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
     expect(find.text('今日回响'), findsOneWidget, reason: '展开完成后品牌文字恢复');
-    expect(
-      find.text('降噪与说话人分离在本机完成；正式转写默认本机，可选发你自部署的服务，不出第三方。'),
-      findsOneWidget,
-      reason: '展开完成后隐私注记文字恢复',
-    );
   });
 
   testWidgets('宽屏点侧栏左下角「设置」弹设置弹窗；可反复打开（桌面分流保留）', (tester) async {

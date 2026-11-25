@@ -900,7 +900,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String todaySubConfirmed(int confirmed, int pending) {
-    return '$confirmed work clips confirmed · $pending awaiting you · tap a card to expand';
+    return '$confirmed work clips confirmed · $pending awaiting you';
   }
 
   @override
