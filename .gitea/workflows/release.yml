@@ -67,14 +67,11 @@ jobs:
           # 1) vfox 符号链接；链接断则 2) 扫 vfox cache 取版本号最大的目录兜底
           # （vfox 目录名形如 v-3.50.0-arm64/flutter-3.50.0-arm64）；再 3) 其余
           # 常见路径与 PATH。命中第一个即写入 FLUTTER_BIN；全无则明确报错。
+          echo "HOME=$HOME"
+          ls -la "$HOME/.vfox/sdks/flutter/bin/flutter" || true
           FLUTTER_BIN=""
           for F in \
-            "$HOME/.vfox/sdks/flutter/bin/flutter" \
-            "$HOME/development/flutter_main/bin/flutter" \
-            "$HOME/development/flutter/bin/flutter" \
-            "$HOME/flutter/bin/flutter" \
-            "$HOME/fvm/default/bin/flutter" \
-            "/opt/homebrew/bin/flutter"; do
+            "$HOME/.vfox/sdks/flutter/bin/flutter"; do
             if [ -x "$F" ]; then
               FLUTTER_BIN="$F"
               echo "使用 Flutter：$F"
