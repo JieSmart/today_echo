@@ -206,14 +206,14 @@ jobs:
             # 幂等补传：同名资产先删再传（本地手工补发过 macOS 版、或重跑场景，
             # 直接 POST 同名资产会被 Gitea 拒绝，导致补传失败）。
             EXIST_ASSET_ID=$(curl -sS -H "Authorization: token ${{ secrets.GITEA_TOKEN }}" \
-              "$BASE/releases/$RELEASE_ID/assets" | python3 -c "
-import json, sys
-name = sys.argv[1]
-for a in json.load(sys.stdin):
-    if a.get('name') == name:
-        print(a['id'])
-        break
-" "$file")
+              "$BASE/releases/$RELEASE_ID/assets" | ASSET_NAME="$file" python3 -c '
+          import json, os, sys
+          name = os.environ["ASSET_NAME"]
+          for a in json.load(sys.stdin):
+              if a.get("name") == name:
+                  print(a["id"])
+                  break
+          ')
             if [ -n "$EXIST_ASSET_ID" ]; then
               echo "同名资产已存在（id=$EXIST_ASSET_ID），先删除再上传：$file"
               curl -sS -o /dev/null -X DELETE \
