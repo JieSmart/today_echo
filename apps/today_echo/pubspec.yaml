@@ -2,7 +2,7 @@ name: today_echo
 description: "今日回响 App：Android + macOS 的界面、后台录音服务与依赖装配。"
 publish_to: none
 resolution: workspace
-version: 0.3.0+4
+version: 0.3.1+5
 
 environment:
   sdk: ^3.13.5
