@@ -53,15 +53,12 @@ const _sidebarExpandDuration = Duration(milliseconds: 250);
 const _sidebarCompactWidth = 48.0;
 const _sidebarExpandedWidth = 220.0;
 
-/// 品牌区 / 隐私注记渲染文字所需的最小内容宽（展开动画中间宽度不够时
-/// 只留图标，修复真机「启动时 RenderFlex overflow 10px」回归——动画
-/// 首帧宽度仍是收缩宽 `max(48, windowControls.width)`（macOS 下 70），
-/// `expanded` 标志却已翻转）：
-/// - 品牌区：图标 20 + 间距 10 + 品牌名最小可读宽 60（15px 字号约 4
-///   个汉字，正好装下「今日回响」）→ 90；
-/// - 隐私注记：文字左右 padding 10×2 后仍有约 60px 可读 → 80。
+/// 品牌区渲染文字所需的最小内容宽（展开动画中间宽度不够时只留图标，
+/// 修复真机「启动时 RenderFlex overflow 10px」回归——动画首帧宽度仍是
+/// 收缩宽 `max(48, windowControls.width)`（macOS 下 70），`expanded`
+/// 标志却已翻转）：图标 20 + 间距 10 + 品牌名最小可读宽 60（15px 字号
+/// 约 4 个汉字，正好装下「今日回响」）→ 90。
 const _brandLabelMinWidth = 90.0;
-const _privacyLabelMinWidth = 80.0;
 const _sidebarItemSize = 40.0;
 const _sidebarItemGap = 4.0;
 const _sidebarToggleGap = 8.0;
@@ -207,7 +204,9 @@ final class _AdaptiveScaffoldState extends ConsumerState<AdaptiveScaffold> {
                     expanded: expanded,
                     onPressed: () => showSettingsDialog(context),
                   ),
-                  _PrivacyNote(expanded: expanded),
+                  // 底部留白与侧栏项视觉平衡（原隐私注记已删——2026-11-25
+                  // 用户拍板：辅助说明类文案全清，布局本身发挥解释作用）。
+                  const SizedBox(height: 12),
                 ],
               ),
             );
@@ -329,14 +328,16 @@ final class _BrandArea extends StatelessWidget {
   }
 }
 
-/// 侧栏左下角设置入口（桌面不占导航 Tab）：视觉与侧栏项一致——水平
-/// padding 14、前景 onSurfaceVariant、行高 40、图标 20。
+/// 侧栏左下角设置入口（桌面不占导航 Tab）：与侧栏项同款几何——水平
+/// inset 12、图标 24、行高 40、圆角 10、前景 onSurfaceVariant（锁
+/// ref 6c47901 sidebar.dart 的 _maxSideInset/_iconSize/_itemSize/
+/// _itemShape），hover/按下反馈走 prism PressRegion 同款 overlay。
 ///
 /// 跟随侧栏 250ms 宽度动画：展开态图标+文字左对齐（按钮按内容宽取自然
 /// 宽后整体靠左，内部仍是 TextButton.icon 的居中内容）；收缩态 / 动画
 /// 中间宽度不足（< [_settingsLabelMinWidth]）时只渲染图标并居中。同
-/// 品牌区 / 隐私注记的 LayoutBuilder 阈值模式，textScaler 放大不溢出
-/// （标签在 TextButton 的 Flexible 内，极窄时省略而非溢出）。
+/// 品牌区的 LayoutBuilder 阈值模式，textScaler 放大不溢出（标签在
+/// TextButton 的 Flexible 内，极窄时省略而非溢出）。
 /// 全程包 Tooltip（DESIGN §3.5：图标按钮带语义标签）——收缩态只剩图标
 /// 时读屏与悬停都能识别（prism TextButton 自身不传 tooltip，ref
 /// 6c47901 common_button.dart `tooltip: null`）。
@@ -363,11 +364,16 @@ final class _SidebarSettingsButton extends StatelessWidget {
               key: const Key('sidebar-settings'),
               style: prism.ButtonStyle.from(
                 foregroundColor: scheme.onSurfaceVariant,
-                // 高度 40 对齐侧栏项；宽度让内容自然宽（默认 minWidth 64 会
-                // 撑破无 windowControls 时的 48 宽收缩条）。
+                // 与侧栏项同款几何（sidebar.dart：行高 40、图标 24、水平
+                // inset 12、圆角 10）——尺寸一致才不割裂（2026-11-25 用户
+                // 反馈）；宽度让内容自然宽（默认 minWidth 64 会撑破无
+                // windowControls 时的 48 宽收缩条）。
                 minimumSize: const Size(0, 40),
-                iconSize: 20,
-                padding: const EdgeInsets.symmetric(horizontal: 14),
+                iconSize: 24,
+                padding: const EdgeInsets.symmetric(horizontal: 12),
+                // 侧栏项圆角是库内私有常量 10（sidebar.dart _itemShape），
+                // 不在 AppCorner 档位里，这里同值硬对齐。
+                shape: prism.AppShape.all(10),
               ),
               onPressed: onPressed,
               // 收缩态只留居中图标：label 传空占位（TextButton.icon 要求
@@ -380,52 +386,6 @@ final class _SidebarSettingsButton extends StatelessWidget {
           ),
         );
       },
-    );
-  }
-}
-
-/// 底部常驻隐私注记（原型 .side-foot）：lock 图标 + 两行小字；收缩态只留
-/// 图标。青瓷 = 本机处理的监听/确认语义（UI.md §2.2a 页面显式色）。
-/// 同品牌区：展开动画中间宽度不够时只留锁图标——文字是 Column 纵向、
-/// wrap 下不会横向溢出，但窄宽「每行一个字」观感差；按 LayoutBuilder
-/// 实际宽度 ≥[_privacyLabelMinWidth] 才显示文字。
-final class _PrivacyNote extends StatelessWidget {
-  const _PrivacyNote({required this.expanded});
-
-  final bool expanded;
-
-  @override
-  Widget build(BuildContext context) {
-    final l10n = AppLocalizations.of(context)!;
-    final scheme = prism.ColorScheme.of(context);
-    final dark = prism.Theme.brightnessOf(context) == Brightness.dark;
-    final jade = dark ? EchoColors.jade : EchoColors.jadeDeep;
-    return Padding(
-      padding: const EdgeInsets.only(top: 10, bottom: 12),
-      child: LayoutBuilder(
-        builder: (context, constraints) {
-          final showLabel = expanded && constraints.maxWidth >= _privacyLabelMinWidth;
-          return Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Icon(LucideIcons.lock, size: 13, color: jade),
-              if (showLabel) ...[
-                const SizedBox(height: 6),
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 10),
-                  child: Text(
-                    l10n.sidebarPrivacyNote,
-                    textAlign: TextAlign.center,
-                    style: prism.AppTextStyle.caption1
-                        .of(context)
-                        .copyWith(color: scheme.onSurfaceVariant, height: 1.5),
-                  ),
-                ),
-              ],
-            ],
-          );
-        },
-      ),
     );
   }
 }
