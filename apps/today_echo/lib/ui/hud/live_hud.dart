@@ -416,7 +416,7 @@ final class _LiveHudState extends ConsumerState<LiveHud> with TickerProviderStat
                 // 「停止监听」不放 HUD：一次误触 = 之后所有天静默无录音，
                 // 代价过高（托盘菜单与主窗已有入口，BACKLOG W4）。
                 // 「结束本段」包 Wrap：textScaler 放大时按按钮折行，不横向
-                // 溢出（300 紧凑窗）。
+                // 溢出（270 紧凑窗）。
                 Row(
                   children: [
                     Expanded(
