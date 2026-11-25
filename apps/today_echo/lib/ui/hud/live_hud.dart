@@ -89,8 +89,13 @@ final class _LiveHudState extends ConsumerState<LiveHud> with TickerProviderStat
   AnimationController? _breath;
 
   /// 置顶开关（默认置顶 = 现状行为；窗口一次创建 + show/hide 复用，
-  /// 会话内保持，重启回默认）。
+  /// 会话内保持，重启回默认）。每次开始监听（stopped → 非 stopped）
+  /// 强制回到置顶（用户 2026-11-25 拍板），之后可随时手动关掉。
   bool _pinned = true;
+
+  /// 上一次渲染见过的相位（null = 尚未见过事件），用于识别「开始监听」
+  /// 的 stopped → 非 stopped 转移以重置置顶。
+  RecorderPhase? _lastPhase;
 
   /// 字幕区滚动：贴底时自动滚到最新行；用户上滚（离开 [kHudStickBottomPx]
   /// 范围）后暂停跟随，手动回到底部恢复。
@@ -127,6 +132,22 @@ final class _LiveHudState extends ConsumerState<LiveHud> with TickerProviderStat
   void _togglePinned() {
     setState(() => _pinned = !_pinned);
     widget.onPinnedChanged?.call(_pinned);
+  }
+
+  /// 每次开始监听（stopped → 非 stopped）重置置顶为开：窗口复用会记住
+  /// 上一次的取消置顶（原生 level 与 Dart 状态都不复位），用户要求每轮
+  /// 监听都从置顶开始。首帧（_lastPhase == null）不重置——HUD engine
+  /// 重启快照恢复监听态时窗口本来就是新建的 floating，无需再推。
+  ///
+  /// 在 build 里只改字段 + 异步推原生（不 setState：pin 图标状态与
+  /// 字段一致，下一帧自然生效；channel 推送是尽力而为的副作用）。
+  void _syncPinOnListenStart(RecorderStatus status) {
+    final started = _lastPhase == RecorderPhase.stopped && status.phase != RecorderPhase.stopped;
+    _lastPhase = status.phase;
+    if (started && !_pinned) {
+      _pinned = true;
+      widget.onPinnedChanged?.call(true);
+    }
   }
 
   /// 同步录制期的驱动：计时每秒 tick，蓝点呼吸循环。
@@ -190,6 +211,7 @@ final class _LiveHudState extends ConsumerState<LiveHud> with TickerProviderStat
     final dark = prism.Theme.brightnessOf(context) == Brightness.dark;
     final status = ref.watch(recorderStatusProvider).value ?? RecorderStatus.stopped;
     _syncAnimation(status);
+    _syncPinOnListenStart(status);
 
     // 语义色（UI.md §2.2a 显式通道 + §3.1 迁移表）：录制 = 蓝
     // （recording 本色 / recordingDeep 呼吸档，亮色用 Ink 档保对比度），

@@ -448,6 +448,73 @@ void main() {
     expect(restored, 0, reason: '置顶开关是按钮 tap 路径，不得触发恢复主窗');
     expect(drags, 0, reason: '原地点击不得触发整窗拖动');
   });
+
+  testWidgets('开始监听重置置顶：取消置顶后 stopped→listening 回到 pin 并回调 true', (tester) async {
+    final backend = DemoBackend();
+    final changes = <bool>[];
+    await _pump(tester, backend, onPinnedChanged: changes.add);
+
+    // DemoBackend 默认监听态：先落到 stopped，再测「开始监听」转移。
+    backend.recorder.debugSetStatus(RecorderStatus.stopped);
+    await tester.pump();
+    await tester.pump();
+    changes.clear();
+
+    // 手动取消置顶。
+    await tester.tap(find.byKey(const Key('hud-pin-toggle')));
+    await tester.pump();
+    expect(find.byIcon(LucideIcons.pinOff), findsOneWidget);
+    changes.clear();
+
+    // 开始监听（stopped → listening）：置顶自动回到开。两拍：流事件
+    // 入队一拍、provider 重建一拍（监听态有演示电平定时器，不能
+    // pumpAndSettle）。
+    backend.recorder.debugSetStatus(const RecorderStatus(phase: RecorderPhase.listening));
+    await tester.pump();
+    await tester.pump();
+    expect(find.byIcon(LucideIcons.pin), findsOneWidget);
+    expect(find.byIcon(LucideIcons.pinOff), findsNothing);
+    expect(changes, [true], reason: '每次开始监听都应重置置顶并推原生');
+
+    // 收尾回 stopped，避免演示电平定时器悬挂。
+    backend.recorder.debugSetStatus(RecorderStatus.stopped);
+    await tester.pumpAndSettle();
+  });
+
+  testWidgets('非开始转移不重置置顶：listening→recording 保持取消置顶', (tester) async {
+    final backend = DemoBackend();
+    final changes = <bool>[];
+    await _pump(
+      tester,
+      backend,
+      onPinnedChanged: changes.add,
+      // 直接以监听态起泵（HUD engine 快照恢复场景）：首帧不重置。只覆盖
+      // recorderStatusProvider（extra），backend.overrides 的控制器装配保留。
+      extra: [
+        recorderStatusProvider.overrideWith(
+          (ref) => Stream.value(const RecorderStatus(phase: RecorderPhase.listening)),
+        ),
+      ],
+    );
+
+    // 监听态起泵：保持手动取消置顶（不回调重置）。
+    await tester.tap(find.byKey(const Key('hud-pin-toggle')));
+    await tester.pump();
+    expect(find.byIcon(LucideIcons.pinOff), findsOneWidget);
+    changes.clear();
+
+    // listening → recording：不是「开始监听」，置顶保持关。
+    backend.recorder.debugSetStatus(
+      const RecorderStatus(phase: RecorderPhase.recording, currentRecordingId: 'r1'),
+    );
+    await tester.pump();
+    expect(find.byIcon(LucideIcons.pinOff), findsOneWidget);
+    expect(changes, isEmpty, reason: '监听中转录制不重置置顶');
+
+    // 收尾回 stopped，避免演示电平定时器悬挂。
+    backend.recorder.debugSetStatus(RecorderStatus.stopped);
+    await tester.pumpAndSettle();
+  });
 }
 
 /// 包装 Demo 控制器记录方法调用（「结束本段」生效、且 HUD 路径不触发
