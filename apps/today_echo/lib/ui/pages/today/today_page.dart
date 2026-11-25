@@ -167,14 +167,6 @@ final class _TodayPageState extends ConsumerState<TodayPage> {
         // 监听状态卡只属于「今天」；历史日期不显示实时状态（录音仍在后台）。
         if (isToday) ...[const RecordingStatusCard(), const SizedBox(height: 12)],
         timeline,
-        const SizedBox(height: 24),
-        // 底部隐私说明（原型 .count-line）。
-        Text(
-          AppLocalizations.of(context)!.privacyNote,
-          style: prism.AppTextStyle.caption1
-              .of(context)
-              .copyWith(color: prism.ColorScheme.of(context).onSurfaceVariant),
-        ),
         const SizedBox(height: 16),
       ],
     );

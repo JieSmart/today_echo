@@ -126,7 +126,6 @@ final class _PendingTab extends StatelessWidget {
         return ListView(
           children: [
             prism.generateSection(
-              footer: l10n.sortPendingNote,
               items: [for (final r in list) _PendingRow(recording: r)],
             ),
           ],
@@ -377,7 +376,6 @@ final class _TrashTab extends StatelessWidget {
         return ListView(
           children: [
             prism.generateSection(
-              footer: l10n.sortTrashNote,
               items: [for (final r in list) _TrashRow(recording: r)],
             ),
           ],

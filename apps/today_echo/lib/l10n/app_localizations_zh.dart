@@ -479,9 +479,6 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
-  String get privacyNote => '录音保存在本机；正式转写默认在本机完成（可在设置改为发给你自部署的识别服务），判定与总结只发送文字。';
-
-  @override
   String get settingsSaved => '已保存';
 
   @override
@@ -912,12 +909,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String get sortTrashEmpty => '最近删除是空的';
 
   @override
-  String get sortPendingNote => '未确认的片段不会参与总结 · 判定请求只发送文字，不含音频';
-
-  @override
-  String get sortTrashNote => '到期后无法恢复 · 恢复的片段会回到「待确认」';
-
-  @override
   String get confirmClip => '是正事，参与总结';
 
   @override
@@ -1061,9 +1052,6 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get sumOnlyTrashedBody => '没有可参与总结的片段。可在「归置」里恢复需要的片段。';
-
-  @override
-  String get sumGlossaryNote => '术语表会随文字稿一起发送，用来纠正专有名词';
 
   @override
   String sumStepAssemble(int count) {
@@ -1252,9 +1240,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String speakerLine(int n, String text) {
     return '说话人 $n：$text';
   }
-
-  @override
-  String get sidebarPrivacyNote => '降噪与说话人分离在本机完成；正式转写默认本机，可选发你自部署的服务，不出第三方。';
 
   @override
   String get searchTryLabel => '试一试：';

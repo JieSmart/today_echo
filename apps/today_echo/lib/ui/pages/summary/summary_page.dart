@@ -661,24 +661,13 @@ final class _PendingBody extends ConsumerWidget {
           ],
         ),
         const SizedBox(height: 10),
-        Wrap(
-          crossAxisAlignment: WrapCrossAlignment.center,
-          spacing: 12,
-          runSpacing: 6,
-          children: [
-            prism.FilledButton.icon(
-              key: const Key('generate-now'),
-              onPressed: onGenerate,
-              icon: const Icon(LucideIcons.feather, size: 14),
-              label: Text(isToday ? l10n.sumGenerate : l10n.sumGenerateForDay),
-            ),
-            Text(
-              l10n.sumGlossaryNote,
-              style: prism.AppTextStyle.caption2
-                  .of(context)
-                  .copyWith(color: scheme.onSurfaceVariant),
-            ),
-          ],
+        // 术语表说明已删（2026-11-25 用户拍板：辅助说明类文案全清）——
+        // 术语表入口本身在设置页，行为由设置项自解释。
+        prism.FilledButton.icon(
+          key: const Key('generate-now'),
+          onPressed: onGenerate,
+          icon: const Icon(LucideIcons.feather, size: 14),
+          label: Text(isToday ? l10n.sumGenerate : l10n.sumGenerateForDay),
         ),
       ],
     );

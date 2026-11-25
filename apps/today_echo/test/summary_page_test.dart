@@ -210,9 +210,9 @@ void main() {
     expect(find.text('周会讨论'), findsOneWidget);
     expect(find.text('闲聊片段'), findsNothing);
     expect(find.text('环境噪声'), findsNothing);
-    // 蓝生成按钮 + 术语表小字。
+    // 蓝生成按钮（术语表小字已删：辅助说明类文案全清，2026-11-25）。
     expect(find.byKey(const Key('generate-now')), findsOneWidget);
-    expect(find.textContaining('术语表会随文字稿一起发送'), findsOneWidget);
+    expect(find.textContaining('术语表会随文字稿一起发送'), findsNothing);
     // 隐私面板四项。
     expect(find.textContaining('1 段文字稿'), findsOneWidget);
     expect(find.textContaining('术语表'), findsWidgets);

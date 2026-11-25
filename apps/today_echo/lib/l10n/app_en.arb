@@ -256,7 +256,6 @@
       }
     }
   },
-  "privacyNote": "Recordings stay on this device. Final transcription runs on this device by default (you can switch it to your self-hosted service in Settings); classification and summary send text only.",
   "onboardingWelcome": "Welcome",
   "onboardingNext": "Next",
   "onboardingBack": "Back",
@@ -517,8 +516,6 @@
     }
   },
   "sortTrashEmpty": "Recently Deleted is empty",
-  "sortPendingNote": "Unconfirmed clips never join the summary · classification requests send text only, never audio",
-  "sortTrashNote": "Purged after expiry · recovered clips return to To confirm",
   "confirmClip": "It's work, join summary",
   "rejectClip": "Not work",
   "recoverClip": "Recover to To confirm",
@@ -624,7 +621,6 @@
   "sumSavedDbOnly": "Local file write failed; content is kept in the database only",
   "sumOnlyTrashedTitle": "All clips from this day are in Recently Deleted",
   "sumOnlyTrashedBody": "Nothing to summarize. Restore the clips you need from Sort.",
-  "sumGlossaryNote": "Your glossary travels with the transcripts to fix proper nouns",
   "sumStepAssemble": "Assembling today's transcripts ({count} clips, in order)",
   "@sumStepAssemble": {
     "placeholders": {
@@ -754,7 +750,6 @@
       }
     }
   },
-  "sidebarPrivacyNote": "Denoising and speaker separation happen on this device; final transcription is on-device by default, with an optional self-hosted service — never a third party.",
   "searchTryLabel": "Try:",
   "searchSuggestions": "contract,Jinzhong,miaoda,digital human,hiking,portrait license",
   "unitMB": "{n} MB",

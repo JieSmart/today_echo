@@ -488,10 +488,6 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String get privacyNote =>
-      'Recordings stay on this device. Final transcription runs on this device by default (you can switch it to your self-hosted service in Settings); classification and summary send text only.';
-
-  @override
   String get settingsSaved => 'Saved';
 
   @override
@@ -927,13 +923,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get sortTrashEmpty => 'Recently Deleted is empty';
 
   @override
-  String get sortPendingNote =>
-      'Unconfirmed clips never join the summary · classification requests send text only, never audio';
-
-  @override
-  String get sortTrashNote => 'Purged after expiry · recovered clips return to To confirm';
-
-  @override
   String get confirmClip => 'It\'s work, join summary';
 
   @override
@@ -1077,9 +1066,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get sumOnlyTrashedBody => 'Nothing to summarize. Restore the clips you need from Sort.';
-
-  @override
-  String get sumGlossaryNote => 'Your glossary travels with the transcripts to fix proper nouns';
 
   @override
   String sumStepAssemble(int count) {
@@ -1281,10 +1267,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String speakerLine(int n, String text) {
     return 'Speaker $n: $text';
   }
-
-  @override
-  String get sidebarPrivacyNote =>
-      'Denoising and speaker separation happen on this device; final transcription is on-device by default, with an optional self-hosted service — never a third party.';
 
   @override
   String get searchTryLabel => 'Try:';

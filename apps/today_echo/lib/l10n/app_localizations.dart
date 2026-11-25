@@ -969,12 +969,6 @@ abstract class AppLocalizations {
   /// **'正在下载 {model}…'**
   String downloadingModel(String model);
 
-  /// No description provided for @privacyNote.
-  ///
-  /// In zh, this message translates to:
-  /// **'录音保存在本机；正式转写默认在本机完成（可在设置改为发给你自部署的识别服务），判定与总结只发送文字。'**
-  String get privacyNote;
-
   /// No description provided for @settingsSaved.
   ///
   /// In zh, this message translates to:
@@ -1773,18 +1767,6 @@ abstract class AppLocalizations {
   /// **'最近删除是空的'**
   String get sortTrashEmpty;
 
-  /// No description provided for @sortPendingNote.
-  ///
-  /// In zh, this message translates to:
-  /// **'未确认的片段不会参与总结 · 判定请求只发送文字，不含音频'**
-  String get sortPendingNote;
-
-  /// No description provided for @sortTrashNote.
-  ///
-  /// In zh, this message translates to:
-  /// **'到期后无法恢复 · 恢复的片段会回到「待确认」'**
-  String get sortTrashNote;
-
   /// No description provided for @confirmClip.
   ///
   /// In zh, this message translates to:
@@ -2042,12 +2024,6 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'没有可参与总结的片段。可在「归置」里恢复需要的片段。'**
   String get sumOnlyTrashedBody;
-
-  /// No description provided for @sumGlossaryNote.
-  ///
-  /// In zh, this message translates to:
-  /// **'术语表会随文字稿一起发送，用来纠正专有名词'**
-  String get sumGlossaryNote;
 
   /// No description provided for @sumStepAssemble.
   ///
@@ -2384,12 +2360,6 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'说话人 {n}：{text}'**
   String speakerLine(int n, String text);
-
-  /// No description provided for @sidebarPrivacyNote.
-  ///
-  /// In zh, this message translates to:
-  /// **'降噪与说话人分离在本机完成；正式转写默认本机，可选发你自部署的服务，不出第三方。'**
-  String get sidebarPrivacyNote;
 
   /// No description provided for @searchTryLabel.
   ///

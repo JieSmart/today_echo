@@ -510,13 +510,12 @@ void main() {
     expect(find.text('处理中'), findsOneWidget);
   });
 
-  testWidgets('副标题与底部隐私说明出现', (tester) async {
+  testWidgets('副标题出现（底部隐私说明已删：辅助说明类文案全清）', (tester) async {
     _tallWindow(tester);
     final backend = DemoBackend();
     await _pump(tester, backend);
 
     expect(find.textContaining('点击卡片展开文字稿'), findsOneWidget);
-    expect(find.text('录音保存在本机；正式转写默认在本机完成（可在设置改为发给你自部署的识别服务），判定与总结只发送文字。'), findsOneWidget);
   });
 
   testWidgets('正在录制：实时转写行只显示最近 6 行', (tester) async {
