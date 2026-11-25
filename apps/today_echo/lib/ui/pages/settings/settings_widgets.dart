@@ -18,43 +18,66 @@ import '../../../l10n/app_localizations.dart';
 import '../../theme/theme.dart';
 
 /// 一个设置分组：小节头（标题 + 可选说明，组外）+ 细描边块。
+/// [showTitle] 为 false 时只渲染 desc（弹窗右栏：左列导航已标明分组名），
+/// desc 也缺省则整块 `SizedBox.shrink()`（避免空 padding）。
 /// 行间分隔线由各行自己负责（[SettingsRow.isLast]），与旧版一致。
 final class SettingsSection extends StatelessWidget {
-  const SettingsSection({super.key, required this.title, this.desc, required this.children});
+  const SettingsSection({
+    super.key,
+    required this.title,
+    this.desc,
+    required this.children,
+    this.showTitle = true,
+  });
 
   final String title;
   final String? desc;
   final List<Widget> children;
+  final bool showTitle;
 
   @override
   Widget build(BuildContext context) {
     final scheme = prism.ColorScheme.of(context);
+    final Widget? header;
+    if (showTitle) {
+      header = Padding(
+        padding: const EdgeInsets.only(top: 24, bottom: 8),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              title,
+              style: prism.AppTextStyle.subheadline
+                  .of(context, emphasized: true)
+                  .copyWith(color: scheme.onSurfaceVariant),
+            ),
+            if (desc != null) ...[
+              const SizedBox(height: 2),
+              Text(
+                desc!,
+                style: prism.AppTextStyle.caption1
+                    .of(context)
+                    .copyWith(color: scheme.onSurfaceVariant),
+              ),
+            ],
+          ],
+        ),
+      );
+    } else if (desc != null) {
+      header = Padding(
+        padding: const EdgeInsets.only(top: 24, bottom: 8),
+        child: Text(
+          desc!,
+          style: prism.AppTextStyle.caption1.of(context).copyWith(color: scheme.onSurfaceVariant),
+        ),
+      );
+    } else {
+      header = null;
+    }
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Padding(
-          padding: const EdgeInsets.only(top: 24, bottom: 8),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                title,
-                style: prism.AppTextStyle.subheadline
-                    .of(context, emphasized: true)
-                    .copyWith(color: scheme.onSurfaceVariant),
-              ),
-              if (desc != null) ...[
-                const SizedBox(height: 2),
-                Text(
-                  desc!,
-                  style: prism.AppTextStyle.caption1
-                      .of(context)
-                      .copyWith(color: scheme.onSurfaceVariant),
-                ),
-              ],
-            ],
-          ),
-        ),
+        ?header,
         Container(
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(16),

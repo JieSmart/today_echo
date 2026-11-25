@@ -125,20 +125,23 @@ final class _SearchPageState extends ConsumerState<SearchPage> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              // 页面标题（原型 .screen-head h2）：衬线页面级显式样式
-              // （UI.md §2.3，与归置页一致）。
-              Text(
-                l10n.tabSearch,
-                style: TextStyle(
-                  fontFamily: EchoFonts.serif,
-                  fontFamilyFallback: EchoFonts.serifFallback,
-                  fontSize: 22,
-                  height: 1.3,
-                  fontWeight: FontWeight.w600,
-                  color: scheme.onSurface,
+              // 页面标题（原型 .screen-head h2）：衬线页面级显式样式（UI.md
+              // §2.3）。桌面（侧栏可见）不渲染——侧栏已标明当前页，标题只属
+              // 窄屏（C6）。
+              if (prism.ViewScope.isMobileOf(context)) ...[
+                Text(
+                  l10n.tabSearch,
+                  style: TextStyle(
+                    fontFamily: EchoFonts.serif,
+                    fontFamilyFallback: EchoFonts.serifFallback,
+                    fontSize: 22,
+                    height: 1.3,
+                    fontWeight: FontWeight.w600,
+                    color: scheme.onSurface,
+                  ),
                 ),
-              ),
-              const SizedBox(height: 4),
+                const SizedBox(height: 4),
+              ],
               field,
               // 「包含最近删除」开关：找刚删的内容时打开，默认不打扰。
               // ListRow 插槽左右分置（旧 SplitRow 消费点退役，UI.md §4.2）。

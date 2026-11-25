@@ -81,24 +81,12 @@
       }
     }
   },
-  "noAudioFile": "Audio file not found",
   "regenerate": "Regenerate",
   "generateNow": "Generate now",
   "openFeishu": "View on Feishu",
-  "emptySummaryTitle": "No summary yet",
-  "emptySummaryHint": "Configure an LLM in Settings, then generate a daily summary here.",
   "generating": "Generating summary…",
-  "generateFailed": "Generation failed: {error}",
-  "@generateFailed": {
-    "placeholders": {
-      "error": {
-        "type": "String"
-      }
-    }
-  },
   "searchHint": "Search transcripts…",
   "searchEmpty": "No results",
-  "searchTooShort": "Enter at least 1 character",
   "searchHitCount": "{count} matches",
   "@searchHitCount": {
     "placeholders": {
@@ -123,8 +111,6 @@
   "sectionSummary": "Summary",
   "sectionGlossary": "Glossary",
   "sectionLlm": "LLM Endpoint",
-  "llmSectionDesc": "Used for triage and summaries; only text is sent",
-  "llmApiKeyDesc": "Kept in the local database on this device",
   "llmProviderSectionDesc": "Used for triage and summaries; only text is sent; credentials stay on this device",
   "llmAddProvider": "Add provider",
   "llmProviderEmpty": "No providers yet. Tap \"Add provider\" to enter your own LLM endpoint and key.",
@@ -145,8 +131,6 @@
       }
     }
   },
-  "llmShowKey": "Show key",
-  "llmHideKey": "Hide key",
   "llmTestConnection": "Test connection",
   "llmTestNeedFields": "Fill in the base URL and API key, and pick a model first",
   "llmTestRunning": "Testing…",
@@ -186,7 +170,6 @@
   },
   "llmAssignSummary": "Summary model",
   "llmAssignJudge": "Triage model",
-  "llmAssignPick": "Pick provider · model",
   "llmAssignNone": "Not assigned",
   "llmAssignDisabledProvider": " (provider disabled)",
   "llmProviderEnabled": "Enabled",
@@ -243,33 +226,15 @@
     }
   },
   "ignoreBatteryOptimization": "Ignore battery optimization (needed for reliable background listening on some Android ROMs)",
-  "ignoreBatteryOptimizationAction": "Open settings",
   "followSystemLocale": "Follow system language",
   "modelReady": "Models ready",
-  "modelMissing": "Models not downloaded",
-  "downloadModels": "Download models",
-  "downloadingModel": "Downloading {model}…",
-  "@downloadingModel": {
-    "placeholders": {
-      "model": {
-        "type": "String"
-      }
-    }
-  },
-  "onboardingWelcome": "Welcome",
   "onboardingNext": "Next",
   "onboardingBack": "Back",
   "onboardingDone": "Done",
   "onboardingPrivacyTitle": "Privacy",
-  "onboardingPrivacyBody": "All recordings stay on your device. When classifying clips and generating the daily summary, only transcribed text is sent to the LLM you configured.",
   "onboardingMicTitle": "Microphone permission",
-  "onboardingMicBody": "Automatic recording needs microphone access. Please allow it in the system dialog.",
   "onboardingMicGranted": "Microphone granted",
   "onboardingRequestMic": "Grant microphone",
-  "onboardingNotificationGranted": "Notifications enabled",
-  "onboardingModelTitle": "Download models",
-  "onboardingModelBody": "Voice detection, live captions, speaker separation, denoising and final transcription all run offline on this device (final transcription can also be switched to your self-hosted service in Settings). Model packages are downloaded on first use.",
-  "onboardingModelReady": "Models ready",
   "onboardingStart": "Get started",
   "close": "Close",
   "cancel": "Cancel",
@@ -295,9 +260,6 @@
   "copyLink": "Copy link",
   "copied": "Copied to clipboard",
   "summaryLinkTitle": "Feishu document link",
-  "languageChinese": "中文",
-  "languageEnglish": "English",
-  "languageManual": "Choose language manually",
   "loading": "Loading…",
   "loadFailed": "Failed to load",
   "retry": "Retry",
@@ -485,7 +447,6 @@
   },
   "liveAsrInstall": "Download live caption model",
   "liveTranscriptUnavailable": "Live captions are off: model not installed. Complete it in Settings → Speech models.",
-  "modelsManage": "Manage",
   "modelsCurrent": "Current: {tier}",
   "@modelsCurrent": {
     "placeholders": {
@@ -503,18 +464,9 @@
   "statusTrashed": "Recently deleted",
   "statusRetrying": "Retrying",
   "statusRetryPaused": "Retry paused",
-  "sortSubtitle": "Every clip is automatically classified as work or not (text only): non-work goes to Recently Deleted, maybes wait for your confirmation, definite work joins the summary.",
   "sortTabPending": "To confirm",
   "sortTabTrash": "Recently deleted",
   "sortPendingEmpty": "Nothing waiting for confirmation",
-  "sortPendingEmptySuffix": " · {count} work clips ready for today's summary",
-  "@sortPendingEmptySuffix": {
-    "placeholders": {
-      "count": {
-        "type": "int"
-      }
-    }
-  },
   "sortTrashEmpty": "Recently Deleted is empty",
   "confirmClip": "It's work, join summary",
   "rejectClip": "Not work",
@@ -532,21 +484,6 @@
   "deleteClipNow": "Delete forever now",
   "viewTranscript": "View transcript",
   "hideTranscript": "Hide transcript",
-  "recoverClipDone": "Recovered",
-  "recoverClipDoneBody": "The clip is back in To confirm, awaiting your call",
-  "confirmClipDone": "Confirmed as work",
-  "confirmClipDoneBody": "This conversation will join today's summary",
-  "rejectClipDone": "Moved to Recently Deleted",
-  "rejectClipDoneBody": "Recoverable for {days} days, then purged",
-  "@rejectClipDoneBody": {
-    "placeholders": {
-      "days": {
-        "type": "int"
-      }
-    }
-  },
-  "deleteClipDone": "Deleted forever",
-  "deleteClipDoneBody": "Both text and audio of this clip are gone",
   "daysLeftToPurge": "Text and audio purged in {days} days",
   "@daysLeftToPurge": {
     "placeholders": {
@@ -675,9 +612,7 @@
     }
   },
   "sumRegenerate": "Regenerate",
-  "denoisePreparing": "Denoise engine warming up",
   "denoiseBannerTitle": "Denoising runs on-device after each clip",
-  "denoiseBannerBody": "This version denoises each clip after it ends, then transcribes and separates speakers; recording itself is unaffected.",
   "diskBannerTitle": "Low disk space, listening paused",
   "diskBannerBody": "Recorded content is untouched; transcripts and audio are intact. Listening resumes automatically after you free space or lower the threshold.",
   "goAdjustThreshold": "Adjust threshold",
@@ -687,7 +622,6 @@
   "modelPausedBody": "Recording needs a complete model. Finish the download in Speech models, then retry.",
   "goModels": "Go to models",
   "pausedBannerTitle": "Listening paused",
-  "recheckMicSettings": "Open System Settings",
   "llmKeyMissingTitle": "No model configured yet",
   "llmKeyMissingBody": "Classifying clips and writing summaries both need your own model endpoint. Enter the base URL (including /v1), model name, and API key in Settings first.",
   "llmGoConfigure": "Configure",
@@ -713,8 +647,6 @@
     }
   },
   "keepTrashDays": "Recently Deleted retention (days)",
-  "diskThreshold": "Pause-listening threshold (GB)",
-  "currentFreeSpace": "Free now",
   "privacyFlowMic": "Microphone",
   "privacyFlowMicDesc": "Listens for voice; recording starts on speech, with the previous 5 seconds pre-recorded",
   "privacyFlowLocalTitle": "On this device",
@@ -726,27 +658,12 @@
   "privacyFlowRemoteTitle": "Your LLM",
   "privacyFlowRemoteDesc": "Receives only transcripts and the glossary — no audio, no file paths",
   "privacyDenoisedAudio": "Denoised audio",
-  "onboardLead": "A day of sound, echoed into words at night. It listens quietly and keeps only the work.",
-  "onboardTrashNote": "Clips judged not-work don't vanish — they land in Recently Deleted, recoverable for 30 days by default (1–90 in Settings). Transcripts and summaries are kept forever; audio expires per your policy.",
-  "onboardMinutes": "Takes about 2 minutes",
   "settingsSaved": "Saved",
-  "recoverClipAction": "Recover",
   "speakerLabel": "Speaker {n}",
-  "speakerLine": "Speaker {n}: {text}",
   "@speakerLabel": {
     "placeholders": {
       "n": {
         "type": "int"
-      }
-    }
-  },
-  "@speakerLine": {
-    "placeholders": {
-      "n": {
-        "type": "int"
-      },
-      "text": {
-        "type": "String"
       }
     }
   },
@@ -763,7 +680,6 @@
   "playRecording": "Play back",
   "sectionPrivacyFull": "Privacy · always in front of you",
   "privacyReplayOnboarding": "Replay the intro privacy walkthrough",
-  "privacyJudgementNote": "Work-judgement also sends text only.",
   "onboardingAppTagline": "A day of sound, echoed into words at night. It listens quietly and keeps only what matters for you.",
   "onboardingTrashNote": "Clips judged \"not work\" don't vanish — they go to Recently Deleted first, reversible within 30 days by default (1–90 in Settings). Transcripts and summaries are kept; audio is cleaned up per your retention policy.",
   "onboardingPermIntro": "Only the permissions we need; revoke any of them in system settings at any time.",

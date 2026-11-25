@@ -1,6 +1,6 @@
 /// 「今天」页：页头一行（衬线日期 + 日期切换小箭头 + 状态胶囊 + 总结按钮）+
 /// 副标题 + 磁盘暂停横幅 + 过滤胶囊 + 内联监听状态卡 + 当天时间线（LiveCard
-/// 置顶 + ClipCard 依次排）+ 隐私说明。宽屏也是单列（内容 max-width ~720 居中），
+/// 置顶 + ClipCard 依次排）。宽屏也是单列（内容 max-width ~720 居中），
 /// 与原型 screens-today.jsx 的 TodayScreen 同构。
 ///
 /// 环 5 起全 Prism：页头日期/切换箭头 = prism.IconButton / PressSurface；
@@ -120,6 +120,9 @@ final class _TodayPageState extends ConsumerState<TodayPage> {
           for (final recording in list)
             if (_matches(recording)) recording,
         ],
+        // 未过滤的当天片段数：空态据此区分「这一天还没有录音」与「这个分类下
+        // 暂时没有片段」（有数据但被过滤掉，不该说这一天没录）。
+        dayCount: list.length,
         status: status,
         isToday: isToday,
         latestFirst: _latestFirst,
@@ -606,12 +609,16 @@ final class _FilterChips extends StatelessWidget {
 final class _Timeline extends StatelessWidget {
   const _Timeline({
     required this.recordings,
+    required this.dayCount,
     required this.status,
     required this.isToday,
     required this.latestFirst,
   });
 
   final List<Recording> recordings;
+
+  /// 当天未过滤的片段总数（过滤后为空时区分「没录音」与「分类下无片段」）。
+  final int dayCount;
   final RecorderStatus status;
   final bool isToday;
 
@@ -635,7 +642,7 @@ final class _Timeline extends StatelessWidget {
               Icon(LucideIcons.mic, size: 40, color: scheme.outline),
               const SizedBox(height: 8),
               Text(
-                l10n.emptyDay,
+                dayCount > 0 ? l10n.todayFilterEmpty : l10n.emptyDay,
                 style: prism.AppTextStyle.subheadline
                     .of(context)
                     .copyWith(color: scheme.onSurfaceVariant),

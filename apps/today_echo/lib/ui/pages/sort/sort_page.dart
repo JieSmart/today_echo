@@ -53,26 +53,25 @@ final class _SortPageState extends ConsumerState<SortPage> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              // 页面标题（原型 .screen-head h2）：衬线页面级显式样式（UI.md §2.3）。
-              Text(
-                l10n.tabSort,
-                style: TextStyle(
-                  fontFamily: EchoFonts.serif,
-                  fontFamilyFallback: EchoFonts.serifFallback,
-                  fontSize: 22,
-                  height: 1.3,
-                  fontWeight: FontWeight.w600,
-                  color: scheme.onSurface,
+              // 页面标题（原型 .screen-head h2）：衬线页面级显式样式（UI.md
+              // §2.3）。桌面（侧栏可见）不渲染——侧栏已标明当前页，标题只属
+              // 窄屏（C6）。
+              if (prism.ViewScope.isMobileOf(context)) ...[
+                Text(
+                  l10n.tabSort,
+                  style: TextStyle(
+                    fontFamily: EchoFonts.serif,
+                    fontFamilyFallback: EchoFonts.serifFallback,
+                    fontSize: 22,
+                    height: 1.3,
+                    fontWeight: FontWeight.w600,
+                    color: scheme.onSurface,
+                  ),
                 ),
-              ),
-              const SizedBox(height: 4),
-              Text(
-                l10n.sortSubtitle,
-                style: prism.AppTextStyle.subheadline
-                    .of(context)
-                    .copyWith(color: scheme.onSurfaceVariant),
-              ),
-              const SizedBox(height: 16),
+                // 窄屏标题下间距与总结页「标题 → 分段控件」一致（副标题删除后
+                // 原 4px 过紧，12px 对齐 summary_page）。
+                const SizedBox(height: 12),
+              ],
               // Tab 行：SegmentedControl（UI.md §4.4；标签带计数，段多/长时
               // 单行省略，textScaler 2.0 不溢出）。
               prism.SegmentedControl<String>(
@@ -125,9 +124,7 @@ final class _PendingTab extends StatelessWidget {
         }
         return ListView(
           children: [
-            prism.generateSection(
-              items: [for (final r in list) _PendingRow(recording: r)],
-            ),
+            prism.generateSection(items: [for (final r in list) _PendingRow(recording: r)]),
           ],
         );
       },
@@ -375,9 +372,7 @@ final class _TrashTab extends StatelessWidget {
         }
         return ListView(
           children: [
-            prism.generateSection(
-              items: [for (final r in list) _TrashRow(recording: r)],
-            ),
+            prism.generateSection(items: [for (final r in list) _TrashRow(recording: r)]),
           ],
         );
       },

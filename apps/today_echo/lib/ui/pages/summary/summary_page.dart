@@ -191,19 +191,23 @@ final class _SummaryPageState extends ConsumerState<SummaryPage> {
         child: PagePadding(
           child: ListView(
             children: [
-              // 页面标题（原型 .screen-head h2）：衬线页面级显式样式（UI.md §2.3）。
-              Text(
-                l10n.tabSummary,
-                style: TextStyle(
-                  fontFamily: EchoFonts.serif,
-                  fontFamilyFallback: EchoFonts.serifFallback,
-                  fontSize: 22,
-                  height: 1.3,
-                  fontWeight: FontWeight.w600,
-                  color: scheme.onSurface,
+              // 页面标题（原型 .screen-head h2）：衬线页面级显式样式（UI.md
+              // §2.3）。桌面（侧栏可见）不渲染——侧栏已标明当前页，标题只属
+              // 窄屏（C6）。
+              if (prism.ViewScope.isMobileOf(context)) ...[
+                Text(
+                  l10n.tabSummary,
+                  style: TextStyle(
+                    fontFamily: EchoFonts.serif,
+                    fontFamilyFallback: EchoFonts.serifFallback,
+                    fontSize: 22,
+                    height: 1.3,
+                    fontWeight: FontWeight.w600,
+                    color: scheme.onSurface,
+                  ),
                 ),
-              ),
-              const SizedBox(height: 12),
+                const SizedBox(height: 12),
+              ],
               // 日 / 周视图切换（SegmentedControl，UI.md §4.4；默认日视图）。
               prism.SegmentedControl<bool>(
                 segments: [(false, l10n.sumDailyView), (true, l10n.sumWeeklyView)],
@@ -661,13 +665,18 @@ final class _PendingBody extends ConsumerWidget {
           ],
         ),
         const SizedBox(height: 10),
-        // 术语表说明已删（2026-11-25 用户拍板：辅助说明类文案全清）——
-        // 术语表入口本身在设置页，行为由设置项自解释。
-        prism.FilledButton.icon(
-          key: const Key('generate-now'),
-          onPressed: onGenerate,
-          icon: const Icon(LucideIcons.feather, size: 14),
-          label: Text(isToday ? l10n.sumGenerate : l10n.sumGenerateForDay),
+        Wrap(
+          crossAxisAlignment: WrapCrossAlignment.center,
+          spacing: 12,
+          runSpacing: 6,
+          children: [
+            prism.FilledButton.icon(
+              key: const Key('generate-now'),
+              onPressed: onGenerate,
+              icon: const Icon(LucideIcons.feather, size: 14),
+              label: Text(isToday ? l10n.sumGenerate : l10n.sumGenerateForDay),
+            ),
+          ],
         ),
       ],
     );

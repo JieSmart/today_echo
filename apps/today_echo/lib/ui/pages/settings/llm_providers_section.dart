@@ -46,7 +46,12 @@ final LlmClientActions defaultLlmClientActions = (
 
 /// 「大模型接口」分组本体。
 final class LlmProvidersSection extends ConsumerStatefulWidget {
-  const LlmProvidersSection({super.key, this.clientActions, required this.onOpenModels});
+  const LlmProvidersSection({
+    super.key,
+    this.clientActions,
+    required this.onOpenModels,
+    this.showTitle = true,
+  });
 
   /// 客户端动作（测试连接 / 拉模型）；null = 用默认 [defaultLlmClientActions]
   ///（构造函数初始化列表不能引用非 const 值，放到 [LlmProvidersSectionState] 取）。
@@ -54,6 +59,9 @@ final class LlmProvidersSection extends ConsumerStatefulWidget {
 
   /// 「本机语音模型」入口动作：全屏页 push '/models'；桌面弹窗先关弹窗再 push。
   final VoidCallback onOpenModels;
+
+  /// 是否渲染分组标题（桌面弹窗右栏为 false：左列导航已标明分组）。
+  final bool showTitle;
 
   @override
   ConsumerState<LlmProvidersSection> createState() => LlmProvidersSectionState();
@@ -188,6 +196,7 @@ final class LlmProvidersSectionState extends ConsumerState<LlmProvidersSection> 
             file: file,
             provider: openProvider,
             clientActions: _clientActions,
+            showTitle: widget.showTitle,
             onBack: () => setState(() => _openProviderId = null),
             onUpdate: (p) => _updateProvider(file, p),
             onDelete: () => _deleteProvider(file, openProvider),
@@ -196,6 +205,7 @@ final class LlmProvidersSectionState extends ConsumerState<LlmProvidersSection> 
         return _ProviderList(
           file: file,
           clientActions: _clientActions,
+          showTitle: widget.showTitle,
           onAdd: () => _addProvider(file),
           onOpen: (id) => setState(() => _openProviderId = id),
           onToggle: (provider, enabled) =>
@@ -234,6 +244,7 @@ final class _ProviderList extends ConsumerWidget {
   const _ProviderList({
     required this.file,
     required this.clientActions,
+    required this.showTitle,
     required this.onAdd,
     required this.onOpen,
     required this.onToggle,
@@ -243,6 +254,9 @@ final class _ProviderList extends ConsumerWidget {
 
   final LlmConfigFile file;
   final LlmClientActions clientActions;
+
+  /// 是否渲染分组标题（桌面弹窗右栏为 false）。
+  final bool showTitle;
   final Future<void> Function() onAdd;
   final ValueChanged<String> onOpen;
   final Future<void> Function(LlmProviderConfig provider, bool enabled) onToggle;
@@ -264,6 +278,7 @@ final class _ProviderList extends ConsumerWidget {
     return SettingsSection(
       title: l10n.sectionLlm,
       desc: l10n.llmProviderSectionDesc,
+      showTitle: showTitle,
       children: [
         Padding(
           padding: const EdgeInsets.fromLTRB(18, 14, 18, 4),
@@ -563,6 +578,7 @@ final class _ProviderDetail extends ConsumerStatefulWidget {
     required this.file,
     required this.provider,
     required this.clientActions,
+    required this.showTitle,
     required this.onBack,
     required this.onUpdate,
     required this.onDelete,
@@ -571,6 +587,9 @@ final class _ProviderDetail extends ConsumerStatefulWidget {
   final LlmConfigFile file;
   final LlmProviderConfig provider;
   final LlmClientActions clientActions;
+
+  /// 是否渲染分组标题（桌面弹窗右栏为 false）。
+  final bool showTitle;
   final VoidCallback onBack;
   final Future<void> Function(LlmProviderConfig provider) onUpdate;
   final Future<void> Function() onDelete;
@@ -816,6 +835,7 @@ final class _ProviderDetailState extends ConsumerState<_ProviderDetail> {
     return SettingsSection(
       title: l10n.sectionLlm,
       desc: l10n.llmProviderSectionDesc,
+      showTitle: widget.showTitle,
       children: [
         Padding(
           padding: const EdgeInsets.fromLTRB(12, 10, 18, 0),
