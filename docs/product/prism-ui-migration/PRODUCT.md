@@ -184,6 +184,7 @@
 
 - **样张页整体下线**：环 4「建样张」产物（`ui/showcase/` 9 区块 + `showcase_test.dart` + `prototype/showcase/showcase-spec.md`）已全部删除，调试侧栏/dock 入口移除；「样张页只走调试入口」的零配置条目随之作废。
 - **HUD 改用 Prism 液态玻璃**：环 12「不用玻璃」与 M3「维持自绘描边块」的状态作废；HUD 固定 `LiquidGlassQuality.standard`（不跟设置档位），玻璃 pane 替代 card 底 + 描边。M3 的限制仍成立半边——透明窗采不到壁纸，玻璃无真模糊，壁纸经半透明 tint 透出。
+- **HUD 玻璃 pane 去背景 → 原生真玻璃（2026-11-25 用户拍板，取代上面两条 pane 方案）**：「矩形背景」真根因是 PrismApp home 路由（CardPageRoute）的 `settledFillOf => surface` 铺满整窗不透明 Prism 表面色（2026-11-25 像素实证 RGB(17,19,26)），与玻璃/原生配方无关；修复 = HUD 子 app `home: null` + `onGenerateRoute` 返回 `prism.HomeRoute`（settledFill 透明）。玻璃质感升级为原生 `NSVisualEffectView`（hudWindow 材质）垫在 Flutter view 底下——系统合成器实时采样桌面模糊（Electron vibrancy 同款），Dart 只画内容 + 夜墨纱 0.70（2026-11-25 定档）+ 1px 描边；LiquidGlass 自采样方案在该窗彻底退役。
 - **HUD 置顶可切换（新功能）**：右上角 pin 图标，默认置顶（保持原行为），点击经 `today_echo/hud_window` 原生通道切 `NSWindow.level`（floating ↔ normal）；窗口创建/复用/透明/拖动机制不变。
 - **桌面侧栏设置入口挪左下角**：桌面导航收为 4 项（今天/归置/总结/搜索），设置改为侧栏左下角常驻入口直开弹窗；Android/窄屏 dock 保持 5 项（设置 Tab）。
 - 一致性记录中「环 12 HUD 不用玻璃与 UI.md §5.2、M3 一致」「主线环 ↔ showcase 区块」等条目均以上述变更后状态为准。
