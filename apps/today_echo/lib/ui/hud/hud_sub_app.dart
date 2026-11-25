@@ -86,10 +86,21 @@ final class HudPrismApp extends StatelessWidget {
       // 正常默认（HUD 永远暗色，取当前 Theme 即暗色档）。
       builder: (context, child) =>
           DefaultTextStyle(style: prism.AppTextStyle.body.of(context), child: child!),
-      home: LiveHud(
-        onRestoreMain: () => unawaited(bridge.restoreMainCommand()),
-        onStartDrag: () => unawaited(bridge.startDrag()),
-        onPinnedChanged: (pinned) => unawaited(bridge.setAlwaysOnTop(pinned)),
+      // 透明窗红线：PrismApp 的 home 走内置 pageRouteBuilder =
+      // CardPageRoute，其 settledFill 把整窗铺满一层不透明的
+      // SurfaceLevel.page 暗色表面（2026-11-25 真机像素实证：整窗
+      // RGB(17,19,26) alpha 255——这就是「矩形背景」的根因，与玻璃/原生
+      // 配方无关）。HUD 改走 onGenerateRoute + prism.HomeRoute（该路由的
+      // settledFillOf = Colors.transparent，正是为透明宿主准备的同款），
+      // home 置空以满足 WidgetsApp 的路由断言。
+      home: null,
+      onGenerateRoute: (settings) => prism.HomeRoute(
+        settings: settings,
+        builder: (_) => LiveHud(
+          onRestoreMain: () => unawaited(bridge.restoreMainCommand()),
+          onStartDrag: () => unawaited(bridge.startDrag()),
+          onPinnedChanged: (pinned) => unawaited(bridge.setAlwaysOnTop(pinned)),
+        ),
       ),
     );
   }

@@ -311,15 +311,24 @@ void main() {
     expect(find.byKey(const Key('hud-stop-listening')), findsNothing);
   });
 
-  testWidgets('玻璃 pane：HUD 悬浮块走 Prism LiquidGlass（暗色 regular 档）', (tester) async {
+  testWidgets('HUD 底：夜墨纱填充 + 圆角 + 1px 描边（真玻璃在原生层）', (tester) async {
     final backend = DemoBackend();
     await _pump(tester, backend);
 
-    expect(find.byType(prism.LiquidGlass), findsOneWidget);
-    final glass = tester.widget<prism.LiquidGlass>(find.byType(prism.LiquidGlass));
-    // 透明窗采不到壁纸，玻璃 tint 半透明（DESIGN §5.2）——regular 暗色
-    // 档 tint 有 alpha，不垫实心色。
-    expect(glass.style.tint.a, lessThan(1.0));
+    // 2026-11-25 真玻璃试点：系统 NSVisualEffectView 在原生层出模糊与
+    // 材质色，Flutter 只叠夜墨纱 0.70（用户定档）+ 圆角 + 1px 描边。
+    expect(find.byType(prism.LiquidGlass), findsNothing);
+    final boxes = tester.widgetList<DecoratedBox>(find.byType(DecoratedBox));
+    final outlined = boxes
+        .where((b) => b.decoration is BoxDecoration)
+        .map((b) => b.decoration as BoxDecoration)
+        .where((d) => d.border != null && d.color != null)
+        .toList();
+    expect(outlined, isNotEmpty);
+    final deco = outlined.first;
+    // 纱档：半透偏实（可读优先），玻璃模糊隐约透出。
+    expect(deco.color!.a, closeTo(0.70, 0.01));
+    expect(deco.borderRadius, isNotNull);
   });
 
   testWidgets('置顶开关：默认置顶（pin + 取消置顶），点击切换并回调', (tester) async {

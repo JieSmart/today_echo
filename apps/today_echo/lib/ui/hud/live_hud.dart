@@ -45,40 +45,14 @@ import '../widgets/live_waveform.dart';
 /// HUD 状态点的尺寸（比状态卡的 10px 再小一号，适配紧凑窗）。
 const _dotSize = 8.0;
 
-/// HUD 玻璃档：透明窗采不到壁纸，玻璃 shader 只能采样「透明」——regular
-/// 档的 rim 暗线 / 端部压暗会直接把 pane 边缘画成一圈暗色环（真机肉眼
-/// 可见，用户反馈），而且 blur/折射/饱和度对透明背景都是空操作。
-///
-/// 注意：`hairline` / `hairlineSide` 不是亮描边——shader 里它们就是
-/// uEdge.x / uRim.w 的「iOS 27 深色描边线」（宽 0.67dp、压暗背景），
-/// 留任何非 0 值都会在透明背景上显出暗圈，必须一并清零。边界只靠半透明
-/// tint 与桌面本身的色差表达。
-prism.LiquidGlassStyle _hudGlassStyle(prism.ColorScheme scheme) {
-  final regular = prism.LiquidGlassStyle.regular(scheme);
-  return prism.LiquidGlassStyle(
-    tint: regular.tint.withValues(alpha: 0.52),
-    contrast: regular.contrast,
-    blur: regular.blur,
-    haze: regular.haze,
-    hazeBlur: regular.hazeBlur,
-    // 透明背景没有可折射的内容；bevel/折射只会在 pane 边缘采样到「透明」
-    // 并可能把窗边压出一圈异常暗带，收到极小值。
-    refraction: 0,
-    bevel: 4,
-    saturation: regular.saturation,
-    brightness: regular.brightness,
-    rim: 0,
-    rimWidth: 0,
-    rimTail: 0,
-    rimFocus: 0,
-    rimAdded: 0,
-    endShade: 0,
-    dispersion: regular.dispersion,
-    rimBlur: regular.rimBlur,
-    hairline: 0,
-    hairlineSide: 0,
-  );
-}
+/// HUD 外观（2026-11-25 真玻璃试点）：原生侧在 Flutter view 底下垫
+/// NSVisualEffectView（hudWindow 材质，behindWindow——系统合成器实时采样
+/// 窗口背后的桌面并模糊，Electron vibrancy 同款机制，Dart 采不到 backdrop
+/// 的 M3 缺口由原生补上）。Flutter 这边只画内容 + 纱 + 描边：夜墨
+/// `EchoColors.night` 压到 0.70 alpha 当纱（2026-11-25 用户定档 0.7），
+/// 压对比保文字可读，玻璃模糊仍隐约透出；描边 `onSurface` 低 alpha。
+const _hudFillAlpha = 0.70;
+const _hudRadius = prism.AppCorner.md;
 
 /// 录制 HUD 小窗。
 final class LiveHud extends ConsumerStatefulWidget {
@@ -242,12 +216,15 @@ final class _LiveHudState extends ConsumerState<LiveHud> with TickerProviderStat
         // 整窗可拖。
         onTap: () {},
         onPanStart: (_) => widget.onStartDrag?.call(),
-        // 玻璃 pane 直接铺满窗口（不留外边距）：此前 6px 透明边距会在深色
-        // 壁纸/截图合成下看起来像 pane 四周「一圈暗色背景」（用户反馈），
-        // 铺满后窗口四角只由圆角裁切、pane 边缘即窗口边缘。
-        child: prism.LiquidGlass(
-          style: _hudGlassStyle(scheme),
-          borderRadius: prism.AppRadius.all(prism.AppCorner.md),
+        // 自绘圆角描边块（真玻璃试点）：系统 NSVisualEffectView 在底下出
+        // 模糊与材质色（见文件头 _hudFillAlpha 注释），这里只叠夜墨纱
+        // 0.70 + 1px 描边。
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            color: EchoColors.night.withValues(alpha: _hudFillAlpha),
+            borderRadius: BorderRadius.circular(_hudRadius),
+            border: Border.all(color: scheme.onSurface.withValues(alpha: 0.18), width: 1),
+          ),
           child: Padding(
             padding: const EdgeInsets.fromLTRB(14, 12, 14, 8),
             child: Column(

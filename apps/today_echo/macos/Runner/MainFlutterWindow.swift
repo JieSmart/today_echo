@@ -86,6 +86,32 @@ class MainFlutterWindow: NSWindow {
       // 默认黑色（macos_window_utils 同款处理），必须清掉——窗口层的
       // clear 压不住它，透明场景像素会被烤成不透明黑。
       controller.backgroundColor = .clear
+      // 额外保险（2026-11-24 排查「矩形背景」时补，macos_window_utils
+      // 同款）：FlutterView 是 layer-backed，layer 背景默认黑
+      // （FlutterView.mm init 里 setBackgroundColor:blackColor），再显式
+      // 清一遍，防引擎版本行为差异；窗口层 + controller 两处 clear 已是
+      // 官方头文件给出的透明配方，此处不改变语义。
+      controller.view.wantsLayer = true
+      controller.view.layer?.backgroundColor = NSColor.clear.cgColor
+      // 真玻璃试点（2026-11-25 用户拍板）：Flutter 自绘 Metal 纹理没有
+      // backdrop 采样通道（LiquidGlassHost 只能采 Flutter 场景内的内容，
+      // 透明窗采不到桌面壁纸——M3 结论），而 Electron vibrancy 的真玻璃
+      // 是系统合成器做的。HUD 子窗原生完全可控，故在 Flutter view 底下垫
+      // 一层 NSVisualEffectView：behindWindow 材质由系统实时采样窗口背后
+      // 的桌面/其它窗口并模糊调色，Flutter 只画内容 + 轻纱 + 描边。圆角与
+      // Dart 侧 AppCorner.md（16）对齐，材质自身裁圆角；HUD 永远暗色，
+      // 窗口 appearance 锁 darkAqua 防材质跟系统亮色走。
+      window.appearance = NSAppearance(named: .darkAqua)
+      let glass = NSVisualEffectView(
+        frame: NSRect(origin: .zero, size: Self.hudContentSize))
+      glass.autoresizingMask = [.width, .height]
+      glass.blendingMode = .behindWindow
+      glass.material = .hudWindow
+      glass.state = .active
+      glass.wantsLayer = true
+      glass.layer?.cornerRadius = 16
+      glass.layer?.masksToBounds = true
+      window.contentView?.addSubview(glass, positioned: .below, relativeTo: controller.view)
       window.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
       window.setContentSize(Self.hudContentSize)
       // 注意：不开 isMovableByWindowBackground——AppKit 原生拖动会在
