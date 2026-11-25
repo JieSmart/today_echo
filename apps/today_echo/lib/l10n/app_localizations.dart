@@ -339,12 +339,6 @@ abstract class AppLocalizations {
   /// **'{n} 人'**
   String speakerCount(int n);
 
-  /// No description provided for @noAudioFile.
-  ///
-  /// In zh, this message translates to:
-  /// **'找不到音频文件'**
-  String get noAudioFile;
-
   /// No description provided for @regenerate.
   ///
   /// In zh, this message translates to:
@@ -363,29 +357,11 @@ abstract class AppLocalizations {
   /// **'查看飞书文档'**
   String get openFeishu;
 
-  /// No description provided for @emptySummaryTitle.
-  ///
-  /// In zh, this message translates to:
-  /// **'今天还没有总结'**
-  String get emptySummaryTitle;
-
-  /// No description provided for @emptySummaryHint.
-  ///
-  /// In zh, this message translates to:
-  /// **'在设置里配置大模型后，可以在这里为当天生成一份总结。'**
-  String get emptySummaryHint;
-
   /// No description provided for @generating.
   ///
   /// In zh, this message translates to:
   /// **'正在生成总结…'**
   String get generating;
-
-  /// No description provided for @generateFailed.
-  ///
-  /// In zh, this message translates to:
-  /// **'生成失败：{error}'**
-  String generateFailed(String error);
 
   /// No description provided for @searchHint.
   ///
@@ -398,12 +374,6 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'没有找到相关内容'**
   String get searchEmpty;
-
-  /// No description provided for @searchTooShort.
-  ///
-  /// In zh, this message translates to:
-  /// **'请输入至少 1 个字符'**
-  String get searchTooShort;
 
   /// No description provided for @searchHitCount.
   ///
@@ -464,18 +434,6 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'大模型接口'**
   String get sectionLlm;
-
-  /// No description provided for @llmSectionDesc.
-  ///
-  /// In zh, this message translates to:
-  /// **'判定与总结共用，只发送文字'**
-  String get llmSectionDesc;
-
-  /// No description provided for @llmApiKeyDesc.
-  ///
-  /// In zh, this message translates to:
-  /// **'保存在本机数据库，只在本机读取'**
-  String get llmApiKeyDesc;
 
   /// No description provided for @llmProviderSectionDesc.
   ///
@@ -554,18 +512,6 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'已保存（••••{tail}）'**
   String llmProviderApiKeyMasked(String tail);
-
-  /// No description provided for @llmShowKey.
-  ///
-  /// In zh, this message translates to:
-  /// **'显示明文'**
-  String get llmShowKey;
-
-  /// No description provided for @llmHideKey.
-  ///
-  /// In zh, this message translates to:
-  /// **'隐藏明文'**
-  String get llmHideKey;
 
   /// No description provided for @llmTestConnection.
   ///
@@ -674,12 +620,6 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'判定模型'**
   String get llmAssignJudge;
-
-  /// No description provided for @llmAssignPick.
-  ///
-  /// In zh, this message translates to:
-  /// **'选择供应商 · 模型'**
-  String get llmAssignPick;
 
   /// No description provided for @llmAssignNone.
   ///
@@ -933,12 +873,6 @@ abstract class AppLocalizations {
   /// **'忽略电池优化（部分国产 ROM 需要白名单才能稳定后台监听）'**
   String get ignoreBatteryOptimization;
 
-  /// No description provided for @ignoreBatteryOptimizationAction.
-  ///
-  /// In zh, this message translates to:
-  /// **'去设置开启'**
-  String get ignoreBatteryOptimizationAction;
-
   /// No description provided for @followSystemLocale.
   ///
   /// In zh, this message translates to:
@@ -951,35 +885,11 @@ abstract class AppLocalizations {
   /// **'模型已就绪'**
   String get modelReady;
 
-  /// No description provided for @modelMissing.
-  ///
-  /// In zh, this message translates to:
-  /// **'模型未下载'**
-  String get modelMissing;
-
-  /// No description provided for @downloadModels.
-  ///
-  /// In zh, this message translates to:
-  /// **'下载模型'**
-  String get downloadModels;
-
-  /// No description provided for @downloadingModel.
-  ///
-  /// In zh, this message translates to:
-  /// **'正在下载 {model}…'**
-  String downloadingModel(String model);
-
   /// No description provided for @settingsSaved.
   ///
   /// In zh, this message translates to:
   /// **'已保存'**
   String get settingsSaved;
-
-  /// No description provided for @onboardingWelcome.
-  ///
-  /// In zh, this message translates to:
-  /// **'欢迎使用'**
-  String get onboardingWelcome;
 
   /// No description provided for @onboardingNext.
   ///
@@ -1005,23 +915,11 @@ abstract class AppLocalizations {
   /// **'隐私说明'**
   String get onboardingPrivacyTitle;
 
-  /// No description provided for @onboardingPrivacyBody.
-  ///
-  /// In zh, this message translates to:
-  /// **'所有录音只保存在你的设备上。判定每段是否正事、生成每日总结时，App 只会把转写出的文字发送给你自己配置的大模型。'**
-  String get onboardingPrivacyBody;
-
   /// No description provided for @onboardingMicTitle.
   ///
   /// In zh, this message translates to:
   /// **'麦克风权限'**
   String get onboardingMicTitle;
-
-  /// No description provided for @onboardingMicBody.
-  ///
-  /// In zh, this message translates to:
-  /// **'自动录音需要麦克风权限。系统会弹出授权对话框，请选择允许。'**
-  String get onboardingMicBody;
 
   /// No description provided for @onboardingMicGranted.
   ///
@@ -1034,30 +932,6 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'授权麦克风'**
   String get onboardingRequestMic;
-
-  /// No description provided for @onboardingNotificationGranted.
-  ///
-  /// In zh, this message translates to:
-  /// **'通知已开启'**
-  String get onboardingNotificationGranted;
-
-  /// No description provided for @onboardingModelTitle.
-  ///
-  /// In zh, this message translates to:
-  /// **'下载模型'**
-  String get onboardingModelTitle;
-
-  /// No description provided for @onboardingModelBody.
-  ///
-  /// In zh, this message translates to:
-  /// **'人声检测、实时字幕、说话人分离、降噪与正式转写都在本机离线完成（正式转写也可在设置改用你自部署的远程服务）。首次使用需要下载模型包。'**
-  String get onboardingModelBody;
-
-  /// No description provided for @onboardingModelReady.
-  ///
-  /// In zh, this message translates to:
-  /// **'模型已就绪'**
-  String get onboardingModelReady;
 
   /// No description provided for @onboardingStart.
   ///
@@ -1208,24 +1082,6 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'飞书云文档链接'**
   String get summaryLinkTitle;
-
-  /// No description provided for @languageChinese.
-  ///
-  /// In zh, this message translates to:
-  /// **'中文'**
-  String get languageChinese;
-
-  /// No description provided for @languageEnglish.
-  ///
-  /// In zh, this message translates to:
-  /// **'English'**
-  String get languageEnglish;
-
-  /// No description provided for @languageManual.
-  ///
-  /// In zh, this message translates to:
-  /// **'手动选择语言'**
-  String get languageManual;
 
   /// No description provided for @loading.
   ///
@@ -1671,12 +1527,6 @@ abstract class AppLocalizations {
   /// **'实时字幕未启用：模型未安装，可在「设置 → 本机语音模型」补全。'**
   String get liveTranscriptUnavailable;
 
-  /// No description provided for @modelsManage.
-  ///
-  /// In zh, this message translates to:
-  /// **'管理'**
-  String get modelsManage;
-
   /// No description provided for @modelsCurrent.
   ///
   /// In zh, this message translates to:
@@ -1731,12 +1581,6 @@ abstract class AppLocalizations {
   /// **'已暂停重试'**
   String get statusRetryPaused;
 
-  /// No description provided for @sortSubtitle.
-  ///
-  /// In zh, this message translates to:
-  /// **'录完的每段对话都会自动判定「是不是正事」（只发送文字）：不是的进最近删除，疑似正事的等你确认，肯定的直接参与总结。'**
-  String get sortSubtitle;
-
   /// No description provided for @sortTabPending.
   ///
   /// In zh, this message translates to:
@@ -1754,12 +1598,6 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'没有待确认的片段了'**
   String get sortPendingEmpty;
-
-  /// No description provided for @sortPendingEmptySuffix.
-  ///
-  /// In zh, this message translates to:
-  /// **' · 今天已有 {count} 段正事等待总结'**
-  String sortPendingEmptySuffix(int count);
 
   /// No description provided for @sortTrashEmpty.
   ///
@@ -1820,54 +1658,6 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'收起文字稿'**
   String get hideTranscript;
-
-  /// No description provided for @recoverClipDone.
-  ///
-  /// In zh, this message translates to:
-  /// **'已恢复'**
-  String get recoverClipDone;
-
-  /// No description provided for @recoverClipDoneBody.
-  ///
-  /// In zh, this message translates to:
-  /// **'片段已回到「待确认」，等待你判定'**
-  String get recoverClipDoneBody;
-
-  /// No description provided for @confirmClipDone.
-  ///
-  /// In zh, this message translates to:
-  /// **'已确认为正事'**
-  String get confirmClipDone;
-
-  /// No description provided for @confirmClipDoneBody.
-  ///
-  /// In zh, this message translates to:
-  /// **'这段对话将参与今天的总结'**
-  String get confirmClipDoneBody;
-
-  /// No description provided for @rejectClipDone.
-  ///
-  /// In zh, this message translates to:
-  /// **'已移入最近删除'**
-  String get rejectClipDone;
-
-  /// No description provided for @rejectClipDoneBody.
-  ///
-  /// In zh, this message translates to:
-  /// **'{days} 天内可恢复，到期彻底删除'**
-  String rejectClipDoneBody(int days);
-
-  /// No description provided for @deleteClipDone.
-  ///
-  /// In zh, this message translates to:
-  /// **'已彻底删除'**
-  String get deleteClipDone;
-
-  /// No description provided for @deleteClipDoneBody.
-  ///
-  /// In zh, this message translates to:
-  /// **'这段的文字与音频都已删除'**
-  String get deleteClipDoneBody;
 
   /// No description provided for @daysLeftToPurge.
   ///
@@ -2103,23 +1893,11 @@ abstract class AppLocalizations {
   /// **'重新生成'**
   String get sumRegenerate;
 
-  /// No description provided for @denoisePreparing.
-  ///
-  /// In zh, this message translates to:
-  /// **'降噪引擎就绪中'**
-  String get denoisePreparing;
-
   /// No description provided for @denoiseBannerTitle.
   ///
   /// In zh, this message translates to:
   /// **'片段录完后会在本机降噪'**
   String get denoiseBannerTitle;
-
-  /// No description provided for @denoiseBannerBody.
-  ///
-  /// In zh, this message translates to:
-  /// **'当前版本在片段录制结束后统一降噪，再转写与区分说话人；录制过程不受影响。'**
-  String get denoiseBannerBody;
 
   /// No description provided for @diskBannerTitle.
   ///
@@ -2174,12 +1952,6 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'监听已暂停'**
   String get pausedBannerTitle;
-
-  /// No description provided for @recheckMicSettings.
-  ///
-  /// In zh, this message translates to:
-  /// **'去系统设置'**
-  String get recheckMicSettings;
 
   /// No description provided for @llmKeyMissingTitle.
   ///
@@ -2247,18 +2019,6 @@ abstract class AppLocalizations {
   /// **'最近删除保留天数'**
   String get keepTrashDays;
 
-  /// No description provided for @diskThreshold.
-  ///
-  /// In zh, this message translates to:
-  /// **'暂停监听阈值（GB）'**
-  String get diskThreshold;
-
-  /// No description provided for @currentFreeSpace.
-  ///
-  /// In zh, this message translates to:
-  /// **'当前剩余'**
-  String get currentFreeSpace;
-
   /// No description provided for @privacyFlowMic.
   ///
   /// In zh, this message translates to:
@@ -2325,41 +2085,11 @@ abstract class AppLocalizations {
   /// **'降噪后音频'**
   String get privacyDenoisedAudio;
 
-  /// No description provided for @onboardLead.
-  ///
-  /// In zh, this message translates to:
-  /// **'一天的声音，在夜里回响成文字。它安安静静地听，只把正事留给你。'**
-  String get onboardLead;
-
-  /// No description provided for @onboardTrashNote.
-  ///
-  /// In zh, this message translates to:
-  /// **'被判定「不是正事」的片段不会凭空消失——先进「最近删除」，默认 30 天内随时可反悔（可在设置里调 1–90 天）。文字稿与总结永久保留，音频按你的保留策略到期自动清理。'**
-  String get onboardTrashNote;
-
-  /// No description provided for @onboardMinutes.
-  ///
-  /// In zh, this message translates to:
-  /// **'接下来需要 2 分钟'**
-  String get onboardMinutes;
-
-  /// No description provided for @recoverClipAction.
-  ///
-  /// In zh, this message translates to:
-  /// **'恢复'**
-  String get recoverClipAction;
-
   /// No description provided for @speakerLabel.
   ///
   /// In zh, this message translates to:
   /// **'说话人 {n}'**
   String speakerLabel(int n);
-
-  /// No description provided for @speakerLine.
-  ///
-  /// In zh, this message translates to:
-  /// **'说话人 {n}：{text}'**
-  String speakerLine(int n, String text);
 
   /// No description provided for @searchTryLabel.
   ///
@@ -2396,12 +2126,6 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'重看首启隐私说明'**
   String get privacyReplayOnboarding;
-
-  /// No description provided for @privacyJudgementNote.
-  ///
-  /// In zh, this message translates to:
-  /// **'判定是否正事时，同样只发送文字。'**
-  String get privacyJudgementNote;
 
   /// No description provided for @onboardingAppTagline.
   ///

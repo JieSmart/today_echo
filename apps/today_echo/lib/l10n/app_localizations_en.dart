@@ -144,9 +144,6 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String get noAudioFile => 'Audio file not found';
-
-  @override
   String get regenerate => 'Regenerate';
 
   @override
@@ -156,28 +153,13 @@ class AppLocalizationsEn extends AppLocalizations {
   String get openFeishu => 'View on Feishu';
 
   @override
-  String get emptySummaryTitle => 'No summary yet';
-
-  @override
-  String get emptySummaryHint =>
-      'Configure an LLM in Settings, then generate a daily summary here.';
-
-  @override
   String get generating => 'Generating summary…';
-
-  @override
-  String generateFailed(String error) {
-    return 'Generation failed: $error';
-  }
 
   @override
   String get searchHint => 'Search transcripts…';
 
   @override
   String get searchEmpty => 'No results';
-
-  @override
-  String get searchTooShort => 'Enter at least 1 character';
 
   @override
   String searchHitCount(int count) {
@@ -212,12 +194,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get sectionLlm => 'LLM Endpoint';
-
-  @override
-  String get llmSectionDesc => 'Used for triage and summaries; only text is sent';
-
-  @override
-  String get llmApiKeyDesc => 'Kept in the local database on this device';
 
   @override
   String get llmProviderSectionDesc =>
@@ -262,12 +238,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String llmProviderApiKeyMasked(String tail) {
     return 'Saved (••••$tail)';
   }
-
-  @override
-  String get llmShowKey => 'Show key';
-
-  @override
-  String get llmHideKey => 'Hide key';
 
   @override
   String get llmTestConnection => 'Test connection';
@@ -328,9 +298,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get llmAssignJudge => 'Triage model';
-
-  @override
-  String get llmAssignPick => 'Pick provider · model';
 
   @override
   String get llmAssignNone => 'Not assigned';
@@ -468,30 +435,13 @@ class AppLocalizationsEn extends AppLocalizations {
       'Ignore battery optimization (needed for reliable background listening on some Android ROMs)';
 
   @override
-  String get ignoreBatteryOptimizationAction => 'Open settings';
-
-  @override
   String get followSystemLocale => 'Follow system language';
 
   @override
   String get modelReady => 'Models ready';
 
   @override
-  String get modelMissing => 'Models not downloaded';
-
-  @override
-  String get downloadModels => 'Download models';
-
-  @override
-  String downloadingModel(String model) {
-    return 'Downloading $model…';
-  }
-
-  @override
   String get settingsSaved => 'Saved';
-
-  @override
-  String get onboardingWelcome => 'Welcome';
 
   @override
   String get onboardingNext => 'Next';
@@ -506,34 +456,13 @@ class AppLocalizationsEn extends AppLocalizations {
   String get onboardingPrivacyTitle => 'Privacy';
 
   @override
-  String get onboardingPrivacyBody =>
-      'All recordings stay on your device. When classifying clips and generating the daily summary, only transcribed text is sent to the LLM you configured.';
-
-  @override
   String get onboardingMicTitle => 'Microphone permission';
-
-  @override
-  String get onboardingMicBody =>
-      'Automatic recording needs microphone access. Please allow it in the system dialog.';
 
   @override
   String get onboardingMicGranted => 'Microphone granted';
 
   @override
   String get onboardingRequestMic => 'Grant microphone';
-
-  @override
-  String get onboardingNotificationGranted => 'Notifications enabled';
-
-  @override
-  String get onboardingModelTitle => 'Download models';
-
-  @override
-  String get onboardingModelBody =>
-      'Voice detection, live captions, speaker separation, denoising and final transcription all run offline on this device (final transcription can also be switched to your self-hosted service in Settings). Model packages are downloaded on first use.';
-
-  @override
-  String get onboardingModelReady => 'Models ready';
 
   @override
   String get onboardingStart => 'Get started';
@@ -609,15 +538,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get summaryLinkTitle => 'Feishu document link';
-
-  @override
-  String get languageChinese => '中文';
-
-  @override
-  String get languageEnglish => 'English';
-
-  @override
-  String get languageManual => 'Choose language manually';
 
   @override
   String get loading => 'Loading…';
@@ -870,9 +790,6 @@ class AppLocalizationsEn extends AppLocalizations {
       'Live captions are off: model not installed. Complete it in Settings → Speech models.';
 
   @override
-  String get modelsManage => 'Manage';
-
-  @override
   String modelsCurrent(String tier) {
     return 'Current: $tier';
   }
@@ -902,10 +819,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get statusRetryPaused => 'Retry paused';
 
   @override
-  String get sortSubtitle =>
-      'Every clip is automatically classified as work or not (text only): non-work goes to Recently Deleted, maybes wait for your confirmation, definite work joins the summary.';
-
-  @override
   String get sortTabPending => 'To confirm';
 
   @override
@@ -913,11 +826,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get sortPendingEmpty => 'Nothing waiting for confirmation';
-
-  @override
-  String sortPendingEmptySuffix(int count) {
-    return ' · $count work clips ready for today\'s summary';
-  }
 
   @override
   String get sortTrashEmpty => 'Recently Deleted is empty';
@@ -950,32 +858,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get hideTranscript => 'Hide transcript';
-
-  @override
-  String get recoverClipDone => 'Recovered';
-
-  @override
-  String get recoverClipDoneBody => 'The clip is back in To confirm, awaiting your call';
-
-  @override
-  String get confirmClipDone => 'Confirmed as work';
-
-  @override
-  String get confirmClipDoneBody => 'This conversation will join today\'s summary';
-
-  @override
-  String get rejectClipDone => 'Moved to Recently Deleted';
-
-  @override
-  String rejectClipDoneBody(int days) {
-    return 'Recoverable for $days days, then purged';
-  }
-
-  @override
-  String get deleteClipDone => 'Deleted forever';
-
-  @override
-  String get deleteClipDoneBody => 'Both text and audio of this clip are gone';
 
   @override
   String daysLeftToPurge(int days) {
@@ -1118,14 +1000,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get sumRegenerate => 'Regenerate';
 
   @override
-  String get denoisePreparing => 'Denoise engine warming up';
-
-  @override
   String get denoiseBannerTitle => 'Denoising runs on-device after each clip';
-
-  @override
-  String get denoiseBannerBody =>
-      'This version denoises each clip after it ends, then transcribes and separates speakers; recording itself is unaffected.';
 
   @override
   String get diskBannerTitle => 'Low disk space, listening paused';
@@ -1155,9 +1030,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get pausedBannerTitle => 'Listening paused';
-
-  @override
-  String get recheckMicSettings => 'Open System Settings';
 
   @override
   String get llmKeyMissingTitle => 'No model configured yet';
@@ -1202,12 +1074,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get keepTrashDays => 'Recently Deleted retention (days)';
 
   @override
-  String get diskThreshold => 'Pause-listening threshold (GB)';
-
-  @override
-  String get currentFreeSpace => 'Free now';
-
-  @override
   String get privacyFlowMic => 'Microphone';
 
   @override
@@ -1245,27 +1111,8 @@ class AppLocalizationsEn extends AppLocalizations {
   String get privacyDenoisedAudio => 'Denoised audio';
 
   @override
-  String get onboardLead =>
-      'A day of sound, echoed into words at night. It listens quietly and keeps only the work.';
-
-  @override
-  String get onboardTrashNote =>
-      'Clips judged not-work don\'t vanish — they land in Recently Deleted, recoverable for 30 days by default (1–90 in Settings). Transcripts and summaries are kept forever; audio expires per your policy.';
-
-  @override
-  String get onboardMinutes => 'Takes about 2 minutes';
-
-  @override
-  String get recoverClipAction => 'Recover';
-
-  @override
   String speakerLabel(int n) {
     return 'Speaker $n';
-  }
-
-  @override
-  String speakerLine(int n, String text) {
-    return 'Speaker $n: $text';
   }
 
   @override
@@ -1287,9 +1134,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get privacyReplayOnboarding => 'Replay the intro privacy walkthrough';
-
-  @override
-  String get privacyJudgementNote => 'Work-judgement also sends text only.';
 
   @override
   String get onboardingAppTagline =>
