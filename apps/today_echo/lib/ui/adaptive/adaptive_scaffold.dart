@@ -1,7 +1,7 @@
 /// 平台适配壳（环 3b 重写为 Prism 双形态，TECH §2.2.2）：
 ///
 /// - 桌面（ViewScope.isMobile=false，840 断点）：`prism.NavigationSidebar`
-///   （可收缩），品牌区 / 底部隐私注记保留（Prism token 化）；
+///   （可收缩），品牌区保留（Prism token 化）；
 /// - Android / 窄屏：`prism.NavigationDock`（浮动玻璃 dock，拍板 1），
 ///   正文底部避让 `NavigationDock.insetOf(context)`；
 /// - 导航状态由 `currentTabIndexProvider`（0–4，语义对齐 BranchIndex）
@@ -43,7 +43,7 @@ import '../showcase/showcase_page.dart';
 import '../theme/theme.dart';
 
 /// 侧栏展开动画时长（对齐锁 ref 6c47901 的 sidebar.dart `_expandDuration`，
-/// 品牌区 / 隐私注记与导航条同步伸缩；M9 升级 ref 前先核对）。
+/// 品牌区与导航条同步伸缩；M9 升级 ref 前先核对）。
 const _sidebarExpandDuration = Duration(milliseconds: 250);
 
 /// 锁 ref 6c47901 的 sidebar.dart 常量（角标定位推算用，升级 ref 前核对）。
@@ -56,15 +56,12 @@ const _sidebarExpandDuration = Duration(milliseconds: 250);
 const _sidebarCompactWidth = 48.0;
 const _sidebarExpandedWidth = 220.0;
 
-/// 品牌区 / 隐私注记渲染文字所需的最小内容宽（展开动画中间宽度不够时
-/// 只留图标，修复真机「启动时 RenderFlex overflow 10px」回归——动画
-/// 首帧宽度仍是收缩宽 `max(48, windowControls.width)`（macOS 下 70），
-/// `expanded` 标志却已翻转）：
-/// - 品牌区：图标 20 + 间距 10 + 品牌名最小可读宽 60（15px 字号约 4
-///   个汉字，正好装下「今日回响」）→ 90；
-/// - 隐私注记：文字左右 padding 10×2 后仍有约 60px 可读 → 80。
+/// 品牌区渲染文字所需的最小内容宽（展开动画中间宽度不够时只留图标，修复
+/// 真机「启动时 RenderFlex overflow 10px」回归——动画首帧宽度仍是收缩宽
+/// `max(48, windowControls.width)`（macOS 下 70），`expanded` 标志却已翻转）：
+/// 图标 20 + 间距 10 + 品牌名最小可读宽 60（15px 字号约 4 个汉字，正好装下
+/// 「今日回响」）→ 90。
 const _brandLabelMinWidth = 90.0;
-const _privacyLabelMinWidth = 80.0;
 const _sidebarItemSize = 40.0;
 const _sidebarItemGap = 4.0;
 const _sidebarToggleGap = 8.0;
@@ -158,7 +155,7 @@ final class _AdaptiveScaffoldState extends ConsumerState<AdaptiveScaffold> {
     );
   }
 
-  /// 桌面（≥840）：品牌区 + 可收缩 Prism 侧栏 + 底部隐私注记。
+  /// 桌面（≥840）：品牌区 + 可收缩 Prism 侧栏。
   Widget _desktopShell(
     BuildContext context, {
     required int index,
@@ -229,7 +226,6 @@ final class _AdaptiveScaffoldState extends ConsumerState<AdaptiveScaffold> {
                       ],
                     ),
                   ),
-                  _PrivacyNote(expanded: expanded),
                 ],
               ),
             );
@@ -348,52 +344,6 @@ final class _BrandArea extends StatelessWidget {
             );
           },
         ),
-      ),
-    );
-  }
-}
-
-/// 底部常驻隐私注记（原型 .side-foot）：lock 图标 + 两行小字；收缩态只留
-/// 图标。青瓷 = 本机处理的监听/确认语义（UI.md §2.2a 页面显式色）。
-/// 同品牌区：展开动画中间宽度不够时只留锁图标——文字是 Column 纵向、
-/// wrap 下不会横向溢出，但窄宽「每行一个字」观感差；按 LayoutBuilder
-/// 实际宽度 ≥[_privacyLabelMinWidth] 才显示文字。
-final class _PrivacyNote extends StatelessWidget {
-  const _PrivacyNote({required this.expanded});
-
-  final bool expanded;
-
-  @override
-  Widget build(BuildContext context) {
-    final l10n = AppLocalizations.of(context)!;
-    final scheme = prism.ColorScheme.of(context);
-    final dark = prism.Theme.brightnessOf(context) == Brightness.dark;
-    final jade = dark ? EchoColors.jade : EchoColors.jadeDeep;
-    return Padding(
-      padding: const EdgeInsets.only(top: 10, bottom: 12),
-      child: LayoutBuilder(
-        builder: (context, constraints) {
-          final showLabel = expanded && constraints.maxWidth >= _privacyLabelMinWidth;
-          return Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Icon(LucideIcons.lock, size: 13, color: jade),
-              if (showLabel) ...[
-                const SizedBox(height: 6),
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 10),
-                  child: Text(
-                    l10n.sidebarPrivacyNote,
-                    textAlign: TextAlign.center,
-                    style: prism.AppTextStyle.caption1
-                        .of(context)
-                        .copyWith(color: scheme.onSurfaceVariant, height: 1.5),
-                  ),
-                ),
-              ],
-            ],
-          );
-        },
       ),
     );
   }

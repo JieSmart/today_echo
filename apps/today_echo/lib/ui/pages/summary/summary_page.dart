@@ -191,19 +191,23 @@ final class _SummaryPageState extends ConsumerState<SummaryPage> {
         child: PagePadding(
           child: ListView(
             children: [
-              // 页面标题（原型 .screen-head h2）：衬线页面级显式样式（UI.md §2.3）。
-              Text(
-                l10n.tabSummary,
-                style: TextStyle(
-                  fontFamily: EchoFonts.serif,
-                  fontFamilyFallback: EchoFonts.serifFallback,
-                  fontSize: 22,
-                  height: 1.3,
-                  fontWeight: FontWeight.w600,
-                  color: scheme.onSurface,
+              // 页面标题（原型 .screen-head h2）：衬线页面级显式样式（UI.md
+              // §2.3）。桌面（侧栏可见）不渲染——侧栏已标明当前页，标题只属
+              // 窄屏（C6）。
+              if (prism.ViewScope.isMobileOf(context)) ...[
+                Text(
+                  l10n.tabSummary,
+                  style: TextStyle(
+                    fontFamily: EchoFonts.serif,
+                    fontFamilyFallback: EchoFonts.serifFallback,
+                    fontSize: 22,
+                    height: 1.3,
+                    fontWeight: FontWeight.w600,
+                    color: scheme.onSurface,
+                  ),
                 ),
-              ),
-              const SizedBox(height: 12),
+                const SizedBox(height: 12),
+              ],
               // 日 / 周视图切换（SegmentedControl，UI.md §4.4；默认日视图）。
               prism.SegmentedControl<bool>(
                 segments: [(false, l10n.sumDailyView), (true, l10n.sumWeeklyView)],
@@ -671,12 +675,6 @@ final class _PendingBody extends ConsumerWidget {
               onPressed: onGenerate,
               icon: const Icon(LucideIcons.feather, size: 14),
               label: Text(isToday ? l10n.sumGenerate : l10n.sumGenerateForDay),
-            ),
-            Text(
-              l10n.sumGlossaryNote,
-              style: prism.AppTextStyle.caption2
-                  .of(context)
-                  .copyWith(color: scheme.onSurfaceVariant),
             ),
           ],
         ),

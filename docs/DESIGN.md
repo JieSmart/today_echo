@@ -93,7 +93,7 @@ prism.ThemeData(
 - **界面主字体**：跟随系统（Prism 默认，无衬线体系），不再全站衬线。
 - **`Noto Serif SC`（衬线）**：只保留两处——页面大标题（各页页头 22px w600）与总结 Markdown 正文；页面级显式 `TextStyle(fontFamily: 'NotoSerifSC', fontFamilyFallback: ['Songti SC', 'serif'])`，**不进 Prism ThemeData**（AppTextStyle 是无衬线体系，混入会破坏层级一致性）。品牌区产品名沿用衬线记忆（侧栏 15px w600，走查校准）。
 - **`JetBrains Mono`（等宽）**：计时、时间戳、数字读数（连续天数、存储用量、百分比、下载计数）。同样页面级显式样式。
-- **文字层级**：一律用 `prism.AppTextStyle`（display/largeTitle/title1/pageTitle/title2/title3/headline/body/callout/subheadline/footnote/caption1/caption2），不再自造字号。页面标题对应 pageTitle 语义（实现为衬线显式样式），行标题 `body`（强调字重），元数据 `caption1`。
+- **文字层级**：一律用 `prism.AppTextStyle`（display/largeTitle/title1/pageTitle/title2/title3/headline/body/callout/subheadline/footnote/caption1/caption2），不再自造字号。页面标题对应 pageTitle 语义（实现为衬线显式样式），行标题 `body`（强调字重），元数据 `caption1`。**页面标题只在窄屏（dock 形态）渲染**：桌面侧栏已高亮当前 Tab，页面不再复述同名标题（2026-11-24 文案冗余审计拍板）。
 - **圆角**：用 Prism `AppCorner` 常量（none/xs/sm/md/lg/xl/xxl/alert/full；卡片默认中等圆角，弹窗 `alert`）。旧 14px 卡片圆角不再手写。
 - 所有取用处一律带 `fontFamilyFallback`（`serifFallback`/`monoFallback`），字体未注册时回退系统字体。
 
@@ -123,7 +123,7 @@ prism.ThemeData(
 
 ### 3.2 宽屏骨架（≥ 840）
 
-- **常驻侧栏 = `prism.NavigationSidebar`**（`adaptive_scaffold.dart`）：可收缩（展开 220px 标签列表 ↔ 收缩 48px 图标条，250ms / `prism.Easing.standard`，与库内 `_expandDuration` 对齐）；macOS 把红绿灯占位传 `windowControls`（`AppViewScope` 喂 `Size(70, 28)` 量级）。侧栏是固定表面，**不玻璃**。顶部是品牌区（`audioWaveform` 图标 + 衬线产品名 w600），下方 5 个 `SidebarDestination`（Glyph + label），底部常驻隐私注记（lock 图标 + 两行小字）。
+- **常驻侧栏 = `prism.NavigationSidebar`**（`adaptive_scaffold.dart`）：可收缩（展开 220px 标签列表 ↔ 收缩 48px 图标条，250ms / `prism.Easing.standard`，与库内 `_expandDuration` 对齐）；macOS 把红绿灯占位传 `windowControls`（`AppViewScope` 喂 `Size(70, 28)` 量级）。侧栏是固定表面，**不玻璃**。顶部是品牌区（`audioWaveform` 图标 + 衬线产品名 w600），下方 5 个 `SidebarDestination`（Glyph + label）。侧栏底部无常驻隐私注记（2026-11-24 拍板移除——隐私承诺收口到「设置 → 隐私」流向图与首启引导）。
 - **计数角标**（§4.8）：归置 tab = 待确认数，总结 tab = 已确认段数（仅当天还没有总结时）；`SidebarDestination` 的 glyph 行右侧叠自绘小角标（dangerInk 底 + 白字，两位及以上显示「9+」，尺寸随 textScaler 不撑破导航项；位置按锁 ref 的 sidebar.dart 常量推算，升级 ref 前先核对）。
 - **内容区单列**：与原型一致，宽屏内容区也是一列、限宽居中——
   - 今天页：内容 `maxWidth: 720`（`PageFrame`），页头一行（衬线日期 22px w600 + 日期切换小箭头 + 状态胶囊 + 总结按钮推到行尾；实现是 `FittedBox.scaleDown > ConstrainedBox(minWidth: 可用宽) > min Row(spaceBetween)`——1× 字号下缩放比为 1 日期不缩小，textScaler 2.0 时整行收缩不溢出；不要用定宽 `SizedBox`（恒定缩小）或 `Spacer`（FittedBox 子级无界约束断言））→ 副标题 → 连续记录行（仅今天、N>0 时，见 §4.10）→ 横幅 → 过滤胶囊 → 内联状态卡 → 时间线（`today_page.dart`）；
@@ -259,7 +259,7 @@ prism.ThemeData(
 
 #### 今天页（`today_page.dart`）
 
-页头（衬线日期 22px w600 + `prism.IconButton` 前后箭头 + `prism.Tooltip` 包 `prism.PressSurface` 衬线日期锚点（点开日历，最小命中区 44×44）+ 状态胶囊 `_StatusPill`）→ 右端 `FilledButton`「总结今天」（历史日期 = 看/补生成那天的总结；点击切总结 Tab）→ 副标题（已确认/待确认计数）→ **连续记录行**（仅今天、N>0 时出现：`flame` 图标 + caption1 小字「连续记录 N 天」，全 `onSurfaceVariant` 近乎无彩——不是状态色，数字 tabular figures，textScaler 放大不溢出；N=0 返回 `SizedBox.shrink()` 不空占位）→ 暂停横幅（磁盘/权限/模型/其他分原因给不同标题与出口；`_WarnBanner` = primary 7% 淡底 + 35% 描边 + 图标 + `OutlinedButton` 出口）→ 过滤胶囊行（`prism.Chip` 四档：全部/已确认/待确认/最近删除 + 排序胶囊显示当前态「最近在前/最早在前」，点击翻转；时间线默认最近在前，LiveClip 永远置顶）→ 内联状态卡 → 时间线（`_TimelineTile` 系：56px 时钟列 + 时长 + 错误信息 + `TriageBadge`/`StatusBadge` + chevron）→ 底部隐私说明。宽屏内容 `maxWidth: 720` 居中。
+页头（衬线日期 22px w600 + `prism.IconButton` 前后箭头 + `prism.Tooltip` 包 `prism.PressSurface` 衬线日期锚点（点开日历，最小命中区 44×44）+ 状态胶囊 `_StatusPill`）→ 右端 `FilledButton`「总结今天」（历史日期 = 看/补生成那天的总结；点击切总结 Tab）→ 副标题（已确认/待确认计数）→ **连续记录行**（仅今天、N>0 时出现：`flame` 图标 + caption1 小字「连续记录 N 天」，全 `onSurfaceVariant` 近乎无彩——不是状态色，数字 tabular figures，textScaler 放大不溢出；N=0 返回 `SizedBox.shrink()` 不空占位）→ 暂停横幅（磁盘/权限/模型/其他分原因给不同标题与出口；`_WarnBanner` = primary 7% 淡底 + 35% 描边 + 图标 + `OutlinedButton` 出口）→ 过滤胶囊行（`prism.Chip` 四档：全部/已确认/待确认/最近删除 + 排序胶囊显示当前态「最近在前/最早在前」，点击翻转；时间线默认最近在前，LiveClip 永远置顶）→ 内联状态卡 → 时间线（`_TimelineTile` 系：56px 时钟列 + 时长 + 错误信息 + `TriageBadge`/`StatusBadge` + chevron）。宽屏内容 `maxWidth: 720` 居中。
 
 **录音状态卡**（`recording_status_card.dart`）：
 
@@ -290,14 +290,14 @@ prism.ThemeData(
 
 #### 归置页（`sort_page.dart`）
 
-衬线页面标题 + 副标题 → **`SegmentedControl` Tab 行**（标签带计数：待确认 / 最近删除）→ 两列表（最新在前）：
+衬线页面标题（仅窄屏渲染；桌面侧栏已高亮当前 Tab）→ **`SegmentedControl` Tab 行**（标签带计数：待确认 / 最近删除）→ 两列表（最新在前）：
 
 - **待确认**：`DecorationListItem` + `generateSection` 系（标题 / 时间区间 / `TriageBadge`）；按压展开文字稿与判定按钮（「是正事，参与总结」= `_jadeButtonStyle` 青瓷显式色、「不是正事」与「彻底删除」= `_dangerButtonStyle` dangerInk 显式色、「回放」）；展开区有行内就地播放条（2026-10-23 用户走查「不要打开新页面，就在这里播放」）。
 - **最近删除**：危险色（dangerInk 明暗配对）到期倒计时自绘进度条（§2.3 显式色，不用 `LinearProgressIndicator` 的 primary 填充——危险语义） + 「恢复」+「彻底删除」（`style` 传 dangerInk，二次确认走 `showFloatingDialog` + `AlertDialog`，主操作在最后、确认侧 `FilledButton`）。
 
 #### 总结页（`summary_page.dart`）
 
-衬线页面标题 → **`SegmentedControl` 日/周切换**（默认日视图）→ 日视图（`DateSwitcher` 前后箭头 + 居中日期 → 未配模型时 `_LlmKeyHint` 引导卡（primary 7% 淡底 + 35% 描边 + 「去配置」`OutlinedButton` 直达设置大模型分组）→ 空态 / 待生成（左片段清单 + 右 `_PrivacyPanel` 隐私面板）/ 生成中（三步定时动画）/ 完成）。**宽屏 sum-grid 两栏**（右栏 292 固定宽），窄屏上下。
+衬线页面标题（仅窄屏渲染）→ **`SegmentedControl` 日/周切换**（默认日视图）→ 日视图（`DateSwitcher` 前后箭头 + 居中日期 → 未配模型时 `_LlmKeyHint` 引导卡（primary 7% 淡底 + 35% 描边 + 「去配置」`OutlinedButton` 直达设置大模型分组）→ 空态 / 待生成（左片段清单 + 右 `_PrivacyPanel` 隐私面板）/ 生成中（三步定时动画）/ 完成）。**宽屏 sum-grid 两栏**（右栏 292 固定宽），窄屏上下。
 
 - 完成态：`_markdownHost` = `GptMarkdownTheme` 显式配色的衬线 Markdown（§4.9）+ 操作行（「重新生成」`OutlinedButton.icon`，覆盖前确认弹窗；「发布到飞书」）+「已存至本机」小字 + 右栏隐私面板；失败文案经 `sanitizeSummaryError` 净化后 `scheme.error` 小字。
 - 周视图：标题「本周回响 · M月D日—M月D日」+ 说明 → 七天打点行（`_WeeklyDayDot`：有日总结 = primary 实心 8px 圆点，无 = 透明底 + `outlineVariant` 描边空心点；星期简称中文「一二…日」/ 英文单字母）→ 已有周总结的衬线 Markdown（同 `_markdownHost`，Key `weekly-summary-markdown`）/ 空态小字 → `FilledButton.icon`「生成本周回响」（已生成 =「重新生成本周回响」；生成中禁用并换 14px `ActivityIndicator`；失败在打点行与正文之间 `scheme.error` 小字）。
@@ -313,12 +313,12 @@ prism.ThemeData(
 **两条入口共用同一批分组构建函数**（`buildSettingsSection`，分组清单 `SettingsGroupId`：录音 / 总结 / 术语表 / 大模型 / 远程转写 / 飞书 / 存储 / 本机语音模型 / 外观 / 语言 / 隐私）：
 
 - **全屏形态**（Android / 窄屏）：`SafeArea` + `PageFrame`，两组分栏（左右各 `Expanded`、中缝 32px）+ 分栏后**通栏**隐私分组（隐私流向图要整行宽度，塞进半列只能纵排或被裁切）。「已保存」轻提示 = 顶部 Banner info。
-- **桌面弹窗形态**（macOS ≥840）：`showFloatingDialog` + 自绘表面卡（scheme surface + `outlineVariant` 1px 描边 + radius 16，无投影——容器层级靠描边表达；设计尺寸 960×640，小屏按可用空间收缩，`insetPadding` 水平 48 / 垂直 40）。内部 = 左列分组导航（176px，`surfaceContainerLow` 底 + 右描边；行式条目 = `PressSurface` tint 按压 + 图标 + 文字，选中浅底胶囊 + `Semantics selected`；11 个分组，textScaler 2.0 下 `Expanded` + 滚动防溢出）+ 右栏选中分组内容；底部 `TextButton.icon` 关闭。支持 `initialSection` 直达某分组（总结页「去配置」直达大模型接口）；弹窗内打开「本机语音模型」先 pop 弹窗再 push（顺序保持：先关弹窗再 push）。
+- **桌面弹窗形态**（macOS ≥840）：`showFloatingDialog` + 自绘表面卡（scheme surface + `outlineVariant` 1px 描边 + radius 16，无投影——容器层级靠描边表达；设计尺寸 960×640，小屏按可用空间收缩，`insetPadding` 水平 48 / 垂直 40）。内部 = 左列分组导航（176px，`surfaceContainerLow` 底 + 右描边；行式条目 = `PressSurface` tint 按压 + 图标 + 文字，选中浅底胶囊 + `Semantics selected`；11 个分组，textScaler 2.0 下 `Expanded` + 滚动防溢出）+ 右栏选中分组内容；底部 `TextButton.icon` 关闭。左列顶部不设「设置」标题；右栏走 `buildSettingsSection(showSectionTitle: false)` 不复述分组标题——选中导航项已说明当前分组（2026-11-24 文案冗余审计拍板）。支持 `initialSection` 直达某分组（总结页「去配置」直达大模型接口）；弹窗内打开「本机语音模型」先 pop 弹窗再 push（顺序保持：先关弹窗再 push）。
 - **外观分组**（2026-11-23 拍板 4 项落地，旧「主色调变体」行已删）：
   - **玻璃档位**（Key `glass-mode`）：`SegmentedControl<String>` 三档 关 / 标准 / 超清（`GlassMode.off/standard/ultra`），**双端默认 standard**（拍板 2）；写 `glassModeProvider` → `config/ui_prefs.json` 落盘 → `PrismApp(liquidGlass:)` watch 重建即时生效（off → null = 关）。
   - **文字大小**（Key `text-size`）：`PopupAnchor` + `PopupMenu` 自组下拉，五档——跟随系统（null）/ 0.85 / 1.0 / 1.25 / 1.5（min/max 钳制 0.85/1.6 与 `PrismApp.textScale` 同口径）；写 `uiTextScaleProvider` 落盘同一文件。这是本轮唯一新增设置项。
   - 持久化：`config/ui_prefs.json`（`UiPrefsService`，原子写 `.tmp` + rename；缺失/损坏回落默认，绝不阻断启动——容错哲学与 `LlmConfigRepository` 对齐）。
-- 分组行语言：`SettingsSection`（组外标题 + 描边块）+ `SettingsRow`（`ListRow` 插槽左标题右控件）；开关 ×11 = `prism.Switch`；飞书接收目标 = `PopupAnchor` + `PopupMenu` 自组（4 选项 open_id/user_id/chat_id/email）；密钥输入 = `SecretTextFormField`；供应商协议 = `SegmentedControl`；LLM 供应商域管理（`llm_providers_section.dart`）：指派区（总结/判定两行选择器，跨供应商聚合）+ 供应商列表 + 详情二级视图（内部状态切换，不走路由）+ 删除确认弹窗（dangerInk style）；「数据存储路径」行（`storage_path_row.dart`，仅 macOS）：`showFloatingDialog` 确认 / 进度（`dismissible: false` + `LinearProgressIndicator`）/ 失败（Banner error）。
+- 分组行语言：`SettingsSection`（组外标题 + 描边块；弹窗形态 `showTitle: false` 只留 desc 与块）+ `SettingsRow`（`ListRow` 插槽左标题右控件）；开关 ×11 = `prism.Switch`；飞书接收目标 = `PopupAnchor` + `PopupMenu` 自组（4 选项 open_id/user_id/chat_id/email）；密钥输入 = `SecretTextFormField`；供应商协议 = `SegmentedControl`；LLM 供应商域管理（`llm_providers_section.dart`）：指派区（总结/判定两行选择器，跨供应商聚合）+ 供应商列表 + 详情二级视图（内部状态切换，不走路由）+ 删除确认弹窗（dangerInk style）；「数据存储路径」行（`storage_path_row.dart`，仅 macOS）：`showFloatingDialog` 确认 / 进度（`dismissible: false` + `LinearProgressIndicator`）/ 失败（Banner error）。
 
 #### 子页（`models_page.dart` / `model_setup_panel.dart` / `segment_detail_page.dart`）
 

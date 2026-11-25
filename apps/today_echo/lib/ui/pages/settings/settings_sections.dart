@@ -60,6 +60,8 @@ typedef FeishuSecretSaver = Future<void> Function(String value);
 typedef OpenModelsPage = void Function();
 
 /// 构建一个设置分组；[groupId] 寻址，弹窗右栏与全屏页共用。
+/// [showSectionTitle] 为 false 时不渲染分组标题（桌面弹窗右栏：左列导航已
+/// 标明分组名），仅保留 desc 说明。
 Widget buildSettingsSection(
   BuildContext context, {
   required WidgetRef ref,
@@ -69,40 +71,47 @@ Widget buildSettingsSection(
   required FeishuSecretSaver onSaveFeishuSecret,
   required OpenModelsPage onOpenModels,
   Future<void> Function()? onReplayOnboarding,
+  bool showSectionTitle = true,
 }) {
   final l10n = AppLocalizations.of(context)!;
   switch (groupId) {
     case SettingsGroupId.recording:
-      return _recordingSection(context, settings, onSave);
+      return _recordingSection(context, settings, onSave, showSectionTitle);
     case SettingsGroupId.summary:
-      return _summarySection(l10n);
+      return _summarySection(l10n, showSectionTitle);
     case SettingsGroupId.glossary:
-      return _glossarySection(context, settings, onSave);
+      return _glossarySection(context, settings, onSave, showSectionTitle);
     case SettingsGroupId.llm:
-      return _llmEntrySection(context, ref, onOpenModels);
+      return _llmEntrySection(context, ref, onOpenModels, showSectionTitle);
     case SettingsGroupId.asrRemote:
-      return _asrSection(context, settings, onSave);
+      return _asrSection(context, settings, onSave, showSectionTitle);
     case SettingsGroupId.feishu:
-      return _feishuSection(context, settings, onSave, onSaveFeishuSecret);
+      return _feishuSection(context, settings, onSave, onSaveFeishuSecret, showSectionTitle);
     case SettingsGroupId.storage:
-      return _storageSection(context, settings, onSave);
+      return _storageSection(context, settings, onSave, showSectionTitle);
     case SettingsGroupId.model:
-      return _modelSection(context, ref, onOpenModels);
+      return _modelSection(context, ref, onOpenModels, showSectionTitle);
     case SettingsGroupId.appearance:
-      return _appearanceSection(context, ref);
+      return _appearanceSection(context, ref, showSectionTitle);
     case SettingsGroupId.language:
-      return _languageSection(settings, onSave);
+      return _languageSection(settings, onSave, showSectionTitle);
     case SettingsGroupId.privacy:
-      return _privacySection(context, onReplayOnboarding);
+      return _privacySection(context, onReplayOnboarding, showSectionTitle);
   }
 }
 
-Widget _recordingSection(BuildContext context, AppSettings settings, SettingsSaver onSave) {
+Widget _recordingSection(
+  BuildContext context,
+  AppSettings settings,
+  SettingsSaver onSave,
+  bool showSectionTitle,
+) {
   return Builder(
     builder: (context) {
       final l10n = AppLocalizations.of(context)!;
       return SettingsSection(
         title: l10n.sectionRecording,
+        showTitle: showSectionTitle,
         children: [
           SettingsRow(
             key: const Key('silence-timeout'),
@@ -124,8 +133,9 @@ Widget _recordingSection(BuildContext context, AppSettings settings, SettingsSav
   );
 }
 
-Widget _summarySection(AppLocalizations l10n) => SettingsSection(
+Widget _summarySection(AppLocalizations l10n, bool showSectionTitle) => SettingsSection(
   title: l10n.sectionSummary,
+  showTitle: showSectionTitle,
   children: [
     // 总结只在用户点击时发生（隐私红线）。原来这里的「总结时间 + 每日自动
     // 生成」已删除：它会未经点击就把当天文字发给大模型，与产品承诺冲突。
@@ -138,11 +148,17 @@ Widget _summarySection(AppLocalizations l10n) => SettingsSection(
   ],
 );
 
-Widget _glossarySection(BuildContext context, AppSettings settings, SettingsSaver onSave) {
+Widget _glossarySection(
+  BuildContext context,
+  AppSettings settings,
+  SettingsSaver onSave,
+  bool showSectionTitle,
+) {
   return Builder(
     builder: (context) {
       return GlossarySection(
         settings: settings,
+        showTitle: showSectionTitle,
         onAdd: (term) => onSave((s) => s.copyWith(glossary: [...s.glossary, term])),
         onDelete: (term) =>
             onSave((s) => s.copyWith(glossary: s.glossary.where((t) => t != term).toList())),
@@ -152,16 +168,30 @@ Widget _glossarySection(BuildContext context, AppSettings settings, SettingsSave
 }
 
 /// 大模型接口分组：供应商域配置的管理入口（详情在 LlmProvidersSection）。
-Widget _llmEntrySection(BuildContext context, WidgetRef ref, OpenModelsPage onOpenModels) {
-  return Builder(builder: (context) => LlmProvidersSection(onOpenModels: onOpenModels));
+Widget _llmEntrySection(
+  BuildContext context,
+  WidgetRef ref,
+  OpenModelsPage onOpenModels,
+  bool showSectionTitle,
+) {
+  return Builder(
+    builder: (context) =>
+        LlmProvidersSection(onOpenModels: onOpenModels, showTitle: showSectionTitle),
+  );
 }
 
-Widget _asrSection(BuildContext context, AppSettings settings, SettingsSaver onSave) {
+Widget _asrSection(
+  BuildContext context,
+  AppSettings settings,
+  SettingsSaver onSave,
+  bool showSectionTitle,
+) {
   return Builder(
     builder: (context) {
       final l10n = AppLocalizations.of(context)!;
       return SettingsSection(
         title: l10n.sectionAsrRemote,
+        showTitle: showSectionTitle,
         children: [
           SettingsRow(
             title: l10n.asrRemoteEnabled,
@@ -218,12 +248,14 @@ Widget _feishuSection(
   AppSettings settings,
   SettingsSaver onSave,
   FeishuSecretSaver onSaveFeishuSecret,
+  bool showSectionTitle,
 ) {
   return Builder(
     builder: (context) {
       final l10n = AppLocalizations.of(context)!;
       return SettingsSection(
         title: l10n.sectionFeishu,
+        showTitle: showSectionTitle,
         children: [
           SettingsRow(
             title: l10n.feishuEnabled,
@@ -377,12 +409,18 @@ final class _FeishuSecretFieldState extends State<_FeishuSecretField> {
 /// 下拉锚点（DropdownAnchor 在 settings_widgets.dart，飞书接收目标与文字
 /// 大小下拉共用）。
 
-Widget _storageSection(BuildContext context, AppSettings settings, SettingsSaver onSave) {
+Widget _storageSection(
+  BuildContext context,
+  AppSettings settings,
+  SettingsSaver onSave,
+  bool showSectionTitle,
+) {
   return Builder(
     builder: (context) {
       final l10n = AppLocalizations.of(context)!;
       return SettingsSection(
         title: l10n.sectionStorage,
+        showTitle: showSectionTitle,
         children: [
           // 数据存储路径：仅 macOS（Android 存储由系统管，不提供更改入口）。
           if (defaultTargetPlatform == TargetPlatform.macOS) const StoragePathRow(),
@@ -493,7 +531,12 @@ Widget _storageSection(BuildContext context, AppSettings settings, SettingsSaver
   );
 }
 
-Widget _modelSection(BuildContext context, WidgetRef ref, OpenModelsPage onOpenModels) {
+Widget _modelSection(
+  BuildContext context,
+  WidgetRef ref,
+  OpenModelsPage onOpenModels,
+  bool showSectionTitle,
+) {
   return Builder(
     builder: (context) {
       final l10n = AppLocalizations.of(context)!;
@@ -507,6 +550,7 @@ Widget _modelSection(BuildContext context, WidgetRef ref, OpenModelsPage onOpenM
           : l10n.modelsCurrent(tierLabel(installed, l10n));
       return SettingsSection(
         title: l10n.sectionModel,
+        showTitle: showSectionTitle,
         children: [
           SettingsRow(
             key: const Key('open-models'),
@@ -536,7 +580,7 @@ Widget _modelSection(BuildContext context, WidgetRef ref, OpenModelsPage onOpenM
 /// 应用级 textScale，null = 跟随系统；本轮唯一新增设置项）。持久化走
 /// UiPrefsService（config/ui_prefs.json，TECH §2.6）；provider set 后
 /// PrismApp watch 重建即时生效。旧「主色调变体」行按拍板 3 删除。
-Widget _appearanceSection(BuildContext context, WidgetRef ref) {
+Widget _appearanceSection(BuildContext context, WidgetRef ref, bool showSectionTitle) {
   final l10n = AppLocalizations.of(context)!;
   final glassMode = ref.watch(glassModeProvider);
   final textScale = ref.watch(uiTextScaleProvider);
@@ -544,6 +588,7 @@ Widget _appearanceSection(BuildContext context, WidgetRef ref) {
     builder: (context) {
       return SettingsSection(
         title: l10n.sectionAppearance,
+        showTitle: showSectionTitle,
         children: [
           SettingsRow(
             key: const Key('glass-mode'),
@@ -646,12 +691,13 @@ final class _TextSizeDropdown extends StatelessWidget {
   }
 }
 
-Widget _languageSection(AppSettings settings, SettingsSaver onSave) {
+Widget _languageSection(AppSettings settings, SettingsSaver onSave, bool showSectionTitle) {
   return Builder(
     builder: (context) {
       final l10n = AppLocalizations.of(context)!;
       return SettingsSection(
         title: l10n.sectionLanguage,
+        showTitle: showSectionTitle,
         children: [
           SettingsRow(
             isLast: true,
@@ -669,12 +715,17 @@ Widget _languageSection(AppSettings settings, SettingsSaver onSave) {
   );
 }
 
-Widget _privacySection(BuildContext context, Future<void> Function()? onReplayOnboarding) {
+Widget _privacySection(
+  BuildContext context,
+  Future<void> Function()? onReplayOnboarding,
+  bool showSectionTitle,
+) {
   return Builder(
     builder: (context) {
       final l10n = AppLocalizations.of(context)!;
       return SettingsSection(
         title: l10n.sectionPrivacyFull,
+        showTitle: showSectionTitle,
         children: [
           Padding(
             padding: const EdgeInsets.all(16),
@@ -683,25 +734,13 @@ Widget _privacySection(BuildContext context, Future<void> Function()? onReplayOn
               children: [
                 PrivacyFlowWidget(),
                 const SizedBox(height: 12),
-                // 原型：隐私卡底部一行——重看引导按钮 + 判定同样只发文字。
-                Wrap(
-                  spacing: 14,
-                  runSpacing: 8,
-                  crossAxisAlignment: WrapCrossAlignment.center,
-                  children: [
-                    prism.OutlinedButton.icon(
-                      key: const Key('replay-onboarding'),
-                      onPressed: onReplayOnboarding,
-                      icon: const Icon(LucideIcons.history, size: 14),
-                      label: Text(l10n.privacyReplayOnboarding),
-                    ),
-                    Text(
-                      l10n.privacyJudgementNote,
-                      style: prism.AppTextStyle.caption1
-                          .of(context)
-                          .copyWith(color: prism.ColorScheme.of(context).onSurfaceVariant),
-                    ),
-                  ],
+                // 原型：隐私卡底部一行——重看引导按钮（判定只发文字的说明
+                // 已删：流向图里已表达，不与布局重复）。
+                prism.OutlinedButton.icon(
+                  key: const Key('replay-onboarding'),
+                  onPressed: onReplayOnboarding,
+                  icon: const Icon(LucideIcons.history, size: 14),
+                  label: Text(l10n.privacyReplayOnboarding),
                 ),
               ],
             ),
@@ -713,17 +752,21 @@ Widget _privacySection(BuildContext context, Future<void> Function()? onReplayOn
 }
 
 /// 术语表：chip 增删（分组头带「添加术语」按钮，与其他组头不同形）。
+/// [showTitle] 为 false 时分组头只渲染右侧「添加术语」按钮（桌面弹窗右栏：
+/// 左列导航已标明分组名，标题位留空）。
 final class GlossarySection extends StatelessWidget {
   const GlossarySection({
     super.key,
     required this.settings,
     required this.onAdd,
     required this.onDelete,
+    this.showTitle = true,
   });
 
   final AppSettings settings;
   final Future<void> Function(String term) onAdd;
   final Future<void> Function(String term) onDelete;
+  final bool showTitle;
 
   Future<void> _showAddDialog(BuildContext context) async {
     final l10n = AppLocalizations.of(context)!;
@@ -749,19 +792,27 @@ final class GlossarySection extends StatelessWidget {
           padding: const EdgeInsets.only(top: 24, bottom: 8),
           child: Row(
             children: [
-              Expanded(
-                child: Text(
-                  l10n.sectionGlossary,
-                  style: prism.AppTextStyle.subheadline
-                      .of(context, emphasized: true)
-                      .copyWith(color: scheme.onSurfaceVariant),
+              if (showTitle)
+                Expanded(
+                  child: Text(
+                    l10n.sectionGlossary,
+                    style: prism.AppTextStyle.subheadline
+                        .of(context, emphasized: true)
+                        .copyWith(color: scheme.onSurfaceVariant),
+                  ),
                 ),
-              ),
-              prism.TextButton.icon(
-                key: const Key('add-term'),
-                onPressed: () => _showAddDialog(context),
-                icon: const Icon(LucideIcons.plus, size: 18),
-                label: Text(l10n.addTerm),
+              // 标题隐藏（弹窗右栏）时按钮靠右对齐，标题位留空（Row 内
+              // Expanded + Align，避免 Align 在无界宽下缩到子级）。
+              Expanded(
+                child: Align(
+                  alignment: Alignment.centerRight,
+                  child: prism.TextButton.icon(
+                    key: const Key('add-term'),
+                    onPressed: () => _showAddDialog(context),
+                    icon: const Icon(LucideIcons.plus, size: 18),
+                    label: Text(l10n.addTerm),
+                  ),
+                ),
               ),
             ],
           ),

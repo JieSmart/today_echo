@@ -137,9 +137,6 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
-  String get noAudioFile => '找不到音频文件';
-
-  @override
   String get regenerate => '重新生成';
 
   @override
@@ -149,27 +146,13 @@ class AppLocalizationsZh extends AppLocalizations {
   String get openFeishu => '查看飞书文档';
 
   @override
-  String get emptySummaryTitle => '今天还没有总结';
-
-  @override
-  String get emptySummaryHint => '在设置里配置大模型后，可以在这里为当天生成一份总结。';
-
-  @override
   String get generating => '正在生成总结…';
-
-  @override
-  String generateFailed(String error) {
-    return '生成失败：$error';
-  }
 
   @override
   String get searchHint => '搜索文字稿…';
 
   @override
   String get searchEmpty => '没有找到相关内容';
-
-  @override
-  String get searchTooShort => '请输入至少 1 个字符';
 
   @override
   String searchHitCount(int count) {
@@ -204,12 +187,6 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get sectionLlm => '大模型接口';
-
-  @override
-  String get llmSectionDesc => '判定与总结共用，只发送文字';
-
-  @override
-  String get llmApiKeyDesc => '保存在本机数据库，只在本机读取';
 
   @override
   String get llmProviderSectionDesc => '判定与总结共用，只发送文字；凭据只存在本机';
@@ -251,12 +228,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String llmProviderApiKeyMasked(String tail) {
     return '已保存（••••$tail）';
   }
-
-  @override
-  String get llmShowKey => '显示明文';
-
-  @override
-  String get llmHideKey => '隐藏明文';
 
   @override
   String get llmTestConnection => '测试连接';
@@ -319,9 +290,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String get llmAssignJudge => '判定模型';
 
   @override
-  String get llmAssignPick => '选择供应商 · 模型';
-
-  @override
   String get llmAssignNone => '未指派';
 
   @override
@@ -363,7 +331,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get summaryOnClickTitle => '只在你点击时生成';
 
   @override
-  String get summaryOnClickDesc => '不会定时自动生成，也不会在你看不到的时候把文字发出去。';
+  String get summaryOnClickDesc => '也不会在你看不到的时候把文字发出去。';
 
   @override
   String get glossaryHint => '输入术语并回车添加';
@@ -453,33 +421,13 @@ class AppLocalizationsZh extends AppLocalizations {
   String get ignoreBatteryOptimization => '忽略电池优化（部分国产 ROM 需要白名单才能稳定后台监听）';
 
   @override
-  String get ignoreBatteryOptimizationAction => '去设置开启';
-
-  @override
   String get followSystemLocale => '语言跟随系统';
 
   @override
   String get modelReady => '模型已就绪';
 
   @override
-  String get modelMissing => '模型未下载';
-
-  @override
-  String get downloadModels => '下载模型';
-
-  @override
-  String downloadingModel(String model) {
-    return '正在下载 $model…';
-  }
-
-  @override
-  String get privacyNote => '录音保存在本机；正式转写默认在本机完成（可在设置改为发给你自部署的识别服务），判定与总结只发送文字。';
-
-  @override
   String get settingsSaved => '已保存';
-
-  @override
-  String get onboardingWelcome => '欢迎使用';
 
   @override
   String get onboardingNext => '下一步';
@@ -494,32 +442,13 @@ class AppLocalizationsZh extends AppLocalizations {
   String get onboardingPrivacyTitle => '隐私说明';
 
   @override
-  String get onboardingPrivacyBody => '所有录音只保存在你的设备上。判定每段是否正事、生成每日总结时，App 只会把转写出的文字发送给你自己配置的大模型。';
-
-  @override
   String get onboardingMicTitle => '麦克风权限';
-
-  @override
-  String get onboardingMicBody => '自动录音需要麦克风权限。系统会弹出授权对话框，请选择允许。';
 
   @override
   String get onboardingMicGranted => '麦克风已授权';
 
   @override
   String get onboardingRequestMic => '授权麦克风';
-
-  @override
-  String get onboardingNotificationGranted => '通知已开启';
-
-  @override
-  String get onboardingModelTitle => '下载模型';
-
-  @override
-  String get onboardingModelBody =>
-      '人声检测、实时字幕、说话人分离、降噪与正式转写都在本机离线完成（正式转写也可在设置改用你自部署的远程服务）。首次使用需要下载模型包。';
-
-  @override
-  String get onboardingModelReady => '模型已就绪';
 
   @override
   String get onboardingStart => '开始使用';
@@ -595,15 +524,6 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get summaryLinkTitle => '飞书云文档链接';
-
-  @override
-  String get languageChinese => '中文';
-
-  @override
-  String get languageEnglish => 'English';
-
-  @override
-  String get languageManual => '手动选择语言';
 
   @override
   String get loading => '加载中…';
@@ -854,9 +774,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String get liveTranscriptUnavailable => '实时字幕未启用：模型未安装，可在「设置 → 本机语音模型」补全。';
 
   @override
-  String get modelsManage => '管理';
-
-  @override
   String modelsCurrent(String tier) {
     return '当前：$tier 档';
   }
@@ -886,9 +803,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String get statusRetryPaused => '已暂停重试';
 
   @override
-  String get sortSubtitle => '录完的每段对话都会自动判定「是不是正事」（只发送文字）：不是的进最近删除，疑似正事的等你确认，肯定的直接参与总结。';
-
-  @override
   String get sortTabPending => '待确认';
 
   @override
@@ -898,18 +812,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get sortPendingEmpty => '没有待确认的片段了';
 
   @override
-  String sortPendingEmptySuffix(int count) {
-    return ' · 今天已有 $count 段正事等待总结';
-  }
-
-  @override
   String get sortTrashEmpty => '最近删除是空的';
-
-  @override
-  String get sortPendingNote => '未确认的片段不会参与总结 · 判定请求只发送文字，不含音频';
-
-  @override
-  String get sortTrashNote => '到期后无法恢复 · 恢复的片段会回到「待确认」';
 
   @override
   String get confirmClip => '是正事，参与总结';
@@ -939,32 +842,6 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get hideTranscript => '收起文字稿';
-
-  @override
-  String get recoverClipDone => '已恢复';
-
-  @override
-  String get recoverClipDoneBody => '片段已回到「待确认」，等待你判定';
-
-  @override
-  String get confirmClipDone => '已确认为正事';
-
-  @override
-  String get confirmClipDoneBody => '这段对话将参与今天的总结';
-
-  @override
-  String get rejectClipDone => '已移入最近删除';
-
-  @override
-  String rejectClipDoneBody(int days) {
-    return '$days 天内可恢复，到期彻底删除';
-  }
-
-  @override
-  String get deleteClipDone => '已彻底删除';
-
-  @override
-  String get deleteClipDoneBody => '这段的文字与音频都已删除';
 
   @override
   String daysLeftToPurge(int days) {
@@ -1007,7 +884,7 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String todaySubConfirmed(int confirmed, int pending) {
-    return '已确认 $confirmed 段正事 · $pending 段待你确认 · 点击卡片展开文字稿';
+    return '已确认 $confirmed 段正事 · $pending 段待你确认';
   }
 
   @override
@@ -1057,9 +934,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String get sumOnlyTrashedBody => '没有可参与总结的片段。可在「归置」里恢复需要的片段。';
 
   @override
-  String get sumGlossaryNote => '术语表会随文字稿一起发送，用来纠正专有名词';
-
-  @override
   String sumStepAssemble(int count) {
     return '组装今天的文字稿（$count 段 · 按片段顺序）';
   }
@@ -1097,7 +971,7 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String sumTargetLlm(String model, String host) {
-    return '目标接口：$model @ $host（你的配置）· 总结生成后会通知你，平时保持安静。';
+    return '目标接口：$model @ $host';
   }
 
   @override
@@ -1109,13 +983,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get sumRegenerate => '重新生成';
 
   @override
-  String get denoisePreparing => '降噪引擎就绪中';
-
-  @override
   String get denoiseBannerTitle => '片段录完后会在本机降噪';
-
-  @override
-  String get denoiseBannerBody => '当前版本在片段录制结束后统一降噪，再转写与区分说话人；录制过程不受影响。';
 
   @override
   String get diskBannerTitle => '剩余空间不足，监听已暂停';
@@ -1145,9 +1013,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String get pausedBannerTitle => '监听已暂停';
 
   @override
-  String get recheckMicSettings => '去系统设置';
-
-  @override
   String get llmKeyMissingTitle => '还没有配置大模型';
 
   @override
@@ -1165,7 +1030,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get sumPendingClipsBody => '这些片段还没归置。确认是正事后，才会参与这天的总结。';
 
   @override
-  String get liveTranscribing => '实时转写中 · 连续 3 分钟无人说话将自动结束本段，并裁掉尾部静音';
+  String get liveTranscribing => '连续 3 分钟无人说话将自动结束本段，并裁掉尾部静音';
 
   @override
   String get processingNote => '转写已完成（实时 + 整段兜底），正在本机区分说话人……';
@@ -1183,12 +1048,6 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get keepTrashDays => '最近删除保留天数';
-
-  @override
-  String get diskThreshold => '暂停监听阈值（GB）';
-
-  @override
-  String get currentFreeSpace => '当前剩余';
 
   @override
   String get privacyFlowMic => '麦克风';
@@ -1225,30 +1084,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get privacyDenoisedAudio => '降噪后音频';
 
   @override
-  String get onboardLead => '一天的声音，在夜里回响成文字。它安安静静地听，只把正事留给你。';
-
-  @override
-  String get onboardTrashNote =>
-      '被判定「不是正事」的片段不会凭空消失——先进「最近删除」，默认 30 天内随时可反悔（可在设置里调 1–90 天）。文字稿与总结永久保留，音频按你的保留策略到期自动清理。';
-
-  @override
-  String get onboardMinutes => '接下来需要 2 分钟';
-
-  @override
-  String get recoverClipAction => '恢复';
-
-  @override
   String speakerLabel(int n) {
     return '说话人 $n';
   }
-
-  @override
-  String speakerLine(int n, String text) {
-    return '说话人 $n：$text';
-  }
-
-  @override
-  String get sidebarPrivacyNote => '降噪与说话人分离在本机完成；正式转写默认本机，可选发你自部署的服务，不出第三方。';
 
   @override
   String get searchTryLabel => '试一试：';
@@ -1269,9 +1107,6 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get privacyReplayOnboarding => '重看首启隐私说明';
-
-  @override
-  String get privacyJudgementNote => '判定是否正事时，同样只发送文字。';
 
   @override
   String get onboardingAppTagline => '一天的声音，在夜里回响成文字。它安安静静地听，只把正事留给你。';
@@ -1341,7 +1176,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get textSizeTitle => '文字大小';
 
   @override
-  String get textSizeDesc => '放大全应用文字；「跟随系统」则用系统字号';
+  String get textSizeDesc => '放大全应用文字';
 
   @override
   String get textSizeFollowSystem => '跟随系统';

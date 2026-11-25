@@ -43,19 +43,22 @@ final class SettingsPage extends ConsumerWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               // 页面标题（原型 .screen-head h2）：衬线页面级显式样式
-              // （UI.md §2.3，与今天/归置/搜索页一致）。
-              Text(
-                l10n.tabSettings,
-                style: TextStyle(
-                  fontFamily: EchoFonts.serif,
-                  fontFamilyFallback: EchoFonts.serifFallback,
-                  fontSize: 22,
-                  height: 1.3,
-                  fontWeight: FontWeight.w600,
-                  color: scheme.onSurface,
+              // （UI.md §2.3，与今天/归置/搜索页一致）。桌面（侧栏可见）
+              // 不渲染：设置走弹窗、且侧栏已标明当前页，标题只属窄屏（C6）。
+              if (prism.ViewScope.isMobileOf(context)) ...[
+                Text(
+                  l10n.tabSettings,
+                  style: TextStyle(
+                    fontFamily: EchoFonts.serif,
+                    fontFamilyFallback: EchoFonts.serifFallback,
+                    fontSize: 22,
+                    height: 1.3,
+                    fontWeight: FontWeight.w600,
+                    color: scheme.onSurface,
+                  ),
                 ),
-              ),
-              const SizedBox(height: 16),
+                const SizedBox(height: 16),
+              ],
               Expanded(
                 child: settingsAsync.when(
                   loading: () => Center(

@@ -122,18 +122,12 @@ final class _SettingsDialogPanelState extends ConsumerState<SettingsDialogPanel>
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(16, 18, 16, 10),
-                    child: Text(
-                      l10n.tabSettings,
-                      style: prism.AppTextStyle.callout.of(context, emphasized: true),
-                    ),
-                  ),
-                  // 导航列表区：textScaler 2.0（钳制 1.6）下 11 项可能超出
-                  // 640 弹窗高，包 Expanded + 滚动防溢出（M8 口径）。
+                  // 导航列表区（顶部自留白；左列不再写「设置」标题——弹窗本身
+                  // 就是设置，标题与内容重复）：textScaler 2.0（钳制 1.6）下
+                  // 11 项可能超出 640 弹窗高，包 Expanded + 滚动防溢出（M8 口径）。
                   Expanded(
                     child: SingleChildScrollView(
-                      padding: const EdgeInsets.symmetric(horizontal: 10),
+                      padding: const EdgeInsets.fromLTRB(10, 18, 10, 0),
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
@@ -173,6 +167,8 @@ final class _SettingsDialogPanelState extends ConsumerState<SettingsDialogPanel>
                     ref: ref,
                     settings: settings,
                     groupId: _selected,
+                    // 左列导航已标明分组，右栏不再重复分组标题（desc 保留）。
+                    showSectionTitle: false,
                     onSave: (update) async {
                       final next = update(settings);
                       await ref.read(settingsRepositoryProvider).save(next);

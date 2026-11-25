@@ -293,7 +293,7 @@ void main() {
 
     // 蓝徽标（状态胶囊与 LiveBadge 同文案，至少出现一处）+ 说明行。
     expect(find.text('录制中 · 实时转写'), findsWidgets);
-    expect(find.textContaining('实时转写中 · 连续 3 分钟无人说话'), findsOneWidget);
+    expect(find.textContaining('连续 3 分钟无人说话'), findsOneWidget);
 
     // 收尾：回到 stopped 取消演示电平定时器与 LiveClip 计时，避免悬挂。
     backend.recorder.debugSetStatus(RecorderStatus.stopped);
@@ -510,13 +510,17 @@ void main() {
     expect(find.text('处理中'), findsOneWidget);
   });
 
-  testWidgets('副标题与底部隐私说明出现', (tester) async {
+  testWidgets('副标题计数显示；底部隐私说明已移除', (tester) async {
     _tallWindow(tester);
     final backend = DemoBackend();
     await _pump(tester, backend);
 
-    expect(find.textContaining('点击卡片展开文字稿'), findsOneWidget);
-    expect(find.text('录音保存在本机；正式转写默认在本机完成（可在设置改为发给你自部署的识别服务），判定与总结只发送文字。'), findsOneWidget);
+    // 副标题只报计数（「点击卡片展开」的辅助说明已删，布局本身解释）。
+    // 用正则锚定计数句式：「已确认」单独出现时也会命中 TriageBadge。
+    expect(find.textContaining(RegExp(r'已确认 \d+ 段正事 · \d+ 段待你确认')), findsOneWidget);
+    expect(find.textContaining('点击卡片'), findsNothing);
+    // 页面底部不再常驻隐私说明（隐私承诺在设置页与总结页隐私面板里）。
+    expect(find.text('录音保存在本机；正式转写默认在本机完成（可在设置改为发给你自部署的识别服务），判定与总结只发送文字。'), findsNothing);
   });
 
   testWidgets('正在录制：实时转写行只显示最近 6 行', (tester) async {
@@ -575,7 +579,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.textContaining('实时字幕未启用'), findsOneWidget);
-    expect(find.textContaining('实时转写中'), findsNothing);
+    expect(find.textContaining('连续 3 分钟无人说话'), findsNothing);
 
     backend.recorder.debugSetStatus(RecorderStatus.stopped);
     await tester.pumpAndSettle();
