@@ -68,6 +68,9 @@ jobs:
           # （vfox 目录名形如 v-3.50.0-arm64/flutter-3.50.0-arm64）；再 3) 其余
           # 常见路径与 PATH。命中第一个即写入 FLUTTER_BIN；全无则明确报错。
           echo "HOME=$HOME"
+          echo "hostname=$(hostname) user=$(whoami)"
+          echo "LAN IP=$(ipconfig getifaddr en0 2>/dev/null || ipconfig getifaddr en1 2>/dev/null || echo '未取到')"
+          sw_vers 2>/dev/null || true
           ls -la "$HOME/.vfox/sdks/flutter/bin/flutter" || true
           FLUTTER_BIN=""
           for F in \
