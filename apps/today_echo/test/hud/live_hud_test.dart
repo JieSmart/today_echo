@@ -1,14 +1,17 @@
 /// LiveHud 组件测试：状态行（青瓷监听点 / 蓝录制点 + 等宽计时递增）、
-/// 置顶开关（默认置顶 pin / 点击切换 + 回调 / 不误触恢复）、波形、最近
-/// 两行转写（LiveUtterance 契约）渲染与空态占位、点击恢复主窗口回调、
-/// 暂停原因、「结束本段」按钮（仅录制中）、HUD 不提供「停止监听」（防误
-/// 触回归）、整窗拖动手势（pan 起手触发 onStartDrag，tap 路径不触发）。
+/// 置顶开关（默认置顶 pin / 点击切换 + 回调 / 不误触恢复）、波形、实时
+/// 转写滚动区（LiveUtterance 契约渲染、partial 行亮色 + 打字光标、自动
+/// 滚底与手动上滚暂停跟随）与空态占位、点击恢复主窗口回调、暂停原因、
+/// 「结束本段」按钮（仅录制中）、HUD 不提供「停止监听」（防误触回归）、
+/// 整窗拖动手势（pan 起手触发 onStartDrag，tap 路径不触发）。
 ///
 /// 环 12：测试壳与生产一致（hud_sub_app.dart）——PrismApp 永远暗色、固定
 /// standard 玻璃、不注册 Material 本地化委托也不包 Material 主题桥：
 /// LiveHud 全 Prism，任何残留 Material 依赖点在这里都会当场断言，顺带
 /// 验证「HUD 不需要 Material l10n」的环 13 清零前提。
 library;
+
+import 'dart:async';
 
 import 'package:echo_core/echo_core.dart';
 import 'package:flutter/widgets.dart';
@@ -25,6 +28,7 @@ import 'package:today_echo/ui/hud/live_hud.dart';
 import 'package:today_echo/ui/l10n/app_ui_localizations.dart';
 import 'package:today_echo/ui/providers/providers.dart';
 import 'package:today_echo/ui/theme/theme.dart';
+import 'package:today_echo/ui/widgets/blinking_caret.dart';
 
 Future<void> _pump(
   WidgetTester tester,
@@ -96,7 +100,7 @@ void main() {
     expect((dot.decoration as BoxDecoration).color, EchoColors.jade);
   });
 
-  testWidgets('最近两行转写（LiveUtterance）：三行只显示末尾两行，不显示占位', (tester) async {
+  testWidgets('实时转写（LiveUtterance）：全部行显示，partial 行亮色 + 打字光标', (tester) async {
     final backend = DemoBackend();
     await _pump(
       tester,
@@ -112,12 +116,87 @@ void main() {
       ],
     );
 
-    expect(find.text('第一句话'), findsNothing);
-    expect(find.text('第二句话'), findsOneWidget);
-    expect(find.text('第三句话'), findsOneWidget);
+    // 全部行都显示（不再是「最近两行」）。行是 Text.rich（partial 行带
+    // 光标 span），find.text 需 findRichText；带 WidgetSpan 的 partial 行
+    // 用 textContaining 匹配。
+    expect(find.text('第一句话', findRichText: true), findsOneWidget);
+    expect(find.text('第二句话', findRichText: true), findsOneWidget);
+    expect(find.textContaining('第三句话', findRichText: true), findsOneWidget);
+    // 只有末尾 partial 行带打字光标；已定稿行不带。
+    expect(find.byType(BlinkingCaret), findsOneWidget);
     expect(find.text('检测到人声会自动开始录音，实时字幕随录音显示'), findsNothing);
   });
 
+  testWidgets('字幕滚动区：行数超出可视高度时贴底显示最新行（自动滚底）', (tester) async {
+    final backend = DemoBackend();
+    final many = [
+      for (var i = 0; i < 40; i++)
+        LiveUtterance(
+          speaker: 1,
+          text: '第 ${i + 1} 句话',
+          start: Duration(seconds: i * 3),
+        ),
+    ];
+    await _pump(
+      tester,
+      backend,
+      extra: [liveTranscriptProvider.overrideWith((ref) => Stream.value(many))],
+    );
+
+    // 贴底：最新一行可见，最早一行被滚出视口（ListView 懒构建找不到）。
+    expect(find.text('第 40 句话'), findsOneWidget);
+    expect(find.text('第 1 句话'), findsNothing);
+  });
+
+  testWidgets('字幕滚动区：用户上滚后暂停跟随，新行不强制回底', (tester) async {
+    final backend = DemoBackend();
+    final lines = StreamController<List<LiveUtterance>>.broadcast();
+    addTearDown(lines.close);
+    final many = [
+      for (var i = 0; i < 40; i++)
+        LiveUtterance(
+          speaker: 1,
+          text: '第 ${i + 1} 句话',
+          start: Duration(seconds: i * 3),
+        ),
+    ];
+    await _pump(
+      tester,
+      backend,
+      extra: [liveTranscriptProvider.overrideWith((ref) => lines.stream)],
+    );
+    lines.add(many);
+    await tester.pumpAndSettle();
+    expect(find.text('第 40 句话'), findsOneWidget, reason: '初始贴底显示最新行');
+
+    // 上滚一段：离开底部后暂停自动跟随。
+    await tester.drag(
+      find.byKey(const Key('hud-transcript')),
+      const Offset(0, 120),
+      warnIfMissed: false,
+    );
+    await tester.pumpAndSettle();
+
+    // 新行到达：仍在用户停留的位置，不被强制拉回底部。
+    lines.add([...many, LiveUtterance(speaker: 1, text: '第 41 句话', start: Duration(seconds: 123))]);
+    await tester.pumpAndSettle();
+    expect(find.text('第 41 句话'), findsNothing, reason: '上滚后不自动滚底');
+
+    // 手动回到底部后恢复跟随：新行到达时自动滚到可见。fling 向上（负
+    // dy = 手指上滑 = 内容向下滚 = 回到底部）。
+    await tester.fling(
+      find.byKey(const Key('hud-transcript')),
+      const Offset(0, -4000),
+      3000,
+      warnIfMissed: false,
+    );
+    await tester.pumpAndSettle();
+    lines.add([...many, LiveUtterance(speaker: 1, text: '第 42 句话', start: Duration(seconds: 123))]);
+    await tester.pumpAndSettle();
+    expect(find.text('第 42 句话'), findsOneWidget, reason: '回到底部后恢复自动跟随');
+  });
+
+  testWidgets('录制态：蓝点 + 等宽计时随秒递增', (tester) async {
   testWidgets('录制态：蓝点 + 等宽计时随秒递增', (tester) async {
     final backend = DemoBackend();
     await _pump(tester, backend);

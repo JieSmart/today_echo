@@ -4,8 +4,9 @@
 /// 喂入已写盘的采样帧（与 [LiveTranscriber] 契约一致），边解码边给出当前
 /// 片段的全部转写行：
 /// - 文本有变化时通过 [lines] 发出（已定稿行 + 末尾一条 partial 行）；
-/// - endpoint（句尾静音约 1.2 秒，或单句超过约 20 秒）到达时当前行定稿
-///   （partial=false），下一句话开新行；
+/// - endpoint（句尾静音约 0.8 秒，或单句超过约 8 秒）到达时当前行定稿
+///   （partial=false），下一句话开新行——同传档预设（见 [kEndpointRule2]），
+///   实时字幕更快出字；正式转写不受影响（录后整段转写兜底）；
 /// - [reset] 供新片段开始时清空行并复位识别状态；
 /// - 识别文本做 token 级清洗（见 [cleanLiveTokens]）：中文 token 间去空格、
 ///   英文按词空格、字节回退 token 解码、统一转简体。
@@ -29,6 +30,17 @@ import '../model_manifest.dart';
 import '../native_init.dart';
 import 'live_level_normalizer.dart';
 import 'traditional_to_simplified.dart';
+
+/// 实时字幕端点规则（sherpa-onnx OnlineRecognizerConfig）——同传档预设。
+///
+/// 只开 `enableEndpoint` 不显式赋值会让三规则全为 0.0（sherpa Rust 侧
+/// 默认），表现为「出字但永不切分」，故三值必须显式钉住（测试断言非 0）。
+/// rule1 是引擎「无语音容忍」阈值（2.4s，sherpa 标准）；rule2 / rule3 取
+/// 同传档：停顿 0.8s 即定稿、单句 8s 强制切——实时字幕更快出字。正式转写
+/// 不依赖这些值（录后整段转写兜底）。
+const double kEndpointRule1SilenceSeconds = 2.4;
+const double kEndpointRule2SilenceSeconds = 0.8;
+const double kEndpointRule3UtteranceSeconds = 8.0;
 
 /// 流式实时转写器（OnlineRecognizer + 单个长驻 OnlineStream）。
 final class SherpaLiveTranscriber implements LiveTranscriber {
@@ -116,9 +128,9 @@ final class SherpaLiveTranscriber implements LiveTranscriber {
       sherpa.OnlineRecognizerConfig(
         model: modelConfig,
         enableEndpoint: true,
-        rule1MinTrailingSilence: 2.4,
-        rule2MinTrailingSilence: 1.2,
-        rule3MinUtteranceLength: 20,
+        rule1MinTrailingSilence: kEndpointRule1SilenceSeconds,
+        rule2MinTrailingSilence: kEndpointRule2SilenceSeconds,
+        rule3MinUtteranceLength: kEndpointRule3UtteranceSeconds,
       ),
     );
     _stream = _recognizer.createStream();
