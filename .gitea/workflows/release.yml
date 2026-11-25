@@ -61,29 +61,43 @@ jobs:
       - name: 解析 Flutter 路径
         run: |
           # runner 上 SDK 路径可能被挪动/重装（2026-11-24：flutter_main 缺失致
-          # run 24「Android 依赖解析」步 No such file or directory 直接失败）。
-          # 依次探测候选路径，命中第一个即写入 FLUTTER_BIN；全都找不到则明确报错。
+          # run 24「Android 依赖解析」步 No such file or directory 直接失败；
+          # 2026-11-25 run 34：vfox 符号链接也断了——cache 被清后 sdks/flutter
+          # 变死链，[ -x ] 对死链返回 false，六候选全落空）。探测策略：
+          # 1) vfox 符号链接；链接断则 2) 扫 vfox cache 取版本号最大的目录兜底
+          # （vfox 目录名形如 v-3.50.0-arm64/flutter-3.50.0-arm64）；再 3) 其余
+          # 常见路径与 PATH。命中第一个即写入 FLUTTER_BIN；全无则明确报错。
+          FLUTTER_BIN=""
           for F in \
+            "$HOME/.vfox/sdks/flutter/bin/flutter" \
             "$HOME/development/flutter_main/bin/flutter" \
             "$HOME/development/flutter/bin/flutter" \
             "$HOME/flutter/bin/flutter" \
             "$HOME/fvm/default/bin/flutter" \
-            "$HOME/.vfox/sdks/flutter/bin/flutter" \
             "/opt/homebrew/bin/flutter"; do
             if [ -x "$F" ]; then
-              echo "FLUTTER_BIN=$F" >> "$GITHUB_ENV"
+              FLUTTER_BIN="$F"
               echo "使用 Flutter：$F"
               break
             fi
           done
-          if [ -z "${FLUTTER_BIN:-}" ] && command -v flutter >/dev/null 2>&1; then
-            echo "FLUTTER_BIN=$(command -v flutter)" >> "$GITHUB_ENV"
-            echo "使用 PATH 中的 Flutter：$(command -v flutter)"
+          if [ -z "$FLUTTER_BIN" ] && ls -d "$HOME"/.vfox/cache/flutter/*/flutter-*/bin/flutter >/dev/null 2>&1; then
+            # 符号链接死了：从 vfox cache 捞版本号最大的 SDK（sort -V 取最高）。
+            BEST=$(ls -d "$HOME"/.vfox/cache/flutter/*/flutter-*/bin/flutter | sort -V | tail -1)
+            if [ -x "$BEST" ]; then
+              FLUTTER_BIN="$BEST"
+              echo "vfox 符号链接失效，从 cache 兜底：$FLUTTER_BIN"
+            fi
           fi
-          if [ -z "${FLUTTER_BIN:-}" ]; then
-            echo "runner 上找不到 Flutter（已探测 flutter_main / vfox / homebrew / PATH），请检查构建机。"
+          if [ -z "$FLUTTER_BIN" ] && command -v flutter >/dev/null 2>&1; then
+            FLUTTER_BIN="$(command -v flutter)"
+            echo "使用 PATH 中的 Flutter：$FLUTTER_BIN"
+          fi
+          if [ -z "$FLUTTER_BIN" ]; then
+            echo "runner 上找不到 Flutter（已探测 vfox 链接 + cache 兜底 / development/flutter_main / homebrew / PATH），请检查构建机。"
             exit 1
           fi
+          echo "FLUTTER_BIN=$FLUTTER_BIN" >> "$GITHUB_ENV"
           "$FLUTTER_BIN" --version
 
       # ---- Android ----
