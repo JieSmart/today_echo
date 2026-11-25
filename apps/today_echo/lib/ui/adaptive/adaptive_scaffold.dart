@@ -1,14 +1,15 @@
 /// 平台适配壳（环 3b 重写为 Prism 双形态，TECH §2.2.2）：
 ///
 /// - 桌面（ViewScope.isMobile=false，840 断点）：`prism.NavigationSidebar`
-///   （可收缩），品牌区保留（Prism token 化）；
+///   （可收缩），品牌区 / 底部隐私注记保留（Prism token 化）；
 /// - Android / 窄屏：`prism.NavigationDock`（浮动玻璃 dock，拍板 1），
 ///   正文底部避让 `NavigationDock.insetOf(context)`；
 /// - 导航状态由 `currentTabIndexProvider`（0–4，语义对齐 BranchIndex）
 ///   驱动，页面容器用 IndexedStack 保各 Tab 的 State（等价旧路由
 ///   indexedStack 语义）；
-/// - 设置入口分流保留：桌面宽屏（macOS）`showSettingsDialog`，窄屏切
-///   settings Tab；
+/// - 导航目标分叉：桌面侧栏只收 4 个 Tab（今天/归置/总结/搜索），设置
+///   改为侧栏左下角常驻入口（直开 `showSettingsDialog`，不占 Tab）；
+///   Android / 窄屏 dock 仍是 5 项（设置 = 第 5 个 Tab）；
 /// - 计数角标（UI.md §4.8）：glyph 行右侧叠自绘小角标（dangerInk 底 +
 ///   白字，两位及以上显示「9+」），位置按锁 ref 6c47901 的 sidebar.dart /
 ///   navigation_dock.dart 常量推算，升级 ref 前先核对（M9）；
@@ -17,12 +18,10 @@
 ///   （TECH §2.3.1，环 13 清零步删）。
 library;
 
-import 'dart:io' show Platform;
 import 'dart:math' as math;
 import 'dart:ui' show lerpDouble;
 
 import 'package:echo_core/echo_core.dart';
-import 'package:flutter/foundation.dart' show kDebugMode;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
@@ -36,14 +35,12 @@ import '../pages/settings/settings_page.dart';
 import '../pages/sort/sort_page.dart';
 import '../pages/summary/summary_page.dart';
 import '../pages/today/today_page.dart';
-import '../providers/nav_providers.dart';
 import '../providers/providers.dart';
 import '../providers/ui_prefs_provider.dart';
-import '../showcase/showcase_page.dart';
 import '../theme/theme.dart';
 
 /// 侧栏展开动画时长（对齐锁 ref 6c47901 的 sidebar.dart `_expandDuration`，
-/// 品牌区与导航条同步伸缩；M9 升级 ref 前先核对）。
+/// 品牌区 / 隐私注记与导航条同步伸缩；M9 升级 ref 前先核对）。
 const _sidebarExpandDuration = Duration(milliseconds: 250);
 
 /// 锁 ref 6c47901 的 sidebar.dart 常量（角标定位推算用，升级 ref 前核对）。
@@ -56,17 +53,25 @@ const _sidebarExpandDuration = Duration(milliseconds: 250);
 const _sidebarCompactWidth = 48.0;
 const _sidebarExpandedWidth = 220.0;
 
-/// 品牌区渲染文字所需的最小内容宽（展开动画中间宽度不够时只留图标，修复
-/// 真机「启动时 RenderFlex overflow 10px」回归——动画首帧宽度仍是收缩宽
-/// `max(48, windowControls.width)`（macOS 下 70），`expanded` 标志却已翻转）：
-/// 图标 20 + 间距 10 + 品牌名最小可读宽 60（15px 字号约 4 个汉字，正好装下
-/// 「今日回响」）→ 90。
+/// 品牌区 / 隐私注记渲染文字所需的最小内容宽（展开动画中间宽度不够时
+/// 只留图标，修复真机「启动时 RenderFlex overflow 10px」回归——动画
+/// 首帧宽度仍是收缩宽 `max(48, windowControls.width)`（macOS 下 70），
+/// `expanded` 标志却已翻转）：
+/// - 品牌区：图标 20 + 间距 10 + 品牌名最小可读宽 60（15px 字号约 4
+///   个汉字，正好装下「今日回响」）→ 90；
+/// - 隐私注记：文字左右 padding 10×2 后仍有约 60px 可读 → 80。
 const _brandLabelMinWidth = 90.0;
 const _sidebarItemSize = 40.0;
 const _sidebarItemGap = 4.0;
 const _sidebarToggleGap = 8.0;
 const _sidebarVerticalInset = 4.0;
 const _sidebarLabelSize = 15.0;
+
+/// 侧栏左下角设置入口渲染「图标 + 文字」所需的最小内容宽（同品牌区 /
+/// 隐私注记的 LayoutBuilder 阈值模式）：图标 20 + 间距 8 + 标签最小可读
+/// 宽（英文「Settings」15px 一档约 60，textScaler 1.6 时近 100）+ 水平
+/// padding 14×2 → 150；不足只留居中图标，展开动画任意中间宽度不溢出。
+const _settingsLabelMinWidth = 150.0;
 
 /// 锁 ref 6c47901 的 navigation_dock.dart 常量（dock 角标定位推算用）。
 const _dockEdgeMargin = 21.0;
@@ -85,77 +90,48 @@ final class _AdaptiveScaffoldState extends ConsumerState<AdaptiveScaffold> {
   /// 侧栏展开态（桌面）；Prism NavigationSidebar 由宿主控制（onToggle）。
   bool _sidebarExpanded = true;
 
-  /// 环 4 调试样张是否打开（不走 currentTabIndexProvider——其契约断言
-  /// 0–4；样张页是覆盖 Tab 区的独立页面，点任意真实 Tab 即返回）。
-  bool _showcaseVisible = false;
-
   @override
   Widget build(BuildContext context) {
     final isMobile = prism.ViewScope.isMobileOf(context);
     final index = ref.watch(currentTabIndexProvider);
 
     // 徽标计数（原型 .nbadge）：归置 tab=待确认数；总结 tab=已确认段数
-    // （仅当天还没有总结时）。行序：今天 / 归置 / 总结 / 搜索 / 设置。
+    // （仅当天还没有总结时）。桌面侧栏 4 项（今天 / 归置 / 总结 / 搜索），
+    // dock 5 项（追加设置的 null 位）。
     final pendingCount = ref.watch(pendingCountProvider).value ?? 0;
     final confirmedCount = ref.watch(confirmedCountProvider).value ?? 0;
     final now = DateTime.now();
     final today = DateTime(now.year, now.month, now.day);
     final hasTodaySummary =
         (ref.watch(summaryOfDayProvider(today)).value?.markdown ?? '').isNotEmpty;
-    final badgeCounts = <int?>[
-      null,
-      pendingCount,
-      hasTodaySummary ? null : confirmedCount,
-      null,
-      null,
-      // 样张 destination 无计数角标。
-      if (kDebugMode) null,
-    ];
+    final badgeCounts = <int?>[null, pendingCount, hasTodaySummary ? null : confirmedCount, null];
 
-    // 设置入口分流：桌面宽屏（macOS）弹设置弹窗（不走 settings Tab）；
-    // Android / 窄屏切 settings Tab。调试样张（环 4，TECH §3.1）：
-    // 末尾 destination（index 5，见 destinations 追加项）走壳层私有状态
-    // 覆盖 Tab 区，不写导航 provider（其契约断言 0–4）。
-    void selectTab(int index) {
-      if (kDebugMode && index == 5) {
-        if (!_showcaseVisible) {
-          setState(() => _showcaseVisible = true);
-        }
-        return;
-      }
-      if (_showcaseVisible) {
-        setState(() => _showcaseVisible = false);
-      }
-      if (index == BranchIndex.settings && !isMobile && Platform.isMacOS) {
-        showSettingsDialog(context);
-      } else {
-        ref.read(currentTabIndexProvider.notifier).set(index);
-      }
+    // 桌面侧栏的 4 个 destination 与 dock 的 5 个 destination 都是真实
+    // Tab（BranchIndex 0–3 / 0–4）；设置弹窗只走侧栏左下角按钮直开
+    // （见 _desktopShell），selectTab 一律写导航 provider。
+    void selectTab(int selected) {
+      ref.read(currentTabIndexProvider.notifier).set(selected);
     }
 
     return isMobile
-        ? _mobileShell(context, index: index, badgeCounts: badgeCounts, onSelected: selectTab)
+        ? _mobileShell(
+            context,
+            index: index,
+            badgeCounts: [...badgeCounts, null],
+            onSelected: selectTab,
+          )
         : _desktopShell(context, index: index, badgeCounts: badgeCounts, onSelected: selectTab);
   }
 
   /// 5 个 Tab 的 IndexedStack 容器（保各 Tab 的 State/滚动位置）。
-  /// 混排期 Material 主题桥在 app.dart 的 PrismApp.builder（覆盖整个
-  /// Navigator），此处不再包桥；环 13 清零步随桥删除。
-  ///
-  /// 调试样张（环 4）：`_showcaseVisible` 仅在 kDebugMode 可达——样张页
-  /// 覆盖整个 Tab 区（不放进 IndexedStack 常驻构建，避免 debug 启动即
-  /// 构建 + 常驻动画），点任意真实 Tab 即返回；release 树无此分支。
   Widget _pages(BuildContext context, int index) {
-    if (kDebugMode && _showcaseVisible) {
-      return const ShowcasePage();
-    }
     return IndexedStack(
       index: index,
       children: const [TodayPage(), SortPage(), SummaryPage(), SearchPage(), SettingsPage()],
     );
   }
 
-  /// 桌面（≥840）：品牌区 + 可收缩 Prism 侧栏。
+  /// 桌面（≥840）：品牌区 + 可收缩 Prism 侧栏 + 底部隐私注记。
   Widget _desktopShell(
     BuildContext context, {
     required int index,
@@ -172,10 +148,6 @@ final class _AdaptiveScaffoldState extends ConsumerState<AdaptiveScaffold> {
       prism.SidebarDestination(glyph: icons.Glyphs.sort, label: l10n.tabSort),
       prism.SidebarDestination(glyph: icons.Glyphs.check, label: l10n.tabSummary),
       prism.SidebarDestination(glyph: icons.Glyphs.search, label: l10n.tabSearch),
-      prism.SidebarDestination(glyph: icons.Glyphs.picker, label: l10n.tabSettings),
-      // 环 4 调试入口（TECH §3.1）：仅 debug 构建追加「样张」，release
-      // 树里 kDebugMode 恒 false 被摇树，样张不可达。
-      if (kDebugMode) prism.SidebarDestination(glyph: icons.Glyphs.more, label: '样张'),
     ];
 
     return Row(
@@ -226,6 +198,17 @@ final class _AdaptiveScaffoldState extends ConsumerState<AdaptiveScaffold> {
                       ],
                     ),
                   ),
+                  // 设置入口（桌面不占导航 Tab）：左下角常驻按钮，直开设置
+                  // 弹窗（不走 currentTabIndexProvider——桌面侧栏已无设置
+                  // destination，其契约 0–4 是 Tab 语义）。跟随侧栏宽度
+                  // 动画：收缩态只留居中图标。
+                  _SidebarSettingsButton(
+                    expanded: expanded,
+                    onPressed: () => showSettingsDialog(context),
+                  ),
+                  // 底部留白与侧栏项视觉平衡（原隐私注记已删——2026-11-25
+                  // 用户拍板：辅助说明类文案全清，布局本身发挥解释作用）。
+                  const SizedBox(height: 12),
                 ],
               ),
             );
@@ -250,8 +233,6 @@ final class _AdaptiveScaffoldState extends ConsumerState<AdaptiveScaffold> {
       prism.NavigationDockDestination(glyph: icons.Glyphs.check, label: l10n.tabSummary),
       prism.NavigationDockDestination(glyph: icons.Glyphs.search, label: l10n.tabSearch),
       prism.NavigationDockDestination(glyph: icons.Glyphs.picker, label: l10n.tabSettings),
-      // 环 4 调试入口（同桌面侧栏，release 不可达）。
-      if (kDebugMode) prism.NavigationDockDestination(glyph: icons.Glyphs.more, label: '样张'),
     ];
 
     return Stack(
@@ -345,6 +326,61 @@ final class _BrandArea extends StatelessWidget {
           },
         ),
       ),
+    );
+  }
+}
+
+/// 侧栏左下角设置入口（桌面不占导航 Tab）：视觉与侧栏项一致——水平
+/// padding 14、前景 onSurfaceVariant、行高 40、图标 20。
+///
+/// 跟随侧栏 250ms 宽度动画：展开态图标+文字左对齐（按钮按内容宽取自然
+/// 宽后整体靠左，内部仍是 TextButton.icon 的居中内容）；收缩态 / 动画
+/// 中间宽度不足（< [_settingsLabelMinWidth]）时只渲染图标并居中。同
+/// 品牌区 / 隐私注记的 LayoutBuilder 阈值模式，textScaler 放大不溢出
+/// （标签在 TextButton 的 Flexible 内，极窄时省略而非溢出）。
+/// 全程包 Tooltip（DESIGN §3.5：图标按钮带语义标签）——收缩态只剩图标
+/// 时读屏与悬停都能识别（prism TextButton 自身不传 tooltip，ref
+/// 6c47901 common_button.dart `tooltip: null`）。
+final class _SidebarSettingsButton extends StatelessWidget {
+  const _SidebarSettingsButton({required this.expanded, required this.onPressed});
+
+  final bool expanded;
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context)!;
+    final scheme = prism.ColorScheme.of(context);
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final showLabel = expanded && constraints.maxWidth >= _settingsLabelMinWidth;
+        return Align(
+          alignment: showLabel ? AlignmentDirectional.centerStart : Alignment.center,
+          // 收缩态只剩图标时读屏与悬停都能识别（prism TextButton 自身不传
+          // tooltip，ref 6c47901 common_button.dart `tooltip: null`）。
+          child: prism.Tooltip(
+            message: l10n.tabSettings,
+            child: prism.TextButton.icon(
+              key: const Key('sidebar-settings'),
+              style: prism.ButtonStyle.from(
+                foregroundColor: scheme.onSurfaceVariant,
+                // 高度 40 对齐侧栏项；宽度让内容自然宽（默认 minWidth 64 会
+                // 撑破无 windowControls 时的 48 宽收缩条）。
+                minimumSize: const Size(0, 40),
+                iconSize: 20,
+                padding: const EdgeInsets.symmetric(horizontal: 14),
+              ),
+              onPressed: onPressed,
+              // 收缩态只留居中图标：label 传空占位（TextButton.icon 要求
+              // label 非 null）。
+              label: showLabel
+                  ? Text(l10n.tabSettings, maxLines: 1, overflow: TextOverflow.ellipsis)
+                  : const SizedBox.shrink(),
+              icon: icons.GlyphIcon(icons.Glyphs.picker),
+            ),
+          ),
+        );
+      },
     );
   }
 }

@@ -197,7 +197,6 @@ void main() {
   });
 
   testWidgets('录制态：蓝点 + 等宽计时随秒递增', (tester) async {
-  testWidgets('录制态：蓝点 + 等宽计时随秒递增', (tester) async {
     final backend = DemoBackend();
     await _pump(tester, backend);
 
