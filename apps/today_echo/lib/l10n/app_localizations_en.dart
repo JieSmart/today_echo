@@ -131,6 +131,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get noTranscript => 'No transcript yet';
 
   @override
+  String get timelineDragHint => 'Drag to seek';
+
+  @override
   String get playThisLine => 'Play this line';
 
   @override

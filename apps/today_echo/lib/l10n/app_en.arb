@@ -64,6 +64,7 @@
   "noDenoisedHint": "No denoised version; using the original recording",
   "playbackSpeed": "Speed",
   "noTranscript": "No transcript yet",
+  "timelineDragHint": "Drag to seek",
   "playThisLine": "Play this line",
   "speaker": "Speaker {n}",
   "@speaker": {
