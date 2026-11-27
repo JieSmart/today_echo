@@ -308,9 +308,21 @@ final class PostProcessor implements PipelineController {
     final multiPass = _transcriber is MultiPassTranscriber
         ? _transcriber as MultiPassTranscriber
         : null;
-    final utterances = multiPass != null
-        ? await multiPass.transcribeMultiPass(rawPath: transcribePath, denoisedPath: diarizePath)
-        : await _transcriber.transcribe(transcribePath);
+    final List<Utterance> utterances;
+    if (multiPass != null && transcribePath.isNotEmpty) {
+      utterances = await multiPass.transcribeMultiPass(
+        rawPath: transcribePath,
+        denoisedPath: diarizePath,
+      );
+    } else {
+      // 兜底：原始音频已被保留策略清理（只剩降噪版），或转写器只有单路实现
+      // （远程 ASR / 测试假件）时走单路；此时降噪版就是唯一可用的音频。
+      final singlePath = transcribePath.isNotEmpty ? transcribePath : diarizePath;
+      if (transcribePath.isEmpty) {
+        echoLog('语音', '原始音频已被清理，只能用降噪版单路转写');
+      }
+      utterances = await _transcriber.transcribe(singlePath);
+    }
     // 簇 id 重排为连续 1..K：sherpa 快速聚类的 id 非连续（真机实测两人对话
     // 出现 {1,10,11}，历史库最大到 192），直接落库会以「说话人 38」出现在
     // 界面与总结请求里（2026-10-19 第 3 轮走查发现）。

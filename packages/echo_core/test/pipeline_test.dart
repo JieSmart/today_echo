@@ -420,6 +420,30 @@ void main() {
       await expectLater(f.processor.retranscribe('missing'), throwsStateError);
     });
 
+    test('原始音频已清理、只剩健康降噪版：重转写走降噪版单路而不是抛错', () async {
+      final f = _Fixture();
+      f.denoiser.writeRealWav = true;
+      final denoisedPath = '${f.dataDir}/denoised/r1.wav';
+      await f.denoiser.denoise(inputPath: '${f.rawRoot}/r1.wav', outputPath: denoisedPath);
+      await f.recordings.upsert(
+        Recording(
+          id: 'r1',
+          startedAt: testStartedAt,
+          duration: const Duration(seconds: 2),
+          rawPath: '',
+          denoisedPath: denoisedPath,
+          status: ProcessingStatus.completed,
+        ),
+      );
+
+      await f.processor.retranscribe('r1');
+
+      // 多路转写要原始音频；raw 被清理时回落单路，输入就是唯一可用的降噪版。
+      expect(f.transcriber.calls.single, denoisedPath);
+      expect(f.diarizer.calls.single, denoisedPath);
+      expect(await f.transcripts.byRecording('r1'), isNotNull);
+    });
+
     test('转写期间片段被彻底删除：静默丢弃结果，不写文字稿、不复活片段、不抛错', () async {
       final f = _Fixture();
       final recording = await f.addRecording('r1');

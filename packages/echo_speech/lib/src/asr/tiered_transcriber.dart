@@ -87,7 +87,12 @@ final class TieredTranscriber implements Transcriber, MultiPassTranscriber {
     if (!File(rawPath).existsSync()) {
       throw StateError('音频文件不存在，无法转写：$rawPath（可能已被清理或数据目录已变更）');
     }
-    final denoised = (denoisedPath == null || denoisedPath.isEmpty || !File(denoisedPath).existsSync())
+    final denoised =
+        (denoisedPath == null ||
+            denoisedPath.isEmpty ||
+            // 降噪失败时调用方回退成原始路径：同一文件不必再当「第三路」跑一遍。
+            denoisedPath == rawPath ||
+            !File(denoisedPath).existsSync())
         ? null
         : denoisedPath;
     final paths = this.paths;
