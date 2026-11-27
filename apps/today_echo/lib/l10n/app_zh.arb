@@ -65,6 +65,7 @@
   "noDenoisedHint": "此片段无降噪版，已用原始录音",
   "playbackSpeed": "倍速",
   "noTranscript": "暂无文字稿",
+  "timelineDragHint": "拖动定位",
   "playThisLine": "播放此句",
   "speaker": "说话人 {n}",
   "@speaker": {

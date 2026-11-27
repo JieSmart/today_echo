@@ -130,6 +130,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get noTranscript => '暂无文字稿';
 
   @override
+  String get timelineDragHint => '拖动定位';
+
+  @override
   String get playThisLine => '播放此句';
 
   @override
