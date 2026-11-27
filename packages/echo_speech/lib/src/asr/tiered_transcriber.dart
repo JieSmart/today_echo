@@ -23,6 +23,8 @@ import 'level_normalizer.dart';
 import 'result_text.dart';
 import 'traditional_to_simplified.dart';
 import 'utterance_builder.dart';
+import 'vad_coverage.dart';
+import 'whole_audio_fallback.dart';
 
 /// 根据 [SpeechModelPaths.tier] 选择识别模型的转写器。
 final class TieredTranscriber implements Transcriber {
@@ -75,12 +77,31 @@ List<Utterance> _transcribeSync(
   // 降噪后的文件电平被压低 8–13 dB，VAD 与 Qwen3-ASR 都会因此退化；
   // 按典型语音响度拉回工作电平后再切段、识别。
   final samples = normalizeLevel(wave.samples);
-  final spans = splitSpeechSegments(
+  var spans = splitSpeechSegments(
     samples,
     vadModelPath: paths.vadModel,
     maxSpeechDuration: maxSpeechDuration,
   );
-  if (spans.isEmpty) return const [];
+  final quality = evaluateVadSplit(samples, spans);
+  echoLog(
+    '语音',
+    'VAD 切分：${quality.spanCount} 段，'
+        '语音覆盖率 ${(quality.coverage * 100).toStringAsFixed(1)}%'
+        '（总时长 ${(samples.length / SileroVoiceDetector.kSampleRate).toStringAsFixed(1)}s）',
+  );
+  if (quality.needsFallback) {
+    // 回退：VAD 切不出段或覆盖率明显不足时，绕过 VAD 按固定时长分块直接
+    // 识别，避免静默产出空稿或只言片语（工单 #1 的 5:39 只转一句即此症）。
+    echoLog(
+      '语音',
+      'VAD 切分质量不足（${quality.spanCount == 0 ? '0 段' : '覆盖率过低'}），'
+          '回退整段分块识别（每块 ${maxSpeechDuration.toStringAsFixed(0)}s）',
+    );
+    spans = [
+      for (final chunk in chunkWholeAudio(samples, chunkSeconds: maxSpeechDuration))
+        SpeechSpan(startSample: chunk.startSample, samples: chunk.samples),
+    ];
+  }
 
   final recognizer = sherpa.OfflineRecognizer(
     sherpa.OfflineRecognizerConfig(model: recognizerModelConfig(paths, glossary, numThreads)),

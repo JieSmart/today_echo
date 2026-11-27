@@ -2,6 +2,7 @@
 library;
 
 import 'dart:async';
+import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:echo_core/echo_core.dart';
@@ -336,6 +337,10 @@ final class FakeDenoiser implements Denoiser {
 
   Object? error;
 
+  /// 为真时在输出路径写一个真实的最小 PCM WAV（静音 1 秒），供依赖
+  /// 「降噪文件真实存在且健康」的用例（如流水线健康检查）使用。
+  bool writeRealWav = false;
+
   @override
   Future<void> denoise({required String inputPath, required String outputPath}) async {
     final err = error;
@@ -343,6 +348,35 @@ final class FakeDenoiser implements Denoiser {
       throw err;
     }
     calls.add((inputPath: inputPath, outputPath: outputPath));
+    if (writeRealWav) {
+      _writeSilentWav(outputPath);
+    }
+  }
+
+  void _writeSilentWav(String path) {
+    const sampleRate = 16000;
+    const seconds = 1;
+    final samples = sampleRate * seconds;
+    final data = ByteData(44 + samples * 2);
+    data.setUint32(0, 0x46464952, Endian.little); // 'RIFF'
+    data.setUint32(4, 36 + samples * 2, Endian.little);
+    data.setUint32(8, 0x45564157, Endian.little); // 'WAVE'
+    data.setUint32(12, 0x20746D66, Endian.little); // 'fmt '
+    data.setUint32(16, 16, Endian.little);
+    data.setUint16(20, 1, Endian.little); // PCM
+    data.setUint16(22, 1, Endian.little); // mono
+    data.setUint32(24, sampleRate, Endian.little);
+    data.setUint32(28, sampleRate * 2, Endian.little);
+    data.setUint16(32, 2, Endian.little);
+    data.setUint16(34, 16, Endian.little);
+    data.setUint32(36, 0x61746164, Endian.little); // 'data'
+    data.setUint32(40, samples * 2, Endian.little);
+    // 写低幅正弦而非全零：健康检查的 RMS 判静会拒绝纯静音文件。
+    for (var i = 0; i < samples; i++) {
+      data.setInt16(44 + i * 2, (3000.0 * (i % 16) / 16).round(), Endian.little);
+    }
+    File(path).parent.createSync(recursive: true);
+    File(path).writeAsBytesSync(data.buffer.asUint8List());
   }
 }
 

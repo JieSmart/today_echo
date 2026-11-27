@@ -28,6 +28,11 @@ import '../models/app_settings.dart';
 import '../models/recording.dart';
 import '../models/transcript.dart';
 import 'assign_speakers.dart';
+import 'wav_health.dart';
+
+/// 降噪文件时长与片段时长允许的最大偏差（秒）：超出视为文件损坏
+/// （写盘中断、被截断），需要重新降噪或回退原始音频。
+const double _maxDurationDriftSeconds = 2.0;
 
 /// [PostProcessor] 的可配置依赖集合之外的策略注入：
 /// 返回当前的设置（用于读取 processOnlyWhenCharging）。
@@ -119,7 +124,11 @@ final class PostProcessor implements PipelineController {
     var denoisedPath = recording.denoisedPath;
 
     // 1. 降噪：转写与回放都优先用降噪版，减轻环境噪声对识别的影响。
-    if (recording.denoisedPath == null || recording.denoisedPath!.isEmpty) {
+    //    已有降噪文件但已损坏（缺失/截断/近静音）时同样重做——坏文件会反复
+    //    产出同一坏结果，而原始音频可能是好的（工单 #1）。
+    if (recording.denoisedPath == null ||
+        recording.denoisedPath!.isEmpty ||
+        !_denoisedHealthy(recording)) {
       final output = '$_dataDir/denoised/${recording.id}.wav';
       final denoiseWatch = Stopwatch()..start();
       try {
@@ -176,6 +185,34 @@ final class PostProcessor implements PipelineController {
     }
   }
 
+  /// 降噪文件健康检查：缺失/空文件、时长与片段时长差超过阈值、RMS 近静音
+  /// 都判坏（工单 #1）。判坏时打日志说明原因，调用方重做降噪或回退原始音频。
+  bool _denoisedHealthy(Recording recording) {
+    final path = recording.denoisedPath;
+    if (path == null || path.isEmpty) {
+      return false;
+    }
+    final health = checkWavHealth(path);
+    if (!health.exists) {
+      echoLog('语音', '降噪文件缺失或损坏，将重新降噪：$path');
+      return false;
+    }
+    final drift = (health.durationSeconds - recording.duration.inMilliseconds / 1000).abs();
+    if (drift > _maxDurationDriftSeconds) {
+      echoLog(
+        '语音',
+        '降噪文件时长异常（文件 ${health.durationSeconds.toStringAsFixed(1)}s，'
+            '片段 ${recording.duration.inSeconds}s），将重新降噪',
+      );
+      return false;
+    }
+    if (health.nearSilent) {
+      echoLog('语音', '降噪文件近静音（RMS ${(health.rms ?? 0).toStringAsFixed(6)}），将重新降噪');
+      return false;
+    }
+    return true;
+  }
+
   /// 重新转写：用当前模型档位/远程设置重跑转写+分离并覆盖文字稿；失败不改状态保留旧稿。
   ///
   /// 与流水线共用 `_busy` 防重入（忙碌时抛 [StateError]）；进度照常经
@@ -203,12 +240,19 @@ final class PostProcessor implements PipelineController {
       if (recording.rawPath.isEmpty && !hasDenoised) {
         throw StateError('音频文件已被清理，无法重新转写');
       }
+      if (recording.rawPath.isEmpty) {
+        // 只剩降噪版可用：无法重做降噪，坏了就直接报给用户（不静默回退）。
+        final health = checkWavHealth(recording.denoisedPath!);
+        if (!health.exists || health.nearSilent) {
+          throw StateError('降噪文件已损坏且原始音频已被清理，无法重新转写');
+        }
+      }
       _emit(pending: 1, currentId: recording.id);
       echoLog('语音', '重新转写片段 ${echoShortId(recording.id)}');
       try {
-        // 降噪版缺失时先补一次降噪，失败回退原始版（只记日志，不把片段标失败）。
+        // 降噪版缺失或已损坏时先补一次降噪，失败回退原始版（只记日志，不把片段标失败）。
         var denoisedPath = recording.denoisedPath;
-        if (!hasDenoised) {
+        if (!_denoisedHealthy(recording)) {
           final output = '$_dataDir/denoised/${recording.id}.wav';
           try {
             await _denoiser.denoise(inputPath: recording.rawPath, outputPath: output);
@@ -263,7 +307,18 @@ final class PostProcessor implements PipelineController {
   }
 
   /// 归属后的句子整篇覆盖该片段的旧文字稿。
+  ///
+  /// 保护（工单 #1）：新结果为 0 句且旧稿有内容时不覆盖——重转写空结果会把
+  /// 好稿变没稿。此时抛 [StateError]，调用方各自处理：重转写 rethrow 给用户
+  /// 可读错误并保留旧稿；流水线标 failed 等待重试。
   Future<void> _saveTranscript(String recordingId, List<Utterance> assigned) async {
+    if (assigned.isEmpty) {
+      final existing = await _transcripts.byRecording(recordingId);
+      final hasOldText = existing != null && existing.utterances.isNotEmpty;
+      if (hasOldText) {
+        throw StateError('重新识别得到 0 句，为避免把已有文字稿清空，已保留原稿');
+      }
+    }
     await _transcripts.save(
       Transcript(recordingId: recordingId, utterances: assigned, savedAt: clock.now()),
     );

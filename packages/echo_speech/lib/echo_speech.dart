@@ -17,6 +17,8 @@ export 'src/asr/streaming_remote_live_transcriber.dart';
 export 'src/asr/tiered_transcriber.dart';
 export 'src/asr/traditional_to_simplified.dart';
 export 'src/asr/utterance_builder.dart';
+export 'src/asr/vad_coverage.dart';
+export 'src/asr/whole_audio_fallback.dart';
 export 'src/denoise/chunking.dart';
 export 'src/denoise/sherpa_denoiser.dart';
 export 'src/diarization/sherpa_diarizer.dart';

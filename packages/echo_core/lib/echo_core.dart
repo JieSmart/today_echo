@@ -24,6 +24,7 @@ export 'src/models/triage.dart';
 export 'src/models/weekly_summary.dart';
 export 'src/pipeline/assign_speakers.dart';
 export 'src/pipeline/post_processor.dart';
+export 'src/pipeline/wav_health.dart';
 export 'src/recorder/auto_recorder.dart';
 export 'src/recorder/streak.dart';
 export 'src/retention/retention_cleaner.dart';
