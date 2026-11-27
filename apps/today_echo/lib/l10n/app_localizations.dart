@@ -321,6 +321,12 @@ abstract class AppLocalizations {
   /// **'暂无文字稿'**
   String get noTranscript;
 
+  /// No description provided for @timelineDragHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'拖动定位'**
+  String get timelineDragHint;
+
   /// No description provided for @playThisLine.
   ///
   /// In zh, this message translates to:

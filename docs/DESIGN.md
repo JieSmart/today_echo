@@ -247,7 +247,7 @@ prism.ThemeData(
 |---|---|---|
 | 日历面板（calendar_panel.dart） | 库内无日历组件 | 弹层 = `showFormSheet`；选中 = recordingDeep 实心 + recordingOn 白字、今天 = 亮色 recordingInk / 暗色 recording 细环 + 淡底、确认日 = jade 族（显式传色）、有录音的日子在数字下方打 3px 点、未来日期置灰禁用；星期缩写与月年标题走 intl DateFormat（`initializeDateFormatting` 显式加载，中英各验）；数字 tabular figures |
 | 实时波形（live_waveform.dart） | 48 柱电平，无对应物 | 柱色 = 蓝族（录音中 = 录制档，暗色本色 / 亮色 Ink 档；监听中 = primary 族），静默柱 = onSurfaceVariant 淡化档；无人声保持 4% 低矮基线（让用户确认麦克风在工作） |
-| 说话人时间轴（speaker_timeline.dart） | 无对应物 | 色带用 speakerPalette 五色（原样保留），播放头 = primary；文字用 AppTextStyle；不设说话人图例（真实数据下不可用，2026-10-23 走查裁决） |
+| 说话人时间轴（speaker_timeline.dart） | 无对应物 | 色带用 speakerPalette 五色（原样保留），底轨 = surfaceContainerHigh；**已播 = primary 20% 半透明进度层**（叠在色块上「加亮已播」，色块信息仍可辨，亮暗同值），播放头 = 2px primary 竖线 + 12px 圆形把手（surface 细描边、hover / 拖动中 1.25 倍放大）；条带视觉 14px、命中区透明热区扩到 40px（触控下限）；拖动中只更新预览、松手才 seek，上方浮出反色时间气泡（等宽 tabular figures）；鼠标悬停 / 触屏长按 `prism.Tooltip` 出「拖动定位」，语义层同步 label + sliderValue；无渐变、色值只走 token；不设说话人图例（真实数据下不可用，2026-10-23 走查裁决） |
 | EchoStepper 步进器 | 无对应物 | 描边/禁用态走 outline/onSurfaceVariant |
 
 **保留外库（显式接线）**：
@@ -275,7 +275,7 @@ prism.ThemeData(
 **片段卡 ClipCard / LiveClip**（`clip_card.dart` / `today_page.dart`）：
 
 - 表面 = `SurfaceLevel.card` + `outlineVariant` 描边；头部按压 = `PressSurface`（tint）；时长 = `MetaChip`；状态徽章 = `TriageBadge`。
-- 展开态：文字稿 + **说话人进度带就地播放**（`SpeakerTimeline`，点/拖任意位置从该时刻出声，播放头 = primary；`nowPlayingCardIdProvider` 单实例互斥——播另一张卡时前一张自动让位；收起卡片即暂停）+ 「回放」按钮进详情页（`CardPageRoute` 推 `SegmentDetailPage(recordingId)`）。
+- 展开态：文字稿 + **说话人进度带就地播放**（`SpeakerTimeline`：点 / 拖任意位置从该时刻出声，松手才 seek；已播区间 primary 20% 进度层 + 2px 播放头 + 12px 圆形把手，拖动浮出时间气泡；`nowPlayingCardIdProvider` 单实例互斥——播另一张卡时前一张自动让位；收起卡片即暂停）+ 「回放」按钮进详情页（`CardPageRoute` 推 `SegmentDetailPage(recordingId)`）。
 - 「重新转写」按钮（Key `retranscribe-clip`）：与「反悔/删除」并排；进行中禁用并换 12px `ActivityIndicator` + 文案「转写中…」；失败在按钮下方 `bodySmall` + danger 红字给出原因（`retranscribeFailed`），按钮随即恢复可再试；旧文字稿保留在卡上原位。
 - LiveClip（录制中置顶卡）：primary 淡底 + 描边；等宽时钟（tabular，放大 200% 时先省略保行不溢出）+ `LiveBadge`（primary 13% 底 + 5px 点）→ 等宽计时 → 28px 波形 → 实时转写（最近 **6 行** `maxVisibleLines`；partial 行用正文色 + 末尾闪烁光标，定稿行 `onSurfaceVariant`；说话人标签 `speakerPalette` 循环，实时阶段一律「说话人 1」）→ 说明行。实时字幕未启用时说明行改补全指引（`liveTranscriptUnavailable`）。
 
@@ -329,7 +329,7 @@ prism.ThemeData(
   - 下载进度块：`LinearProgressIndicator(value:)`（primary 填充）+ 等宽「已收 / 总量 · 百分比」（0.5s 节流上屏，进度条与字节计数实时）；
   - 操作行：`FilledButton.icon`（暂停/继续/重试/开始或切换档位下载）+ footer；失败错误用 `scheme.error` 小字；
   - 实时字幕模型小节：目录逐型号 `ListRow`（左型号名 + 说明、右状态与动作：使用中 = 青瓷「使用中」+ 删除、已装未用 = `OutlinedButton`「设为使用」、未装 = `OutlinedButton.icon`「下载 · 体积」、下载中 = 暂停按钮 + 220px 青瓷 4px 细进度条——「下载=主动」在此用青瓷细条，走查确认观感后回填口径）。
-- **片段详情页**：`PrismScaffold` + `ScaffoldBar` + `AppBar`；头部元信息行（等宽 `09:00 – 09:03` 时间段 + 总时长）→ 播放条（`IconButton.filled` 播放/暂停 + `prism.Slider(divisions:)` 按秒吸附定位）+ 操作排（`TonalButtonGroup`：音源切换 降噪版/原始版 + 倍速 1.0/1.5/2.0）→ `SpeakerTimeline` seek（带定位跳入 `initialSeek > 0` 自动播放）→ 文字稿行（`ListRow` + `PressSurface`，当前播放句 primaryContainer 50% alpha 淡底；说话人标签 `speakerPalette` 循环）。
+- **片段详情页**：`PrismScaffold` + `ScaffoldBar` + `AppBar`；头部元信息行（等宽 `09:00 – 09:03` 时间段 + 总时长）→ 播放条（`IconButton.filled` 播放/暂停 + `prism.Slider(divisions:)` 按秒吸附定位）+ 操作排（`TonalButtonGroup`：音源切换 降噪版/原始版 + 倍速 1.0/1.5/2.0）→ `SpeakerTimeline` seek（已播进度层 + 播放头 + 可拖把手，拖动预览松手 seek；带定位跳入 `initialSeek > 0` 自动播放）→ 文字稿行（`ListRow` + `PressSurface`，当前播放句 primaryContainer 50% alpha 淡底；说话人标签 `speakerPalette` 循环）。
 
 #### 首启引导（`onboarding_page.dart`）
 
