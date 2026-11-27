@@ -5,13 +5,26 @@
 /// - 中：SenseVoice（自带标点与逆文本正则化）；
 /// - 高：Qwen3-ASR 0.6B（自带标点，支持术语表热词；输出统一转为简体）；
 /// - max：Qwen3-ASR 1.7B 官方导出（与高档同构、目录不同，同样保留热词、繁转简）。
+///
+/// 另实现 [MultiPassTranscriber]：对同一段录音跑多条不同处理路径（原始/降噪
+/// 音频 × VAD/整段分块），合并取长补短——离线识别是确定性的，同一路径重跑
+/// 没有信息增益，多路的价值来自路径差异（工单 jiedev/today_echo#1 第二轮）。
 library;
 
 import 'dart:io';
 import 'dart:isolate';
 import 'dart:typed_data';
 
-import 'package:echo_core/echo_core.dart' show ModelTier, Transcriber, Utterance, echoLog;
+import 'package:echo_core/echo_core.dart'
+    show
+        ModelTier,
+        MultiPassTranscriber,
+        TranscriptPass,
+        Transcriber,
+        Utterance,
+        charCountOf,
+        echoLog,
+        mergeTranscriptPasses;
 import 'package:path/path.dart' as p;
 import 'package:sherpa_onnx/sherpa_onnx.dart' as sherpa;
 
@@ -27,7 +40,7 @@ import 'vad_coverage.dart';
 import 'whole_audio_fallback.dart';
 
 /// 根据 [SpeechModelPaths.tier] 选择识别模型的转写器。
-final class TieredTranscriber implements Transcriber {
+final class TieredTranscriber implements Transcriber, MultiPassTranscriber {
   TieredTranscriber({
     required this.paths,
     this.glossary = const [],
@@ -42,8 +55,11 @@ final class TieredTranscriber implements Transcriber {
 
   final int numThreads;
 
-  /// VAD 最大语音段长（秒）。
+  /// VAD 最大语音段长（秒）；整段分块回退也复用它做块长。
   final double maxSpeechDuration;
+
+  /// 超过该时长（秒）的录音只跑 A/B 两路：3 路耗时线性翻倍，长录音别拖太久。
+  static const double longAudioSeconds = 300;
 
   @override
   Future<List<Utterance>> transcribe(String wavPath) async {
@@ -59,8 +75,32 @@ final class TieredTranscriber implements Transcriber {
     final maxSpeech = maxSpeechDuration;
     return Isolate.run(() => _transcribeSync(wavPath, paths, glossary, numThreads, maxSpeech));
   }
+
+  @override
+  Future<List<Utterance>> transcribeMultiPass({
+    required String rawPath,
+    String? denoisedPath,
+  }) async {
+    if (rawPath.isEmpty) {
+      throw StateError('原始音频已被清理，无法多路转写（只剩降噪版不足以支撑多路）');
+    }
+    if (!File(rawPath).existsSync()) {
+      throw StateError('音频文件不存在，无法转写：$rawPath（可能已被清理或数据目录已变更）');
+    }
+    final denoised = (denoisedPath == null || denoisedPath.isEmpty || !File(denoisedPath).existsSync())
+        ? null
+        : denoisedPath;
+    final paths = this.paths;
+    final glossary = List<String>.of(this.glossary);
+    final numThreads = this.numThreads;
+    final maxSpeech = maxSpeechDuration;
+    return Isolate.run(
+      () => _transcribeMultiPassSync(rawPath, denoised, paths, glossary, numThreads, maxSpeech),
+    );
+  }
 }
 
+/// 单路转写（VAD 切分 + 低覆盖回退），保留为 [TieredTranscriber.transcribe] 的实现。
 List<Utterance> _transcribeSync(
   String wavPath,
   SpeechModelPaths paths,
@@ -144,6 +184,197 @@ List<Utterance> _transcribeSync(
     punctuation?.free();
   }
   return buildUtterances(recognized);
+}
+
+/// 多路转写主入口（isolate 内同步执行）：
+///
+/// - **A 路**：原始音频 + Silero VAD 切分（现有主路径）；
+/// - **B 路**：原始音频 + 整段固定分块（绕过 VAD，块长复用 maxSpeechDuration）；
+/// - **C 路**：降噪版音频 + VAD 切分（噪声大时可能更准，作为第三票；降噪版
+///   缺失或损坏时自动省略，不算失败）。
+///
+/// 时长超过 [TieredTranscriber.longAudioSeconds] 只跑 A/B（3 路耗时线性翻倍）。
+/// 识别模型只加载一次，三路共用；各路句数/字数/耗时逐路打日志，文本不落日志
+/// （隐私红线，只打长度与句数）。
+List<Utterance> _transcribeMultiPassSync(
+  String rawPath,
+  String? denoisedPath,
+  SpeechModelPaths paths,
+  List<String> glossary,
+  int numThreads,
+  double maxSpeechDuration,
+) {
+  ensureSherpaBindings();
+  final watch = Stopwatch()..start();
+  final rawWave = sherpa.readWave(rawPath);
+  if (rawWave.sampleRate != SileroVoiceDetector.kSampleRate) {
+    throw ArgumentError('只支持 16 kHz WAV，实际 ${rawWave.sampleRate} Hz：$rawPath');
+  }
+  final rawSamples = normalizeLevel(rawWave.samples);
+  final durationSeconds = rawSamples.length / SileroVoiceDetector.kSampleRate;
+  final denoisedSamples = denoisedPath == null ? null : _readNormalized(denoisedPath);
+
+  final recognizer = sherpa.OfflineRecognizer(
+    sherpa.OfflineRecognizerConfig(model: recognizerModelConfig(paths, glossary, numThreads)),
+  );
+  sherpa.OfflinePunctuation? punctuation;
+  if (paths.tier == ModelTier.low) {
+    punctuation = sherpa.OfflinePunctuation(
+      config: sherpa.OfflinePunctuationConfig(
+        model: sherpa.OfflinePunctuationModelConfig(
+          ctTransformer: p.join(paths.punctuationDir, 'model.int8.onnx'),
+          numThreads: 1,
+          debug: false,
+        ),
+      ),
+    );
+  }
+  echoLog(
+    '语音',
+    '转写引擎就绪（档位 ${paths.tier.name}，'
+        '模型加载 ${(watch.elapsedMilliseconds / 1000).toStringAsFixed(1)}s，'
+        '音频 ${durationSeconds.toStringAsFixed(1)}s）',
+  );
+
+  final passes = <TranscriptPass>[];
+  try {
+    // A 路：原始音频 + VAD 切分。
+    passes.add(
+      _runPass(
+        'raw+vad',
+        rawSamples,
+        _spansWithVadFallback(rawSamples, paths.vadModel, maxSpeechDuration),
+        recognizer,
+        paths,
+        punctuation?.addPunct,
+      ),
+    );
+    // B 路：原始音频 + 整段固定分块（绕过 VAD）。
+    passes.add(
+      _runPass(
+        'raw+chunk',
+        rawSamples,
+        [
+          for (final chunk in chunkWholeAudio(rawSamples, chunkSeconds: maxSpeechDuration))
+            SpeechSpan(startSample: chunk.startSample, samples: chunk.samples),
+        ],
+        recognizer,
+        paths,
+        punctuation?.addPunct,
+      ),
+    );
+    // C 路：降噪版音频 + VAD 切分。降噪版缺失时省略；时长超过阈值只跑 A/B。
+    if (denoisedSamples != null && durationSeconds <= TieredTranscriber.longAudioSeconds) {
+      passes.add(
+        _runPass(
+          'denoised+vad',
+          denoisedSamples,
+          _spansWithVadFallback(denoisedSamples, paths.vadModel, maxSpeechDuration),
+          recognizer,
+          paths,
+          punctuation?.addPunct,
+        ),
+      );
+    } else if (denoisedSamples != null) {
+      echoLog('语音', '长录音（${durationSeconds.toStringAsFixed(0)}s）只跑 A/B 两路，省略降噪路');
+    } else {
+      echoLog('语音', '降噪版缺失或损坏，只跑原始音频两路');
+    }
+  } finally {
+    recognizer.free();
+    punctuation?.free();
+  }
+
+  final merged = mergeTranscriptPasses(passes);
+  echoLog(
+    '语音',
+    '多路合并：${passes.length} 路（${passes.map((pass) => pass.name).join('、')}）'
+        '→ 合并 ${merged.length} 句 ${charCountOf(merged)} 字',
+  );
+  echoLog('语音', '多路转写完成（总耗时 ${(watch.elapsedMilliseconds / 1000).toStringAsFixed(1)}s）');
+  return merged;
+}
+
+/// 读一个 WAV 并做电平归一化；文件缺失返回 null（C 路省略）。
+Float32List? _readNormalized(String wavPath) {
+  try {
+    final wave = sherpa.readWave(wavPath);
+    if (wave.sampleRate != SileroVoiceDetector.kSampleRate) {
+      echoLog('语音', '降噪文件采样率异常（${wave.sampleRate} Hz），跳过降噪路');
+      return null;
+    }
+    return normalizeLevel(wave.samples);
+  } catch (error) {
+    echoLog('语音', '降噪文件读取失败，跳过降噪路：$error');
+    return null;
+  }
+}
+
+/// VAD 切分 + 低覆盖回退（与单路 [transcribe] 同一套质量评估与日志）。
+List<SpeechSpan> _spansWithVadFallback(
+  Float32List samples,
+  String vadModelPath,
+  double maxSpeechDuration,
+) {
+  var spans = splitSpeechSegments(
+    samples,
+    vadModelPath: vadModelPath,
+    maxSpeechDuration: maxSpeechDuration,
+  );
+  final quality = evaluateVadSplit(samples, spans);
+  echoLog(
+    '语音',
+    'VAD 切分：${quality.spanCount} 段，'
+        '语音覆盖率 ${(quality.coverage * 100).toStringAsFixed(1)}%'
+        '（总时长 ${(samples.length / SileroVoiceDetector.kSampleRate).toStringAsFixed(1)}s）',
+  );
+  if (quality.needsFallback) {
+    echoLog(
+      '语音',
+      'VAD 切分质量不足（${quality.spanCount == 0 ? '0 段' : '覆盖率过低'}），'
+          '回退整段分块识别（每块 ${maxSpeechDuration.toStringAsFixed(0)}s）',
+    );
+    spans = [
+      for (final chunk in chunkWholeAudio(samples, chunkSeconds: maxSpeechDuration))
+        SpeechSpan(startSample: chunk.startSample, samples: chunk.samples),
+    ];
+  }
+  return spans;
+}
+
+/// 跑一路识别：切分好的段逐个送识别器，返回带路名的结果并打一行日志。
+TranscriptPass _runPass(
+  String name,
+  Float32List samples,
+  List<SpeechSpan> spans,
+  sherpa.OfflineRecognizer recognizer,
+  SpeechModelPaths paths,
+  String Function(String)? addPunct,
+) {
+  final watch = Stopwatch()..start();
+  final recognized = <RecognizedSpan>[];
+  for (final span in spans) {
+    final stream = recognizer.createStream();
+    stream.acceptWaveform(samples: span.samples, sampleRate: SileroVoiceDetector.kSampleRate);
+    recognizer.decode(stream);
+    final raw = offlineResultText(recognizer, stream);
+    stream.free();
+    recognized.add(
+      RecognizedSpan(
+        startSample: span.startSample,
+        sampleCount: span.samples.length,
+        text: postProcessText(raw, paths.tier, addPunct),
+      ),
+    );
+  }
+  final utterances = buildUtterances(recognized);
+  final chars = charCountOf(utterances);
+  echoLog(
+    '语音',
+    '$name 路：${spans.length} 段 → ${utterances.length} 句 $chars 字'
+        '（耗时 ${(watch.elapsedMilliseconds / 1000).toStringAsFixed(1)}s）',
+  );
+  return TranscriptPass(name: name, utterances: utterances);
 }
 
 /// 读取一段的识别文本：`getResult` 在模型输出含控制字符时解析 JSON 失败，
