@@ -14,6 +14,20 @@ abstract interface class Transcriber {
   Future<List<Utterance>> transcribe(String wavPath);
 }
 
+/// 多路离线转写：对同一段录音用不同处理路径各识别一次，合并成一份更完整的
+/// 文字稿（工单 jiedev/today_echo#1 第二轮）。
+///
+/// 离线识别是确定性的，同一路径重跑没有信息增益；多路的价值来自不同的输入
+/// 音频（原始 vs 降噪）与不同的切分方式（VAD vs 整段分块），每路各有强弱，
+/// 合并取长补短。合并保证不比最优单路差（见 transcript_merge.dart）。
+abstract interface class MultiPassTranscriber {
+  /// [rawPath] 为空（原始音频已被保留策略清理）时抛错：只剩降噪版不足以
+  /// 支撑多路（A/B 两路都要原始音频），不静默降级。
+  ///
+  /// [denoisedPath] 为空或不存在时只跑原始音频的路，不算失败。
+  Future<List<Utterance>> transcribeMultiPass({required String rawPath, String? denoisedPath});
+}
+
 /// 说话人分离：给出每段时间是谁在说话（pyannote 分段 + 声纹聚类）。
 abstract interface class Diarizer {
   /// [numSpeakers] 已知人数时传入，未知时按聚类阈值自动判断。

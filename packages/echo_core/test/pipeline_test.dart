@@ -80,8 +80,8 @@ void main() {
       expect(recording.denoisedPath, '${f.dataDir}/denoised/r1.wav');
       expect(recording.error, isNull);
       expect(f.denoiser.calls.single.outputPath, '${f.dataDir}/denoised/r1.wav');
-      // 转写与分离都用降噪版（注意降噪）。
-      expect(f.transcriber.calls.single, '${f.dataDir}/denoised/r1.wav');
+      // 转写用原始音频（降噪版识别更差，工单 #1 第二轮拍板），分离用降噪版。
+      expect(f.transcriber.calls.single, '${f.rawRoot}/r1.wav');
       expect(f.diarizer.calls.single, '${f.dataDir}/denoised/r1.wav');
 
       final transcript = await f.transcripts.byRecording('r1');
@@ -328,9 +328,9 @@ void main() {
       expect(after.triage, TriageStatus.confirmed);
       expect(after.title, '晨会对齐');
       expect(after.error, isNull);
-      // 有降噪版时不再降噪，转写与分离用降噪版。
+      // 有降噪版时不再降噪，转写用原始音频，分离用降噪版。
       expect(f.denoiser.calls, isEmpty);
-      expect(f.transcriber.calls.single, denoisedPath);
+      expect(f.transcriber.calls.single, '${f.rawRoot}/r1.wav');
       // 进度：运行中 pending=1 + 当前 id，结束回 idle。
       expect(events.first.pending, 1);
       expect(events.first.currentRecordingId, 'r1');
@@ -409,15 +409,39 @@ void main() {
       expect(f.transcriber.calls.single, '${f.rawRoot}/r1.wav');
       expect((await f.recordings.byId('r1'))!.status, ProcessingStatus.completed);
 
-      // 降噪恢复后再重转写：走与流水线同款的降噪输出路径，转写用降噪版。
+      // 降噪恢复后再重转写：走与流水线同款的降噪输出路径，转写仍用原始音频。
       f.denoiser.error = null;
       await f.processor.retranscribe('r1');
       expect(f.denoiser.calls.single.outputPath, '${f.dataDir}/denoised/r1.wav');
       expect(f.transcriber.calls, hasLength(2));
-      expect(f.transcriber.calls.last, '${f.dataDir}/denoised/r1.wav');
+      expect(f.transcriber.calls.last, '${f.rawRoot}/r1.wav');
 
       // 不存在的片段。
       await expectLater(f.processor.retranscribe('missing'), throwsStateError);
+    });
+
+    test('原始音频已清理、只剩健康降噪版：重转写走降噪版单路而不是抛错', () async {
+      final f = _Fixture();
+      f.denoiser.writeRealWav = true;
+      final denoisedPath = '${f.dataDir}/denoised/r1.wav';
+      await f.denoiser.denoise(inputPath: '${f.rawRoot}/r1.wav', outputPath: denoisedPath);
+      await f.recordings.upsert(
+        Recording(
+          id: 'r1',
+          startedAt: testStartedAt,
+          duration: const Duration(seconds: 2),
+          rawPath: '',
+          denoisedPath: denoisedPath,
+          status: ProcessingStatus.completed,
+        ),
+      );
+
+      await f.processor.retranscribe('r1');
+
+      // 多路转写要原始音频；raw 被清理时回落单路，输入就是唯一可用的降噪版。
+      expect(f.transcriber.calls.single, denoisedPath);
+      expect(f.diarizer.calls.single, denoisedPath);
+      expect(await f.transcripts.byRecording('r1'), isNotNull);
     });
 
     test('转写期间片段被彻底删除：静默丢弃结果，不写文字稿、不复活片段、不抛错', () async {
@@ -571,9 +595,9 @@ void main() {
       f.denoiser.writeRealWav = true;
       await f.processor.runNow();
 
-      // 重新降噪了，且转写用的是重新生成的文件。
+      // 重新降噪了，且转写用的是原始音频（降噪版只供分离与回放）。
       expect(f.denoiser.calls, hasLength(1));
-      expect(f.transcriber.calls.single, '${f.dataDir}/denoised/r1.wav');
+      expect(f.transcriber.calls.single, '${f.rawRoot}/r1.wav');
       expect((await f.recordings.byId('r1'))!.status, ProcessingStatus.completed);
     });
 

@@ -103,12 +103,20 @@ void main() {
             SpeechMaterial.silence(const Duration(seconds: 5)),
           ]),
         );
-        // 片段 B：诱饵验证「转写优先用降噪版」——rawPath 是团建句（诱饵），
-        // 预填的 denoisedPath 是关键句；实现应转写降噪版，
-        // 结果会出现「升级」而不是「团建」。
+        // 片段 B：诱饵验证「转写用原始音频」（工单 #1 第二轮拍板：降噪版
+        // 识别更差）——rawPath 是关键句，预填的 denoisedPath 是团建句（诱饵）；
+        // 实现应转写原始文件，结果会出现「升级」而不是「团建」。
         final rawB = await SpeechMaterial.writeWav(
           root: fixturesDir,
-          name: 'case5b_raw_b_decoy',
+          name: 'case5b_raw_b',
+          samples: SpeechMaterial.concat([
+            SpeechMaterial.silence(const Duration(seconds: 5)),
+            voice1,
+          ]),
+        );
+        final preDenoisedB = await SpeechMaterial.writeWav(
+          root: fixturesDir,
+          name: 'case5b_predenoised_b_decoy',
           samples: SpeechMaterial.concat([
             SpeechMaterial.silence(const Duration(seconds: 5)),
             SpeechMaterial.synthesize(
@@ -116,15 +124,6 @@ void main() {
               text: AcceptanceTexts.decoy,
               workDir: fixturesDir,
             ),
-            SpeechMaterial.silence(const Duration(seconds: 5)),
-          ]),
-        );
-        final preDenoisedB = await SpeechMaterial.writeWav(
-          root: fixturesDir,
-          name: 'case5b_predenoised_b',
-          samples: SpeechMaterial.concat([
-            SpeechMaterial.silence(const Duration(seconds: 5)),
-            voice1,
           ]),
         );
         final now = DateTime.now();
@@ -174,18 +173,18 @@ void main() {
           reason: '文字稿应含关键词，实际：${transcriptA.plainText}',
         );
 
-        // 片段 B：文字稿来自预填的降噪版（关键句），而不是原始诱饵句。
+        // 片段 B：文字稿来自原始文件（关键句），而不是预填的降噪诱饵句。
         final transcriptB = await app.transcripts.byRecording('case5b-b');
         expect(transcriptB, isNotNull);
         expect(
           AcceptanceTexts.keywordAlternatives.any(transcriptB!.plainText.contains),
           isTrue,
-          reason: '应转写降噪版文件（关键句），实际：${transcriptB.plainText}',
+          reason: '应转写原始文件（关键句），实际：${transcriptB.plainText}',
         );
         expect(
           AcceptanceTexts.decoyAlternatives.any(transcriptB.plainText.contains),
           isFalse,
-          reason: '不应转写原始诱饵文件（团建句），实际：${transcriptB.plainText}',
+          reason: '不应转写降噪诱饵文件（团建句），实际：${transcriptB.plainText}',
         );
         expect(transcriptB.utterances.every((u) => u.speaker != null), isTrue);
         expect(

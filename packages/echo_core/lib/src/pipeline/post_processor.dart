@@ -149,13 +149,14 @@ final class PostProcessor implements PipelineController {
       }
     }
 
-    // 2. 降噪版可用则用它转写与分离；降噪失败时回退原始版。
-    final asrPath = (denoisedPath == null || denoisedPath.isEmpty)
+    // 2. 转写用原始音频（实测降噪版更差，工单 #1 第二轮拍板），说话人分离
+    //    用降噪版（降噪对 SNR 有利）；降噪失败时两者都回退原始版。
+    final diarizePath = (denoisedPath == null || denoisedPath.isEmpty)
         ? recording.rawPath
         : denoisedPath;
     try {
       final pipelineWatch = Stopwatch()..start();
-      final utterances = await _transcribeAndAssign(asrPath);
+      final utterances = await _transcribeAndAssign(recording.rawPath, diarizePath);
       await _saveTranscript(recording.id, utterances);
       await _recordings.upsert(
         recording.copyWith(
@@ -262,10 +263,10 @@ final class PostProcessor implements PipelineController {
             echoLog('语音', '重新转写降噪失败，回退原始音频：$denoiseError');
           }
         }
-        final asrPath = (denoisedPath == null || denoisedPath.isEmpty)
+        final diarizePath = (denoisedPath == null || denoisedPath.isEmpty)
             ? recording.rawPath
             : denoisedPath;
-        final utterances = await _transcribeAndAssign(asrPath);
+        final utterances = await _transcribeAndAssign(recording.rawPath, diarizePath);
         // 落稿前重读：转写期间片段可能已被彻底删除（行与音频都没了）。
         final fresh = await _recordings.byId(recordingId);
         if (fresh == null) {
@@ -294,15 +295,38 @@ final class PostProcessor implements PipelineController {
 
   /// 转写 → 说话人分离 → 句子归属（不含落库）。
   ///
-  /// [_processOne] 第 2 步与 [retranscribe] 的公共主体：转写与分离都用
-  /// [asrPath]（降噪版优先）。落库（文字稿与 Recording 状态）与完成日志
-  /// 由调用方各自处理——流水线失败要标 failed，重转写要保留旧稿，语义不同。
-  Future<List<Utterance>> _transcribeAndAssign(String asrPath) async {
-    final utterances = await _transcriber.transcribe(asrPath);
+  /// [_processOne] 第 2 步与 [retranscribe] 的公共主体。输入路径拆成两条
+  /// （工单 #1 第二轮）：[transcribePath] 一律用原始音频（降噪版识别更差），
+  /// [diarizePath] 优先降噪版（降噪对 SNR 有利，分离更准）；降噪版缺失或
+  /// 损坏时调用方传原始路径，两者合一。
+  ///
+  /// 转写优先走 [MultiPassTranscriber]（2–3 路识别 + 合并，不比最优单路差）；
+  /// 只有单路 [Transcriber]（如远程 ASR、测试假件）时回落单路。
+  /// 落库（文字稿与 Recording 状态）与完成日志由调用方各自处理——流水线失败
+  /// 要标 failed，重转写要保留旧稿，语义不同。
+  Future<List<Utterance>> _transcribeAndAssign(String transcribePath, String diarizePath) async {
+    final multiPass = _transcriber is MultiPassTranscriber
+        ? _transcriber as MultiPassTranscriber
+        : null;
+    final List<Utterance> utterances;
+    if (multiPass != null && transcribePath.isNotEmpty) {
+      utterances = await multiPass.transcribeMultiPass(
+        rawPath: transcribePath,
+        denoisedPath: diarizePath,
+      );
+    } else {
+      // 兜底：原始音频已被保留策略清理（只剩降噪版），或转写器只有单路实现
+      // （远程 ASR / 测试假件）时走单路；此时降噪版就是唯一可用的音频。
+      final singlePath = transcribePath.isNotEmpty ? transcribePath : diarizePath;
+      if (transcribePath.isEmpty) {
+        echoLog('语音', '原始音频已被清理，只能用降噪版单路转写');
+      }
+      utterances = await _transcriber.transcribe(singlePath);
+    }
     // 簇 id 重排为连续 1..K：sherpa 快速聚类的 id 非连续（真机实测两人对话
     // 出现 {1,10,11}，历史库最大到 192），直接落库会以「说话人 38」出现在
     // 界面与总结请求里（2026-10-19 第 3 轮走查发现）。
-    final turns = renumberSpeakerTurns(await _diarizer.diarize(asrPath));
+    final turns = renumberSpeakerTurns(await _diarizer.diarize(diarizePath));
     return assignSpeakers(utterances, turns);
   }
 
