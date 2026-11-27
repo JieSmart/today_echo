@@ -33,10 +33,8 @@ final class TranscriptPass {
 }
 
 /// 一组句子的去空白总字数：日志与「合并 ≥ 最优单路」断言共用。
-int charCountOf(List<Utterance> utterances) => utterances.fold(
-  0,
-  (sum, u) => sum + u.text.replaceAll(RegExp(r'\s'), '').length,
-);
+int charCountOf(List<Utterance> utterances) =>
+    utterances.fold(0, (sum, u) => sum + u.text.replaceAll(RegExp(r'\s'), '').length);
 
 /// 合并多路识别结果。
 ///
@@ -100,9 +98,8 @@ List<Utterance> mergeTranscriptPasses(
     candidate = _betterOf(candidate, withI);
     best[i] = candidate;
   }
-  return [
-    for (final entry in best[n - 1].entries) entry.utterance,
-  ]..sort((a, b) => a.start.compareTo(b.start));
+  return [for (final entry in best[n - 1].entries) entry.utterance]
+    ..sort((a, b) => a.start.compareTo(b.start));
 }
 
 /// 两句是否冲突：重叠超过较短句时长的 [maxOverlapFraction] 比例。
@@ -133,10 +130,7 @@ _Solution _betterOf(_Solution a, _Solution b) {
 /// 加法合成满足最优子结构：两个不冲突子集的并集度量 = 各度量之和
 /// （覆盖时长 = 各句时长和，因为选中的句子互不重叠）。
 final class _Solution {
-  const _Solution.nil()
-    : entries = const [],
-      chars = 0,
-      coverageUs = 0;
+  const _Solution.nil() : entries = const [], chars = 0, coverageUs = 0;
 
   static const _Solution empty = _Solution.nil();
 
@@ -150,11 +144,7 @@ final class _Solution {
     coverageUs: coverageUs + single.entry.utterance.duration.inMicroseconds,
   );
 
-  const _Solution._({
-    required this.entries,
-    required this.chars,
-    required this.coverageUs,
-  });
+  const _Solution._({required this.entries, required this.chars, required this.coverageUs});
 }
 
 final class _Single {

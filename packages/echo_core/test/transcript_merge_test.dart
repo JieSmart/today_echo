@@ -72,10 +72,7 @@ void main() {
 
     test('全空输入返回空列表', () {
       expect(mergeTranscriptPasses([]), isEmpty);
-      expect(
-        mergeTranscriptPasses([pass('a', []), pass('b', [])]),
-        isEmpty,
-      );
+      expect(mergeTranscriptPasses([pass('a', []), pass('b', [])]), isEmpty);
     });
 
     test('纯空白与零长句被丢弃，不出现在结果里', () {
@@ -93,11 +90,7 @@ void main() {
       ]);
       expect(merged.map((x) => x.text), ['甲', '乙', '丙', '丁']);
       for (var i = 1; i < merged.length; i++) {
-        expect(
-          merged[i].start >= merged[i - 1].start,
-          isTrue,
-          reason: '输出按 start 单调递增',
-        );
+        expect(merged[i].start >= merged[i - 1].start, isTrue, reason: '输出按 start 单调递增');
         expect(merged[i].end > merged[i].start, isTrue, reason: '不出现零长句');
       }
     });
@@ -114,30 +107,17 @@ void main() {
     });
 
     test('合并结果不比最优单路差：某一路整体更差也不拖累结果', () {
-      final a = pass('raw+vad', [
-        u(0, 2, '完整的第一句话'),
-        u(2, 4, '完整的第二句话'),
-        u(4, 6, '完整的第三句话'),
-      ]);
+      final a = pass('raw+vad', [u(0, 2, '完整的第一句话'), u(2, 4, '完整的第二句话'), u(4, 6, '完整的第三句话')]);
       final b = pass('denoised+vad', [u(0, 2, '残句')]);
       final merged = mergeTranscriptPasses([a, b]);
       expect(charCountOf(merged), charCountOf(a.utterances));
-      expect(merged.map((x) => x.text), [
-        '完整的第一句话',
-        '完整的第二句话',
-        '完整的第三句话',
-      ]);
+      expect(merged.map((x) => x.text), ['完整的第一句话', '完整的第二句话', '完整的第三句话']);
     });
 
     test('说话人不从任何一路搬运：结果句 speaker 为 null', () {
       final merged = mergeTranscriptPasses([
         pass('raw+vad', [
-          Utterance(
-            start: Duration.zero,
-            end: const Duration(seconds: 1),
-            text: '你好',
-            speaker: 3,
-          ),
+          Utterance(start: Duration.zero, end: const Duration(seconds: 1), text: '你好', speaker: 3),
         ]),
       ]);
       expect(merged.single.speaker, isNull);
