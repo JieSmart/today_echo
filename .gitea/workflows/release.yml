@@ -191,7 +191,10 @@ jobs:
           tag, version = sys.argv[1], sys.argv[2]
           body = open('/tmp/release_body.md', encoding='utf-8').read()
           body = body.replace('{VERSION}', version)
-          payload = {'tag_name': tag, 'name': tag, 'body': body}
+          # 带 -alpha / -beta / -rc 的 tag 一律发成 Pre-release（Gitea 的 prerelease 标记），
+          # 稳定 tag（v0.4.0 这种）才是正式版。
+          prerelease = any(marker in tag for marker in ('-alpha', '-beta', '-rc'))
+          payload = {'tag_name': tag, 'name': tag, 'body': body, 'prerelease': prerelease}
           print(json.dumps(payload, ensure_ascii=False))
           PY
           # 幂等：同 tag 的 release 已存在则复用（重跑场景），不存在才创建。
