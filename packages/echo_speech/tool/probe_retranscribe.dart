@@ -62,10 +62,7 @@ Future<void> probe(String wavPath, String modelsRoot) async {
   final paths = SpeechModelPaths(modelsRoot, ModelTier.medium);
 
   // 基线：原电平走 VAD。
-  final base = splitSpeechSegments(
-    wave.samples,
-    vadModelPath: paths.vadModel,
-  );
+  final base = splitSpeechSegments(wave.samples, vadModelPath: paths.vadModel);
   final baseCoverage = coverage(wave.samples.length, base);
   // ignore: avoid_print
   print(
@@ -90,7 +87,11 @@ Future<void> probe(String wavPath, String modelsRoot) async {
   // ignore: avoid_print
   print(
     '低电平（×0.316）转写：${utterances.length} 句，'
-    '耗时 ${sw.elapsedMilliseconds}ms，文本「${text.isEmpty ? '<空>' : text.length > 60 ? '${text.substring(0, 60)}…' : text}」',
+    '耗时 ${sw.elapsedMilliseconds}ms，文本「${text.isEmpty
+        ? '<空>'
+        : text.length > 60
+        ? '${text.substring(0, 60)}…'
+        : text}」',
   );
   File(quietWav).deleteSync();
 }
