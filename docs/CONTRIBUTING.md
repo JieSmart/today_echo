@@ -185,7 +185,7 @@ API Key、远程 ASR key、飞书 App Secret 三类密钥连同供应商域配�
 
 - **正式转写远程优先（`feat/remote-asr`）**：app 层 `TieredSpeechEngines` 装配的 `Transcriber` 在本机档位模型之前先尝试远程 ASR——`asrRemoteEnabled` 开且 `asrBaseUrl` 非空才走；可选 key 读 `config/llm.json` 根字段 `asrApiKey`（v5 迁移后密钥只住 llm.json，为空回落旧 SecretStore，见「配置存储」；服务端鉴权由部署方决定）。echo_speech 的 `RemoteTranscriber` 把降噪后的 WAV multipart 上传到 `{baseUrl}/v1/asr`，任何失败（文件缺失 / 网络 / 非 200 / 响应体不合约定）抛 `RemoteAsrException`，调用方记日志后回退本机四档，不阻塞后处理。app 层经 `ChunkedRemoteTranscriber` 包装：与本地转写同用「电平归一化 + Silero VAD」把整段切成语音片段后逐段上传，按段起点还原多句带真实时间的 Utterance——整片直传会拼出一条覆盖全片的句子，说话人按最大时间重叠塌缩成整段一人（2026-10-28 远程上线后暴露）；分段准备失败（VAD 模型缺失、非 16 kHz）退回整片直传保持旧行为，任一段上传失败整体抛 `RemoteAsrException` 走本机回退。只影响录音结束后的正式转写：说话人分离始终本机；录制中实时字幕有独立的本地/远程档位（见「实时字幕（录制中流式转写）备注」），不受该开关影响。
 
-- **降噪会压低电平**：GTCRN 对 16 kHz 输入整体衰减明显（实测同一段录音 RMS 0.0098 → 0.0039、0.0275 → 0.0063，约 −8 ~ −13 dB），而降噪版正是转写、说话人分离与回放的输入。
+- **降噪会压低电平**：GTCRN 对 16 kHz 输入整体衰减明显（实测同一段录音 RMS 0.0098 → 0.0039、0.0275 → 0.0063，约 −8 ~ −13 dB），而降噪版是说话人分离与回放的输入（转写改回原始音频，见「多路转写备注」）。
 - **转写/声纹前必须归一化**：`TieredTranscriber._transcribeSync` 与 `SherpaDiarizer._diarizeSync` 在切段 / 提取声纹前调用 `normalizeLevel`（`lib/src/asr/level_normalizer.dart`：按 20 ms 帧能量估底噪、取明显高于底噪的帧的中位数当典型语音响度，把它拉到 0.08（约 −22 dBFS）；增益上限 30 dB、只放大不衰减、孤立爆音靠逐样本削顶处理）。**不要改回按绝对峰值取增益**——实测降噪后文件的峰值比典型语音高 12–23 dB，一个爆音就能把增益锁死、整段仍轻十几 dB。实测同一段录音，未归一化时最高档输出大量错字短句（`检组。/幸福的。/我是谁？`），归一化后恢复为语义通顺的长句，VAD 语音覆盖率 60.5% → 72.5%。新增任何「读 WAV → 识别/声纹」的入口都要走这一步，否则会重演最高档识别劣化。
 - **识别结果要容错解析**：`getResult` 在模型输出含裸换行时会抛 `FormatException`（sherpa 拼 JSON 未转义），一段失败会让整个片段的转写清零（2026-10-20 实录两段）。`tiered_transcriber.dart` 的 `_resultText` 在解析失败时用 `result_text.dart` 从异常携带的原始 JSON 里抢救 `text`，取不到才 rethrow。
 - **Qwen3-ASR 的解码预算不要调大 `maxTotalLen`**：decoder 的 KV 缓存按该值静态分配（28 层 × K/V，int8 decoder 本身 756 MB），512 是内存红线；`maxNewTokens` 已设为 512（与 `maxTotalLen` 匹配），实测 128/512/1024 在真实录音上输出逐字相同，传递上限不是准确率瓶颈。高档 0.6B 与 max 档 1.7B 共用同一配置构造（`qwen3AsrModelConfig`，仅目录不同）；max 档 decoder int8 约 1.9 GB（清单实测），内存红线只会更紧。
@@ -201,6 +201,14 @@ API Key、远程 ASR key、飞书 App Secret 三类密钥连同供应商域配�
 - **与流水线共用 `_busy` 防重入**：忙碌时抛 `StateError`（「后处理进行中，请稍后再试」），不是静默空操作（与 `runNow` / `processPending` 的语义不同）；进度照常经 `progress` 流汇报。音频双空（rawPath 空且无降噪版）抛「音频文件已被清理」。
 - **落稿前必须重读片段**（`RecordingRepository.byId`）：转写耗数秒，期间归置动作不经 `_busy` 直写仓库，若用开始时的旧快照收尾，会把 triage 写回原值、甚至复活已彻底删除的片段。重读为 null = 已删除：静默丢弃结果（不 save 文字稿、不 upsert、不抛错）；还在则用新快照收尾 upsert。
 - **UI 装配三件套**（`apps/today_echo/lib/ui/providers/providers.dart`）：`retranscribeProvider`（装配层必须 override——bootstrap 注入 `processor.retranscribe`，`DemoBackend(retranscribe:)` 注入测试 fake，默认模拟 600ms 成功）、`retranscribeClipProvider`（成功后 invalidate `transcriptProvider` 刷新该卡文字稿缓存；`StateError` 剥 `Bad state:` 前缀转纯中文 `RetranscribeException`）、`clipRetranscribeStateProvider`（每卡 running / error 状态表：成功即清条目，失败保留错误文案直到重试，start 覆盖旧错误）。
+
+### 多路转写备注 —— `feat/asr-multipass-merge`
+
+- **为什么不是「重跑三遍」**：sherpa 离线识别是确定性的，同一条路径重跑必然得到同一文本，没有信息增益；多路必须来自**不同的输入音频或切分方式**（原始 vs 降噪、VAD 切分 vs 整段分块）。
+- **三路**（`TieredTranscriber implements MultiPassTranscriber`）：A `raw+vad`、B `raw+chunk`（块长 = `maxSpeechDuration`）、C `denoised+vad`；时长 > 300 s 只跑 A/B；识别模型只加载一次三路共用。降噪版缺失、读取失败，或降噪失败后调用方把原始路径当降噪路径传进来（两路径相同）时，C 路自动省略。
+- **合并**（`echo_core/lib/src/pipeline/transcript_merge.dart`）：按结束时间做加权区间调度，最大化总字数，重叠超过较短句 50% 的两句互斥；平局先比句数（保住 VAD 路的句级边界）、再比覆盖时长。任一单路的句子天然互不重叠，因此合并必然 ≥ 最优单路——这条不变量有单测把守，改算法时别丢掉它。合并只处理文本与时间，说话人由 `assignSpeakers` 重新归属，不从任何一路搬运。
+- **输入路径拆分**：转写一律 `rawPath`，分离优先降噪版；原始音频被保留策略清理（只剩降噪版）时回落单路、用降噪版转写，并在日志里说明。
+- **契约兼容**：`Transcriber` 接口不动，新增 `MultiPassTranscriber`；远程 ASR / 测试假件只实现单路时 `_transcribeAndAssign` 自动回落。
 
 ### 实时字幕（录制中流式转写）备注
 
