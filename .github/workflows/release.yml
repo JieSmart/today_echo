@@ -1,0 +1,167 @@
+# GitHub Actions 发版工作流：推 v* tag → 构建 Android APK + macOS dmg → 创建 GitHub Release 并上传。
+# 与 .gitea/workflows/release.yml 双轨并行：Gitea 推 tag 走自托管 Mac，GitHub 推 tag 走本工作流。
+#
+# 托管 runner：macos-latest = macOS 26 Arm64（与本地 arm64 Mac 产物架构一致）。
+# 需要仓库 Secrets（Settings → Secrets and variables → Actions）：
+#   ANDROID_KEYSTORE_B64 / ANDROID_KEYSTORE_PASSWORD / ANDROID_KEY_ALIAS / ANDROID_KEY_PASSWORD
+# 非 tag 触发（workflow_dispatch）只构建不发布，末步打印产物 sha256 清单，用于构建演练。
+
+name: release
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch: {}
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: macos-latest # macOS 26 Arm64
+    timeout-minutes: 120
+    steps:
+      - name: 检出代码
+        uses: actions/checkout@v4
+
+      - name: 校验 tag 与 pubspec 版本一致
+        if: startsWith(github.ref, 'refs/tags/')
+        run: |
+          TAG_NAME="${GITHUB_REF#refs/tags/}"
+          TAG_VERSION="${TAG_NAME#v}"
+          PUB_VERSION=$(sed -n 's/^version:[[:space:]]*//p' apps/today_echo/pubspec.yaml | head -n 1 | cut -d '+' -f 1)
+          if [ "$TAG_VERSION" != "$PUB_VERSION" ]; then
+            echo "版本不一致：tag 为 $TAG_NAME（$TAG_VERSION），apps/today_echo/pubspec.yaml 的 version 为 $PUB_VERSION。"
+            echo "发版流程：先改 apps/today_echo/pubspec.yaml 的 version 为 $TAG_VERSION+<build号> 并提交，再打 tag 推送。"
+            exit 1
+          fi
+          echo "版本校验通过：$TAG_VERSION"
+
+      - name: 解析版本号
+        run: |
+          VERSION=$(sed -n 's/^version:[[:space:]]*//p' apps/today_echo/pubspec.yaml | head -n 1 | cut -d '+' -f 1)
+          echo "VERSION=$VERSION" >> "$GITHUB_ENV"
+          echo "本次产物版本：$VERSION"
+
+      - name: 安装 Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.50.1'
+          channel: stable
+          cache: true
+
+      - name: 安装 Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: 接受 Android SDK licenses
+        run: yes | sdkmanager --licenses > /dev/null 2>&1 || true
+
+      # ---- Android ----
+
+      - name: Android 依赖解析
+        run: flutter pub get
+
+      - name: Android 签名注入与构建
+        working-directory: apps/today_echo
+        env:
+          ANDROID_KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          # keystore 与 key.properties 都不进仓库：由仓库 secrets 现场生成，构建后随工作区丢弃。
+          if [ -z "$ANDROID_KEYSTORE_B64" ]; then
+            echo '缺少 secret ANDROID_KEYSTORE_B64（或值为空），无法生成签名材料。'
+            exit 1
+          fi
+          echo "$ANDROID_KEYSTORE_B64" | base64 -d > android/app/upload-keystore.jks
+          cat > android/key.properties <<EOF
+          storeFile=upload-keystore.jks
+          storePassword=$ANDROID_KEYSTORE_PASSWORD
+          keyAlias=$ANDROID_KEY_ALIAS
+          keyPassword=$ANDROID_KEY_PASSWORD
+          EOF
+          flutter build apk --release --split-per-abi
+          flutter build apk --release
+          mkdir -p dist
+          cp build/app/outputs/flutter-apk/app-arm64-v8a-release.apk "dist/today_echo-$VERSION-android-arm64.apk"
+          cp build/app/outputs/flutter-apk/app-release.apk "dist/today_echo-$VERSION-android-universal.apk"
+
+      # ---- macOS ----
+
+      - name: macOS 依赖解析
+        run: flutter pub get
+
+      - name: macOS 构建（ad-hoc 签名）
+        working-directory: apps/today_echo
+        run: |
+          flutter build macos --release
+          mkdir -p dist
+          # 组装安装视图：app + Applications 替身 + 预写 .DS_Store（模板由 Finder 实机写入后
+          # 提取，见 macos/dmg/DS_Store；hdiutil 打包时不写视图元数据，headless 下无法用
+          # AppleScript 现场生成，故走模板）。
+          rm -rf dmg-staging && mkdir dmg-staging
+          cp -R build/macos/Build/Products/Release/today_echo.app dmg-staging/
+          ln -s /Applications dmg-staging/Applications
+          cp macos/dmg/DS_Store dmg-staging/.DS_Store
+          # UDZO 压缩 dmg（系统自带 hdiutil，无第三方依赖）；volname 用 ASCII 避免 Finder 兼容性问题。
+          hdiutil create -volname today_echo -format UDZO \
+            -srcfolder dmg-staging \
+            "dist/today_echo-$VERSION-macos.dmg"
+
+      # ---- 发布（仅 tag 触发）----
+
+      - name: 生成发版说明
+        if: startsWith(github.ref, 'refs/tags/')
+        run: |
+          cat > /tmp/release_body.md <<'EOF'
+          ### Android（二选一）
+
+          - **today_echo-{VERSION}-android-arm64.apk**：现代手机（近十年的主流机型）选这个，体积小。
+          - **today_echo-{VERSION}-android-universal.apk**：不确定设备架构或模拟器用这个。
+          - 下载后打开安装；系统提示「未知来源」时，需在设置中允许安装未知来源应用后重试。
+
+          ### macOS（today_echo-{VERSION}-macos.dmg）
+
+          - 打开 dmg，把 today_echo.app 拖入「应用程序」。
+          - 未做开发者证书签名：首次打开若被 Gatekeeper 拦截，在「终端」执行
+            `xattr -cr /Applications/today_echo.app` 后再打开。
+
+          ### 数据目录
+
+          录音、文字稿与总结默认保存在本机（macOS 默认 `~/.today_echo`，可在应用内更换；Android 为应用专属目录）；只有你主动点击总结时，才会把文字发给你自己配置的大模型接口。
+          EOF
+          sed -i '' "s/{VERSION}/$VERSION/g" /tmp/release_body.md
+
+      - name: 创建 GitHub Release 并上传产物
+        if: startsWith(github.ref, 'refs/tags/')
+        uses: softprops/action-gh-release@v2
+        with:
+          name: ${{ github.ref_name }}
+          body_path: /tmp/release_body.md
+          # 带 -alpha / -beta / -rc 的 tag 一律发成 Pre-release，稳定 tag（v0.4.0 这种）才是正式版。
+          prerelease: ${{ contains(github.ref_name, '-alpha') || contains(github.ref_name, '-beta') || contains(github.ref_name, '-rc') }}
+          files: |
+            apps/today_echo/dist/*.apk
+            apps/today_echo/dist/*.dmg
+          # 幂等：重跑时同名资产覆盖（Gitea 版是「先删再传」，效果一致）。
+          overwrite_files: true
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      # ---- 构建演练核对（非 tag 触发：不发布，只打印产物摘要）----
+
+      - name: 产物核对清单（非 tag 触发）
+        if: ${{ !startsWith(github.ref, 'refs/tags/') }}
+        working-directory: apps/today_echo/dist
+        run: |
+          ls -lh today_echo-*.apk today_echo-*.dmg
+          shasum -a 256 today_echo-*.apk today_echo-*.dmg
