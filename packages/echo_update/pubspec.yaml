@@ -1,0 +1,17 @@
+name: echo_update
+description: 今日回响更新层：GitHub Releases 版本检查与安装包流式下载（纯 Dart，不依赖 Flutter）。
+version: 0.1.0
+publish_to: none
+resolution: workspace
+
+environment:
+  sdk: ^3.13.5
+
+dependencies:
+  dio:
+  echo_core: any
+  pub_semver: ^2.2.1
+
+dev_dependencies:
+  http: ^1.2.0
+  test: ^1.25.6

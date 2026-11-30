@@ -13,6 +13,7 @@ workspace:
   - packages/echo_audio
   - packages/echo_data
   - packages/echo_summary
+  - packages/echo_update
   - packages/echo_platform
   - packages/echo_platform/example
   - packages/echo_acceptance
