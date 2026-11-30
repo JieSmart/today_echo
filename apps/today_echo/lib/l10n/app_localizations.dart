@@ -2576,6 +2576,114 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'正在生成…'**
   String get sumWeeklyGenerating;
+
+  /// No description provided for @sectionAbout.
+  ///
+  /// In zh, this message translates to:
+  /// **'关于'**
+  String get sectionAbout;
+
+  /// No description provided for @aboutVersion.
+  ///
+  /// In zh, this message translates to:
+  /// **'版本'**
+  String get aboutVersion;
+
+  /// No description provided for @aboutCheckUpdate.
+  ///
+  /// In zh, this message translates to:
+  /// **'检查更新'**
+  String get aboutCheckUpdate;
+
+  /// No description provided for @aboutChecking.
+  ///
+  /// In zh, this message translates to:
+  /// **'检查中…'**
+  String get aboutChecking;
+
+  /// No description provided for @aboutUpToDate.
+  ///
+  /// In zh, this message translates to:
+  /// **'已是最新版本'**
+  String get aboutUpToDate;
+
+  /// No description provided for @aboutUpdateAvailable.
+  ///
+  /// In zh, this message translates to:
+  /// **'发现新版本 v{version}'**
+  String aboutUpdateAvailable(String version);
+
+  /// No description provided for @aboutDownloadInstall.
+  ///
+  /// In zh, this message translates to:
+  /// **'下载并安装'**
+  String get aboutDownloadInstall;
+
+  /// No description provided for @aboutDownloading.
+  ///
+  /// In zh, this message translates to:
+  /// **'正在下载…'**
+  String get aboutDownloading;
+
+  /// No description provided for @aboutDownloadingPercent.
+  ///
+  /// In zh, this message translates to:
+  /// **'正在下载 {percent}%'**
+  String aboutDownloadingPercent(int percent);
+
+  /// No description provided for @aboutCancel.
+  ///
+  /// In zh, this message translates to:
+  /// **'取消'**
+  String get aboutCancel;
+
+  /// No description provided for @aboutInstall.
+  ///
+  /// In zh, this message translates to:
+  /// **'安装'**
+  String get aboutInstall;
+
+  /// No description provided for @aboutReadyToInstall.
+  ///
+  /// In zh, this message translates to:
+  /// **'安装包已下载'**
+  String get aboutReadyToInstall;
+
+  /// No description provided for @aboutInstallHintAndroid.
+  ///
+  /// In zh, this message translates to:
+  /// **'系统安装器会要求允许安装未知来源应用；确认后按提示完成安装。'**
+  String get aboutInstallHintAndroid;
+
+  /// No description provided for @aboutInstallHintMac.
+  ///
+  /// In zh, this message translates to:
+  /// **'打开 dmg 后，把 today_echo.app 拖入「应用程序」完成安装；首次打开若被系统拦截，可在终端执行 xattr -cr /Applications/today_echo.app 后再打开。'**
+  String get aboutInstallHintMac;
+
+  /// No description provided for @aboutAllowUnknownSources.
+  ///
+  /// In zh, this message translates to:
+  /// **'请在系统设置中允许「今日回响」安装未知来源应用，然后回来重试。'**
+  String get aboutAllowUnknownSources;
+
+  /// No description provided for @aboutRetry.
+  ///
+  /// In zh, this message translates to:
+  /// **'重试'**
+  String get aboutRetry;
+
+  /// No description provided for @aboutPrivacyNote.
+  ///
+  /// In zh, this message translates to:
+  /// **'检查更新只请求 GitHub 公开的版本列表（只发送应用版本与平台信息），不上传任何录音、文字或文件路径。'**
+  String get aboutPrivacyNote;
+
+  /// No description provided for @aboutBannerUpdate.
+  ///
+  /// In zh, this message translates to:
+  /// **'发现新版本 v{version}，可在设置中查看'**
+  String aboutBannerUpdate(String version);
 }
 
 class _AppLocalizationsDelegate extends LocalizationsDelegate<AppLocalizations> {

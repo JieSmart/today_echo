@@ -4,11 +4,11 @@
 
 ## 项目是什么
 
-「今日回响」——全天自动录音、全程本机处理、按任务意义归置、点击才总结的声音日记。四条链路：录音（降噪→VAD→预录→实时转写）→ 处理（说话人分离→三分类判定）→ 总结（用户点击才发生）→ 留存（FTS5 检索、到期清理）。唯一用户是作者本人（非技术型中文用户）。隐私是红线：音频与转写全部本机完成，只有文字在用户点击总结时发给用户自己配置的大模型接口。
+「今日回响」——全天自动录音、全程本机处理、按任务意义归置、点击才总结的声音日记。四条链路：录音（降噪→VAD→预录→实时转写）→ 处理（说话人分离→三分类判定）→ 总结（用户点击才发生）→ 留存（FTS5 检索、到期清理）。唯一用户是作者本人（非技术型中文用户）。隐私是红线：音频与转写全部本机完成，只有文字在用户点击总结时发给用户自己配置的大模型接口；检查更新只向 GitHub 发版本号与平台。
 
 ## 仓库地图
 
-pub workspace，单 `pubspec.lock`：`apps/today_echo`（Android + macOS App：界面、后台录音服务、依赖装配）+ `packages/` 七包——core（领域模型与模块契约）、audio（采集/WAV）、speech（sherpa-onnx：VAD/降噪/转写/分离）、data（drift+SQLite，FTS5；LLM 供应商域配置存数据根 `config/llm.json`）、summary（双协议大模型总结+飞书）、platform（macOS 原生）、acceptance（端到端验收）。模块之间只经 echo_core 契约通信。职责分表见 CONTRIBUTING.md。
+pub workspace，单 `pubspec.lock`：`apps/today_echo`（Android + macOS App：界面、后台录音服务、依赖装配）+ `packages/` 八包——core（领域模型与模块契约）、audio（采集/WAV）、speech（sherpa-onnx：VAD/降噪/转写/分离）、data（drift+SQLite，FTS5；LLM 供应商域配置存数据根 `config/llm.json`）、summary（双协议大模型总结+飞书）、update（GitHub 版本检查与安装包下载）、platform（macOS 原生）、acceptance（端到端验收）。模块之间只经 echo_core 契约通信。职责分表见 CONTRIBUTING.md。
 
 ## 做事习惯
 

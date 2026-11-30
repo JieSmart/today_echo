@@ -209,6 +209,7 @@ final class _SettingsDialogPanelState extends ConsumerState<SettingsDialogPanel>
     _SectionItem(SettingsGroupId.appearance, LucideIcons.palette, l10n.sectionAppearance),
     _SectionItem(SettingsGroupId.language, LucideIcons.globe, l10n.sectionLanguage),
     _SectionItem(SettingsGroupId.privacy, LucideIcons.lock, l10n.sectionPrivacyFull),
+    _SectionItem(SettingsGroupId.about, LucideIcons.info, l10n.sectionAbout),
   ];
 }
 

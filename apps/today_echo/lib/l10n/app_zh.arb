@@ -761,5 +761,44 @@
   "sumWeeklyEmpty": "这一周还没有生成过总结。",
   "sumWeeklyGenerate": "生成本周回响",
   "sumWeeklyRegenerate": "重新生成本周回响",
-  "sumWeeklyGenerating": "正在生成…"
+  "sumWeeklyGenerating": "正在生成…",
+  "sectionAbout": "关于",
+  "aboutVersion": "版本",
+  "aboutCheckUpdate": "检查更新",
+  "aboutChecking": "检查中…",
+  "aboutUpToDate": "已是最新版本",
+  "aboutUpdateAvailable": "发现新版本 v{version}",
+  "@aboutUpdateAvailable": {
+    "placeholders": {
+      "version": {
+        "type": "String"
+      }
+    }
+  },
+  "aboutDownloadInstall": "下载并安装",
+  "aboutDownloading": "正在下载…",
+  "aboutDownloadingPercent": "正在下载 {percent}%",
+  "@aboutDownloadingPercent": {
+    "placeholders": {
+      "percent": {
+        "type": "int"
+      }
+    }
+  },
+  "aboutCancel": "取消",
+  "aboutInstall": "安装",
+  "aboutReadyToInstall": "安装包已下载",
+  "aboutInstallHintAndroid": "系统安装器会要求允许安装未知来源应用；确认后按提示完成安装。",
+  "aboutInstallHintMac": "打开 dmg 后，把 today_echo.app 拖入「应用程序」完成安装；首次打开若被系统拦截，可在终端执行 xattr -cr /Applications/today_echo.app 后再打开。",
+  "aboutAllowUnknownSources": "请在系统设置中允许「今日回响」安装未知来源应用，然后回来重试。",
+  "aboutRetry": "重试",
+  "aboutPrivacyNote": "检查更新只请求 GitHub 公开的版本列表（只发送应用版本与平台信息），不上传任何录音、文字或文件路径。",
+  "aboutBannerUpdate": "发现新版本 v{version}，可在设置中查看",
+  "@aboutBannerUpdate": {
+    "placeholders": {
+      "version": {
+        "type": "String"
+      }
+    }
+  }
 }

@@ -1343,4 +1343,65 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get sumWeeklyGenerating => '正在生成…';
+
+  @override
+  String get sectionAbout => '关于';
+
+  @override
+  String get aboutVersion => '版本';
+
+  @override
+  String get aboutCheckUpdate => '检查更新';
+
+  @override
+  String get aboutChecking => '检查中…';
+
+  @override
+  String get aboutUpToDate => '已是最新版本';
+
+  @override
+  String aboutUpdateAvailable(String version) {
+    return '发现新版本 v$version';
+  }
+
+  @override
+  String get aboutDownloadInstall => '下载并安装';
+
+  @override
+  String get aboutDownloading => '正在下载…';
+
+  @override
+  String aboutDownloadingPercent(int percent) {
+    return '正在下载 $percent%';
+  }
+
+  @override
+  String get aboutCancel => '取消';
+
+  @override
+  String get aboutInstall => '安装';
+
+  @override
+  String get aboutReadyToInstall => '安装包已下载';
+
+  @override
+  String get aboutInstallHintAndroid => '系统安装器会要求允许安装未知来源应用；确认后按提示完成安装。';
+
+  @override
+  String get aboutInstallHintMac =>
+      '打开 dmg 后，把 today_echo.app 拖入「应用程序」完成安装；首次打开若被系统拦截，可在终端执行 xattr -cr /Applications/today_echo.app 后再打开。';
+
+  @override
+  String get aboutAllowUnknownSources => '请在系统设置中允许「今日回响」安装未知来源应用，然后回来重试。';
+
+  @override
+  String get aboutRetry => '重试';
+
+  @override
+  String get aboutPrivacyNote => '检查更新只请求 GitHub 公开的版本列表（只发送应用版本与平台信息），不上传任何录音、文字或文件路径。';
+
+  @override
+  String aboutBannerUpdate(String version) {
+    return '发现新版本 v$version，可在设置中查看';
+  }
 }
