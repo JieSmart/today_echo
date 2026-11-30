@@ -85,6 +85,8 @@ kotlin {
 
 dependencies {
     coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4")
+    // 应用内更新：FileProvider 把 cache 里的 APK 以 content:// 交给系统安装器。
+    implementation("androidx.core:core-ktx:1.16.0")
 }
 
 flutter {
