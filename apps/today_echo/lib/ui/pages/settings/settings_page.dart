@@ -180,6 +180,7 @@ final class _SettingsFormState extends ConsumerState<_SettingsForm> {
         // 隐私说明通栏：隐私流向图三节点横排需要整行宽度，放进半列只能纵向
         // 堆叠或横向裁切，隐私承诺不该被折起来看。
         section(SettingsGroupId.privacy),
+        section(SettingsGroupId.about),
         const SizedBox(height: 32),
       ],
     );

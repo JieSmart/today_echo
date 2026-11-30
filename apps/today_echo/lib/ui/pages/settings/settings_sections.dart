@@ -28,6 +28,7 @@ import '../../models/model_setup_controller.dart';
 import '../../models/model_setup_format.dart';
 import '../../providers/ui_prefs_provider.dart';
 import '../../widgets/privacy_flow.dart';
+import 'about_section.dart';
 import 'llm_providers_section.dart';
 import 'settings_widgets.dart';
 import 'storage_path_row.dart';
@@ -45,6 +46,7 @@ enum SettingsGroupId {
   appearance,
   language,
   privacy,
+  about,
 }
 
 /// 设置修改的统一动作：更新设置表单并保存（调用方决定是否提示「已保存」）。
@@ -97,6 +99,8 @@ Widget buildSettingsSection(
       return _languageSection(settings, onSave, showSectionTitle);
     case SettingsGroupId.privacy:
       return _privacySection(context, onReplayOnboarding, showSectionTitle);
+    case SettingsGroupId.about:
+      return buildAboutSection(context, showSectionTitle: showSectionTitle);
   }
 }
 

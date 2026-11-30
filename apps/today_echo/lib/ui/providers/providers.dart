@@ -7,8 +7,11 @@ import 'dart:async';
 
 import 'package:echo_core/echo_core.dart' hide Notifier;
 import 'package:echo_data/echo_data.dart';
+import 'package:echo_update/echo_update.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../platform/update_installer.dart';
+import '../../services/app_version.dart';
 import '../../services/storage_location_service.dart';
 import '../playback/audio_playback.dart';
 
@@ -435,6 +438,26 @@ final clipRetranscribeStateProvider =
 /// 数据存储位置服务：校验 / 迁移 / 写指针（设置页「数据存储路径」行）。
 final storageLocationServiceProvider = Provider<StorageLocationService>(
   (ref) => throw UnimplementedError('装配层须 override storageLocationServiceProvider'),
+);
+
+/// 版本检查（GitHub Releases 公开列表）。
+final updateCheckerProvider = Provider<UpdateChecker>(
+  (ref) => throw UnimplementedError('装配层须 override updateCheckerProvider'),
+);
+
+/// 安装包流式下载器。
+final updateDownloaderProvider = Provider<UpdateDownloader>(
+  (ref) => throw UnimplementedError('装配层须 override updateDownloaderProvider'),
+);
+
+/// 安装包安装器（Android 系统安装器 / macOS 打开 dmg）。
+final updateInstallerProvider = Provider<UpdateInstaller>(
+  (ref) => throw UnimplementedError('装配层须 override updateInstallerProvider'),
+);
+
+/// 当前应用版本与平台信息（装配层从 package_info_plus / device_info_plus 读取）。
+final appVersionProvider = Provider<AppVersionInfo>(
+  (ref) => throw UnimplementedError('装配层须 override appVersionProvider'),
 );
 
 /// 模型是否全部就绪。

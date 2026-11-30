@@ -15,14 +15,17 @@ import 'dart:async';
 import 'dart:io';
 import 'dart:ui' show Locale, PlatformDispatcher;
 
+import 'package:device_info_plus/device_info_plus.dart';
 import 'package:echo_core/echo_core.dart';
 import 'package:echo_data/echo_data.dart';
 import 'package:echo_platform/echo_platform.dart';
 import 'package:echo_speech/echo_speech.dart';
 import 'package:echo_summary/echo_summary.dart';
+import 'package:echo_update/echo_update.dart';
 import 'package:flutter/widgets.dart' show AppLifecycleListener;
 import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:package_info_plus/package_info_plus.dart';
 
 import '../l10n/app_localizations.dart';
 import '../platform/android/android_disk_space.dart';
@@ -31,8 +34,10 @@ import '../platform/desktop/desktop_shell.dart';
 import '../platform/device_probe.dart';
 import '../platform/notifications/flutter_local_notifier.dart';
 import '../platform/permissions/real_permission_gateway.dart';
+import '../platform/update_installer.dart';
 import '../services/android/android_recorder_proxy.dart';
 import '../services/app_local_state.dart';
+import '../services/app_version.dart';
 import '../services/config_migration.dart';
 import '../services/desktop_recorder_controller.dart';
 import '../services/io_text_file_writer.dart';
@@ -599,6 +604,27 @@ final class AppBootstrap {
     }
 
     // ------------------------------------------------------------------
+    // 更新检查（版本信息 + GitHub Releases + 安装器）
+    // ------------------------------------------------------------------
+    final pkgInfo = await PackageInfo.fromPlatform();
+    String? androidAbi;
+    if (Platform.isAndroid) {
+      final androidInfo = await DeviceInfoPlugin().androidInfo;
+      if (androidInfo.supportedAbis.isNotEmpty) {
+        androidAbi = androidInfo.supportedAbis.first;
+      }
+    }
+    final appVersion = AppVersionInfo(
+      version: pkgInfo.version,
+      buildNumber: pkgInfo.buildNumber,
+      platform: Platform.isAndroid ? UpdatePlatform.android : UpdatePlatform.macOS,
+      androidAbi: androidAbi,
+    );
+    final updateChecker = GitHubReleaseChecker();
+    final updateDownloader = DioUpdateDownloader();
+    final updateInstaller = createUpdateInstaller();
+
+    // ------------------------------------------------------------------
     // Provider overrides
     // ------------------------------------------------------------------
     final overrides = <Override>[
@@ -621,6 +647,10 @@ final class AppBootstrap {
       retranscribeProvider.overrideWithValue(processor.retranscribe),
       storageLocationServiceProvider.overrideWithValue(storageLocationService),
       uiPrefsServiceProvider.overrideWithValue(uiPrefsService),
+      updateCheckerProvider.overrideWithValue(updateChecker),
+      updateDownloaderProvider.overrideWithValue(updateDownloader),
+      updateInstallerProvider.overrideWithValue(updateInstaller),
+      appVersionProvider.overrideWithValue(appVersion),
     ];
 
     echoLog('启动', '装配完成（总耗时 ${(watch.elapsedMilliseconds / 1000).toStringAsFixed(1)}s）');

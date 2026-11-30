@@ -29,9 +29,11 @@ import 'package:prism_ui/icons/icons.dart' as icons;
 import 'package:prism_ui/prism_ui.dart' as prism;
 
 import '../../l10n/app_localizations.dart';
+import '../../services/update_controller.dart';
 import '../pages/search/search_page.dart';
 import '../pages/settings/settings_dialog.dart';
 import '../pages/settings/settings_page.dart';
+import '../pages/settings/settings_sections.dart';
 import '../pages/sort/sort_page.dart';
 import '../pages/summary/summary_page.dart';
 import '../pages/today/today_page.dart';
@@ -91,9 +93,38 @@ final class _AdaptiveScaffoldState extends ConsumerState<AdaptiveScaffold> {
   bool _sidebarExpanded = true;
 
   @override
+  void initState() {
+    super.initState();
+    // 启动静默检查更新（首帧后触发，不阻塞启动；失败不打扰）。
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      ref.read(updateControllerProvider.notifier).check(silent: true);
+    });
+  }
+
+  @override
   Widget build(BuildContext context) {
     final isMobile = prism.ViewScope.isMobileOf(context);
     final index = ref.watch(currentTabIndexProvider);
+
+    // 静默检查发现新版本：弹一条 info Banner，点击直达设置「关于」。
+    ref.listen<UpdateState>(updateControllerProvider, (previous, next) {
+      if (next is UpdateAvailable && previous is! UpdateAvailable) {
+        final version = next.result.latest?.version;
+        if (version == null) return;
+        final l10n = AppLocalizations.of(context)!;
+        prism.BannerHost.maybeOf(context)?.show(
+          l10n.aboutBannerUpdate(version),
+          onTap: () {
+            if (isMobile) {
+              ref.read(currentTabIndexProvider.notifier).set(4);
+            } else {
+              showSettingsDialog(context, initialSection: SettingsGroupId.about);
+            }
+          },
+        );
+      }
+    });
 
     // 徽标计数（原型 .nbadge）：归置 tab=待确认数；总结 tab=已确认段数
     // （仅当天还没有总结时）。桌面侧栏 4 项（今天 / 归置 / 总结 / 搜索），

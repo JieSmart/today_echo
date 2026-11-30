@@ -761,5 +761,44 @@
   "sumWeeklyEmpty": "No weekly summary yet for this week.",
   "sumWeeklyGenerate": "Generate weekly echo",
   "sumWeeklyRegenerate": "Regenerate weekly echo",
-  "sumWeeklyGenerating": "Generating…"
+  "sumWeeklyGenerating": "Generating…",
+  "sectionAbout": "About",
+  "aboutVersion": "Version",
+  "aboutCheckUpdate": "Check for updates",
+  "aboutChecking": "Checking…",
+  "aboutUpToDate": "You're up to date",
+  "aboutUpdateAvailable": "New version v{version} available",
+  "@aboutUpdateAvailable": {
+    "placeholders": {
+      "version": {
+        "type": "String"
+      }
+    }
+  },
+  "aboutDownloadInstall": "Download & install",
+  "aboutDownloading": "Downloading…",
+  "aboutDownloadingPercent": "Downloading {percent}%",
+  "@aboutDownloadingPercent": {
+    "placeholders": {
+      "percent": {
+        "type": "int"
+      }
+    }
+  },
+  "aboutCancel": "Cancel",
+  "aboutInstall": "Install",
+  "aboutReadyToInstall": "Installer downloaded",
+  "aboutInstallHintAndroid": "The system installer will ask you to allow installing from unknown sources; confirm to continue.",
+  "aboutInstallHintMac": "Open the dmg and drag today_echo.app into Applications to finish; if macOS blocks the first launch, run xattr -cr /Applications/today_echo.app in Terminal.",
+  "aboutAllowUnknownSources": "Allow TodayEcho to install unknown apps in System Settings, then come back and retry.",
+  "aboutRetry": "Retry",
+  "aboutPrivacyNote": "Update checks only request GitHub's public release list (sending the app version and platform); no recordings, transcripts, or file paths are uploaded.",
+  "aboutBannerUpdate": "New version v{version} available — see Settings",
+  "@aboutBannerUpdate": {
+    "placeholders": {
+      "version": {
+        "type": "String"
+      }
+    }
+  }
 }

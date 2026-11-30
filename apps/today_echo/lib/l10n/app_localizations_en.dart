@@ -1382,4 +1382,68 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get sumWeeklyGenerating => 'Generating…';
+
+  @override
+  String get sectionAbout => 'About';
+
+  @override
+  String get aboutVersion => 'Version';
+
+  @override
+  String get aboutCheckUpdate => 'Check for updates';
+
+  @override
+  String get aboutChecking => 'Checking…';
+
+  @override
+  String get aboutUpToDate => 'You\'re up to date';
+
+  @override
+  String aboutUpdateAvailable(String version) {
+    return 'New version v$version available';
+  }
+
+  @override
+  String get aboutDownloadInstall => 'Download & install';
+
+  @override
+  String get aboutDownloading => 'Downloading…';
+
+  @override
+  String aboutDownloadingPercent(int percent) {
+    return 'Downloading $percent%';
+  }
+
+  @override
+  String get aboutCancel => 'Cancel';
+
+  @override
+  String get aboutInstall => 'Install';
+
+  @override
+  String get aboutReadyToInstall => 'Installer downloaded';
+
+  @override
+  String get aboutInstallHintAndroid =>
+      'The system installer will ask you to allow installing from unknown sources; confirm to continue.';
+
+  @override
+  String get aboutInstallHintMac =>
+      'Open the dmg and drag today_echo.app into Applications to finish; if macOS blocks the first launch, run xattr -cr /Applications/today_echo.app in Terminal.';
+
+  @override
+  String get aboutAllowUnknownSources =>
+      'Allow TodayEcho to install unknown apps in System Settings, then come back and retry.';
+
+  @override
+  String get aboutRetry => 'Retry';
+
+  @override
+  String get aboutPrivacyNote =>
+      'Update checks only request GitHub\'s public release list (sending the app version and platform); no recordings, transcripts, or file paths are uploaded.';
+
+  @override
+  String aboutBannerUpdate(String version) {
+    return 'New version v$version available — see Settings';
+  }
 }

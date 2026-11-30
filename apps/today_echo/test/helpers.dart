@@ -24,8 +24,8 @@ const _appDelegates = [
 ];
 
 /// 构造一个已完成引导的演示 backend（可直接进入主界面）。
-Future<DemoBackend> onboardedBackend({AppSettings? settings}) async {
-  final backend = DemoBackend();
+Future<DemoBackend> onboardedBackend({AppSettings? settings, UpdateChecker? updateChecker}) async {
+  final backend = DemoBackend(updateChecker: updateChecker);
   await backend.settings.save((settings ?? const AppSettings()).copyWith(onboardingDone: true));
   return backend;
 }

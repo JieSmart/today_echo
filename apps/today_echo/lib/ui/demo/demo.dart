@@ -3,15 +3,18 @@
 library;
 
 import 'dart:async';
-import 'dart:io' show Directory;
+import 'dart:io' show Directory, Platform;
 
 import 'package:echo_core/echo_core.dart';
 import 'package:echo_data/echo_data.dart';
 import 'package:echo_speech/echo_speech.dart'
     show kLiveAsrOptions, kPseudoLiveAsrOptionId, liveAsrOptionById;
+import 'package:echo_update/echo_update.dart';
 // Riverpod 3 把 Override 类型放在 misc.dart 里。
 import 'package:flutter_riverpod/misc.dart' show Override;
 
+import '../../platform/update_installer.dart';
+import '../../services/app_version.dart';
 import '../../services/triage_service.dart';
 import '../../services/ui_prefs.dart';
 import '../playback/audio_playback.dart';
@@ -1077,12 +1080,14 @@ final class DemoBackend {
     SummaryController? summaryController,
     DemoModelManager? models,
     Future<void> Function(String recordingId)? retranscribe,
+    UpdateChecker? updateChecker,
   }) : settings = settingsRepository ?? DemoSettingsRepository(initialSettings),
        llmConfig = llmConfigRepository ?? DemoLlmConfigRepository(_demoLlmConfig),
        models = models ?? DemoModelManager(),
        _customAudioFactory = audioFactory,
        _customSummaryController = summaryController,
-       _customRetranscribe = retranscribe {
+       _customRetranscribe = retranscribe,
+       _customUpdateChecker = updateChecker {
     seedRecordings();
   }
 
@@ -1093,6 +1098,7 @@ final class DemoBackend {
   final AudioPlaybackFactory? _customAudioFactory;
   final SummaryController? _customSummaryController;
   final Future<void> Function(String recordingId)? _customRetranscribe;
+  final UpdateChecker? _customUpdateChecker;
 
   final recorder = DemoRecorderController();
   final pipeline = DemoPipelineController();
@@ -1319,5 +1325,55 @@ final class DemoBackend {
     ),
     // 外观偏好：演示态临时目录服务（环 3b 起 PrismApp 装配依赖）。
     uiPrefsServiceProvider.overrideWithValue(uiPrefsService),
+    // 更新检查：演示态固定「已是最新」，不触网；测试可注入可控 fake。
+    updateCheckerProvider.overrideWithValue(_customUpdateChecker ?? const _DemoUpdateChecker()),
+    updateDownloaderProvider.overrideWithValue(const _DemoUpdateDownloader()),
+    updateInstallerProvider.overrideWithValue(const _DemoUpdateInstaller()),
+    appVersionProvider.overrideWithValue(
+      AppVersionInfo(
+        version: '0.4.0-alpha.2',
+        buildNumber: '8',
+        platform: Platform.isAndroid ? UpdatePlatform.android : UpdatePlatform.macOS,
+      ),
+    ),
   ];
+}
+
+/// 演示/测试用版本检查器：固定「已是最新」，不触网。
+final class _DemoUpdateChecker implements UpdateChecker {
+  const _DemoUpdateChecker();
+
+  @override
+  Future<UpdateCheckResult> check({
+    required String currentVersion,
+    required UpdatePlatform platform,
+    String? androidAbi,
+  }) async => UpdateCheckResult.upToDate(currentVersion: currentVersion);
+}
+
+final class _DemoUpdateDownloader implements UpdateDownloader {
+  const _DemoUpdateDownloader();
+
+  @override
+  Stream<int> download({required String url, required String savePath}) =>
+      Stream<int>.error(const UpdateDownloadCancelled());
+
+  @override
+  void cancel() {}
+}
+
+final class _DemoUpdateInstaller implements UpdateInstaller {
+  const _DemoUpdateInstaller();
+
+  @override
+  Future<Directory> downloadDirectory() async => Directory.systemTemp;
+
+  @override
+  Future<void> install(String filePath) async {}
+
+  @override
+  Future<bool> canInstall() async => true;
+
+  @override
+  Future<void> openInstallPermissionSettings() async {}
 }
