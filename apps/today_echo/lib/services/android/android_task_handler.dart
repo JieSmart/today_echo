@@ -19,6 +19,7 @@ import 'dart:async';
 
 import 'package:echo_core/echo_core.dart';
 import 'package:flutter_foreground_task/flutter_foreground_task.dart';
+import 'package:record/record.dart' show InputDevice;
 
 import '../recording_engine.dart';
 import '../recorder_status_codec.dart';
@@ -101,6 +102,8 @@ final class EchoRecorderTaskHandler extends TaskHandler {
     'liveAsrOptionId': data['liveAsrOptionId'],
     'liveAsrTier': data['liveAsrTier'],
     'liveAsrGlossary': data['liveAsrGlossary'],
+    'inputDeviceId': data['inputDeviceId'],
+    'inputDeviceLabel': data['inputDeviceLabel'],
     'silenceTimeoutMinutes': data['silenceTimeoutMinutes'],
     'minFreeBytes': data['minFreeBytes'],
   };
@@ -113,6 +116,13 @@ final class EchoRecorderTaskHandler extends TaskHandler {
     }
     try {
       final glossaryRaw = config['liveAsrGlossary'];
+      final inputDeviceId = (config['inputDeviceId'] as String?)?.trim() ?? '';
+      final inputDevice = inputDeviceId.isEmpty
+          ? null
+          : InputDevice(
+              id: inputDeviceId,
+              label: (config['inputDeviceLabel'] as String?)?.trim() ?? inputDeviceId,
+            );
       final engine = buildRecordingEngine(
         dataRoot: config['dataRoot'] as String,
         vadModelPath: config['vadModelPath'] as String,
@@ -122,6 +132,7 @@ final class EchoRecorderTaskHandler extends TaskHandler {
         liveAsrOptionId: config['liveAsrOptionId'] as String?,
         liveAsrTier: tierFromName(config['liveAsrTier'] as String?),
         liveAsrGlossary: glossaryRaw is List ? List<String>.from(glossaryRaw) : const [],
+        inputDevice: inputDevice,
         silenceTimeoutMinutes: config['silenceTimeoutMinutes'] as int,
         minFreeBytes: config['minFreeBytes'] as int,
         recordings: const NoopRecordingRepository(),

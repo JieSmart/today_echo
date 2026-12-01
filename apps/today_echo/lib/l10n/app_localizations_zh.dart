@@ -329,6 +329,24 @@ class AppLocalizationsZh extends AppLocalizations {
   String get sectionPrivacy => '隐私';
 
   @override
+  String get inputDevice => '麦克风';
+
+  @override
+  String get inputDeviceDesc => '选择输入设备，下次开始监听生效';
+
+  @override
+  String get inputDeviceSystemDefault => '系统默认';
+
+  @override
+  String get inputDeviceRefresh => '刷新设备';
+
+  @override
+  String get inputDeviceLoadFailed => '无法读取麦克风列表，已保留系统默认';
+
+  @override
+  String get inputDeviceEmpty => '没有找到可用设备';
+
+  @override
   String get silenceTimeout => '静音停止时长';
 
   @override

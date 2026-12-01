@@ -34,6 +34,8 @@ void main() {
     // 右栏渲染录音组内容。
     expect(find.byKey(const Key('settings-dialog-content')), findsOneWidget);
     expect(find.text('静音停止时长'), findsOneWidget);
+    // 麦克风行与 Android 设置页共用同一构建函数。
+    expect(find.byKey(const Key('input-device')), findsOneWidget);
     // 左列不渲染右栏分组的内容（只渲染选中组）。
     expect(find.text('飞书应用 ID'), findsNothing);
   });

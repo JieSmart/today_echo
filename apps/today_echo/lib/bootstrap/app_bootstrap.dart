@@ -26,6 +26,7 @@ import 'package:flutter/widgets.dart' show AppLifecycleListener;
 import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:package_info_plus/package_info_plus.dart';
+import 'package:record/record.dart' show InputDevice;
 
 import '../l10n/app_localizations.dart';
 import '../platform/android/android_disk_space.dart';
@@ -70,6 +71,18 @@ import '../ui/providers/ui_prefs_provider.dart';
 /// 默认只在充电时消化积压；macOS 常供电，保持默认 false。
 AppSettings firstLaunchSettings({required bool isAndroid, required AppSettings base}) =>
     isAndroid ? base.copyWith(processOnlyWhenCharging: true) : base;
+
+/// 设置里的麦克风选择 → record 的 [InputDevice]；空 id 表示系统默认。
+///
+/// 设备有效性不在这里查（枚举可能失败 / 设备刚好被拔掉）：交给
+/// MicFrameSource.start 在启动失败时回退默认。
+InputDevice? inputDeviceOf(AppSettings settings) {
+  final id = settings.inputDeviceId.trim();
+  if (id.isEmpty) return null;
+  final label = settings.inputDeviceLabel.trim();
+  return InputDevice(id: id, label: label.isEmpty ? id : label);
+}
+
 /// 一次装配的产物：provider overrides 与需要后续接线 / 测试访问的对象。
 final class AppAssembly {
   const AppAssembly({
@@ -341,6 +354,8 @@ final class AppBootstrap {
       liveAsrOptionId: await liveAsrOptionIdOf(),
       liveAsrTier: await modelManager.installedTier(),
       liveAsrGlossary: settings.glossary,
+      inputDeviceId: settings.inputDeviceId,
+      inputDeviceLabel: settings.inputDeviceLabel,
       silenceTimeoutMinutes: settings.silenceTimeoutMinutes,
       minFreeBytes: settings.minFreeSpaceMb * 1024 * 1024,
     );
@@ -360,6 +375,7 @@ final class AppBootstrap {
           // 伪流式实时字幕复用当前已装档位的离线识别模型；术语表在其上作热词。
           liveAsrTier: await modelManager.installedTier(),
           liveAsrGlossary: settings.glossary,
+          inputDevice: inputDeviceOf(settings),
           silenceTimeoutMinutes: settings.silenceTimeoutMinutes,
           minFreeBytes: settings.minFreeSpaceMb * 1024 * 1024,
           recordings: recordings,

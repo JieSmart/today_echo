@@ -181,6 +181,12 @@
   "sectionModel": "Models",
   "sectionLanguage": "Language",
   "sectionPrivacy": "Privacy",
+  "inputDevice": "Microphone",
+  "inputDeviceDesc": "Applies the next time you start listening",
+  "inputDeviceSystemDefault": "System default",
+  "inputDeviceRefresh": "Refresh devices",
+  "inputDeviceLoadFailed": "Could not read microphone list; keeping system default",
+  "inputDeviceEmpty": "No devices found",
   "silenceTimeout": "Silence stop duration",
   "minutes": "{n} min",
   "@minutes": {

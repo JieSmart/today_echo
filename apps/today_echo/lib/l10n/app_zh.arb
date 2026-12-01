@@ -182,6 +182,12 @@
   "sectionModel": "模型",
   "sectionLanguage": "语言",
   "sectionPrivacy": "隐私",
+  "inputDevice": "麦克风",
+  "inputDeviceDesc": "选择输入设备，下次开始监听生效",
+  "inputDeviceSystemDefault": "系统默认",
+  "inputDeviceRefresh": "刷新设备",
+  "inputDeviceLoadFailed": "无法读取麦克风列表，已保留系统默认",
+  "inputDeviceEmpty": "没有找到可用设备",
   "silenceTimeout": "静音停止时长",
   "minutes": "{n} 分钟",
   "@minutes": {

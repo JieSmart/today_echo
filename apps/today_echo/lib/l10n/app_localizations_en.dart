@@ -333,6 +333,24 @@ class AppLocalizationsEn extends AppLocalizations {
   String get sectionPrivacy => 'Privacy';
 
   @override
+  String get inputDevice => 'Microphone';
+
+  @override
+  String get inputDeviceDesc => 'Applies the next time you start listening';
+
+  @override
+  String get inputDeviceSystemDefault => 'System default';
+
+  @override
+  String get inputDeviceRefresh => 'Refresh devices';
+
+  @override
+  String get inputDeviceLoadFailed => 'Could not read microphone list; keeping system default';
+
+  @override
+  String get inputDeviceEmpty => 'No devices found';
+
+  @override
   String get silenceTimeout => 'Silence stop duration';
 
   @override

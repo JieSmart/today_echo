@@ -76,6 +76,29 @@ void main() {
     proxy.dispose();
   });
 
+  test('buildCommand 携带麦克风设备 id / 展示名', () {
+    const config = AndroidRecorderConfig(
+      dataRoot: '/data',
+      vadModelPath: '/models/vad/silero_vad.onnx',
+      inputDeviceId: 'usb-mic',
+      inputDeviceLabel: 'USB 麦克风',
+      silenceTimeoutMinutes: 3,
+      minFreeBytes: 100,
+    );
+    final cmd = config.buildCommand('startListening');
+    expect(cmd['inputDeviceId'], 'usb-mic');
+    expect(cmd['inputDeviceLabel'], 'USB 麦克风');
+    expect(
+      const AndroidRecorderConfig(
+        dataRoot: '/data',
+        vadModelPath: '/models/vad/silero_vad.onnx',
+        silenceTimeoutMinutes: 3,
+        minFreeBytes: 100,
+      ).buildCommand('startListening')['inputDeviceId'],
+      '',
+    );
+  });
+
   test('buildCommand 携带实时字幕模型根目录', () {
     const config = AndroidRecorderConfig(
       dataRoot: '/data',

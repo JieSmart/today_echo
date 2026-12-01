@@ -5,10 +5,12 @@ library;
 
 import 'dart:async';
 
+import 'package:echo_audio/echo_audio.dart';
 import 'package:echo_core/echo_core.dart' hide Notifier;
 import 'package:echo_data/echo_data.dart';
 import 'package:echo_update/echo_update.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:record/record.dart' show InputDevice;
 
 import '../../platform/update_installer.dart';
 import '../../services/app_version.dart';
@@ -483,6 +485,20 @@ final crashIssueClientProvider = Provider<CrashIssueClient>(
 final externalUrlOpenerProvider = Provider<ExternalUrlOpener>(
   (ref) => throw UnimplementedError('装配层须 override externalUrlOpenerProvider'),
 );
+
+/// 枚举系统输入设备（设置页麦克风行用；测试可 override 成 fake）。
+typedef InputDeviceLister = Future<List<InputDevice>> Function();
+
+final inputDeviceListerProvider = Provider<InputDeviceLister>((ref) {
+  return () async {
+    final source = MicFrameSource();
+    try {
+      return await source.listInputDevices();
+    } finally {
+      await source.dispose();
+    }
+  };
+});
 
 /// 崩溃诊断包生成器（装配层按数据根注入）。
 final crashArchiveBuilderProvider = Provider<CrashArchiveBuilder>(

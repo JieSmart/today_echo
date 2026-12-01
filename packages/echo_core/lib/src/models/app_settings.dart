@@ -48,6 +48,8 @@ final class AppSettings {
     this.languageTag = 'zh',
     this.themeVariant = AppThemeVariant.lamp,
     this.onboardingDone = false,
+    this.inputDeviceId = '',
+    this.inputDeviceLabel = '',
   });
 
   /// 连续无人声多久结束本段录音（1–30 分钟）。
@@ -126,6 +128,15 @@ final class AppSettings {
   /// 首次启动引导是否已完成。
   final bool onboardingDone;
 
+  /// 选用的麦克风设备 id；空串 = 系统默认。
+  ///
+  /// id 来自 record 插件的 `InputDevice.id`，跨重启可能失效（设备拔掉 /
+  /// 换端口），引擎启动失败时回退系统默认并记日志。
+  final String inputDeviceId;
+
+  /// 设备展示名（设置页不重新枚举也能显示上次选择）；仅展示用。
+  final String inputDeviceLabel;
+
   AppSettings copyWith({
     int? silenceTimeoutMinutes,
     List<String>? glossary,
@@ -149,6 +160,8 @@ final class AppSettings {
     String? languageTag,
     AppThemeVariant? themeVariant,
     bool? onboardingDone,
+    String? inputDeviceId,
+    String? inputDeviceLabel,
   }) => AppSettings(
     silenceTimeoutMinutes: silenceTimeoutMinutes ?? this.silenceTimeoutMinutes,
     glossary: glossary ?? this.glossary,
@@ -172,6 +185,8 @@ final class AppSettings {
     languageTag: languageTag ?? this.languageTag,
     themeVariant: themeVariant ?? this.themeVariant,
     onboardingDone: onboardingDone ?? this.onboardingDone,
+    inputDeviceId: inputDeviceId ?? this.inputDeviceId,
+    inputDeviceLabel: inputDeviceLabel ?? this.inputDeviceLabel,
   );
 
   factory AppSettings.fromJson(Map<String, Object?> json) {
@@ -206,6 +221,8 @@ final class AppSettings {
       languageTag: pick('languageTag', d.languageTag),
       themeVariant: AppThemeVariant.fromName(pick<String?>('themeVariant', null)),
       onboardingDone: pick('onboardingDone', d.onboardingDone),
+      inputDeviceId: pick('inputDeviceId', d.inputDeviceId),
+      inputDeviceLabel: pick('inputDeviceLabel', d.inputDeviceLabel),
     );
   }
 
@@ -232,6 +249,8 @@ final class AppSettings {
     'languageTag': languageTag,
     'themeVariant': themeVariant.name,
     'onboardingDone': onboardingDone,
+    'inputDeviceId': inputDeviceId,
+    'inputDeviceLabel': inputDeviceLabel,
   };
 
   @override
@@ -258,6 +277,8 @@ final class AppSettings {
       other.languageTag == languageTag &&
       other.themeVariant == themeVariant &&
       other.onboardingDone == onboardingDone &&
+      other.inputDeviceId == inputDeviceId &&
+      other.inputDeviceLabel == inputDeviceLabel &&
       _listEquals(other.glossary, glossary);
 
   @override
@@ -284,6 +305,8 @@ final class AppSettings {
     languageTag,
     themeVariant,
     onboardingDone,
+    inputDeviceId,
+    inputDeviceLabel,
   ]);
 
   @override
