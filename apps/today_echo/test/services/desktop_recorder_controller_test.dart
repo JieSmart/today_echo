@@ -61,6 +61,62 @@ final class PumpFrameSource implements AudioFrameSource {
       _controller.add(Float32List(frames * 512));
     }
   }
+
+  /// 模拟麦克风被系统掐断：输入流自行结束。
+  void end() {
+    if (!_controller.isClosed) {
+      unawaited(_controller.close());
+    }
+  }
+
+  /// 模拟输入流读取失败。
+  void fail(Object error) {
+    if (!_controller.isClosed) {
+      _controller.addError(error);
+    }
+  }
+}
+
+/// start 延迟完成、记录启停次数的源（复现「启动中立刻停止」竞态）。
+final class DelayedStartSource implements AudioFrameSource {
+  DelayedStartSource(this.delay);
+
+  final Duration delay;
+  final _controller = StreamController<Float32List>();
+  var startCalls = 0;
+  var stopCalls = 0;
+
+  bool get isCollecting => _controller.hasListener;
+
+  @override
+  int get sampleRate => 16000;
+
+  @override
+  Future<Stream<Float32List>> start() async {
+    startCalls++;
+    await Future<void>.delayed(delay);
+    return _controller.stream;
+  }
+
+  @override
+  Future<void> stop() async {
+    stopCalls++;
+    if (!_controller.isClosed) {
+      // 启动尚未完成时还没有监听者，close() 的 future 不会完成。
+      unawaited(_controller.close());
+    }
+  }
+}
+
+/// 轮询等待条件成立（最多 3 秒）。
+Future<void> waitUntil(bool Function() condition, {String? label}) async {
+  final sw = Stopwatch()..start();
+  while (!condition()) {
+    if (sw.elapsed > const Duration(seconds: 3)) {
+      fail('等待条件超时${label == null ? '' : '：$label'}');
+    }
+    await Future<void>.delayed(const Duration(milliseconds: 5));
+  }
 }
 
 /// start 即抛错的源（模拟音频设备不可用）。
@@ -534,5 +590,145 @@ void main() {
       expect(factoryCalls, 3);
       await controller.dispose();
     });
+  });
+
+  // ---------------------------------------------------------------------------
+  // #9 输入流异常结束后的自愈
+  // ---------------------------------------------------------------------------
+
+  test('输入流异常结束（onDone）→ stopped，看门狗按退避重建并恢复监听', () async {
+    final sources = <PumpFrameSource>[];
+    Future<RecordingEngine> factory() async {
+      factoryCalls++;
+      final source = PumpFrameSource();
+      sources.add(source);
+      return RecordingEngine(
+        recorder: AutoRecorder(
+          source: source,
+          vad: ThresholdVad(),
+          writer: MemoryWriter(),
+          recordings: MemoryRecordings(),
+          diskSpace: disk,
+          dataDir: '/data',
+        ),
+        source: source,
+        vad: ThresholdVad(),
+      );
+    }
+
+    final controller = DesktopRecorderController(
+      engineFactory: factory,
+      stallThreshold: const Duration(milliseconds: 100),
+      stallBackoffCap: const Duration(milliseconds: 300),
+      stallTickInterval: const Duration(milliseconds: 20),
+      interruptRetryDelays: const [
+        Duration(milliseconds: 50),
+        Duration(milliseconds: 100),
+        Duration(milliseconds: 200),
+      ],
+    );
+    await controller.startListening();
+    expect(controller.current.phase, RecorderPhase.listening);
+
+    sources.last.end();
+    await waitUntil(
+      () => controller.current.phase == RecorderPhase.stopped,
+      label: '源结束后进入 stopped',
+    );
+    final callsAtStop = factoryCalls;
+    expect(callsAtStop, 1);
+
+    await waitUntil(
+      () => factoryCalls > callsAtStop && controller.current.phase == RecorderPhase.listening,
+      label: '看门狗重建引擎并回到监听',
+    );
+    expect(controller.current.phase, RecorderPhase.listening);
+    await controller.dispose();
+  });
+
+  test('输入流出错（onError）同样自愈；用户主动 stop 后不再重建', () async {
+    final sources = <PumpFrameSource>[];
+    Future<RecordingEngine> factory() async {
+      factoryCalls++;
+      final source = PumpFrameSource();
+      sources.add(source);
+      return RecordingEngine(
+        recorder: AutoRecorder(
+          source: source,
+          vad: ThresholdVad(),
+          writer: MemoryWriter(),
+          recordings: MemoryRecordings(),
+          diskSpace: disk,
+          dataDir: '/data',
+        ),
+        source: source,
+        vad: ThresholdVad(),
+      );
+    }
+
+    final controller = DesktopRecorderController(
+      engineFactory: factory,
+      stallThreshold: const Duration(milliseconds: 100),
+      stallBackoffCap: const Duration(milliseconds: 300),
+      stallTickInterval: const Duration(milliseconds: 20),
+      interruptRetryDelays: const [Duration(milliseconds: 50)],
+    );
+    await controller.startListening();
+    sources.last.fail(StateError('系统结束麦克风流'));
+    await waitUntil(
+      () => factoryCalls > 1 && controller.current.phase == RecorderPhase.listening,
+      label: 'onError 后自愈',
+    );
+
+    // 用户主动停止后，即使再模拟一次异常结束也不能复活。
+    await controller.stopListening();
+    final callsAfterStop = factoryCalls;
+    await Future<void>.delayed(const Duration(milliseconds: 250));
+    expect(controller.current.phase, RecorderPhase.stopped);
+    expect(factoryCalls, callsAfterStop, reason: '主动停止后看门狗不应重建');
+    await controller.dispose();
+  });
+
+  // ---------------------------------------------------------------------------
+  // #12 启动中停止：在途 start 作废
+  // ---------------------------------------------------------------------------
+
+  test('start 未完成时 stop：源不再采集，控制器与引擎都停在 stopped', () async {
+    final source = DelayedStartSource(const Duration(milliseconds: 80));
+    late RecordingEngine engine;
+
+    Future<RecordingEngine> factory() async {
+      factoryCalls++;
+      engine = RecordingEngine(
+        recorder: AutoRecorder(
+          source: source,
+          vad: ThresholdVad(),
+          writer: MemoryWriter(),
+          recordings: MemoryRecordings(),
+          diskSpace: disk,
+          dataDir: '/data',
+        ),
+        source: source,
+        vad: ThresholdVad(),
+      );
+      return engine;
+    }
+
+    final controller = DesktopRecorderController(engineFactory: factory);
+    final startFuture = controller.startListening();
+    await Future<void>.delayed(const Duration(milliseconds: 10));
+    await controller.stopListening();
+    await startFuture;
+    await Future<void>.delayed(const Duration(milliseconds: 120));
+
+    expect(controller.current.phase, RecorderPhase.stopped);
+    expect(controller.hasEngine, isFalse);
+    expect(engine.recorder.current.phase, RecorderPhase.stopped);
+    expect(engine.recorder.stopReason, RecorderStopReason.user);
+    expect(source.isCollecting, isFalse, reason: '停止后不能继续订阅音频流');
+    expect(source.startCalls, 1, reason: '重复 start 应幂等，不重复开麦克风');
+    expect(source.stopCalls, greaterThanOrEqualTo(1));
+
+    await controller.dispose();
   });
 }

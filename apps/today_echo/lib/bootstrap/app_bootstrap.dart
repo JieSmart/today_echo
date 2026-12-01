@@ -491,9 +491,10 @@ final class AppBootstrap {
     // macOS：产品承诺「常驻自动听」，同样按上次意图恢复；首次安装完成引导后
     // 由引导页显式开始监听。用户主动停止过（标记 false）就不自作主张。
     final restoreListening = settings.onboardingDone && await localState.readListeningFlag();
+    Future<void>? restoreListeningFuture;
     if (restoreListening) {
       echoLog('启动', '恢复监听（上次退出时在监听）');
-      unawaited(recorder.startListening());
+      restoreListeningFuture = recorder.startListening();
     } else {
       echoLog('启动', '不恢复监听（${settings.onboardingDone ? '上次主动停止' : '引导未完成'}）');
     }
@@ -556,6 +557,12 @@ final class AppBootstrap {
     // ------------------------------------------------------------------
     TrayController? tray;
     if (_enableDesktopShell) {
+      // 启动恢复监听可能还在进行：等它落定后再建托盘，托盘相位基线
+      // 才不会读到旧的 stopped（构造时也有一层 current 兜底）。
+      final restore = restoreListeningFuture;
+      if (restore != null) {
+        await restore;
+      }
       // 模板主窗 + window_manager：关窗隐藏驻留托盘（HideOnCloseWindowKeeper）。
       await HideOnCloseWindowKeeper().init();
       tray = TrayController(

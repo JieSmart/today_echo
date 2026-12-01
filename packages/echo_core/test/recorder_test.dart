@@ -594,4 +594,60 @@ void main() {
       expect(events, [isEmpty]); // 只有段末清空这一个事件
     });
   });
+
+  group('停止原因（异常停止可被上层识别）', () {
+    test('用户 stop → user；输入流结束 → sourceDone', () async {
+      final userStopped = _Harness();
+      await userStopped.recorder.startListening();
+      await userStopped.recorder.stopListening();
+      expect(userStopped.recorder.stopReason, RecorderStopReason.user);
+
+      final ended = _Harness();
+      await ended.recorder.startListening();
+      await ended.source.close();
+      await _pump();
+      expect(ended.recorder.current.phase, RecorderPhase.stopped);
+      expect(ended.recorder.stopReason, RecorderStopReason.sourceDone);
+    });
+
+    test('输入流出错 → sourceError', () async {
+      final h = _Harness();
+      await h.recorder.startListening();
+      h.source.emitError(StateError('麦克风被系统掐断'));
+      await _pump();
+      expect(h.recorder.current.phase, RecorderPhase.stopped);
+      expect(h.recorder.stopReason, RecorderStopReason.sourceError);
+    });
+  });
+
+  group('写盘电平归一化', () {
+    test('SpeechGainNormalizer：小音量人声放大，稳态底噪保持原样', () {
+      final normalizer = SpeechGainNormalizer();
+      // 底噪：峰值/有效值都远低于默认 -70 dBFS 门限的人声判定。
+      final noise = Float32List(512);
+      for (var i = 0; i < noise.length; i++) {
+        noise[i] = (i.isEven ? 1 : -1) * 0.0005;
+      }
+      final quiet = normalizer.process(noise, isSpeech: false);
+      expect(quiet, same(noise), reason: '非人声帧原样写盘');
+
+      // -30 dB 附近的人声：帧 RMS≈75/32768，反复处理让平滑增益收敛。
+      final speech = Float32List(512);
+      for (var i = 0; i < speech.length; i++) {
+        speech[i] = (i.isEven ? 1 : -1) * (75 / 32768) * 1.4142;
+      }
+      var output = speech;
+      for (var i = 0; i < 40; i++) {
+        output = normalizer.process(speech, isSpeech: true);
+      }
+      var sum = 0.0;
+      for (final sample in output) {
+        sum += sample * sample;
+      }
+      final meanSquare = sum / output.length;
+      // 目标 -22 dBFS ≈ RMS 0.0794（均方≈0.0063）；允许平滑误差。
+      expect(meanSquare, greaterThan(0.0009), reason: '归一化后 RMS 应进入可听区间');
+      expect(normalizer.currentGain, greaterThan(10));
+    });
+  });
 }

@@ -110,7 +110,11 @@ final class TrayController with TrayListener {
     required this.onSummarizeToday,
     required this.onQuit,
     this.labels = trayMenuLabelsZh,
-  }) {
+  }) : _recorder = recorder {
+    // 托盘可能在录音器已经 listening / recording 之后才创建（启动恢复监听
+    // 与创建托盘并发）：broadcast 状态流不重放当前值，这里必须先拿录音器
+    // 当前相位做基线，否则菜单会一直显示「开始监听」。
+    _phase = recorder.current.phase;
     _subscription = recorder.status.listen((status) => update(status.phase));
   }
 
@@ -121,6 +125,7 @@ final class TrayController with TrayListener {
   final Future<void> Function() onQuit;
   final TrayMenuLabels labels;
 
+  final RecorderController _recorder;
   StreamSubscription<RecorderStatus>? _subscription;
   RecorderPhase _phase = RecorderPhase.stopped;
 
@@ -129,6 +134,9 @@ final class TrayController with TrayListener {
 
   /// 初始化托盘（图标 + 菜单 + 点击弹菜单）。
   Future<void> init() async {
+    // 构造到 init 之间相位可能已变化（如启动恢复监听刚完成）：初始化前
+    // 再对齐一次当前状态，之后仍由 status 流更新。
+    _phase = _recorder.current.phase;
     trayManager.addListener(this);
     await trayManager.setIcon(trayIconAsset(_phase), isTemplate: true);
     await trayManager.setToolTip('今日回响');

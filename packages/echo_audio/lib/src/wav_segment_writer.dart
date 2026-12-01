@@ -9,6 +9,8 @@
 ///   原子替换，保证产物头与数据一致。
 /// - [repairWav] 修复异常退出遗留的文件：按实际文件长度回填 RIFF/data
 ///   大小字段，启动时可对遗留文件批量调用。
+/// - 电平归一化在 AutoRecorder 写盘前完成（RecorderConfig 的 gain 系列
+///   参数）；本写盘器只做 float → PCM16 量化，不重复加增益。
 library;
 
 import 'dart:io';
