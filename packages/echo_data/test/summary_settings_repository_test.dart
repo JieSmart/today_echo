@@ -1,6 +1,9 @@
 /// 总结与设置仓储测试：保存、覆盖、监听与默认值。
 library;
 
+import 'dart:io';
+
+import 'package:drift/native.dart';
 import 'package:echo_core/echo_core.dart';
 import 'package:echo_data/echo_data.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -128,5 +131,83 @@ void main() {
 
       expect(emitted.last.silenceTimeoutMinutes, 2);
     });
+  });
+
+  group('DriftSettingsRepository 损坏兜底（真实 SQLite）', _settingsCorruptionTests);
+}
+
+/// 设置损坏兜底：真实文件 SQLite（非内存库）写入非法 payload，验证启动不崩。
+void _settingsCorruptionTests() {
+  late Directory dir;
+  late EchoDatabase db;
+  late DriftSettingsRepository repo;
+  late List<String> logs;
+
+  setUp(() async {
+    dir = await Directory.systemTemp.createTemp('echo_settings_corrupt');
+    db = EchoDatabase(NativeDatabase(File('${dir.path}/echo.sqlite')));
+    repo = DriftSettingsRepository(db);
+    logs = [];
+    setEchoLogSink(logs.add);
+  });
+
+  tearDown(() async {
+    setEchoLogSink(null);
+    await db.close();
+    await dir.delete(recursive: true);
+  });
+
+  Future<void> writeRaw(String payload) =>
+      db.customStatement('INSERT INTO settings (id, payload) VALUES (1, ?)', [payload]);
+
+  test('非法 JSON 回落默认设置并记日志，不抛异常', () async {
+    await writeRaw('{not-json');
+
+    final settings = await repo.load();
+    expect(settings.silenceTimeoutMinutes, 3);
+    expect(settings.glossary, isEmpty);
+    expect(logs.any((line) => line.contains('设置 JSON 解析失败')), isTrue);
+  });
+
+  test('JSON 不是 Map 回落默认设置并记日志', () async {
+    await writeRaw('[1, 2, 3]');
+
+    final settings = await repo.load();
+    expect(settings.silenceTimeoutMinutes, 3);
+    expect(logs.any((line) => line.contains('不是对象')), isTrue);
+  });
+
+  test('已知字段类型错整体回落默认，不保留同 payload 里的合法字段', () async {
+    // silenceTimeoutMinutes 合法、feishuEnabled 类型错：整份设置视为损坏，
+    // 不能出现「部分旧值 + 部分默认值」的混合状态。
+    await writeRaw('{"silenceTimeoutMinutes": 9, "feishuEnabled": "yes"}');
+
+    final settings = await repo.load();
+    expect(settings.silenceTimeoutMinutes, 3);
+    expect(settings.feishuEnabled, isFalse);
+    expect(logs.any((line) => line.contains('feishuEnabled') && line.contains('类型不符')), isTrue);
+  });
+
+  test('glossary 混入非字符串视为类型错，回落默认', () async {
+    await writeRaw('{"glossary": ["正常", 42]}');
+
+    expect((await repo.load()).glossary, isEmpty);
+    expect(logs.any((line) => line.contains('glossary')), isTrue);
+  });
+
+  test('未知字段与合法字段正常保留（不因未来字段误判损坏）', () async {
+    await writeRaw('{"silenceTimeoutMinutes": 5, "futureField": {"x": 1}}');
+
+    final settings = await repo.load();
+    expect(settings.silenceTimeoutMinutes, 5);
+    expect(logs.where((line) => line.contains('设置')), isEmpty);
+  });
+
+  test('watch 读到损坏 payload 也发默认值而不是错误', () async {
+    await writeRaw('null');
+
+    final first = await repo.watch().first;
+    expect(first.silenceTimeoutMinutes, 3);
+    expect(logs.any((line) => line.contains('不是对象')), isTrue);
   });
 }

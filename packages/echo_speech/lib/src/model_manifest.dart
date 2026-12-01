@@ -527,6 +527,34 @@ final class SpeechModelPaths {
   /// 低档的独立标点模型目录。
   String get punctuationDir => _at('punct/ct-transformer');
 
+  /// 本档单路/多路转写依赖的模型文件（tokenizer 是目录，预检只要求存在）。
+  List<String> get transcriptionModelFiles => switch (tier) {
+    ModelTier.low => [
+      vadModel,
+      _at('asr/paraformer-small/model.int8.onnx'),
+      _at('asr/paraformer-small/tokens.txt'),
+      _at('punct/ct-transformer/model.int8.onnx'),
+      _at('punct/ct-transformer/tokens.json'),
+    ],
+    ModelTier.medium => [
+      vadModel,
+      _at('asr/sense-voice/model.int8.onnx'),
+      _at('asr/sense-voice/tokens.txt'),
+    ],
+    ModelTier.high || ModelTier.max => [vadModel, ...qwen3Artifacts],
+  };
+
+  /// Qwen3-ASR 目录内的固定文件；max 档目录不同但形态一致。
+  List<String> get qwen3Artifacts => [
+    p.join(asrDir, 'conv_frontend.onnx'),
+    p.join(asrDir, 'encoder.int8.onnx'),
+    p.join(asrDir, 'decoder.int8.onnx'),
+    p.join(asrDir, 'tokenizer'),
+  ];
+
+  /// 说话人分离依赖的模型文件。
+  List<String> get diarizationModelFiles => [segmentationModel, speakerEmbeddingModel];
+
   /// 实时字幕型号 [optionId] 的模型目录（可下载型号三档共用同一份下载）。
   ///
   /// 伪流式（[kPseudoLiveAsrOptionId]）没有独立模型目录——它复用当前档位的

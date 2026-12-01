@@ -2,6 +2,7 @@
 /// 写盘异常与状态流顺序。全部用合成采样 + 阈值 VAD + 内存写盘器做确定性验证。
 library;
 
+import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:clock/clock.dart';
@@ -266,6 +267,38 @@ void main() {
       await h.recorder.finishSegment();
       expect(h.recorder.current.phase, RecorderPhase.stopped);
       expect(await _saved(h), isEmpty);
+    });
+  });
+
+  group('启动代次（stop 作废在途启动）', () {
+    test('启动被 stop 抢先：源打开后立即关闭，最终停在 stopped 而不是 listening', () async {
+      final h = _Harness();
+      final gate = Completer<void>();
+      h.source.startGate = gate.future;
+      final starting = h.recorder.startListening();
+      await _pump();
+      final stopping = h.recorder.stopListening();
+      gate.complete();
+      await Future.wait([starting, stopping]);
+
+      expect(h.recorder.current.phase, RecorderPhase.stopped);
+      expect(h.source.started, isTrue, reason: '源确实被打开了');
+      expect(h.source.stopCount, 1, reason: '已打开的源必须关掉，不能泄漏麦克风');
+    });
+
+    test('启动被 stop 抢先且随后启动失败：不把 stopped 覆盖成 paused', () async {
+      final h = _Harness();
+      final gate = Completer<void>();
+      h.source.startGate = gate.future;
+      final starting = h.recorder.startListening();
+      await _pump();
+      final stopping = h.recorder.stopListening();
+      h.source.startError = 'microphone disappeared';
+      gate.complete();
+      await Future.wait([starting, stopping]);
+
+      expect(h.recorder.current.phase, RecorderPhase.stopped);
+      expect(h.recorder.current.pauseReason, isNull);
     });
   });
 

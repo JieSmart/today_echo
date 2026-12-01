@@ -9,7 +9,10 @@
 /// 复用（合成结果稳定，重造没有增益）。合成经绝对路径调用 `say`/`afconvert`，
 /// 不依赖测试进程的 cwd。
 ///
-/// 运行：在 packages/echo_speech 目录下执行 `flutter test`。
+/// 运行：在 packages/echo_speech 目录下执行
+/// `flutter test --tags models --run-skipped`（tag 默认 skip，避免默认测试
+/// 下载 1.6 GB 真实模型；--run-skipped 才真正执行）。
+@Tags(['models'])
 library;
 
 import 'dart:io';

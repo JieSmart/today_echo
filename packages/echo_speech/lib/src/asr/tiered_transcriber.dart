@@ -28,6 +28,7 @@ import 'package:echo_core/echo_core.dart'
 import 'package:path/path.dart' as p;
 import 'package:sherpa_onnx/sherpa_onnx.dart' as sherpa;
 
+import '../media_validation.dart';
 import '../model_manifest.dart';
 import '../native_init.dart';
 import '../vad/silero_voice_detector.dart';
@@ -63,12 +64,11 @@ final class TieredTranscriber implements Transcriber, MultiPassTranscriber {
 
   @override
   Future<List<Utterance>> transcribe(String wavPath) async {
-    // 文件缺失时 sherpa 的 readWave 会静默失败（采样率读成 0），错误面变成
-    // 「只支持 16 kHz WAV，实际 0 Hz」；在这里先给出可行动的原因。
-    // async 包装让缺失错误走 Future 通道（契约返回 Future，调用方统一 await 捕获）。
-    if (!File(wavPath).existsSync()) {
-      throw StateError('音频文件不存在，无法转写：$wavPath（可能已被清理或数据目录已变更）');
-    }
+    // sherpa 的 readWave 对缺失/损坏文件会静默失败（采样率读成 0），错误面变成
+    // 「只支持 16 kHz WAV，实际 0 Hz」；模型缺失时则是原生层空结果或崩溃。
+    // 在这里先给出可行动的原因。async 包装让预检错误走 Future 通道。
+    ensureReadableWav(wavPath);
+    ensureModelArtifacts(this.paths.transcriptionModelFiles, label: '本机转写模型');
     final paths = this.paths;
     final glossary = List<String>.of(this.glossary);
     final numThreads = this.numThreads;
@@ -84,9 +84,8 @@ final class TieredTranscriber implements Transcriber, MultiPassTranscriber {
     if (rawPath.isEmpty) {
       throw StateError('原始音频已被清理，无法多路转写（只剩降噪版不足以支撑多路）');
     }
-    if (!File(rawPath).existsSync()) {
-      throw StateError('音频文件不存在，无法转写：$rawPath（可能已被清理或数据目录已变更）');
-    }
+    ensureReadableWav(rawPath);
+    ensureModelArtifacts(this.paths.transcriptionModelFiles, label: '本机转写模型');
     final denoised =
         (denoisedPath == null ||
             denoisedPath.isEmpty ||

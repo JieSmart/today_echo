@@ -156,13 +156,23 @@ Uint8List _uint32(int value) {
   return data.buffer.asUint8List();
 }
 
+/// 创建底层 [WavWriter] 的工厂；测试可注入「写到一半磁盘满」等故障。
+typedef WavWriterFactory = WavWriter Function(RandomAccessFile file);
+
 /// [SegmentWriter] 的 WAV 文件实现。
 final class WavSegmentWriter implements SegmentWriter {
-  /// [rootDir] 为录音根目录；[now] 可注入时钟（测试固定日期目录）。
-  WavSegmentWriter(this.rootDir, {DateTime Function()? now}) : _now = now ?? DateTime.now;
+  /// [rootDir] 为录音根目录；[now] 可注入时钟（测试固定日期目录）；
+  /// [writerFactory] 仅供测试注入故障写盘器，生产不传。
+  WavSegmentWriter(this.rootDir, {DateTime Function()? now, WavWriterFactory? writerFactory})
+    : _now = now ?? DateTime.now,
+      _writerFactory = writerFactory ?? _createWriter;
+
+  static WavWriter _createWriter(RandomAccessFile file) =>
+      WavWriter(file, _echoWavFormat(), StorageType.int16, extensible: false);
 
   final String rootDir;
   final DateTime Function() _now;
+  final WavWriterFactory _writerFactory;
 
   WavWriter? _writer;
   String? _path;
@@ -185,7 +195,7 @@ final class WavSegmentWriter implements SegmentWriter {
     await dir.create(recursive: true);
     final String path = '${dir.path}/$recordingId.wav';
     final RandomAccessFile file = File(path).openSync(mode: FileMode.write);
-    _writer = WavWriter(file, _echoWavFormat(), StorageType.int16, extensible: false);
+    _writer = _writerFactory(file);
     _path = path;
     _writtenSamples = 0;
     return path;

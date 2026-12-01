@@ -157,9 +157,24 @@ CREATE TABLE settings (
     final wip = await recordings.byId('wip');
     expect(wip!.triage, TriageStatus.processing); // 未完成 → processing
 
-    // 迁移后 FTS 可用（迁移路径不建 FTS 表时 rebuildFts 会炸；这里验证检索通路）。
+    // 迁移后 FTS 必须已补建：用 3 字以上查询真正走 MATCH（2 字查询会走
+    // LIKE 回退，即便 FTS 表不存在也会「假阳性」通过）。
+    final ftsTable = await db
+        .customSelect(
+          "SELECT name FROM sqlite_master WHERE type = 'table' AND name = '$utterancesFtsName'",
+        )
+        .getSingle();
+    expect(ftsTable.read<String>('name'), utterancesFtsName);
     final transcripts = DriftTranscriptRepository(db);
-    expect(await transcripts.search('任意'), isEmpty); // 无文字稿但不报错
+    await transcripts.save(
+      const Transcript(
+        recordingId: 'done',
+        utterances: [Utterance(start: Duration.zero, end: Duration(seconds: 1), text: '迁移后的回声内容')],
+      ),
+    );
+    final migratedHits = await transcripts.search('迁移后');
+    expect(migratedHits.single.recordingId, 'done');
+    expect(await transcripts.search('任意'), isEmpty); // 无匹配但不报错
 
     // v1 → v3 一次升级里也要建出 app_config（顺序走完 v2 与 v3）。
     final configRows = await db
@@ -167,6 +182,34 @@ CREATE TABLE settings (
         .get();
     expect(configRows, hasLength(1));
     expect(await DriftConfigStore(db).read(ConfigKeys.modelTier), isNull); // 可读写
+  });
+
+  test('FTS 索引缺失时 3 字以上查询回退 LIKE 并记日志（创建失败路径）', () async {
+    final db = openTestDb();
+    addTearDown(db.close);
+    final logs = <String>[];
+    setEchoLogSink(logs.add);
+    addTearDown(() => setEchoLogSink(null));
+
+    final recordings = DriftRecordingRepository(db);
+    final transcripts = DriftTranscriptRepository(db);
+    await recordings.upsert(makeRecording('r1', DateTime(2026, 10, 12, 9)));
+    await transcripts.save(
+      const Transcript(
+        recordingId: 'r1',
+        utterances: [Utterance(start: Duration.zero, end: Duration(seconds: 1), text: '索引缺失仍能搜索')],
+      ),
+    );
+
+    // 模拟迁移中 FTS 创建失败 / 索引表事后丢失：删触发器与虚表，只留内容表。
+    for (final trigger in ['utterances_fts_ai', 'utterances_fts_ad', 'utterances_fts_au']) {
+      await db.customStatement('DROP TRIGGER IF EXISTS $trigger');
+    }
+    await db.customStatement('DROP TABLE IF EXISTS $utterancesFtsName');
+
+    final hits = await transcripts.search('索引缺');
+    expect(hits.single.recordingId, 'r1');
+    expect(logs.any((line) => line.contains('FTS 查询失败')), isTrue);
   });
 
   test('schema v2 → v3 迁移：新建 app_config 表，旧数据保持可读', () async {

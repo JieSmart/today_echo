@@ -100,4 +100,86 @@ void main() {
 
     expect(errors.whereType<UpdateDownloadCancelled>(), isNotEmpty);
   });
+
+  group('失败路径', _failurePathTests);
+}
+
+// ---- 失败路径：错误响应 / 截断包不能被当作「下载完成」。 ----
+
+void _failurePathTests() {
+  late Directory tempDir;
+  late HttpServer server;
+
+  setUp(() async {
+    tempDir = await Directory.systemTemp.createTemp('echo_update_fail_test');
+    server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+  });
+
+  tearDown(() async {
+    await server.close(force: true);
+    await tempDir.delete(recursive: true);
+  });
+
+  String urlFor(String name) => 'http://127.0.0.1:${server.port}/$name';
+
+  test('HTTP 500 以错误结束流，不产生完成事件', () async {
+    server.listen((request) async {
+      request.response.statusCode = 500;
+      request.response.write('server error');
+      await request.response.close();
+    });
+
+    final savePath = '${tempDir.path}/err.apk';
+    final events = <int>[];
+    Object? error;
+    try {
+      await for (final received in DioUpdateDownloader().download(
+        url: urlFor('err.apk'),
+        savePath: savePath,
+      )) {
+        events.add(received);
+      }
+    } catch (e) {
+      error = e;
+    }
+
+    expect(error, isNotNull);
+    expect(events, isEmpty);
+    expect(File(savePath).existsSync(), isFalse);
+  });
+
+  test('声明长度大于实际字节（截断包）以错误结束，调用方不会误判完成', () async {
+    server.listen((request) async {
+      request.response.statusCode = 200;
+      request.response.headers.contentLength = 1024;
+      request.response.add(List<int>.filled(100, 9));
+      // 只发 100 字节就断开，模拟网络中断 / 服务端截断。
+      await request.response.flush();
+      try {
+        await request.response.close();
+      } on HttpException {
+        // 服务端自己也会因少写字节报错，测试只关心客户端侧行为。
+      }
+    });
+
+    final savePath = '${tempDir.path}/truncated.apk';
+    final events = <int>[];
+    Object? error;
+    try {
+      await for (final received in DioUpdateDownloader().download(
+        url: urlFor('truncated.apk'),
+        savePath: savePath,
+      )) {
+        events.add(received);
+      }
+    } catch (e) {
+      error = e;
+    }
+
+    expect(error, isNotNull);
+    // 无论底层是「先收一部分再报错」还是「未交付即报错」，都不能上报
+    // 1024 这个声明的完成长度；文件也不得达到声明大小。
+    expect(events.last, lessThan(1024));
+    expect(File(savePath).lengthSync(), lessThan(1024));
+  });
 }

@@ -11,6 +11,7 @@ import 'package:echo_audio/echo_audio.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:wav/wav.dart' as wav;
 import 'package:wav_io/wav_io.dart';
+import 'package:wav_io/wav_writer.dart';
 
 import 'fixtures/wav_fixtures.dart';
 
@@ -81,6 +82,46 @@ void main() {
       for (int i = 0; i < expected.length; i++) {
         expect(samples[i], closeTo(expected[i], 1.5 / 32767));
       }
+    });
+
+    test('写到一半磁盘满：写入报错，半成品头可被 repairWav 修复且不虚报长度', () async {
+      late RandomAccessFile raf;
+      final WavSegmentWriter writer = WavSegmentWriter(
+        tempDir.path,
+        now: () => DateTime(2026),
+        writerFactory: (file) {
+          raf = file;
+          return _DiskFullAfterOneWrite(file);
+        },
+      );
+      final String path = await writer.open('rec-disk-full');
+
+      // 第一块成功落盘，第二块模拟 ENOSPC。
+      await writer.write(patternSamples(100));
+      await expectLater(writer.write(patternSamples(200)), throwsA(isA<FileSystemException>()));
+      expect(writer.writtenSamples, 100); // 失败的那次不计入已写样本
+
+      // 进程/写盘器来不及正常 close：手动释放句柄，模拟崩溃遗留。
+      await raf.close();
+      final Uint8List broken = File(path).readAsBytesSync();
+      final int dataOffset = findDataChunkOffset(broken);
+      expect(
+        ByteData.sublistView(broken).getUint32(dataOffset - 4, Endian.little),
+        0,
+        reason: '未 close 时 data 大小应保持 0，不能虚报未落盘的数据',
+      );
+
+      await repairWav(path);
+
+      final Uint8List repaired = File(path).readAsBytesSync();
+      final int repairedDataOffset = findDataChunkOffset(repaired);
+      expect(
+        ByteData.sublistView(repaired).getUint32(repairedDataOffset - 4, Endian.little),
+        100 * 2,
+      );
+      final (Float64List samples, int rate) = await readBack(path);
+      expect(rate, 16000);
+      expect(samples.length, 100);
     });
 
     test('closeAndTruncate 只保留前 keepSamples 个样本', () async {
@@ -314,4 +355,29 @@ void main() {
       expect(out.length, 2000);
     });
   });
+}
+
+/// 第一次 write 正常，之后模拟磁盘满（ENOSPC）的写盘器。
+final class _DiskFullAfterOneWrite extends WavWriter {
+  _DiskFullAfterOneWrite(RandomAccessFile file)
+    : super(
+        file,
+        WavFormat(1, 16000, 2, 16, 16, FormatType.pcm16),
+        StorageType.int16,
+        extensible: false,
+      );
+
+  int _writes = 0;
+
+  @override
+  void write(IWavSamplesStorage chunk) {
+    if (_writes++ > 0) {
+      throw FileSystemException(
+        '写入失败：磁盘已满',
+        file.path,
+        const OSError('No space left on device', 28),
+      );
+    }
+    super.write(chunk);
+  }
 }
