@@ -18,11 +18,12 @@ library;
 import 'dart:async';
 
 import 'package:echo_core/echo_core.dart';
+import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:flutter_foreground_task/flutter_foreground_task.dart';
 import 'package:record/record.dart' show InputDevice;
 
-import '../recording_engine.dart';
 import '../recorder_status_codec.dart';
+import '../recording_engine.dart';
 
 /// 前台服务回调入口（必须是顶层函数）。
 @pragma('vm:entry-point')
@@ -30,23 +31,106 @@ void echoRecorderTaskCallback() {
   FlutterForegroundTask.setTaskHandler(EchoRecorderTaskHandler());
 }
 
+/// 服务 isolate 引擎配置：从主 isolate 的命令 map 解析出的强类型视图。
+///
+/// 独立于 [EchoRecorderTaskHandler] 的纯数据层：解析规则可单测，装配函数
+/// 只吃这份配置，避免命令 map 的字段名散落在生命周期逻辑里。
+final class EchoRecorderTaskConfig {
+  const EchoRecorderTaskConfig({
+    required this.dataRoot,
+    required this.vadModelPath,
+    required this.liveAsrModelRoot,
+    required this.liveAsrSource,
+    required this.asrBaseUrl,
+    required this.liveAsrOptionId,
+    required this.liveAsrTier,
+    required this.liveAsrGlossary,
+    required this.inputDeviceId,
+    required this.inputDeviceLabel,
+    required this.silenceTimeoutMinutes,
+    required this.minFreeBytes,
+  });
+
+  /// 从命令 map 解析（字段与 [AndroidRecorderConfig.buildCommand] 对齐）。
+  factory EchoRecorderTaskConfig.fromCommand(Map<Object?, Object?> data) {
+    final glossaryRaw = data['liveAsrGlossary'];
+    return EchoRecorderTaskConfig(
+      dataRoot: data['dataRoot'] as String,
+      vadModelPath: data['vadModelPath'] as String,
+      liveAsrModelRoot: data['liveAsrModelRoot'] as String?,
+      liveAsrSource: data['liveAsrSource'] as String? ?? 'local',
+      asrBaseUrl: data['asrBaseUrl'] as String?,
+      liveAsrOptionId: data['liveAsrOptionId'] as String?,
+      liveAsrTier: data['liveAsrTier'] as String?,
+      liveAsrGlossary: glossaryRaw is List ? List<String>.from(glossaryRaw) : const [],
+      inputDeviceId: (data['inputDeviceId'] as String?)?.trim() ?? '',
+      inputDeviceLabel: (data['inputDeviceLabel'] as String?)?.trim() ?? '',
+      silenceTimeoutMinutes: data['silenceTimeoutMinutes'] as int,
+      minFreeBytes: data['minFreeBytes'] as int,
+    );
+  }
+
+  final String dataRoot;
+  final String vadModelPath;
+  final String? liveAsrModelRoot;
+  final String liveAsrSource;
+  final String? asrBaseUrl;
+  final String? liveAsrOptionId;
+  final String? liveAsrTier;
+  final List<String> liveAsrGlossary;
+  final String inputDeviceId;
+  final String inputDeviceLabel;
+  final int silenceTimeoutMinutes;
+  final int minFreeBytes;
+}
+
+/// 服务 isolate 内引擎装配的可注入签名（测试用 fake 捕获配置）。
+typedef TaskEngineBuilder = RecordingEngine Function(
+  EchoRecorderTaskConfig config,
+  void Function(Object error, StackTrace stackTrace) onError,
+);
+
 /// 服务 isolate 内的录音任务。
 final class EchoRecorderTaskHandler extends TaskHandler {
+  EchoRecorderTaskHandler({
+    TaskEngineBuilder? engineBuilder,
+    void Function(Map<String, Object?> data)? sendToMain,
+    void Function(String notificationText)? updateService,
+  }) : _engineBuilder = engineBuilder ?? _buildEngine,
+       _sendToMain = sendToMain ?? FlutterForegroundTask.sendDataToMain,
+       _updateService =
+           updateService ?? ((text) => FlutterForegroundTask.updateService(notificationText: text));
   RecordingEngine? _engine;
   StreamSubscription<RecorderStatus>? _subscription;
   StreamSubscription<double>? _levelSubscription;
   StreamSubscription<List<LiveUtterance>>? _liveSubscription;
 
+  final TaskEngineBuilder _engineBuilder;
+  final void Function(Map<String, Object?> data) _sendToMain;
+  final void Function(String notificationText) _updateService;
+
   /// 引擎配置（startListening / reinit 命令携带）。
-  Map<String, Object?>? _config;
+  EchoRecorderTaskConfig? _config;
 
   /// 主 isolate 是否要求监听（配置未就绪时先记住，ready 后再启动引擎）。
   bool _listenRequested = false;
 
+  /// 测试钩子：当前是否持有引擎。
+  @visibleForTesting
+  bool get debugHasEngine => _engine != null;
+
+  /// 测试钩子：仍存活的引擎流订阅数（status / level / liveTranscript）。
+  @visibleForTesting
+  int get debugActiveSubscriptions => [
+    _subscription,
+    _levelSubscription,
+    _liveSubscription,
+  ].where((subscription) => subscription != null).length;
+
   @override
   Future<void> onStart(DateTime timestamp, TaskStarter starter) async {
     // 通知主 isolate：命令通道已就绪。
-    FlutterForegroundTask.sendDataToMain(const {'evt': 'ready'});
+    _sendToMain(const {'evt': 'ready'});
   }
 
   @override
@@ -59,11 +143,11 @@ final class EchoRecorderTaskHandler extends TaskHandler {
     }
     switch (data['cmd']) {
       case 'startListening':
-        _config = _configOf(data);
+        _config = EchoRecorderTaskConfig.fromCommand(data);
         _listenRequested = true;
         _ensureEngine();
       case 'reinit':
-        _config = _configOf(data);
+        _config = EchoRecorderTaskConfig.fromCommand(data);
         if (_listenRequested) {
           _restartEngine();
         }
@@ -85,28 +169,13 @@ final class EchoRecorderTaskHandler extends TaskHandler {
     await _teardownEngine();
     if (_listenRequested) {
       // 被系统终止时告知主 isolate（用户要求停止的不算）。
-      FlutterForegroundTask.sendDataToMain(
+      _sendToMain(
         encodeRecorderStatus(
           const RecorderStatus(phase: RecorderPhase.paused, pauseReason: '前台服务被系统终止'),
         ),
       );
     }
   }
-
-  Map<String, Object?> _configOf(Map data) => <String, Object?>{
-    'dataRoot': data['dataRoot'],
-    'vadModelPath': data['vadModelPath'],
-    'liveAsrModelRoot': data['liveAsrModelRoot'],
-    'liveAsrSource': data['liveAsrSource'],
-    'asrBaseUrl': data['asrBaseUrl'],
-    'liveAsrOptionId': data['liveAsrOptionId'],
-    'liveAsrTier': data['liveAsrTier'],
-    'liveAsrGlossary': data['liveAsrGlossary'],
-    'inputDeviceId': data['inputDeviceId'],
-    'inputDeviceLabel': data['inputDeviceLabel'],
-    'silenceTimeoutMinutes': data['silenceTimeoutMinutes'],
-    'minFreeBytes': data['minFreeBytes'],
-  };
 
   /// 装配并启动引擎（已运行或缺配置时为空操作）。
   Future<void> _ensureEngine() async {
@@ -115,56 +184,30 @@ final class EchoRecorderTaskHandler extends TaskHandler {
       return;
     }
     try {
-      final glossaryRaw = config['liveAsrGlossary'];
-      final inputDeviceId = (config['inputDeviceId'] as String?)?.trim() ?? '';
-      final inputDevice = inputDeviceId.isEmpty
-          ? null
-          : InputDevice(
-              id: inputDeviceId,
-              label: (config['inputDeviceLabel'] as String?)?.trim() ?? inputDeviceId,
-            );
-      final engine = buildRecordingEngine(
-        dataRoot: config['dataRoot'] as String,
-        vadModelPath: config['vadModelPath'] as String,
-        liveAsrModelRoot: config['liveAsrModelRoot'] as String?,
-        liveAsrSource: config['liveAsrSource'] as String? ?? 'local',
-        asrBaseUrl: config['asrBaseUrl'] as String?,
-        liveAsrOptionId: config['liveAsrOptionId'] as String?,
-        liveAsrTier: tierFromName(config['liveAsrTier'] as String?),
-        liveAsrGlossary: glossaryRaw is List ? List<String>.from(glossaryRaw) : const [],
-        inputDevice: inputDevice,
-        silenceTimeoutMinutes: config['silenceTimeoutMinutes'] as int,
-        minFreeBytes: config['minFreeBytes'] as int,
-        recordings: const NoopRecordingRepository(),
-        diskSpace: const UnavailableDiskSpace(),
-        onError: (error, stackTrace) {
-          FlutterForegroundTask.sendDataToMain({'evt': 'engineError', 'message': '$error'});
-        },
-      );
+      final engine = _engineBuilder(config, (error, stackTrace) {
+        _sendToMain({'evt': 'engineError', 'message': '$error'});
+      });
       _subscription = engine.recorder.status.listen((status) {
-        FlutterForegroundTask.sendDataToMain(encodeRecorderStatus(status));
+        _sendToMain(encodeRecorderStatus(status));
         _updateNotification(status);
       });
       // 实时电平转发给主 isolate（界面波形）；约 10 Hz，开销可忽略。
       _levelSubscription = engine.recorder.levels.listen((level) {
-        FlutterForegroundTask.sendDataToMain(<String, Object?>{'level': level});
+        _sendToMain(<String, Object?>{'level': level});
       });
       // 实时转写行转发给主 isolate（HUD 与「今天」页字幕）；文本变化时才发，
       // 帧率与电平流同量级，跨 isolate 开销可忽略。
       _liveSubscription = engine.recorder.liveTranscript.listen((lines) {
-        FlutterForegroundTask.sendDataToMain(<String, Object?>{
-          'evt': 'live',
-          'lines': encodeLiveUtterances(lines),
-        });
+        _sendToMain(<String, Object?>{'evt': 'live', 'lines': encodeLiveUtterances(lines)});
       });
       _engine = engine;
       await engine.recorder.startListening();
     } catch (error) {
       // 服务 isolate 装配失败（模型缺失 / VAD 加载失败）不能让用户看到
       // 「正在监听」却没在录：清理半成品并回传暂停原因。
-      FlutterForegroundTask.sendDataToMain({'evt': 'engineError', 'message': '$error'});
+      _sendToMain({'evt': 'engineError', 'message': '$error'});
       await _teardownEngine();
-      FlutterForegroundTask.sendDataToMain(
+      _sendToMain(
         encodeRecorderStatus(
           RecorderStatus(phase: RecorderPhase.paused, pauseReason: '录音引擎启动失败：$error'),
         ),
@@ -206,6 +249,35 @@ final class EchoRecorderTaskHandler extends TaskHandler {
       RecorderPhase.paused => status.pauseReason ?? '监听已暂停',
       RecorderPhase.stopped => '监听已停止',
     };
-    FlutterForegroundTask.updateService(notificationText: text);
+    _updateService(text);
+  }
+
+  /// 生产装配：与主 isolate 的 buildRecordingEngine 参数保持一致。
+  static RecordingEngine _buildEngine(
+    EchoRecorderTaskConfig config,
+    void Function(Object error, StackTrace stackTrace) onError,
+  ) {
+    final inputDevice = config.inputDeviceId.isEmpty
+        ? null
+        : InputDevice(
+            id: config.inputDeviceId,
+            label: config.inputDeviceLabel.isEmpty ? config.inputDeviceId : config.inputDeviceLabel,
+          );
+    return buildRecordingEngine(
+      dataRoot: config.dataRoot,
+      vadModelPath: config.vadModelPath,
+      liveAsrModelRoot: config.liveAsrModelRoot,
+      liveAsrSource: config.liveAsrSource,
+      asrBaseUrl: config.asrBaseUrl,
+      liveAsrOptionId: config.liveAsrOptionId,
+      liveAsrTier: tierFromName(config.liveAsrTier),
+      liveAsrGlossary: config.liveAsrGlossary,
+      inputDevice: inputDevice,
+      silenceTimeoutMinutes: config.silenceTimeoutMinutes,
+      minFreeBytes: config.minFreeBytes,
+      recordings: const NoopRecordingRepository(),
+      diskSpace: const UnavailableDiskSpace(),
+      onError: onError,
+    );
   }
 }

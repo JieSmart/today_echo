@@ -1,0 +1,1 @@
+{"source":"macos-signal","timestamp":1796121808168,"signal":11,"signalName":"SIGSEGV","pid":20066,"executable":"/Applications/TodayEcho.app/Contents/MacOS/today_echo","backtrace":"0x10492caf4\n0x10492c8ec\n0x194da2144\n0x18fdd8960\n0x18fe33bbc\n0x10492d508\n0x18fd04d7c"}

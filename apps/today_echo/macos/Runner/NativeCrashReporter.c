@@ -141,7 +141,9 @@ static int build_crash_path(char *out, size_t capacity, int signal) {
       (unsigned long long)ts.tv_sec * 1000ULL + (unsigned long long)(ts.tv_nsec / 1000000L);
 
   size_t used = 0;
-  const char *parts[] = {g_dir, "/native-", NULL, "-", NULL, ".json"};
+  // 文件名：native-<毫秒时间戳>-<pid>.json（与 Dart 侧扫描器契约一致，
+  // 不得多出尾部分隔符）。
+  const char *parts[] = {g_dir, "/native-", NULL, ".json"};
   char numbers[64];
   size_t number_index = 0;
   unsigned long long value = millis;
@@ -172,7 +174,6 @@ static int build_crash_path(char *out, size_t capacity, int signal) {
   }
   numbers[number_index] = '\0';
   parts[2] = numbers;
-  parts[4] = "";
 
   for (size_t i = 0; i < sizeof(parts) / sizeof(parts[0]); i++) {
     const char *part = parts[i];

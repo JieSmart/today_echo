@@ -12,6 +12,16 @@ import 'package:today_echo/ui/theme/theme.dart';
 
 import 'helpers.dart';
 
+/// 设置仓储故障：用于驱动根 App 的 _ErrorPage。
+final class _FailingSettings implements SettingsRepository {
+  @override
+  Future<AppSettings> load() async => throw StateError('settings db down');
+  @override
+  Future<void> save(AppSettings settings) async {}
+  @override
+  Stream<AppSettings> watch() => Stream<AppSettings>.error(StateError('settings db down'));
+}
+
 void main() {
   testWidgets('未完成引导 → 显示引导；完成后 → 主界面', (tester) async {
     setWindowSize(tester, const Size(1280, 900));
@@ -85,5 +95,13 @@ void main() {
 
     await backend.recorder.dispose();
     await tester.pump();
+  });
+
+  testWidgets('设置加载失败：根 App 显示明确错误页，不白屏', (tester) async {
+    final backend = DemoBackend(settingsRepository: _FailingSettings());
+    await pumpApp(tester, backend);
+
+    expect(find.textContaining('settings db down'), findsOneWidget);
+    expect(find.text('隐私说明'), findsNothing);
   });
 }

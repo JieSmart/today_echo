@@ -312,9 +312,13 @@ void main() {
     await tester.pumpAndSettle();
   });
 
-  testWidgets('生成失败显示错误信息', (tester) async {
+  testWidgets('生成失败显示错误信息，按钮保留可再次重试', (tester) async {
+    var calls = 0;
     final controller = _MockSummaryController();
-    when(() => controller.generateNow(any())).thenThrow(Exception('额度不足'));
+    when(() => controller.generateNow(any())).thenAnswer((_) async {
+      calls++;
+      throw Exception('额度不足');
+    });
     final backend = DemoBackend(summaryController: controller);
     for (final recording in await backend.recordings.all()) {
       await backend.recordings.delete(recording.id);
@@ -327,6 +331,25 @@ void main() {
     await tester.tap(find.byKey(const Key('generate-now')));
     await tester.pumpAndSettle();
     expect(find.textContaining('生成失败'), findsOneWidget);
+    expect(find.byKey(const Key('generate-now')), findsOneWidget, reason: '失败后必须可重试');
+
+    await tester.tap(find.byKey(const Key('generate-now')));
+    await tester.pumpAndSettle();
+    expect(calls, 2, reason: '第二次点击应真正再次调用生成');
+    expect(find.textContaining('生成失败'), findsOneWidget);
+  });
+
+  testWidgets('未配置模型：显示引导卡与「去配置」入口', (tester) async {
+    final backend = DemoBackend(
+      llmConfigRepository: DemoLlmConfigRepository(const LlmConfigFile.empty()),
+    );
+    await backend.settings.save((await backend.settings.load()).copyWith(onboardingDone: true));
+
+    await pumpPage(tester, const SummaryPage(), backend.overrides);
+
+    expect(find.byKey(const Key('llm-key-hint')), findsOneWidget);
+    expect(find.text('还没有配置大模型'), findsOneWidget);
+    expect(find.byKey(const Key('go-llm-settings')), findsOneWidget);
   });
 
   testWidgets('飞书链接按钮弹出可复制的链接对话框', (tester) async {

@@ -76,10 +76,14 @@ RecordingEngine buildRecordingEngine({
   List<String> liveAsrGlossary = const [],
   InputDevice? inputDevice,
   AudioFrameSource? sourceOverride,
+  AudioFrameSource Function(InputDevice? device)? sourceFactory,
+  VoiceDetector? vadOverride,
+  SegmentWriter? writerOverride,
   void Function(Object error, StackTrace stackTrace)? onError,
 }) {
-  final source = sourceOverride ?? MicFrameSource(device: inputDevice);
-  final vad = SileroVoiceDetector(modelPath: vadModelPath);
+  final source =
+      sourceOverride ?? sourceFactory?.call(inputDevice) ?? MicFrameSource(device: inputDevice);
+  final vad = vadOverride ?? SileroVoiceDetector(modelPath: vadModelPath);
   final live = _liveTranscriberOf(
     liveAsrSource: liveAsrSource,
     asrBaseUrl: asrBaseUrl,
@@ -92,7 +96,7 @@ RecordingEngine buildRecordingEngine({
   final recorder = AutoRecorder(
     source: source,
     vad: vad,
-    writer: WavSegmentWriter(dataRoot),
+    writer: writerOverride ?? WavSegmentWriter(dataRoot),
     recordings: recordings,
     diskSpace: diskSpace,
     dataDir: dataRoot,

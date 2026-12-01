@@ -170,6 +170,16 @@ final class _MicDeviceRowState extends ConsumerState<_MicDeviceRow> {
     return label.isEmpty ? id : label;
   }
 
+  @override
+  void initState() {
+    super.initState();
+    // 首帧后再枚举：既不阻塞设置页构建，又保证用户按下锚点时列表已就绪
+    // （PopupAnchor 在 pointer down 就打开，此时再异步加载来不及刷新菜单）。
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) unawaited(_load());
+    });
+  }
+
   Future<void> _load() async {
     if (_loading) return;
     setState(() {
@@ -217,10 +227,15 @@ final class _MicDeviceRowState extends ConsumerState<_MicDeviceRow> {
             child: prism.PopupAnchor(
               targetBuilder: (open) => DropdownAnchor(
                 key: const Key('input-device-anchor'),
-                onTap: () {
+                onTap: () async {
                   // 首次打开/刷新失败后打开才去枚举，避免设置页构建时碰插件。
-                  if (_devices.isEmpty || _loadFailed) unawaited(_load());
-                  open();
+                  // 先等枚举完成再弹：PopupMenu 的 items 在路由构建时固化，
+                  // 若先 open 后加载，列表不会随 setState 刷新，用户只看到
+                  // 「加载中」且必须关掉重开。
+                  if (_devices.isEmpty || _loadFailed) {
+                    await _load();
+                  }
+                  if (mounted) open();
                 },
                 child: Row(
                   mainAxisSize: MainAxisSize.min,

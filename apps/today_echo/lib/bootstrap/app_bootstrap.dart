@@ -135,12 +135,25 @@ final class AppBootstrap {
     this._dataRootOverride,
     this._initialSettings,
     this._frameSourceFactory,
+    this._dataRootPointer,
+    this._packageInfoLoader,
+    this._notifierLoader,
+    this._legacyMigration,
+    this._bookmarkResolver,
     bool enableDesktopShell = true,
   }) : _enableDesktopShell = enableDesktopShell && Platform.isMacOS;
 
   final Directory? _dataRootOverride;
   final AppSettings? _initialSettings;
   final AudioFrameSource Function()? _frameSourceFactory;
+
+  /// 可注入点（测试/集成）：数据根指针、版本信息、通知初始化、旧配置迁移
+  /// 与 bookmark 解析。生产全部为空，走真实实现。
+  final DataRootPointer? _dataRootPointer;
+  final Future<PackageInfo> Function()? _packageInfoLoader;
+  final Future<Notifier?> Function()? _notifierLoader;
+  final Future<void> Function()? _legacyMigration;
+  final Future<String?> Function(String bookmark)? _bookmarkResolver;
   final bool _enableDesktopShell;
 
   /// 执行装配并启动常驻服务（总结调度、触发编排、保留策略、启动修复、托盘）。
@@ -158,13 +171,18 @@ final class AppBootstrap {
     // bookmark 恢复对该目录的访问权，失败降级为路径直读（Debug 非沙盒
     // 下本就无需授权）。
     // ------------------------------------------------------------------
-    final dataRootPointer = await DataRootPointer.locate();
+    final dataRootPointer = _dataRootPointer ?? await DataRootPointer.locate();
     final pointerEntry = await dataRootPointer.read();
     final paths = await _resolveDataRoot(pointerEntry);
     await paths.ensure();
     // 日志文件 sink 尽早接上：后续启动日志与崩溃现场都落在数据根。
     setEchoLogSink(RotatingFileLogSink(paths.appLogFile).write);
     echoLog('启动', '数据目录就绪：${paths.root.path}');
+    // 版本与通知初始化放在常驻服务之前：它们失败时装配直接抛给启动兜底页，
+    // 不会出现「后台已起、首帧却没出来」的半启动状态。
+    final pkgInfo = await (_packageInfoLoader ?? PackageInfo.fromPlatform)();
+    final notifier =
+        await (_notifierLoader ?? FlutterLocalNotifier.create)() ?? const _NoopNotifier();
     final db = EchoDatabase.open(directory: paths.db);
     final configStore = DriftConfigStore(db);
     final recordings = DriftRecordingRepository(db);
@@ -182,17 +200,22 @@ final class AppBootstrap {
     // ------------------------------------------------------------------
     // 旧版配置一次性迁移：系统钥匙串与数据目录小文件 → SQLite
     // ------------------------------------------------------------------
-    await LegacyConfigImporter(
-      config: configStore,
-      legacySecrets: _LegacyKeychainSecrets(
-        // 与旧版 SecureSecretStore 相同的 macOS 选项（不用 Data Protection
-        // Keychain），保证迁移能读到历史条目；迁移后不再使用钥匙串。
-        const FlutterSecureStorage(mOptions: MacOsOptions(usesDataProtectionKeychain: false)),
-      ),
-      dataRoot: paths.root,
-      modelsRoot: paths.models,
-      onError: _logError,
-    ).run();
+    final migration = _legacyMigration;
+    if (migration != null) {
+      await migration();
+    } else {
+      await LegacyConfigImporter(
+        config: configStore,
+        legacySecrets: _LegacyKeychainSecrets(
+          // 与旧版 SecureSecretStore 相同的 macOS 选项（不用 Data Protection
+          // Keychain），保证迁移能读到历史条目；迁移后不再使用钥匙串。
+          const FlutterSecureStorage(mOptions: MacOsOptions(usesDataProtectionKeychain: false)),
+        ),
+        dataRoot: paths.root,
+        modelsRoot: paths.models,
+        onError: _logError,
+      ).run();
+    }
 
     // ------------------------------------------------------------------
     // 库内路径对齐：数据根迁移/切换「重启生效」后，把 recordings 与
@@ -232,7 +255,6 @@ final class AppBootstrap {
     // ------------------------------------------------------------------
     // 密钥已统一存 SQLite（secret.* 键），不再走系统钥匙串。
     final secrets = SqliteSecretStore(configStore);
-    final notifier = await FlutterLocalNotifier.create() ?? const _NoopNotifier();
     final DiskSpace diskSpace;
     if (isAndroid) {
       diskSpace = MethodChannelDiskSpace();
@@ -646,7 +668,6 @@ final class AppBootstrap {
     // ------------------------------------------------------------------
     // 更新检查（版本信息 + GitHub Releases + 安装器）
     // ------------------------------------------------------------------
-    final pkgInfo = await PackageInfo.fromPlatform();
     String? androidAbi;
     if (Platform.isAndroid) {
       final androidInfo = await DeviceInfoPlugin().androidInfo;
@@ -828,24 +849,44 @@ final class AppBootstrap {
   ///
   /// 指针命中时若带 bookmark（macOS 沙盒）先解析恢复访问权；解析失败
   /// 降级为路径直读（Debug 非沙盒下本就无需授权）。
-  Future<EchoPaths> _resolveDataRoot(DataRootPointerEntry? pointerEntry) async {
-    if (_dataRootOverride != null) {
-      return EchoPaths(_dataRootOverride);
-    }
-    if (pointerEntry == null) {
-      return EchoPaths.resolve();
-    }
-    var resolvedPath = pointerEntry.path;
-    final bookmark = pointerEntry.bookmark;
-    if (bookmark != null) {
-      final restored = await SecurityBookmarks.resolve(bookmark);
+  Future<EchoPaths> _resolveDataRoot(DataRootPointerEntry? pointerEntry) {
+    return resolveDataRootForBootstrap(
+      dataRootOverride: _dataRootOverride,
+      pointerEntry: pointerEntry,
+      bookmarkResolver: _bookmarkResolver,
+    );
+  }
+}
+
+/// 解析数据根（与 [AppBootstrap] 同口径），独立为纯函数便于失败矩阵测试。
+///
+/// 优先级：测试注入 override > 指针 > 默认。bookmark 解析失败只记日志并
+/// 降级为路径直读（Sandbox 之外本来就无需授权），不阻断启动。
+Future<EchoPaths> resolveDataRootForBootstrap({
+  required Directory? dataRootOverride,
+  required DataRootPointerEntry? pointerEntry,
+  Future<String?> Function(String bookmark)? bookmarkResolver,
+}) async {
+  if (dataRootOverride != null) {
+    return EchoPaths(dataRootOverride);
+  }
+  if (pointerEntry == null) {
+    return EchoPaths.resolve();
+  }
+  var resolvedPath = pointerEntry.path;
+  final bookmark = pointerEntry.bookmark;
+  if (bookmark != null) {
+    try {
+      final restored = await (bookmarkResolver ?? SecurityBookmarks.resolve)(bookmark);
       if (restored != null) {
         resolvedPath = restored;
       }
+    } catch (error, stackTrace) {
+      echoLogError('启动', '解析数据根 bookmark 失败，降级为路径直读', error, stackTrace);
     }
-    echoLog('启动', '使用自定义数据根：$resolvedPath');
-    return EchoPaths(Directory(resolvedPath));
   }
+  echoLog('启动', '使用自定义数据根：$resolvedPath');
+  return EchoPaths(Directory(resolvedPath));
 }
 
 /// 无通知环境（不支持的平台 / 部分测试）的占位 [Notifier]。

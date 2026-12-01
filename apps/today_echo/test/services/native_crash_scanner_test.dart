@@ -87,6 +87,43 @@ void main() {
     expect(report.id, 'native-1764576000123-4242');
   });
 
+  test('真实 macOS SIGSEGV 产物 fixture → NativeCrash；文件名无尾部分隔符', () async {
+    // fixture 由本机编译 NativeCrashReporter.c 后 raise(SIGSEGV) 生成，
+    // 仅把 executable 脱敏为安装路径。它保证 scanner 吃的是原生 handler
+    // 真正写出的 JSON（字段顺序/转义/backtrace 格式），不是手写近似。
+    final fixture = File('test/fixtures/native/native-1796121808168-20066.json');
+    final name = fixture.uri.pathSegments.last;
+    expect(
+      name,
+      matches(RegExp(r'^native-\d+-\d+\.json$')),
+      reason: '生产文件名必须是 native-<毫秒>-<pid>.json，不能多出尾部 -',
+    );
+    final file = await fixture.copy('${paths.nativeCrashes.path}/$name');
+    final store = _MemoryStore();
+    final scanner = NativeCrashScanner(
+      paths: paths,
+      store: store,
+      appVersion: '0.4.0-alpha.3',
+      appBuild: '9',
+      platform: 'macOS',
+      now: () => DateTime(2026, 12, 1),
+    );
+
+    expect(await scanner.scan(), 1);
+    expect(await file.exists(), isFalse);
+    final report = store.saved.single;
+    expect(report.errorType, CrashReport.nativeCrashErrorType);
+    expect(report.id, 'native-1796121808168-20066');
+    expect(report.message, contains('SIGSEGV (11)'));
+    expect(report.stack, contains('pid: 20066'));
+    expect(
+      report.stack,
+      contains('executable: /Applications/TodayEcho.app/Contents/MacOS/today_echo'),
+    );
+    expect(report.stack, contains('0x10492caf4'));
+    expect(report.occurredAt, DateTime.fromMillisecondsSinceEpoch(1796121808168));
+  });
+
   test('Android Java 异常 JSON → 报告 message 含异常类与消息', () async {
     final file = File('${paths.nativeCrashes.path}/native-1764576000456-7.json');
     await file.writeAsString(
