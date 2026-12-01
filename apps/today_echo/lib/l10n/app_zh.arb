@@ -800,5 +800,26 @@
         "type": "String"
       }
     }
-  }
+  },
+  "aboutGithub": "GitHub",
+  "crashDialogTitle": "上次使用中出错了",
+  "crashDialogIntro": "上次使用中出错了，可以把这次错误报告发给开发者，帮助我们修好它。",
+  "crashDialogTime": "时间",
+  "crashDialogVersion": "版本",
+  "crashDialogError": "错误",
+  "crashDialogDetailsTitle": "详情",
+  "crashDialogShowDetails": "查看详情",
+  "crashDialogHideDetails": "收起详情",
+  "crashDialogNoStack": "（没有堆栈信息）",
+  "crashDialogDismiss": "不用了",
+  "crashDialogReport": "上报",
+  "crashSubmittedTitle": "已提交",
+  "crashSubmittedBody": "感谢反馈，工单已创建，可以在 GitHub 查看：",
+  "crashCopyLink": "复制链接",
+  "crashResultOk": "好",
+  "crashCopiedTitle": "已复制",
+  "crashManualBody": "已复制，可在 GitHub 页面直接粘贴提交。",
+  "crashManualCopyOnly": "正文已复制，但没能打开 GitHub 页面，请手动打开 github.com/JieSmart/today_echo/issues/new 粘贴提交。",
+  "crashManualFailedTitle": "没能完成上报",
+  "crashManualFailed": "没能复制正文，也没能打开 GitHub 页面；错误报告已留在本机，稍后可在设置里查看。"
 }

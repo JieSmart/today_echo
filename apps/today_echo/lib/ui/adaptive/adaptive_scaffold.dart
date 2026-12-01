@@ -29,6 +29,7 @@ import 'package:prism_ui/icons/icons.dart' as icons;
 import 'package:prism_ui/prism_ui.dart' as prism;
 
 import '../../l10n/app_localizations.dart';
+import '../../services/crash_report/crash_context.dart';
 import '../../services/update_controller.dart';
 import '../pages/search/search_page.dart';
 import '../pages/settings/settings_dialog.dart';
@@ -106,6 +107,15 @@ final class _AdaptiveScaffoldState extends ConsumerState<AdaptiveScaffold> {
   Widget build(BuildContext context) {
     final isMobile = prism.ViewScope.isMobileOf(context);
     final index = ref.watch(currentTabIndexProvider);
+    final l10n = AppLocalizations.of(context)!;
+    // 崩溃现场的页面线索（尽力而为，不参与业务）。
+    CrashContext.instance.recordPage(switch (index) {
+      0 => l10n.tabToday,
+      1 => l10n.tabSort,
+      2 => l10n.tabSummary,
+      3 => l10n.tabSearch,
+      _ => l10n.tabSettings,
+    });
 
     // 静默检查发现新版本：弹一条 info Banner，点击直达设置「关于」。
     ref.listen<UpdateState>(updateControllerProvider, (previous, next) {
@@ -141,6 +151,7 @@ final class _AdaptiveScaffoldState extends ConsumerState<AdaptiveScaffold> {
     // Tab（BranchIndex 0–3 / 0–4）；设置弹窗只走侧栏左下角按钮直开
     // （见 _desktopShell），selectTab 一律写导航 provider。
     void selectTab(int selected) {
+      CrashContext.instance.recordAction('切换页面');
       ref.read(currentTabIndexProvider.notifier).set(selected);
     }
 
@@ -235,7 +246,12 @@ final class _AdaptiveScaffoldState extends ConsumerState<AdaptiveScaffold> {
                   // 动画：收缩态只留居中图标。
                   _SidebarSettingsButton(
                     expanded: expanded,
-                    onPressed: () => showSettingsDialog(context),
+                    onPressed: () {
+                      CrashContext.instance
+                        ..recordPage(l10n.tabSettings)
+                        ..recordAction('打开设置');
+                      showSettingsDialog(context);
+                    },
                   ),
                   // 底部留白与侧栏项视觉平衡（原隐私注记已删——2026-11-25
                   // 用户拍板：辅助说明类文案全清，布局本身发挥解释作用）。

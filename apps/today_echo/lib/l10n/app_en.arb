@@ -800,5 +800,26 @@
         "type": "String"
       }
     }
-  }
+  },
+  "aboutGithub": "GitHub",
+  "crashDialogTitle": "Something went wrong last time",
+  "crashDialogIntro": "Something went wrong last time. You can send this error report to the developer to help fix it.",
+  "crashDialogTime": "Time",
+  "crashDialogVersion": "Version",
+  "crashDialogError": "Error",
+  "crashDialogDetailsTitle": "Details",
+  "crashDialogShowDetails": "Show details",
+  "crashDialogHideDetails": "Hide details",
+  "crashDialogNoStack": "(no stack trace)",
+  "crashDialogDismiss": "Not now",
+  "crashDialogReport": "Report",
+  "crashSubmittedTitle": "Submitted",
+  "crashSubmittedBody": "Thanks for the report. The issue was created — view it on GitHub:",
+  "crashCopyLink": "Copy link",
+  "crashResultOk": "OK",
+  "crashCopiedTitle": "Copied",
+  "crashManualBody": "Copied. Paste it into the GitHub page to submit.",
+  "crashManualCopyOnly": "The report was copied, but the GitHub page could not open. Please open github.com/JieSmart/today_echo/issues/new and paste it there.",
+  "crashManualFailedTitle": "Could not submit",
+  "crashManualFailed": "The report could not be copied or the GitHub page opened. It is still saved on this device."
 }

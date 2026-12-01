@@ -26,6 +26,7 @@ import java.io.File
  * - `canInstallPackages`：是否已允许「安装未知来源应用」（API 26+ 按应用
  *   查询；24-25 无法按应用查询，交给安装器提示）。
  * - `openUnknownSourcesSettings`：跳到本应用的「安装未知应用」系统设置。
+ * - `openUrl(url)`：用系统浏览器打开 http(s) 链接（关于页 GitHub、崩溃手动提交页）。
  */
 class MainActivity : FlutterActivity() {
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
@@ -56,6 +57,14 @@ class MainActivity : FlutterActivity() {
                     }
                     METHOD_CAN_INSTALL_PACKAGES -> result.success(canInstallPackages())
                     METHOD_OPEN_UNKNOWN_SOURCES_SETTINGS -> openUnknownSourcesSettings(result)
+                    METHOD_OPEN_URL -> {
+                        val url = call.argument<String>("url")
+                        if (url.isNullOrBlank()) {
+                            result.error("bad_args", "缺少链接参数", null)
+                        } else {
+                            openUrl(url, result)
+                        }
+                    }
                     else -> result.notImplemented()
                 }
             }
@@ -108,11 +117,24 @@ class MainActivity : FlutterActivity() {
         }
     }
 
+    private fun openUrl(url: String, result: MethodChannel.Result) {
+        try {
+            val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url)).apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            startActivity(intent)
+            result.success(null)
+        } catch (e: Exception) {
+            result.error("open_url_failed", e.message, null)
+        }
+    }
+
     private companion object {
         const val CHANNEL_NAME = "cn.jiedev.today_echo/platform"
         const val METHOD_FREE_DISK_SPACE = "freeDiskSpace"
         const val METHOD_INSTALL_APK = "installApk"
         const val METHOD_CAN_INSTALL_PACKAGES = "canInstallPackages"
         const val METHOD_OPEN_UNKNOWN_SOURCES_SETTINGS = "openUnknownSourcesSettings"
+        const val METHOD_OPEN_URL = "openUrl"
     }
 }

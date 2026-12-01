@@ -1404,4 +1404,68 @@ class AppLocalizationsZh extends AppLocalizations {
   String aboutBannerUpdate(String version) {
     return '发现新版本 v$version，可在设置中查看';
   }
+
+  @override
+  String get aboutGithub => 'GitHub';
+
+  @override
+  String get crashDialogTitle => '上次使用中出错了';
+
+  @override
+  String get crashDialogIntro => '上次使用中出错了，可以把这次错误报告发给开发者，帮助我们修好它。';
+
+  @override
+  String get crashDialogTime => '时间';
+
+  @override
+  String get crashDialogVersion => '版本';
+
+  @override
+  String get crashDialogError => '错误';
+
+  @override
+  String get crashDialogDetailsTitle => '详情';
+
+  @override
+  String get crashDialogShowDetails => '查看详情';
+
+  @override
+  String get crashDialogHideDetails => '收起详情';
+
+  @override
+  String get crashDialogNoStack => '（没有堆栈信息）';
+
+  @override
+  String get crashDialogDismiss => '不用了';
+
+  @override
+  String get crashDialogReport => '上报';
+
+  @override
+  String get crashSubmittedTitle => '已提交';
+
+  @override
+  String get crashSubmittedBody => '感谢反馈，工单已创建，可以在 GitHub 查看：';
+
+  @override
+  String get crashCopyLink => '复制链接';
+
+  @override
+  String get crashResultOk => '好';
+
+  @override
+  String get crashCopiedTitle => '已复制';
+
+  @override
+  String get crashManualBody => '已复制，可在 GitHub 页面直接粘贴提交。';
+
+  @override
+  String get crashManualCopyOnly =>
+      '正文已复制，但没能打开 GitHub 页面，请手动打开 github.com/JieSmart/today_echo/issues/new 粘贴提交。';
+
+  @override
+  String get crashManualFailedTitle => '没能完成上报';
+
+  @override
+  String get crashManualFailed => '没能复制正文，也没能打开 GitHub 页面；错误报告已留在本机，稍后可在设置里查看。';
 }

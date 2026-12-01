@@ -43,6 +43,8 @@ Future<AppAssembly?> runTodayEchoApp({
     enableDesktopShell: enableDesktopShell,
   );
   final assembly = await bootstrap.assemble();
+  // 首帧前挂上 Dart / Flutter 层崩溃捕获（数据根与版本信息此时已就绪）。
+  assembly.crashCapture?.install();
   // intl 日期符号数据显式初始化（环 13 起无 GlobalMaterialLocalizations
   // 隐式来源）：符号表构建开销放在首帧之前；format.dart 内还有同步兜底。
   await initDateFormats();

@@ -2684,6 +2684,132 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'发现新版本 v{version}，可在设置中查看'**
   String aboutBannerUpdate(String version);
+
+  /// No description provided for @aboutGithub.
+  ///
+  /// In zh, this message translates to:
+  /// **'GitHub'**
+  String get aboutGithub;
+
+  /// No description provided for @crashDialogTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'上次使用中出错了'**
+  String get crashDialogTitle;
+
+  /// No description provided for @crashDialogIntro.
+  ///
+  /// In zh, this message translates to:
+  /// **'上次使用中出错了，可以把这次错误报告发给开发者，帮助我们修好它。'**
+  String get crashDialogIntro;
+
+  /// No description provided for @crashDialogTime.
+  ///
+  /// In zh, this message translates to:
+  /// **'时间'**
+  String get crashDialogTime;
+
+  /// No description provided for @crashDialogVersion.
+  ///
+  /// In zh, this message translates to:
+  /// **'版本'**
+  String get crashDialogVersion;
+
+  /// No description provided for @crashDialogError.
+  ///
+  /// In zh, this message translates to:
+  /// **'错误'**
+  String get crashDialogError;
+
+  /// No description provided for @crashDialogDetailsTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'详情'**
+  String get crashDialogDetailsTitle;
+
+  /// No description provided for @crashDialogShowDetails.
+  ///
+  /// In zh, this message translates to:
+  /// **'查看详情'**
+  String get crashDialogShowDetails;
+
+  /// No description provided for @crashDialogHideDetails.
+  ///
+  /// In zh, this message translates to:
+  /// **'收起详情'**
+  String get crashDialogHideDetails;
+
+  /// No description provided for @crashDialogNoStack.
+  ///
+  /// In zh, this message translates to:
+  /// **'（没有堆栈信息）'**
+  String get crashDialogNoStack;
+
+  /// No description provided for @crashDialogDismiss.
+  ///
+  /// In zh, this message translates to:
+  /// **'不用了'**
+  String get crashDialogDismiss;
+
+  /// No description provided for @crashDialogReport.
+  ///
+  /// In zh, this message translates to:
+  /// **'上报'**
+  String get crashDialogReport;
+
+  /// No description provided for @crashSubmittedTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'已提交'**
+  String get crashSubmittedTitle;
+
+  /// No description provided for @crashSubmittedBody.
+  ///
+  /// In zh, this message translates to:
+  /// **'感谢反馈，工单已创建，可以在 GitHub 查看：'**
+  String get crashSubmittedBody;
+
+  /// No description provided for @crashCopyLink.
+  ///
+  /// In zh, this message translates to:
+  /// **'复制链接'**
+  String get crashCopyLink;
+
+  /// No description provided for @crashResultOk.
+  ///
+  /// In zh, this message translates to:
+  /// **'好'**
+  String get crashResultOk;
+
+  /// No description provided for @crashCopiedTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'已复制'**
+  String get crashCopiedTitle;
+
+  /// No description provided for @crashManualBody.
+  ///
+  /// In zh, this message translates to:
+  /// **'已复制，可在 GitHub 页面直接粘贴提交。'**
+  String get crashManualBody;
+
+  /// No description provided for @crashManualCopyOnly.
+  ///
+  /// In zh, this message translates to:
+  /// **'正文已复制，但没能打开 GitHub 页面，请手动打开 github.com/JieSmart/today_echo/issues/new 粘贴提交。'**
+  String get crashManualCopyOnly;
+
+  /// No description provided for @crashManualFailedTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'没能完成上报'**
+  String get crashManualFailedTitle;
+
+  /// No description provided for @crashManualFailed.
+  ///
+  /// In zh, this message translates to:
+  /// **'没能复制正文，也没能打开 GitHub 页面；错误报告已留在本机，稍后可在设置里查看。'**
+  String get crashManualFailed;
 }
 
 class _AppLocalizationsDelegate extends LocalizationsDelegate<AppLocalizations> {

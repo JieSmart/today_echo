@@ -1446,4 +1446,71 @@ class AppLocalizationsEn extends AppLocalizations {
   String aboutBannerUpdate(String version) {
     return 'New version v$version available — see Settings';
   }
+
+  @override
+  String get aboutGithub => 'GitHub';
+
+  @override
+  String get crashDialogTitle => 'Something went wrong last time';
+
+  @override
+  String get crashDialogIntro =>
+      'Something went wrong last time. You can send this error report to the developer to help fix it.';
+
+  @override
+  String get crashDialogTime => 'Time';
+
+  @override
+  String get crashDialogVersion => 'Version';
+
+  @override
+  String get crashDialogError => 'Error';
+
+  @override
+  String get crashDialogDetailsTitle => 'Details';
+
+  @override
+  String get crashDialogShowDetails => 'Show details';
+
+  @override
+  String get crashDialogHideDetails => 'Hide details';
+
+  @override
+  String get crashDialogNoStack => '(no stack trace)';
+
+  @override
+  String get crashDialogDismiss => 'Not now';
+
+  @override
+  String get crashDialogReport => 'Report';
+
+  @override
+  String get crashSubmittedTitle => 'Submitted';
+
+  @override
+  String get crashSubmittedBody =>
+      'Thanks for the report. The issue was created — view it on GitHub:';
+
+  @override
+  String get crashCopyLink => 'Copy link';
+
+  @override
+  String get crashResultOk => 'OK';
+
+  @override
+  String get crashCopiedTitle => 'Copied';
+
+  @override
+  String get crashManualBody => 'Copied. Paste it into the GitHub page to submit.';
+
+  @override
+  String get crashManualCopyOnly =>
+      'The report was copied, but the GitHub page could not open. Please open github.com/JieSmart/today_echo/issues/new and paste it there.';
+
+  @override
+  String get crashManualFailedTitle => 'Could not submit';
+
+  @override
+  String get crashManualFailed =>
+      'The report could not be copied or the GitHub page opened. It is still saved on this device.';
 }

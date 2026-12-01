@@ -14,17 +14,39 @@
 /// - 输出是同步的，可以安全插在事件点，不改变异步时序。
 library;
 
+/// 日志 sink：每条日志同时交给它一份完整行（含时间与标签）。
+///
+/// 默认 null（只打控制台，零行为变化）。App 启动时指向数据根的
+/// `logs/app.log`（见 echo_data 的 `RotatingFileLogSink`），崩溃收集再从
+/// 文件尾部读最近 200 行。sink 自身抛错会被吞掉，绝不让日志拖垮业务。
+typedef EchoLogSink = void Function(String line);
+
+EchoLogSink? _sink;
+
+/// 安装 / 替换日志 sink；传 null 解除（测试收尾用）。
+void setEchoLogSink(EchoLogSink? sink) => _sink = sink;
+
 /// 输出一条事件日志：`[HH:mm:ss.SSS][标签] 事件`。
 void echoLog(String tag, String message) {
-  // ignore: avoid_print
-  print('[${_timestamp()}][$tag] $message');
+  _emit('[${_timestamp()}][$tag] $message');
 }
 
 /// 输出一条错误日志：同格式，附错误与（可选的）堆栈。
 void echoLogError(String tag, String message, Object error, StackTrace? stackTrace) {
   final stack = stackTrace == null ? '' : '\n$stackTrace';
+  _emit('[${_timestamp()}][$tag] $message：$error$stack');
+}
+
+void _emit(String line) {
   // ignore: avoid_print
-  print('[${_timestamp()}][$tag] $message：$error$stack');
+  print(line);
+  final sink = _sink;
+  if (sink == null) return;
+  try {
+    sink(line);
+  } catch (_) {
+    // 日志落盘失败不能反过来打断业务；控制台输出已经发生。
+  }
 }
 
 /// 片段 id 的日志短形。

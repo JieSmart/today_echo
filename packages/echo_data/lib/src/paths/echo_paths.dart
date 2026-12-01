@@ -58,8 +58,20 @@ class EchoPaths {
   /// 数据库目录。
   Directory get db => Directory(p.join(root.path, 'db'));
 
-  /// 配置目录（LLM 供应商域的 `llm.json` 所在）。
+  /// 配置目录（LLM 供应商域的 `llm.json` 与崩溃上报的 `report.json` 所在）。
   Directory get configDir => Directory(p.join(root.path, 'config'));
+
+  /// 崩溃报告目录（`crashes/<时间戳>-<短id>.json`）。
+  Directory get crashes => Directory(p.join(root.path, 'crashes'));
+
+  /// 应用日志目录（`logs/app.log`，2MB 轮转保留 1 份旧文件）。
+  Directory get logs => Directory(p.join(root.path, 'logs'));
+
+  /// 应用日志文件（`echoLog` 的可选文件 sink 指向这里）。
+  File get appLogFile => File(p.join(logs.path, 'app.log'));
+
+  /// 崩溃上报配置（`config/report.json`，含可选的 GitHub token）。
+  File get reportConfigFile => File(p.join(configDir.path, 'report.json'));
 
   /// LLM 供应商域配置文件（`config/llm.json`）。
   ///
@@ -72,7 +84,7 @@ class EchoPaths {
 
   /// 创建根目录与全部子目录（幂等），返回自身便于链式调用。
   Future<EchoPaths> ensure() async {
-    for (final dir in [raw, denoised, summaries, models, db, configDir]) {
+    for (final dir in [raw, denoised, summaries, models, db, configDir, crashes, logs]) {
       await dir.create(recursive: true);
     }
     return this;
