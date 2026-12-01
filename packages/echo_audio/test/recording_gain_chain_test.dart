@@ -1,0 +1,175 @@
+/// 回归 #7/#2：离麦较远的小音量语音经 AutoRecorder → WavSegmentWriter
+/// 落盘后应被归一化到可听区间；纯底噪不能被放大到可听。
+library;
+
+import 'dart:async';
+import 'dart:io';
+import 'dart:math' as math;
+import 'dart:typed_data';
+
+import 'package:echo_audio/echo_audio.dart';
+import 'package:echo_core/echo_core.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:wav/wav.dart' as wav;
+
+const int _frameSize = 512;
+
+/// 能量 VAD：帧内峰值超过阈值即人声（用来区分合成语音与底噪）。
+final class _PeakVad implements VoiceDetector {
+  _PeakVad(this.threshold);
+
+  final double threshold;
+
+  @override
+  int get frameSize => _frameSize;
+
+  @override
+  bool isSpeech(Float32List frame) {
+    for (final sample in frame) {
+      if (sample.abs() > threshold) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  @override
+  void reset() {}
+
+  @override
+  void dispose() {}
+}
+
+final class _EmitSource implements AudioFrameSource {
+  final _controller = StreamController<Float32List>();
+
+  @override
+  int get sampleRate => 16000;
+
+  @override
+  Future<Stream<Float32List>> start() async => _controller.stream;
+
+  @override
+  Future<void> stop() async {
+    if (!_controller.isClosed) {
+      await _controller.close();
+    }
+  }
+
+  void emit(Float32List samples) {
+    if (!_controller.isClosed) {
+      _controller.add(samples);
+    }
+  }
+}
+
+final class _MemoryRecordings implements RecordingRepository {
+  @override
+  Future<void> upsert(Recording recording) async {}
+
+  @override
+  Future<Recording?> byId(String id) async => null;
+
+  @override
+  Future<List<Recording>> byDay(DateTime day) async => const [];
+
+  @override
+  Future<List<Recording>> pending() async => const [];
+
+  @override
+  Future<List<Recording>> all() async => const [];
+
+  @override
+  Future<Set<DateTime>> recordedDaysOfMonth(int year, int month) async => const {};
+
+  @override
+  Future<List<Recording>> byTriage(Set<TriageStatus> statuses) async => const [];
+
+  @override
+  Future<List<Recording>> expiredTrash() async => const [];
+
+  @override
+  Stream<List<Recording>> watchDay(DateTime day) => const Stream.empty();
+
+  @override
+  Stream<List<Recording>> watchTriage(Set<TriageStatus> statuses) => const Stream.empty();
+
+  @override
+  Future<void> delete(String id) async {}
+}
+
+final class _Disk implements DiskSpace {
+  @override
+  Future<int> freeBytes(String path) async => 1 << 40;
+}
+
+/// 16-bit 满幅 32768 下 RMS≈[rmsInt16] 的正弦波。
+Float32List _sine(int samples, double rmsInt16, {double phase = 0}) {
+  final amplitude = rmsInt16 / 32768.0 * math.sqrt2;
+  final data = Float32List(samples);
+  for (var i = 0; i < samples; i++) {
+    data[i] = amplitude * math.sin(phase + 2 * math.pi * 220 * i / 16000);
+  }
+  return data;
+}
+
+double _rms(Iterable<num> samples) {
+  var sum = 0.0;
+  var count = 0;
+  for (final sample in samples) {
+    sum += sample * sample;
+    count++;
+  }
+  return count == 0 ? 0 : math.sqrt(sum / count);
+}
+
+Future<(Float64List, int)> _readBack(String path) async {
+  final wav.Wav file = await wav.Wav.readFile(path);
+  return (file.channels.single, file.samplesPerSecond);
+}
+
+void main() {
+  test('回归#7：-30dB 语音落盘后被放大到可听区间，底噪保持原样', () async {
+    final tempDir = await Directory.systemTemp.createTemp('echo_gain_chain');
+    addTearDown(() => tempDir.delete(recursive: true));
+
+    final source = _EmitSource();
+    final writer = WavSegmentWriter(tempDir.path);
+    final recorder = AutoRecorder(
+      source: source,
+      vad: _PeakVad(0.002),
+      writer: writer,
+      recordings: _MemoryRecordings(),
+      diskSpace: _Disk(),
+      dataDir: tempDir.path,
+    );
+
+    await recorder.startListening();
+    // 1 秒纯底噪（峰值 0.0007，VAD 不判人声）：写进预录，但不应被放大。
+    source.emit(_sine(16000, 16));
+    // 1 秒 -30dB 语音（RMS≈75/32768），VAD 判人声，触发录音。
+    source.emit(_sine(16000, 75, phase: 0.4));
+    // 让帧处理链走完，再主动停止收尾。
+    await Future<void>.delayed(const Duration(milliseconds: 300));
+    await recorder.stopListening();
+    expect(recorder.current.phase, RecorderPhase.stopped);
+
+    final files = tempDir
+        .listSync(recursive: true)
+        .whereType<File>()
+        .where((file) => file.path.endsWith('.wav'))
+        .toList();
+    expect(files, hasLength(1), reason: '应有且仅有一个片段落盘');
+    final (samples, rate) = await _readBack(files.single.path);
+    expect(rate, 16000);
+    expect(samples.length, greaterThan(16000), reason: '至少包含底噪与语音两段');
+
+    // 前 0.5 秒是纯底噪：RMS 仍在 ~16/32768，没有被噪声门放大。
+    final noiseRms = _rms(samples.take(8000));
+    expect(noiseRms, lessThan(40 / 32768), reason: '纯底噪不应被放大（实际 RMS $noiseRms）');
+    // 后 0.5 秒是语音：应接近 -22 dBFS 的可听区间（目标 RMS≈0.079）。
+    final speechRms = _rms(samples.skip(samples.length - 8000));
+    expect(speechRms, greaterThan(0.04), reason: '-30dB 语音落盘后应可听（实际 RMS $speechRms）');
+    expect(speechRms, lessThan(0.2), reason: '增益不应把语音推到削波');
+  });
+}

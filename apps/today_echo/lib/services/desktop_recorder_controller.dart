@@ -10,7 +10,9 @@
 /// 心跳：监听 / 录音中超过 [stallThreshold] 无任何帧即重建引擎（收尾
 /// 当前片段、回到监听态），连续停滞按指数退避到 [stallBackoffCap]
 /// 封顶，帧恢复即归零；音频源启动失败的暂停同样纳入退避重试，设备
-/// 恢复（如显示器点亮）后自动回到监听。
+/// 恢复（如显示器点亮）后自动回到监听。输入流异常结束（麦克风被系统
+/// 掐断等）进入 stopped 时也按 [interruptRetryDelays] 退避重建，仅当
+/// 用户意图仍是监听；用户主动 stop 不会复活录音。
 library;
 
 import 'dart:async';
@@ -27,6 +29,11 @@ final class DesktopRecorderController implements RecorderController {
     this.stallThreshold = const Duration(seconds: 15),
     this.stallBackoffCap = const Duration(minutes: 5),
     this.stallTickInterval = const Duration(seconds: 1),
+    this.interruptRetryDelays = const [
+      Duration(seconds: 1),
+      Duration(seconds: 2),
+      Duration(seconds: 5),
+    ],
   });
 
   final Future<RecordingEngine> Function() _engineFactory;
@@ -41,6 +48,9 @@ final class DesktopRecorderController implements RecorderController {
   /// 看门狗巡检周期。
   final Duration stallTickInterval;
 
+  /// 输入流异常结束后的重建退避序列（按失败次数取，最后一项为上限）。
+  final List<Duration> interruptRetryDelays;
+
   RecordingEngine? _engine;
   StreamSubscription<RecorderStatus>? _subscription;
   StreamSubscription<double>? _levelSubscription;
@@ -53,6 +63,11 @@ final class DesktopRecorderController implements RecorderController {
   RecorderStatus _current = RecorderStatus.stopped;
   var _rebuilding = false;
 
+  /// 引擎装配 / 启动代次：stop 自增以作废在途启动，避免延迟完成的
+  /// start 在用户停止后把麦克风重新打开。
+  var _generation = 0;
+  Future<void>? _starting;
+
   /// 用户当前是否想要监听（停止后为 false）：防止看门狗在用户停止后
   /// 重建引擎「复活」录音。
   var _wantEngine = false;
@@ -60,6 +75,10 @@ final class DesktopRecorderController implements RecorderController {
   Timer? _stallTimer;
   DateTime _lastLevelAt = DateTime.now();
   int _stallStrikes = 0;
+
+  /// 输入流异常停止后的连续自愈次数与下次允许重建的时刻。
+  int _interruptStrikes = 0;
+  DateTime? _nextInterruptRetryAt;
 
   @override
   RecorderStatus get current => _current;
@@ -77,21 +96,68 @@ final class DesktopRecorderController implements RecorderController {
   bool get hasEngine => _engine != null;
 
   @override
-  Future<void> startListening() async {
+  Future<void> startListening() {
     _wantEngine = true;
+    _interruptStrikes = 0;
+    _nextInterruptRetryAt = null;
     if (_engine != null) {
       // 已在监听；暂停态（如磁盘不足恢复后）重试时重建引擎以重新检查。
       if (_current.phase == RecorderPhase.paused && !_rebuilding) {
-        await rebuildEngine();
+        return rebuildEngine();
       }
-      return;
+      final reason = _engine!.recorder.stopReason;
+      if (_current.phase == RecorderPhase.stopped &&
+          reason != null &&
+          reason != RecorderStopReason.user &&
+          !_rebuilding) {
+        // 异常停止后的退避窗口里用户主动点了开始：不用等看门狗，立刻重建。
+        return rebuildEngine();
+      }
+      return Future<void>.value();
     }
-    await _startEngine();
+    if (_rebuilding) {
+      return Future<void>.value();
+    }
+    final inFlight = _starting;
+    if (inFlight != null) {
+      return inFlight;
+    }
+    late final Future<void> tracked;
+    tracked = _startEngine().whenComplete(() {
+      if (identical(_starting, tracked)) {
+        _starting = null;
+      }
+    });
+    _starting = tracked;
+    return tracked;
   }
 
   @override
   Future<void> stopListening() async {
     _wantEngine = false;
+    _generation++;
+    _interruptStrikes = 0;
+    _nextInterruptRetryAt = null;
+    final inFlight = _starting;
+    if (inFlight != null) {
+      // 已装配但还在启动中的引擎：立刻让引擎侧作废在途启动（AutoRecorder
+      // 的启动代次），别等 source.start() 返回后才关麦克风。
+      final pendingEngine = _engine;
+      if (pendingEngine != null) {
+        try {
+          await pendingEngine.recorder.stopListening();
+        } catch (error, stackTrace) {
+          _onError?.call(error, stackTrace);
+        }
+      }
+      // 等启动协程观察到代次失效并自行收尾，避免它在 teardown 之后才
+      // 把引擎挂回来。
+      try {
+        await inFlight;
+      } catch (error, stackTrace) {
+        _onError?.call(error, stackTrace);
+      }
+    }
     await _teardownEngine();
     _current = RecorderStatus.stopped;
     _statusController.add(RecorderStatus.stopped);
@@ -121,6 +187,7 @@ final class DesktopRecorderController implements RecorderController {
   }
 
   Future<void> _startEngine() async {
+    final generation = ++_generation;
     if (!_wantEngine) {
       return;
     }
@@ -128,9 +195,16 @@ final class DesktopRecorderController implements RecorderController {
     try {
       engine = await _engineFactory();
     } catch (error, stackTrace) {
+      if (generation != _generation || !_wantEngine) {
+        return; // 已被 stop 作废，不要覆盖 stopped / 报暂停。
+      }
       _onError?.call(error, stackTrace);
       _current = RecorderStatus(phase: RecorderPhase.paused, pauseReason: '无法装配录音引擎：$error');
       _statusController.add(_current);
+      return;
+    }
+    if (generation != _generation || !_wantEngine) {
+      _disposeUnstartedEngine(engine);
       return;
     }
     _subscription = engine.recorder.status.listen((status) {
@@ -140,6 +214,8 @@ final class DesktopRecorderController implements RecorderController {
     _levelSubscription = engine.recorder.levels.listen((level) {
       _levelController.add(level);
       _stallStrikes = 0;
+      _interruptStrikes = 0;
+      _nextInterruptRetryAt = null;
       _lastLevelAt = DateTime.now();
     });
     _liveSubscription = engine.recorder.liveTranscript.listen((lines) {
@@ -152,6 +228,19 @@ final class DesktopRecorderController implements RecorderController {
     _lastLevelAt = DateTime.now();
     _stallTimer ??= Timer.periodic(stallTickInterval, (_) => _onStallTick());
     await engine.recorder.startListening();
+    if (generation != _generation || !_wantEngine) {
+      // stop 在启动期间发生：AutoRecorder 已按代次取消，这里再收掉引擎。
+      await _teardownEngine();
+    }
+  }
+
+  void _disposeUnstartedEngine(RecordingEngine engine) {
+    try {
+      engine.vad.dispose();
+      engine.live?.dispose();
+    } catch (error, stackTrace) {
+      _onError?.call(error, stackTrace);
+    }
   }
 
   Future<void> _teardownEngine() async {
@@ -187,6 +276,13 @@ final class DesktopRecorderController implements RecorderController {
     if (_engine == null || _rebuilding) {
       return;
     }
+    if (_current.phase == RecorderPhase.stopped && _wantEngine) {
+      final reason = _engine!.recorder.stopReason;
+      if (reason != null && reason != RecorderStopReason.user) {
+        _scheduleInterruptRecovery(reason);
+        return;
+      }
+    }
     final retryablePause =
         _current.phase == RecorderPhase.paused &&
         (_current.pauseReason?.startsWith(kAudioStartFailedPausePrefix) ?? false);
@@ -210,6 +306,32 @@ final class DesktopRecorderController implements RecorderController {
       '录音',
       '音源停滞 ${(sinceLast.inSeconds)} 秒无帧，重建引擎（第 $_stallStrikes 次，'
           '下次最快 $required 后）',
+    );
+    unawaited(rebuildEngine());
+  }
+
+  /// 输入流异常结束（不是用户主动 stop）且用户仍想监听：按
+  /// [interruptRetryDelays] 退避重建引擎，避免麦克风被系统掐断后永久停住。
+  void _scheduleInterruptRecovery(RecorderStopReason reason) {
+    final now = DateTime.now();
+    final due = _nextInterruptRetryAt;
+    if (due == null) {
+      final delays = interruptRetryDelays;
+      final delay = delays.isEmpty
+          ? const Duration(seconds: 1)
+          : delays[_interruptStrikes < delays.length ? _interruptStrikes : delays.length - 1];
+      _nextInterruptRetryAt = now.add(delay);
+      return;
+    }
+    if (now.isBefore(due)) {
+      return;
+    }
+    _interruptStrikes++;
+    _nextInterruptRetryAt = null;
+    echoLog(
+      '录音',
+      '音频输入异常停止（${reason.name}），按退避重建引擎'
+          '（第 $_interruptStrikes 次）',
     );
     unawaited(rebuildEngine());
   }
