@@ -20,10 +20,20 @@ void main() {
       await paths.ensure();
 
       expect(paths.root.existsSync(), isTrue);
-      for (final dir in [paths.raw, paths.denoised, paths.summaries, paths.models, paths.db]) {
+      for (final dir in [
+        paths.raw,
+        paths.denoised,
+        paths.summaries,
+        paths.models,
+        paths.db,
+        paths.crashes,
+        paths.logs,
+      ]) {
         expect(dir.existsSync(), isTrue, reason: '${dir.path} 未创建');
       }
       expect(paths.dbFile.path, endsWith('db/echo.sqlite'));
+      expect(paths.appLogFile.path, endsWith('logs/app.log'));
+      expect(paths.reportConfigFile.path, endsWith('config/report.json'));
     });
 
     test('ensure() 幂等，可重复调用', () async {

@@ -23,6 +23,7 @@ import 'pages/onboarding/onboarding_page.dart';
 import 'providers/providers.dart';
 import 'providers/ui_prefs_provider.dart';
 import 'theme/theme.dart';
+import 'widgets/crash_report_prompt.dart';
 
 /// App 根组件。
 ///
@@ -140,7 +141,7 @@ final class TodayEchoApp extends ConsumerWidget {
           ),
         ),
       ),
-      home: home,
+      home: CrashReportPromptHost(child: home),
     );
   }
 

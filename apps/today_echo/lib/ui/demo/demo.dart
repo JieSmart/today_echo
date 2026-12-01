@@ -15,6 +15,8 @@ import 'package:flutter_riverpod/misc.dart' show Override;
 
 import '../../platform/update_installer.dart';
 import '../../services/app_version.dart';
+import '../../services/crash_report/external_url_opener.dart';
+import '../../services/crash_report/github_crash_issue_client.dart';
 import '../../services/triage_service.dart';
 import '../../services/ui_prefs.dart';
 import '../playback/audio_playback.dart';
@@ -1116,6 +1118,17 @@ final class DemoBackend {
   final DemoModelManager models;
   final permissions = DemoPermissionGateway();
 
+  /// 崩溃报告（内存版；启动提示检查到空列表，不会打扰测试）。
+  final crashStore = DemoCrashReportStore();
+
+  /// 关于页 / 手动提交的链接打开器（只记录，不真拉浏览器）。
+  final urlOpener = DemoExternalUrlOpener();
+
+  /// 崩溃上报配置：临时目录、无 token（演示永远走手动提交）。
+  late final reportConfig = ReportConfigRepository(
+    EchoPaths(Directory.systemTemp.createTempSync('today_echo_demo_report')),
+  );
+
   /// 外观偏好（玻璃档位 / 文字大小）服务：演示态用临时目录落盘，与生产
   /// 同实现（装配层注入 EchoPaths 数据根；演示/测试没有装配层，环 3b 起
   /// TodayEchoApp 会 watch glassModeProvider / uiTextScaleProvider）。
@@ -1336,6 +1349,10 @@ final class DemoBackend {
         platform: Platform.isAndroid ? UpdatePlatform.android : UpdatePlatform.macOS,
       ),
     ),
+    crashReportStoreProvider.overrideWithValue(crashStore),
+    crashReportConfigRepositoryProvider.overrideWithValue(reportConfig),
+    crashIssueClientProvider.overrideWithValue(const _DemoCrashIssueClient()),
+    externalUrlOpenerProvider.overrideWithValue(urlOpener),
   ];
 }
 
@@ -1376,4 +1393,59 @@ final class _DemoUpdateInstaller implements UpdateInstaller {
 
   @override
   Future<void> openInstallPermissionSettings() async {}
+}
+
+/// 演示/测试用崩溃存储：纯内存，便于构造 pending 报告。
+final class DemoCrashReportStore implements CrashReportStore {
+  final List<CrashReport> _reports = [];
+
+  @override
+  Future<void> save(CrashReport report) async {
+    _reports
+      ..removeWhere((item) => item.id == report.id)
+      ..add(report.sanitized());
+  }
+
+  @override
+  Future<List<CrashReport>> loadAll() async {
+    final all = [..._reports]..sort((a, b) => a.occurredAt.compareTo(b.occurredAt));
+    return all;
+  }
+
+  @override
+  Future<CrashReport?> oldestPending() async {
+    for (final report in await loadAll()) {
+      if (!report.displayed) return report;
+    }
+    return null;
+  }
+
+  @override
+  Future<void> markDisplayed(String id) async {
+    for (var i = 0; i < _reports.length; i++) {
+      if (_reports[i].id == id) {
+        _reports[i] = _reports[i].copyWith(displayed: true);
+        return;
+      }
+    }
+  }
+}
+
+/// 演示/测试用链接打开器：只记录，不触发系统浏览器。
+final class DemoExternalUrlOpener implements ExternalUrlOpener {
+  final List<String> opened = [];
+
+  @override
+  Future<void> open(String url) async => opened.add(url);
+}
+
+final class _DemoCrashIssueClient implements CrashIssueClient {
+  const _DemoCrashIssueClient();
+
+  @override
+  Future<Uri> createIssue({
+    required String token,
+    required String title,
+    required String body,
+  }) async => throw const CrashIssueException('演示环境不自动上报');
 }

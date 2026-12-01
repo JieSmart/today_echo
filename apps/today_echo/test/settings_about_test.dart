@@ -84,6 +84,18 @@ void main() {
 
     expect(checker.calls, 1);
   });
+
+  testWidgets('关于分组展示 GitHub 地址，点击交给系统浏览器打开', (tester) async {
+    final backend = DemoBackend();
+    setWindowSize(tester, const Size(600, 6000));
+    await pumpPage(tester, const SettingsPage(), backend.overrides);
+
+    expect(find.text('github.com/${AppIdentity.githubRepository}'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('about-github')));
+    await tester.pumpAndSettle();
+
+    expect(backend.urlOpener.opened, [AppIdentity.githubUrl]);
+  });
 }
 
 UpdateCheckResult _availableResult() {

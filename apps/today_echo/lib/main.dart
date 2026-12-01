@@ -6,16 +6,26 @@
 /// 主 app。演示入口（内存假实现）在 main_demo.dart。
 library;
 
+import 'dart:async';
 import 'dart:io';
 
 import 'package:desktop_multi_window/desktop_multi_window.dart';
 import 'package:flutter/widgets.dart';
 
 import 'run_app.dart';
+import 'services/crash_report/crash_capture.dart';
 import 'ui/hud/hud_sub_app.dart';
 import 'ui/hud/hud_window_protocol.dart';
 
-Future<void> main(List<String> args) async {
+void main(List<String> args) {
+  // zone 兜底：未捕获的 Dart 异步错误先汇入崩溃捕获，再继续正常启动流程。
+  runZonedGuarded(
+    () => _run(args),
+    (error, stackTrace) => CrashCapture.reportZoneError(error, stackTrace),
+  );
+}
+
+Future<void> _run(List<String> args) async {
   WidgetsFlutterBinding.ensureInitialized();
   if (Platform.isMacOS) {
     final controller = await WindowController.fromCurrentEngine();

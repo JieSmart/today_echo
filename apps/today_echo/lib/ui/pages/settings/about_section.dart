@@ -6,6 +6,7 @@ library;
 
 import 'dart:io' show Platform;
 
+import 'package:echo_core/echo_core.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:prism_ui/prism_ui.dart' as prism;
@@ -98,6 +99,18 @@ final class _AboutSection extends ConsumerWidget {
         SettingsRow(
           title: l10n.aboutVersion,
           trailing: Text(version.display, style: captionStyle),
+        ),
+        SettingsRow(
+          key: const Key('about-github'),
+          title: l10n.aboutGithub,
+          trailing: Text('github.com/${AppIdentity.githubRepository}', style: captionStyle),
+          onTap: () async {
+            try {
+              await ref.read(externalUrlOpenerProvider).open(AppIdentity.githubUrl);
+            } catch (error, stackTrace) {
+              echoLogError('后台错误', '打开 GitHub 主页失败', error, stackTrace);
+            }
+          },
         ),
         SettingsRow(title: l10n.aboutCheckUpdate, desc: desc, trailing: trailing, isLast: true),
       ],

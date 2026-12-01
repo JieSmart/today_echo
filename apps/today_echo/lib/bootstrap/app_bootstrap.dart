@@ -39,6 +39,10 @@ import '../services/android/android_recorder_proxy.dart';
 import '../services/app_local_state.dart';
 import '../services/app_version.dart';
 import '../services/config_migration.dart';
+import '../services/crash_report/crash_capture.dart';
+import '../services/crash_report/crash_context.dart';
+import '../services/crash_report/external_url_opener.dart';
+import '../services/crash_report/github_crash_issue_client.dart';
 import '../services/desktop_recorder_controller.dart';
 import '../services/io_text_file_writer.dart';
 import '../services/launch_at_login.dart';
@@ -76,6 +80,7 @@ final class AppAssembly {
     required this.llmConfigRepository,
     this.tray,
     this.lifecycleListener,
+    this.crashCapture,
   });
 
   /// 传给 ProviderScope 的全部 override。
@@ -100,6 +105,9 @@ final class AppAssembly {
 
   /// Android 的主 isolate 生命周期监听（回前台对账用）；其他平台为 null。
   final AppLifecycleListener? lifecycleListener;
+
+  /// Dart / Flutter 层崩溃捕获（run_app 在首帧前安装）。
+  final CrashCapture? crashCapture;
 }
 
 /// 装配器。
@@ -136,6 +144,8 @@ final class AppBootstrap {
     final pointerEntry = await dataRootPointer.read();
     final paths = await _resolveDataRoot(pointerEntry);
     await paths.ensure();
+    // 日志文件 sink 尽早接上：后续启动日志与崩溃现场都落在数据根。
+    setEchoLogSink(RotatingFileLogSink(paths.appLogFile).write);
     echoLog('启动', '数据目录就绪：${paths.root.path}');
     final db = EchoDatabase.open(directory: paths.db);
     final configStore = DriftConfigStore(db);
@@ -145,6 +155,8 @@ final class AppBootstrap {
     final settingsRepo = DriftSettingsRepository(db);
     final localState = AppLocalState(configStore);
     final llmConfigRepo = LlmConfigRepository(paths);
+    final crashReportStore = FileCrashReportStore(paths);
+    final reportConfigRepo = ReportConfigRepository(paths);
     // UI 外观偏好（玻璃档位 / 文字大小）：落 `config/ui_prefs.json`，
     // provider 首次 build 同步读文件（TECH §2.6）。
     final uiPrefsService = UiPrefsService(paths);
@@ -630,6 +642,13 @@ final class AppBootstrap {
     final updateChecker = GitHubReleaseChecker();
     final updateDownloader = DioUpdateDownloader();
     final updateInstaller = createUpdateInstaller();
+    final crashCapture = CrashCapture(
+      store: crashReportStore,
+      appVersion: pkgInfo.version,
+      appBuild: pkgInfo.buildNumber,
+      readRecentLogs: () => LogTailReader.readTail(paths.appLogFile, maxLines: 200),
+      context: CrashContext.instance,
+    );
 
     // ------------------------------------------------------------------
     // Provider overrides
@@ -658,6 +677,10 @@ final class AppBootstrap {
       updateDownloaderProvider.overrideWithValue(updateDownloader),
       updateInstallerProvider.overrideWithValue(updateInstaller),
       appVersionProvider.overrideWithValue(appVersion),
+      crashReportStoreProvider.overrideWithValue(crashReportStore),
+      crashReportConfigRepositoryProvider.overrideWithValue(reportConfigRepo),
+      crashIssueClientProvider.overrideWithValue(GitHubCrashIssueClient()),
+      externalUrlOpenerProvider.overrideWithValue(const PlatformExternalUrlOpener()),
     ];
 
     echoLog('启动', '装配完成（总耗时 ${(watch.elapsedMilliseconds / 1000).toStringAsFixed(1)}s）');
@@ -670,6 +693,7 @@ final class AppBootstrap {
       llmConfigRepository: llmConfigRepo,
       tray: tray,
       lifecycleListener: lifecycleListener,
+      crashCapture: crashCapture,
     );
   }
 

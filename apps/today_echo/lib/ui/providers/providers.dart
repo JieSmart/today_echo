@@ -12,6 +12,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../platform/update_installer.dart';
 import '../../services/app_version.dart';
+import '../../services/crash_report/crash_report_service.dart';
+import '../../services/crash_report/external_url_opener.dart';
+import '../../services/crash_report/github_crash_issue_client.dart';
 import '../../services/storage_location_service.dart';
 import '../playback/audio_playback.dart';
 
@@ -458,6 +461,35 @@ final updateInstallerProvider = Provider<UpdateInstaller>(
 /// 当前应用版本与平台信息（装配层从 package_info_plus / device_info_plus 读取）。
 final appVersionProvider = Provider<AppVersionInfo>(
   (ref) => throw UnimplementedError('装配层须 override appVersionProvider'),
+);
+
+/// 崩溃报告存储（文件实现由装配层注入；测试用 fake）。
+final crashReportStoreProvider = Provider<CrashReportStore>(
+  (ref) => throw UnimplementedError('装配层须 override crashReportStoreProvider'),
+);
+
+/// `config/report.json` 配置仓储（崩溃上报 token）。
+final crashReportConfigRepositoryProvider = Provider<ReportConfigRepository>(
+  (ref) => throw UnimplementedError('装配层须 override crashReportConfigRepositoryProvider'),
+);
+
+/// GitHub issue 创建客户端（有 token 时自动上报）。
+final crashIssueClientProvider = Provider<CrashIssueClient>(
+  (ref) => throw UnimplementedError('装配层须 override crashIssueClientProvider'),
+);
+
+/// 系统浏览器打开链接（关于页 / 手动提交页）。
+final externalUrlOpenerProvider = Provider<ExternalUrlOpener>(
+  (ref) => throw UnimplementedError('装配层须 override externalUrlOpenerProvider'),
+);
+
+/// 崩溃上报动作（有 token 自动创建 issue，无 token 降级手动提交）。
+final crashReportSubmitterProvider = Provider<CrashReportSubmitter>(
+  (ref) => CrashReportService(
+    loadConfig: ref.watch(crashReportConfigRepositoryProvider).load,
+    client: ref.watch(crashIssueClientProvider),
+    opener: ref.watch(externalUrlOpenerProvider),
+  ),
 );
 
 /// 模型是否全部就绪。

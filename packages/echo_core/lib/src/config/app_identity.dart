@@ -13,4 +13,10 @@ abstract final class AppIdentity {
 
   /// 本地数据目录名（位于平台的应用支持目录之下）。
   static const dataDirName = 'TodayEcho';
+
+  /// 公开仓库（`owner/repo`）：版本检查、崩溃上报与关于页共用。
+  static const githubRepository = 'JieSmart/today_echo';
+
+  /// 仓库主页。
+  static const githubUrl = 'https://github.com/$githubRepository';
 }
