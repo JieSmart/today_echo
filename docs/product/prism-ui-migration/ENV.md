@@ -1,12 +1,12 @@
 # 本机能力盘点
 
-- 时间：2026-11-23 16:02；系统：Darwin arm64；项目：/Users/jiesmart/CodeProjects/today_echo
+- 时间：2026-11-23 16:02；系统：Darwin arm64；项目：$HOME/CodeProjects/today_echo
 
 ## 浏览器（调研、原型走查都按这个顺序选：ZCode 内置 → ego-browser → 跳过）
 
 | 顺序 | 能力 | 状态 | 谁能用 | 用法 |
 |---|---|---|---|---|
-| 1 | ZCode 内置浏览器（browser-use 插件） | 已启用 | **仅主智能体** | 主智能体看自己的工具列表里有没有 node_repl 的 js 工具（通常叫 mcp__node_repl__js），有才算可用。用法读 /Users/jiesmart/.zcode/cli/plugins/cache/zcode-plugins-official/browser-use/0.5.2/skills/control-browser/SKILL.md；只能打开 http(s) 地址，看本地原型要先起本地服务（如 `node <技能目录>/scripts/serve.mjs 8000 原型目录`） |
+| 1 | ZCode 内置浏览器（browser-use 插件） | 已启用 | **仅主智能体** | 主智能体看自己的工具列表里有没有 node_repl 的 js 工具（通常叫 mcp__node_repl__js），有才算可用。用法读 $HOME/.zcode/cli/plugins/cache/zcode-plugins-official/browser-use/0.5.2/skills/control-browser/SKILL.md；只能打开 http(s) 地址，看本地原型要先起本地服务（如 `node <技能目录>/scripts/serve.mjs 8000 原型目录`） |
 | 2 | ego-browser（ego lite，带用户登录态） | 可用 | 主智能体和子智能体 | 先跑 `ego-browser skill` 读手册，再用 `ego-browser nodejs`；scripts/walk-prototype.sh 默认优先用它截图 |
 | 3 | 跳过浏览器 | - | 所有人 | 调研改用 GitHub API（curl）+ WebFetch；原型走查用本机 Chrome 无头截图，没有 Chrome 就只做文字层检查 |
 
@@ -22,12 +22,12 @@
 | 能力 | 状态 | 用法 |
 |---|---|---|
 | 原型逐屏截图 scripts/walk-prototype.sh | 引擎：ego-browser、Chrome 无头 | 子智能体也能用；自动按 ego-browser → Chrome → 纯文字 的顺序选 |
-| 技能 web-gui-tester | 可用 | 网页黑盒测试方法，配合内置浏览器，仅主智能体；/Users/jiesmart/.zcode/cli/plugins/cache/zcode-plugins-official/browser-use/0.5.2/skills/web-gui-tester/SKILL.md |
-| 技能 control-browser | 可用 | ZCode 内置浏览器，仅主智能体；/Users/jiesmart/.zcode/cli/plugins/cache/zcode-plugins-official/browser-use/0.5.2/skills/control-browser/SKILL.md |
-| 技能 computer-use | 可用 | 仅主智能体可用，不能派给子智能体；/Users/jiesmart/.zcode/cli/plugins/cache/zcode-plugins-official/computer-use/0.6.6/skills/computer-use/SKILL.md |
-| 技能 android-dev | 可用 | Android 模拟器安装、点击、截图；/Users/jiesmart/.zcode/cli/plugins/cache/zcode-plugins-official/android-emulator/0.1.3/skills/android-dev/SKILL.md |
-| 技能 ios-dev | 可用 | iOS 模拟器安装、点击、截图；/Users/jiesmart/.zcode/cli/plugins/cache/zcode-plugins-official/ios-simulator/0.1.0/skills/ios-dev/SKILL.md |
-| 技能 visualize | 可用 | 在对话里内嵌展示 HTML（设计方向预览）；/Users/jiesmart/.zcode/cli/plugins/cache/zcode-plugins-official/visualize/0.1.2/skills/visualize/SKILL.md |
+| 技能 web-gui-tester | 可用 | 网页黑盒测试方法，配合内置浏览器，仅主智能体；$HOME/.zcode/cli/plugins/cache/zcode-plugins-official/browser-use/0.5.2/skills/web-gui-tester/SKILL.md |
+| 技能 control-browser | 可用 | ZCode 内置浏览器，仅主智能体；$HOME/.zcode/cli/plugins/cache/zcode-plugins-official/browser-use/0.5.2/skills/control-browser/SKILL.md |
+| 技能 computer-use | 可用 | 仅主智能体可用，不能派给子智能体；$HOME/.zcode/cli/plugins/cache/zcode-plugins-official/computer-use/0.6.6/skills/computer-use/SKILL.md |
+| 技能 android-dev | 可用 | Android 模拟器安装、点击、截图；$HOME/.zcode/cli/plugins/cache/zcode-plugins-official/android-emulator/0.1.3/skills/android-dev/SKILL.md |
+| 技能 ios-dev | 可用 | iOS 模拟器安装、点击、截图；$HOME/.zcode/cli/plugins/cache/zcode-plugins-official/ios-simulator/0.1.0/skills/ios-dev/SKILL.md |
+| 技能 visualize | 可用 | 在对话里内嵌展示 HTML（设计方向预览）；$HOME/.zcode/cli/plugins/cache/zcode-plugins-official/visualize/0.1.2/skills/visualize/SKILL.md |
 
 ## 开发工具链
 

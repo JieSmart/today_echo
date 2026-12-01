@@ -1,7 +1,7 @@
 # 项目技术栈（自动探测）
 
 - 生成时间：2026-11-23 16:02
-- 项目：/Users/jiesmart/CodeProjects/today_echo
+- 项目：$HOME/CodeProjects/today_echo
 - 依据文件：pubspec.yaml
 
 ## 结论（专家团队的身份与边界以此为准）
