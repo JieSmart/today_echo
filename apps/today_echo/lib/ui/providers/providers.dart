@@ -12,6 +12,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../platform/update_installer.dart';
 import '../../services/app_version.dart';
+import '../../services/crash_report/crash_archive.dart';
 import '../../services/crash_report/crash_report_service.dart';
 import '../../services/crash_report/external_url_opener.dart';
 import '../../services/crash_report/github_crash_issue_client.dart';
@@ -483,12 +484,18 @@ final externalUrlOpenerProvider = Provider<ExternalUrlOpener>(
   (ref) => throw UnimplementedError('装配层须 override externalUrlOpenerProvider'),
 );
 
-/// 崩溃上报动作（有 token 自动创建 issue，无 token 降级手动提交）。
+/// 崩溃诊断包生成器（装配层按数据根注入）。
+final crashArchiveBuilderProvider = Provider<CrashArchiveBuilder>(
+  (ref) => throw UnimplementedError('装配层须 override crashArchiveBuilderProvider'),
+);
+
+/// 崩溃上报动作（打包 zip；有 token 上传并建 issue，否则降级本地 zip）。
 final crashReportSubmitterProvider = Provider<CrashReportSubmitter>(
   (ref) => CrashReportService(
     loadConfig: ref.watch(crashReportConfigRepositoryProvider).load,
     client: ref.watch(crashIssueClientProvider),
     opener: ref.watch(externalUrlOpenerProvider),
+    archiveBuilder: ref.watch(crashArchiveBuilderProvider),
   ),
 );
 

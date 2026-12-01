@@ -6,6 +6,7 @@ import 'dart:io';
 import 'package:echo_core/echo_core.dart';
 import 'package:echo_data/echo_data.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:today_echo/services/crash_report/crash_archive.dart';
 import 'package:today_echo/services/crash_report/crash_report_service.dart';
 import 'package:today_echo/services/crash_report/external_url_opener.dart';
 import 'package:today_echo/services/crash_report/github_crash_issue_client.dart';
@@ -18,6 +19,16 @@ final class _NeverIssueClient implements CrashIssueClient {
     required String token,
     required String title,
     required String body,
+  }) async {
+    calls++;
+    throw const CrashIssueException('无 token 不应走自动上报');
+  }
+
+  @override
+  Future<Uri> uploadArchive({
+    required String token,
+    required File archive,
+    required String name,
   }) async {
     calls++;
     throw const CrashIssueException('无 token 不应走自动上报');
@@ -66,6 +77,8 @@ void main() {
       loadConfig: config.load,
       client: client,
       opener: opener,
+      archiveBuilder: CrashArchive(paths: paths, appVersion: 'test', platform: 'macOS'),
+      openArchive: (_) async => true,
       copy: (text) async => copied.add(text),
     );
 
@@ -73,10 +86,9 @@ void main() {
 
     expect(client.calls, 0);
     expect(result.kind, CrashSubmissionKind.manualFallback);
-    expect(copied.single, contains('## 发生了什么'));
-    expect(copied.single, isNot(contains('value-x')));
-    expect(opener.opened.single, contains('github.com'));
-    expect(opener.opened.single, contains('/issues/new'));
+    expect(copied.single, endsWith('.zip'));
+    expect(result.zipPath, copied.single);
+    expect(opener.opened, isEmpty);
 
     await store.markDisplayed(pending.id);
     expect(await store.oldestPending(), isNull);

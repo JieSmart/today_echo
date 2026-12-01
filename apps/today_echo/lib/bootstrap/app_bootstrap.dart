@@ -39,6 +39,7 @@ import '../services/android/android_recorder_proxy.dart';
 import '../services/app_local_state.dart';
 import '../services/app_version.dart';
 import '../services/config_migration.dart';
+import '../services/crash_report/crash_archive.dart';
 import '../services/crash_report/crash_capture.dart';
 import '../services/crash_report/crash_context.dart';
 import '../services/crash_report/external_url_opener.dart';
@@ -679,6 +680,13 @@ final class AppBootstrap {
       appVersionProvider.overrideWithValue(appVersion),
       crashReportStoreProvider.overrideWithValue(crashReportStore),
       crashReportConfigRepositoryProvider.overrideWithValue(reportConfigRepo),
+      crashArchiveBuilderProvider.overrideWithValue(
+        CrashArchive(
+          paths: paths,
+          appVersion: appVersion.display,
+          platform: appVersion.platform.name,
+        ),
+      ),
       crashIssueClientProvider.overrideWithValue(GitHubCrashIssueClient()),
       externalUrlOpenerProvider.overrideWithValue(const PlatformExternalUrlOpener()),
     ];

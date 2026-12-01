@@ -814,12 +814,12 @@
   "crashDialogDismiss": "不用了",
   "crashDialogReport": "上报",
   "crashSubmittedTitle": "已提交",
-  "crashSubmittedBody": "感谢反馈，工单已创建，可以在 GitHub 查看：",
+  "crashSubmittedBody": "崩溃诊断包已作为附件上传，工单已创建，可以在 GitHub 查看：",
   "crashCopyLink": "复制链接",
   "crashResultOk": "好",
   "crashCopiedTitle": "已复制",
-  "crashManualBody": "已复制，可在 GitHub 页面直接粘贴提交。",
-  "crashManualCopyOnly": "正文已复制，但没能打开 GitHub 页面，请手动打开 github.com/JieSmart/today_echo/issues/new 粘贴提交。",
+  "crashManualBody": "已复制压缩包路径，并打开所在位置：\n{path}",
+  "crashManualCopyOnly": "已复制压缩包路径，但没能打开所在位置：\n{path}",
   "crashManualFailedTitle": "没能完成上报",
-  "crashManualFailed": "没能复制正文，也没能打开 GitHub 页面；错误报告已留在本机，稍后可在设置里查看。"
+  "crashManualFailed": "压缩包已生成，路径：\n{path}"
 }

@@ -1,0 +1,138 @@
+/// 崩溃数据打包：把报告、最近日志、脱敏后的配置和现场信息压成一个 zip。
+///
+/// 只打包诊断所需的小文件；不碰录音、数据库、转写/总结正文。
+library;
+
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:archive/archive.dart';
+import 'package:echo_core/echo_core.dart';
+import 'package:echo_data/echo_data.dart';
+
+/// 生成崩溃压缩包；测试可注入 fake。
+abstract interface class CrashArchiveBuilder {
+  Future<File> build(CrashReport report);
+}
+
+/// 打开压缩包所在位置（Finder 选中 / 文件管理器）；返回是否成功。
+typedef CrashArchiveOpener = Future<bool> Function(String path);
+
+final class CrashArchive implements CrashArchiveBuilder {
+  CrashArchive({
+    required this.paths,
+    required this.appVersion,
+    required this.platform,
+    this.maxLogBytes = 2 * 1024 * 1024,
+  });
+
+  final EchoPaths paths;
+  final String appVersion;
+  final String platform;
+  final int maxLogBytes;
+
+  @override
+  Future<File> build(CrashReport report) async {
+    final safe = report.sanitized();
+    final outbox = Directory('${paths.crashes.path}/outbox');
+    await outbox.create(recursive: true);
+    final stem = safe.id.replaceAll(RegExp(r'[^A-Za-z0-9._-]'), '_');
+    final file = File(
+      '${outbox.path}/crash-${stem.isEmpty ? DateTime.now().millisecondsSinceEpoch : stem}.zip',
+    );
+
+    final archive = Archive();
+    void add(String name, String content) {
+      final bytes = utf8.encode(content);
+      archive.addFile(ArchiveFile(name, bytes.length, bytes));
+    }
+
+    add('report.json', const JsonEncoder.withIndent('  ').convert(safe.toJson()));
+    add(
+      'environment.txt',
+      [
+        'app: 今日回响 $appVersion',
+        'platform: $platform',
+        'os: ${Platform.operatingSystem} ${Platform.operatingSystemVersion}',
+        'generatedAt: ${DateTime.now().toIso8601String()}',
+        'reportId: ${safe.id}',
+      ].join('\n'),
+    );
+    add('notes.txt', _notes);
+
+    for (final name in ['app.log', 'app.log.1']) {
+      final f = File('${paths.logs.path}/$name');
+      if (await f.exists()) {
+        add('logs/$name', await _tail(f));
+      }
+    }
+
+    final reportConfig = paths.reportConfigFile;
+    if (await reportConfig.exists()) {
+      add(
+        'config/report.json',
+        jsonEncode({'githubTokenConfigured': _hasToken(await reportConfig.readAsString())}),
+      );
+    }
+
+    final llmConfig = paths.llmConfigFile;
+    if (await llmConfig.exists()) {
+      add('config/llm.json', sanitizeCrashText(await _tail(llmConfig, 256 * 1024)));
+    }
+
+    final bytes = ZipEncoder().encode(archive);
+    await file.writeAsBytes(bytes, flush: true);
+    return file;
+  }
+
+  Future<String> _tail(File file, [int? cap]) async {
+    final limit = cap ?? maxLogBytes;
+    final length = await file.length();
+    if (length <= limit) return sanitizeCrashText(await file.readAsString());
+    final raf = await file.open();
+    try {
+      await raf.setPosition(length - limit);
+      final data = await raf.read(limit);
+      return sanitizeCrashText(utf8.decode(data, allowMalformed: true));
+    } finally {
+      await raf.close();
+    }
+  }
+
+  bool _hasToken(String raw) {
+    try {
+      final decoded = jsonDecode(raw);
+      return decoded is Map &&
+          (decoded['githubToken'] is String) &&
+          (decoded['githubToken'] as String).trim().isNotEmpty;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  static const _notes = '''
+这是「今日回响」自动生成的崩溃诊断包。
+
+包含：
+- report.json：错误类型、消息、堆栈、最近 200 行日志、页面/操作线索
+- environment.txt：版本、平台、系统版本、生成时间
+- logs/：应用日志尾部（已脱敏，最多各 2MB）
+- config/report.json：只记录是否配置了 GitHub token，不含 token 本身
+- config/llm.json：已脱敏的模型配置
+
+不包含：录音、数据库、转写或总结正文。
+
+可直接把本 zip 拖到 GitHub 工单的附件区。
+''';
+}
+
+/// macOS 在 Finder 中选中文件；其他平台返回 false，由调用方只复制路径。
+Future<bool> revealArchive(String path) async {
+  if (!Platform.isMacOS) return false;
+  try {
+    final result = await Process.run('open', ['-R', path]);
+    return result.exitCode == 0;
+  } catch (_) {
+    return false;
+  }
+}

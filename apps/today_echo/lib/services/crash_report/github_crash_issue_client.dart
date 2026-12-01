@@ -3,6 +3,8 @@
 /// token 只出现在请求头，绝不进日志/崩溃报告；网络用仓库已有的 dio。
 library;
 
+import 'dart:io';
+
 import 'package:dio/dio.dart';
 import 'package:echo_core/echo_core.dart';
 
@@ -10,6 +12,9 @@ import 'package:echo_core/echo_core.dart';
 abstract interface class CrashIssueClient {
   /// 返回创建后的 issue 网页地址。
   Future<Uri> createIssue({required String token, required String title, required String body});
+
+  /// 把崩溃 zip 传到固定 release 的附件区，返回下载地址。
+  Future<Uri> uploadArchive({required String token, required File archive, required String name});
 }
 
 final class CrashIssueException implements Exception {
@@ -71,6 +76,75 @@ final class GitHubCrashIssueClient implements CrashIssueClient {
     } on DioException catch (e) {
       throw _mapDioException(e);
     }
+  }
+
+  @override
+  Future<Uri> uploadArchive({
+    required String token,
+    required File archive,
+    required String name,
+  }) async {
+    final releaseId = await _ensureCrashRelease(token);
+    final bytes = await archive.readAsBytes();
+    try {
+      final response = await _dio.postUri<Object?>(
+        Uri.https(
+          'uploads.github.com',
+          '/repos/${AppIdentity.githubRepository}/releases/$releaseId/assets',
+          {'name': name},
+        ),
+        data: Stream<List<int>>.fromIterable([bytes]),
+        options: Options(
+          headers: {
+            'Authorization': 'Bearer $token',
+            'Content-Type': 'application/zip',
+            'Content-Length': bytes.length,
+          },
+        ),
+      );
+      final status = response.statusCode ?? 0;
+      if (status != 201) throw _httpError(response);
+      final data = response.data;
+      if (data is! Map) throw const CrashIssueException('GitHub 返回了无法识别的附件响应');
+      final url = data['browser_download_url'];
+      if (url is! String || url.isEmpty) {
+        throw const CrashIssueException('GitHub 未返回附件下载地址');
+      }
+      return Uri.parse(url);
+    } on DioException catch (e) {
+      throw _mapDioException(e);
+    }
+  }
+
+  Future<int> _ensureCrashRelease(String token) async {
+    const tag = 'crash-reports';
+    final existing = await _dio.getUri<Object?>(
+      Uri.https('api.github.com', '/repos/${AppIdentity.githubRepository}/releases/tags/$tag'),
+      options: Options(headers: {'Authorization': 'Bearer $token'}),
+    );
+    if (existing.statusCode == 200) {
+      final data = existing.data;
+      if (data is Map && data['id'] is int) return data['id'] as int;
+      throw const CrashIssueException('GitHub 附件 release 响应异常');
+    }
+    if (existing.statusCode != 404) throw _httpError(existing);
+    final created = await _dio.postUri<Object?>(
+      Uri.https('api.github.com', '/repos/${AppIdentity.githubRepository}/releases'),
+      data: {
+        'tag_name': tag,
+        'name': 'Crash reports',
+        'body': '今日回响崩溃诊断包（自动上传）。',
+        'prerelease': true,
+      },
+      options: Options(headers: {'Authorization': 'Bearer $token'}),
+    );
+    final status = created.statusCode ?? 0;
+    if (status != 201) throw _httpError(created);
+    final data = created.data;
+    if (data is! Map || data['id'] is! int) {
+      throw const CrashIssueException('GitHub 创建附件 release 失败');
+    }
+    return data['id'] as int;
   }
 
   CrashIssueException _httpError(Response<Object?> response) {

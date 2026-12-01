@@ -3,7 +3,7 @@
 library;
 
 import 'dart:async';
-import 'dart:io' show Directory, Platform;
+import 'dart:io' show Directory, File, Platform;
 
 import 'package:echo_core/echo_core.dart';
 import 'package:echo_data/echo_data.dart';
@@ -15,6 +15,7 @@ import 'package:flutter_riverpod/misc.dart' show Override;
 
 import '../../platform/update_installer.dart';
 import '../../services/app_version.dart';
+import '../../services/crash_report/crash_archive.dart';
 import '../../services/crash_report/external_url_opener.dart';
 import '../../services/crash_report/github_crash_issue_client.dart';
 import '../../services/triage_service.dart';
@@ -1351,6 +1352,7 @@ final class DemoBackend {
     ),
     crashReportStoreProvider.overrideWithValue(crashStore),
     crashReportConfigRepositoryProvider.overrideWithValue(reportConfig),
+    crashArchiveBuilderProvider.overrideWithValue(const _DemoCrashArchiveBuilder()),
     crashIssueClientProvider.overrideWithValue(const _DemoCrashIssueClient()),
     externalUrlOpenerProvider.overrideWithValue(urlOpener),
   ];
@@ -1448,4 +1450,45 @@ final class _DemoCrashIssueClient implements CrashIssueClient {
     required String title,
     required String body,
   }) async => throw const CrashIssueException('演示环境不自动上报');
+
+  @override
+  Future<Uri> uploadArchive({
+    required String token,
+    required File archive,
+    required String name,
+  }) async => throw const CrashIssueException('演示环境不自动上报');
+}
+
+final class _DemoCrashArchiveBuilder implements CrashArchiveBuilder {
+  const _DemoCrashArchiveBuilder();
+
+  @override
+  Future<File> build(CrashReport report) async {
+    final file = File('${Directory.systemTemp.path}/today-echo-demo-crash.zip');
+    await file.writeAsBytes(const [
+      80,
+      75,
+      5,
+      6,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+    ]);
+    return file;
+  }
 }

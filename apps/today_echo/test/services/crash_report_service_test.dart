@@ -1,18 +1,23 @@
+import 'dart:io';
+
 import 'package:echo_core/echo_core.dart';
 import 'package:echo_data/echo_data.dart' show CrashReportConfig;
 import 'package:flutter_test/flutter_test.dart';
+import 'package:today_echo/services/crash_report/crash_archive.dart';
 import 'package:today_echo/services/crash_report/crash_report_service.dart';
 import 'package:today_echo/services/crash_report/external_url_opener.dart';
 import 'package:today_echo/services/crash_report/github_crash_issue_client.dart';
 
 final class _FakeClient implements CrashIssueClient {
-  _FakeClient({this.error});
+  _FakeClient({this.uploadError});
 
-  final Object? error;
+  final Object? uploadError;
   int calls = 0;
+  int uploads = 0;
   String? token;
   String? title;
   String? body;
+  String? uploadedName;
 
   @override
   Future<Uri> createIssue({
@@ -24,9 +29,53 @@ final class _FakeClient implements CrashIssueClient {
     this.token = token;
     this.title = title;
     this.body = body;
-    final error = this.error;
-    if (error != null) throw error;
     return Uri.parse('https://github.com/owner/repo/issues/42');
+  }
+
+  @override
+  Future<Uri> uploadArchive({
+    required String token,
+    required File archive,
+    required String name,
+  }) async {
+    uploads++;
+    uploadedName = name;
+    final error = uploadError;
+    if (error != null) throw error;
+    return Uri.parse('https://github.com/owner/repo/releases/download/crash-reports/$name');
+  }
+}
+
+final class _FakeArchive implements CrashArchiveBuilder {
+  late final File _file = File('${Directory.systemTemp.path}/today-echo-test-crash.zip');
+
+  @override
+  Future<File> build(CrashReport report) async {
+    await _file.writeAsBytes(const [
+      80,
+      75,
+      5,
+      6,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+    ]);
+    return _file;
   }
 }
 
@@ -49,44 +98,54 @@ CrashReport _report({String message = 'boom'}) => CrashReport(
   stack: '#0 main',
 );
 
+CrashReportService _service({
+  required CrashIssueClient client,
+  CrashReportConfig config = const CrashReportConfig(),
+  ExternalUrlOpener? opener,
+  CrashClipboardWriter? copy,
+  CrashArchiveOpener? openArchive,
+}) => CrashReportService(
+  loadConfig: () async => config,
+  client: client,
+  opener: opener ?? _FakeOpener(),
+  archiveBuilder: _FakeArchive(),
+  openArchive: openArchive ?? (_) async => true,
+  copy: copy ?? (_) async {},
+  now: () => DateTime(2026, 12, 2, 9),
+);
+
 void main() {
-  test('无 token：不调 GitHub，复制正文并打开新建 issue 页面', () async {
+  test('无 token：生成 zip，复制路径并打开所在位置，不调用 GitHub', () async {
     final client = _FakeClient();
-    final opener = _FakeOpener();
+    final openedPaths = <String>[];
     final copied = <String>[];
-    final service = CrashReportService(
-      loadConfig: () async => const CrashReportConfig(),
+    final service = _service(
       client: client,
-      opener: opener,
       copy: (text) async => copied.add(text),
-      now: () => DateTime(2026, 12, 2, 9),
+      openArchive: (path) async {
+        openedPaths.add(path);
+        return true;
+      },
     );
 
     final result = await service.submit(_report(message: 'api_key=value-x'));
 
     expect(result.kind, CrashSubmissionKind.manualFallback);
+    expect(result.zipPath, endsWith('.zip'));
     expect(client.calls, 0);
-    expect(copied, hasLength(1));
-    expect(copied.single, isNot(contains('value-x')));
-    expect(copied.single, contains('## 发生了什么'));
-    expect(opener.opened.single, contains('github.com'));
-    expect(opener.opened.single, contains('/issues/new'));
+    expect(client.uploads, 0);
+    expect(copied.single, result.zipPath);
+    expect(openedPaths.single, result.zipPath);
     expect(result.copied, isTrue);
     expect(result.opened, isTrue);
   });
 
-  test('有 token：直接创建 issue，返回链接，不走剪贴板/浏览器', () async {
+  test('有 token：先上传 zip，再创建 issue，正文带附件链接', () async {
     final client = _FakeClient();
-    final opener = _FakeOpener();
     final copied = <String>[];
-    final service = CrashReportService(
-      loadConfig: () async => const CrashReportConfig(
-        githubToken:
-            'fake'
-            '-token',
-      ),
+    final service = _service(
       client: client,
-      opener: opener,
+      config: const CrashReportConfig(githubToken: 'fake-token'),
       copy: (text) async => copied.add(text),
     );
 
@@ -94,58 +153,47 @@ void main() {
 
     expect(result.kind, CrashSubmissionKind.issueCreated);
     expect(result.issueUrl.toString(), 'https://github.com/owner/repo/issues/42');
+    expect(result.assetUrl.toString(), contains('/releases/download/crash-reports/'));
+    expect(client.uploads, 1);
     expect(client.calls, 1);
-    expect(
-      client.token,
-      'fake'
-      '-token',
-    );
-    expect(client.title, startsWith('[崩溃] v0.4.0-alpha.2 macOS'));
+    expect(client.body, contains('### 附件'));
+    expect(client.body, contains(result.assetUrl.toString()));
     expect(copied, isEmpty);
-    expect(opener.opened, isEmpty);
   });
 
-  test('有 token 但网络失败：降级复制 + 打开页面，只返回一次失败提示', () async {
-    final client = _FakeClient(error: const CrashIssueException('无法连接 GitHub'));
-    final opener = _FakeOpener();
-    final copied = <String>[];
-    final service = CrashReportService(
-      loadConfig: () async => const CrashReportConfig(
-        githubToken:
-            'fake'
-            '-token',
-      ),
+  test('有 token 但上传失败：降级本地 zip，不建 issue', () async {
+    final client = _FakeClient(uploadError: const CrashIssueException('无法连接 GitHub'));
+    final openedPaths = <String>[];
+    final service = _service(
       client: client,
-      opener: opener,
-      copy: (text) async => copied.add(text),
+      config: const CrashReportConfig(githubToken: 'fake-token'),
+      openArchive: (path) async {
+        openedPaths.add(path);
+        return true;
+      },
     );
 
     final result = await service.submit(_report());
 
     expect(result.kind, CrashSubmissionKind.manualFallback);
-    expect(client.calls, 1);
-    expect(copied, hasLength(1));
-    expect(opener.opened, hasLength(1));
-    expect(result.copied, isTrue);
+    expect(client.uploads, 1);
+    expect(client.calls, 0);
+    expect(result.zipPath, isNotNull);
+    expect(openedPaths, hasLength(1));
   });
 
-  test('复制失败 / 打开失败也返回手动结果，由 UI 给一次失败提示', () async {
-    final service = CrashReportService(
-      loadConfig: () async => const CrashReportConfig(),
+  test('复制失败 / 打开失败也返回本地压缩包结果', () async {
+    final service = _service(
       client: _FakeClient(),
-      opener: _ThrowingOpener(),
       copy: (_) async => throw StateError('clipboard unavailable'),
+      openArchive: (_) async => false,
     );
 
     final result = await service.submit(_report());
 
     expect(result.kind, CrashSubmissionKind.manualFallback);
+    expect(result.zipPath, isNotNull);
     expect(result.copied, isFalse);
     expect(result.opened, isFalse);
   });
-}
-
-final class _ThrowingOpener implements ExternalUrlOpener {
-  @override
-  Future<void> open(String url) async => throw StateError('no browser');
 }

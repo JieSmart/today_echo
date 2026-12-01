@@ -814,12 +814,12 @@
   "crashDialogDismiss": "Not now",
   "crashDialogReport": "Report",
   "crashSubmittedTitle": "Submitted",
-  "crashSubmittedBody": "Thanks for the report. The issue was created — view it on GitHub:",
+  "crashSubmittedBody": "The crash bundle was uploaded as an attachment and the issue was created — view it on GitHub:",
   "crashCopyLink": "Copy link",
   "crashResultOk": "OK",
   "crashCopiedTitle": "Copied",
-  "crashManualBody": "Copied. Paste it into the GitHub page to submit.",
-  "crashManualCopyOnly": "The report was copied, but the GitHub page could not open. Please open github.com/JieSmart/today_echo/issues/new and paste it there.",
+  "crashManualBody": "Copied the bundle path and opened its location:\n{path}",
+  "crashManualCopyOnly": "Copied the bundle path, but could not open its location:\n{path}",
   "crashManualFailedTitle": "Could not submit",
-  "crashManualFailed": "The report could not be copied or the GitHub page opened. It is still saved on this device."
+  "crashManualFailed": "The bundle was created at:\n{path}"
 }

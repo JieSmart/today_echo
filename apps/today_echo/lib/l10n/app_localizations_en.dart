@@ -1489,7 +1489,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get crashSubmittedBody =>
-      'Thanks for the report. The issue was created — view it on GitHub:';
+      'The crash bundle was uploaded as an attachment and the issue was created — view it on GitHub:';
 
   @override
   String get crashCopyLink => 'Copy link';
@@ -1501,16 +1501,20 @@ class AppLocalizationsEn extends AppLocalizations {
   String get crashCopiedTitle => 'Copied';
 
   @override
-  String get crashManualBody => 'Copied. Paste it into the GitHub page to submit.';
+  String crashManualBody(Object path) {
+    return 'Copied the bundle path and opened its location:\n$path';
+  }
 
   @override
-  String get crashManualCopyOnly =>
-      'The report was copied, but the GitHub page could not open. Please open github.com/JieSmart/today_echo/issues/new and paste it there.';
+  String crashManualCopyOnly(Object path) {
+    return 'Copied the bundle path, but could not open its location:\n$path';
+  }
 
   @override
   String get crashManualFailedTitle => 'Could not submit';
 
   @override
-  String get crashManualFailed =>
-      'The report could not be copied or the GitHub page opened. It is still saved on this device.';
+  String crashManualFailed(Object path) {
+    return 'The bundle was created at:\n$path';
+  }
 }

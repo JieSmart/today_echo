@@ -2766,7 +2766,7 @@ abstract class AppLocalizations {
   /// No description provided for @crashSubmittedBody.
   ///
   /// In zh, this message translates to:
-  /// **'感谢反馈，工单已创建，可以在 GitHub 查看：'**
+  /// **'崩溃诊断包已作为附件上传，工单已创建，可以在 GitHub 查看：'**
   String get crashSubmittedBody;
 
   /// No description provided for @crashCopyLink.
@@ -2790,14 +2790,14 @@ abstract class AppLocalizations {
   /// No description provided for @crashManualBody.
   ///
   /// In zh, this message translates to:
-  /// **'已复制，可在 GitHub 页面直接粘贴提交。'**
-  String get crashManualBody;
+  /// **'已复制压缩包路径，并打开所在位置：\n{path}'**
+  String crashManualBody(Object path);
 
   /// No description provided for @crashManualCopyOnly.
   ///
   /// In zh, this message translates to:
-  /// **'正文已复制，但没能打开 GitHub 页面，请手动打开 github.com/JieSmart/today_echo/issues/new 粘贴提交。'**
-  String get crashManualCopyOnly;
+  /// **'已复制压缩包路径，但没能打开所在位置：\n{path}'**
+  String crashManualCopyOnly(Object path);
 
   /// No description provided for @crashManualFailedTitle.
   ///
@@ -2808,8 +2808,8 @@ abstract class AppLocalizations {
   /// No description provided for @crashManualFailed.
   ///
   /// In zh, this message translates to:
-  /// **'没能复制正文，也没能打开 GitHub 页面；错误报告已留在本机，稍后可在设置里查看。'**
-  String get crashManualFailed;
+  /// **'压缩包已生成，路径：\n{path}'**
+  String crashManualFailed(Object path);
 }
 
 class _AppLocalizationsDelegate extends LocalizationsDelegate<AppLocalizations> {

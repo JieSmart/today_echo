@@ -1445,7 +1445,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get crashSubmittedTitle => '已提交';
 
   @override
-  String get crashSubmittedBody => '感谢反馈，工单已创建，可以在 GitHub 查看：';
+  String get crashSubmittedBody => '崩溃诊断包已作为附件上传，工单已创建，可以在 GitHub 查看：';
 
   @override
   String get crashCopyLink => '复制链接';
@@ -1457,15 +1457,20 @@ class AppLocalizationsZh extends AppLocalizations {
   String get crashCopiedTitle => '已复制';
 
   @override
-  String get crashManualBody => '已复制，可在 GitHub 页面直接粘贴提交。';
+  String crashManualBody(Object path) {
+    return '已复制压缩包路径，并打开所在位置：\n$path';
+  }
 
   @override
-  String get crashManualCopyOnly =>
-      '正文已复制，但没能打开 GitHub 页面，请手动打开 github.com/JieSmart/today_echo/issues/new 粘贴提交。';
+  String crashManualCopyOnly(Object path) {
+    return '已复制压缩包路径，但没能打开所在位置：\n$path';
+  }
 
   @override
   String get crashManualFailedTitle => '没能完成上报';
 
   @override
-  String get crashManualFailed => '没能复制正文，也没能打开 GitHub 页面；错误报告已留在本机，稍后可在设置里查看。';
+  String crashManualFailed(Object path) {
+    return '压缩包已生成，路径：\n$path';
+  }
 }

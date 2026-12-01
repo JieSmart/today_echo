@@ -40,19 +40,26 @@
 - 弹过一次就 `markDisplayed`，无论点哪个按钮；同一时刻只取最早一条未展示报告。
   只有产生新报告时，下次启动才会再弹新的。
 
-### 3. 上报
+### 3. 上报（zip 优先）
 
-- 有 `config/report.json` 且 `githubToken` 非空：
-  - 调 GitHub `POST /repos/JieSmart/today_echo/issues` 直接建 issue；
-  - 成功提示「已提交」并附链接，可复制链接。
-- 无 token / token 失效 / 网络失败 / 权限不足：
-  - 把整理好的工单正文复制到剪贴板；
-  - 用系统浏览器打开 `https://github.com/JieSmart/today_echo/issues/new?title=...&body=...`；
-  - 正文超长时从尾部截断到 URL 可接受长度（默认 7000 字符），并追加截断说明；
-  - 提示「已复制，可在 GitHub 页面直接粘贴提交」；复制/打开失败时给一次失败提示。
-- 标题格式：`[崩溃] v<版本> <平台> <错误摘要>`。
-- 正文：大白话（发生了什么、时间、版本、平台、摘要）+ 技术附录（错误类型、错误详情、
-  堆栈、最近线索、最近日志）。所有正文先脱敏。
+- 点「上报」先打诊断包：`crashes/outbox/crash-<id>.zip`，包含
+  - `report.json`（报告全文，已脱敏）
+  - `environment.txt`（版本/平台/系统/生成时间）
+  - `logs/app.log`、`logs/app.log.1`（各取尾部，最多 2MB，已脱敏）
+  - `config/report.json`（只记录是否配置 token，不含 token）
+  - `config/llm.json`（已脱敏）
+  - `notes.txt`（说明包内内容）
+  不包含录音、数据库、转写/总结正文。
+- 有 token：
+  - 先把 zip 传到固定 release `crash-reports` 的附件区（没有 release 就创建）；
+  - 再创建 issue，正文末尾附 `[崩溃诊断压缩包](下载地址)`；
+  - 成功提示「已上传并创建工单」，可复制工单链接。
+- 无 token / 上传失败 / 权限不足：
+  - 复制 zip 的**本机路径**到剪贴板；
+  - macOS 用 Finder 选中该 zip（`open -R`），其他平台只复制路径；
+  - 提示里直接显示 zip 路径，可手动拖进 GitHub 工单附件。
+- 连 zip 都生成失败（极端情况）：退回「复制正文 + 打开新建工单页」。
+- 标题格式：`[崩溃] v<版本> <平台> <错误摘要>`；正文仍是大白话 + 技术附录。
 - 上报失败只弹独立的结果提示，不会再次弹崩溃框。
 
 ### 4. 关于页
@@ -77,8 +84,9 @@
 }
 ```
 
-- token 需要目标仓库的 issue 写权限（fine-grained token 的 Issues: Read and write，
-  或 classic token 的 `repo` 范围）。
+- token 需要目标仓库的 Issues 写权限 + Contents 写权限（上传 release 附件）：
+  fine-grained token 勾 Issues: Read and write、Contents: Read and write；
+  或 classic token 的 `repo` 范围。
 - 文件缺失 / JSON 损坏 / token 为空：自动上报关闭，走手动提交。
 - token 明文只落本机数据根，和外发凭据的既有做法一致；不要在截图/日志里贴出。
 - 想临时恢复手动路径：把 `githubToken` 置空或删除 `report.json`，重启 App。

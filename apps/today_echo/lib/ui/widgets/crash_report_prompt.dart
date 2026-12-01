@@ -111,10 +111,11 @@ final class _CrashReportPromptHostState extends ConsumerState<CrashReportPromptH
       return;
     }
 
+    final detail = result.zipPath ?? result.manualUrl?.toString() ?? '';
     final body = switch ((result.copied, result.opened)) {
-      (true, true) => l10n.crashManualBody,
-      (true, false) => l10n.crashManualCopyOnly,
-      _ => l10n.crashManualFailed,
+      (true, true) => l10n.crashManualBody(detail),
+      (true, false) => l10n.crashManualCopyOnly(detail),
+      _ => l10n.crashManualFailed(detail),
     };
     await prism.showFloatingDialog<void>(
       context: context,
