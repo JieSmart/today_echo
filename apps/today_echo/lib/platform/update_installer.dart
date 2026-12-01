@@ -12,6 +12,32 @@ import 'dart:io';
 import 'package:flutter/services.dart';
 import 'package:path_provider/path_provider.dart';
 
+/// 打开安装包的系统进程 runner（macOS 用 `open`）；测试注入假实现。
+typedef UpdateProcessRunner = Future<ProcessResult> Function(
+  String executable,
+  List<String> arguments,
+);
+
+Future<ProcessResult> _runUpdateProcess(String executable, List<String> arguments) =>
+    Process.run(executable, arguments);
+
+/// 安装前确认安装包存在、是普通文件且可读；返回的异常信息可直接展示。
+Future<void> _ensureInstallerFile(String filePath) async {
+  final type = await FileSystemEntity.type(filePath);
+  if (type == FileSystemEntityType.notFound) {
+    throw StateError('安装包不存在：$filePath');
+  }
+  if (type != FileSystemEntityType.file) {
+    throw StateError('安装包不是普通文件：$filePath');
+  }
+  try {
+    final handle = await File(filePath).open();
+    await handle.close();
+  } on FileSystemException catch (e) {
+    throw StateError('安装包不可读（${e.osError?.message ?? e.message}）：$filePath');
+  }
+}
+
 /// 平台安装器契约。
 abstract interface class UpdateInstaller {
   /// 安装包落盘目录（下载前调用；目录不存在时创建）。
@@ -52,8 +78,10 @@ final class AndroidUpdateInstaller implements UpdateInstaller {
   }
 
   @override
-  Future<void> install(String filePath) =>
-      _channel.invokeMethod<void>('installApk', <String, Object?>{'path': filePath});
+  Future<void> install(String filePath) async {
+    await _ensureInstallerFile(filePath);
+    await _channel.invokeMethod<void>('installApk', <String, Object?>{'path': filePath});
+  }
 
   @override
   Future<bool> canInstall() async =>
@@ -66,7 +94,10 @@ final class AndroidUpdateInstaller implements UpdateInstaller {
 
 /// macOS：安装包落应用支持目录（沙盒容器内），用系统默认方式打开 dmg。
 final class MacosUpdateInstaller implements UpdateInstaller {
-  const MacosUpdateInstaller();
+  const MacosUpdateInstaller({UpdateProcessRunner? runProcess})
+    : _runProcess = runProcess ?? _runUpdateProcess;
+
+  final UpdateProcessRunner _runProcess;
 
   @override
   Future<Directory> downloadDirectory() async {
@@ -78,11 +109,21 @@ final class MacosUpdateInstaller implements UpdateInstaller {
 
   @override
   Future<void> install(String filePath) async {
+    await _ensureInstallerFile(filePath);
     // `open` 返回 0 只代表 LaunchServices 接受（挂载 dmg），不是安装完成；
     // 用户仍需把 app 拖入「应用程序」。
-    final result = await Process.run('/usr/bin/open', <String>[filePath]);
+    final ProcessResult result;
+    try {
+      result = await _runProcess('/usr/bin/open', <String>[filePath]);
+    } catch (e) {
+      throw StateError('无法启动 open 打开安装包：$e');
+    }
     if (result.exitCode != 0) {
-      throw StateError('无法打开安装包（open exit ${result.exitCode}）');
+      final detail = '${result.stderr}'.trim();
+      throw StateError(
+        '无法打开安装包（open exit ${result.exitCode}'
+        '${detail.isEmpty ? '' : '：$detail'}）',
+      );
     }
   }
 

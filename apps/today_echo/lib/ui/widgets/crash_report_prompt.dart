@@ -63,7 +63,15 @@ final class _CrashReportPromptHostState extends ConsumerState<CrashReportPromptH
       }
 
       if (!mounted || choice != CrashPromptChoice.report) return;
-      final result = await ref.read(crashReportSubmitterProvider).submit(report);
+      CrashSubmissionResult result;
+      try {
+        result = await ref.read(crashReportSubmitterProvider).submit(report);
+      } catch (error, stackTrace) {
+        // 上报链路自己已做网络降级；这里再兜住意外异常（归档/读取配置抛错），
+        // 不能让用户点完「上报」后什么反馈都没有。
+        echoLogError('后台错误', '崩溃上报失败，降级为手动提示', error, stackTrace);
+        result = const CrashSubmissionResult.manual(copied: false, opened: false);
+      }
       if (!mounted) return;
       await _showResult(result);
     } finally {

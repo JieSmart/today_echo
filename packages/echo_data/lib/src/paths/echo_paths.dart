@@ -64,6 +64,12 @@ class EchoPaths {
   /// 崩溃报告目录（`crashes/<时间戳>-<短id>.json`）。
   Directory get crashes => Directory(p.join(root.path, 'crashes'));
 
+  /// 原生崩溃原始文件目录（`crashes/native/native-*.json`）。
+  ///
+  /// macOS/Android 原生层崩溃时直接落这里；Dart 启动时由
+  /// `NativeCrashScanner` 导入成 [CrashReport] 后删除原文件。
+  Directory get nativeCrashes => Directory(p.join(crashes.path, 'native'));
+
   /// 应用日志目录（`logs/app.log`，2MB 轮转保留 1 份旧文件）。
   Directory get logs => Directory(p.join(root.path, 'logs'));
 
@@ -84,7 +90,17 @@ class EchoPaths {
 
   /// 创建根目录与全部子目录（幂等），返回自身便于链式调用。
   Future<EchoPaths> ensure() async {
-    for (final dir in [raw, denoised, summaries, models, db, configDir, crashes, logs]) {
+    for (final dir in [
+      raw,
+      denoised,
+      summaries,
+      models,
+      db,
+      configDir,
+      crashes,
+      nativeCrashes,
+      logs,
+    ]) {
       await dir.create(recursive: true);
     }
     return this;

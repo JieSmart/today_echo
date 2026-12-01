@@ -471,6 +471,58 @@ void main() {
       );
     });
 
+    test('端点拒绝 max_tokens=128000 时降级到 8192 重试一次', () async {
+      final requests = <http.Request>[];
+      final client = MockClient((request) async {
+        requests.add(request);
+        final budget = (jsonDecode(request.body) as Map<String, dynamic>)['max_tokens'] as int;
+        if (budget > 8192) {
+          return errorResponse(400, 'max_tokens is too large: 128000');
+        }
+        return message('降级后的总结');
+      });
+      final generator = makeGenerator(client);
+      final result = await generator.generate(
+        day: day,
+        segments: [
+          segment(['hi']),
+        ],
+      );
+
+      expect(result, '降级后的总结');
+      expect(requests, hasLength(2));
+      final budgets = [
+        for (final request in requests)
+          (jsonDecode(request.body) as Map<String, dynamic>)['max_tokens'],
+      ];
+      expect(budgets, [128000, 8192]);
+    });
+
+    test('降级后仍被拒绝：原样抛出，不无限降级', () async {
+      final requests = <http.Request>[];
+      final client = MockClient((request) async {
+        requests.add(request);
+        return errorResponse(400, 'max_tokens is too large');
+      });
+      final generator = makeGenerator(client);
+      await expectLater(
+        generator.generate(
+          day: day,
+          segments: [
+            segment(['hi']),
+          ],
+        ),
+        throwsA(
+          isA<SummaryException>().having(
+            (error) => error.message,
+            'message',
+            contains('max_tokens'),
+          ),
+        ),
+      );
+      expect(requests, hasLength(2), reason: '只降级一次，不进入重试循环');
+    });
+
     test('非 JSON 非 HTML 的 200 响应 → 普通格式异常', () async {
       final client = MockClient.streaming(
         (_, _) async => http.StreamedResponse(Stream.value('plain text'.codeUnits), 200),

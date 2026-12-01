@@ -687,6 +687,42 @@ abstract class AppLocalizations {
   /// **'隐私'**
   String get sectionPrivacy;
 
+  /// No description provided for @inputDevice.
+  ///
+  /// In zh, this message translates to:
+  /// **'麦克风'**
+  String get inputDevice;
+
+  /// No description provided for @inputDeviceDesc.
+  ///
+  /// In zh, this message translates to:
+  /// **'选择输入设备，下次开始监听生效'**
+  String get inputDeviceDesc;
+
+  /// No description provided for @inputDeviceSystemDefault.
+  ///
+  /// In zh, this message translates to:
+  /// **'系统默认'**
+  String get inputDeviceSystemDefault;
+
+  /// No description provided for @inputDeviceRefresh.
+  ///
+  /// In zh, this message translates to:
+  /// **'刷新设备'**
+  String get inputDeviceRefresh;
+
+  /// No description provided for @inputDeviceLoadFailed.
+  ///
+  /// In zh, this message translates to:
+  /// **'无法读取麦克风列表，已保留系统默认'**
+  String get inputDeviceLoadFailed;
+
+  /// No description provided for @inputDeviceEmpty.
+  ///
+  /// In zh, this message translates to:
+  /// **'没有找到可用设备'**
+  String get inputDeviceEmpty;
+
   /// No description provided for @silenceTimeout.
   ///
   /// In zh, this message translates to:

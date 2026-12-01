@@ -33,7 +33,11 @@ final class GitHubCrashIssueClient implements CrashIssueClient {
     Dio? dio,
     this.requestTimeout = const Duration(seconds: 15),
     this.userAgent = 'today_echo-crash-report',
-  }) : _dio =
+    Uri? apiBase,
+    Uri? uploadBase,
+  }) : apiBase = apiBase ?? Uri.https('api.github.com', ''),
+       uploadBase = uploadBase ?? Uri.https('uploads.github.com', ''),
+       _dio =
            dio ??
            Dio(
              BaseOptions(
@@ -52,6 +56,15 @@ final class GitHubCrashIssueClient implements CrashIssueClient {
   final Duration requestTimeout;
   final String userAgent;
 
+  /// GitHub API 根地址（测试注入本地 HttpServer；生产为 api.github.com）。
+  final Uri apiBase;
+
+  /// 附件上传根地址（生产为 uploads.github.com）。
+  final Uri uploadBase;
+
+  Uri _api(String path, [Map<String, String>? query]) =>
+      apiBase.replace(path: path, queryParameters: query);
+
   @override
   Future<Uri> createIssue({
     required String token,
@@ -60,7 +73,7 @@ final class GitHubCrashIssueClient implements CrashIssueClient {
   }) async {
     try {
       final response = await _dio.postUri<Object?>(
-        Uri.https('api.github.com', '/repos/${AppIdentity.githubRepository}/issues'),
+        _api('/repos/${AppIdentity.githubRepository}/issues'),
         data: {'title': title, 'body': body},
         options: Options(headers: {'Authorization': 'Bearer $token'}),
       );
@@ -88,10 +101,9 @@ final class GitHubCrashIssueClient implements CrashIssueClient {
     final bytes = await archive.readAsBytes();
     try {
       final response = await _dio.postUri<Object?>(
-        Uri.https(
-          'uploads.github.com',
-          '/repos/${AppIdentity.githubRepository}/releases/$releaseId/assets',
-          {'name': name},
+        uploadBase.replace(
+          path: '/repos/${AppIdentity.githubRepository}/releases/$releaseId/assets',
+          queryParameters: {'name': name},
         ),
         data: Stream<List<int>>.fromIterable([bytes]),
         options: Options(
@@ -119,7 +131,7 @@ final class GitHubCrashIssueClient implements CrashIssueClient {
   Future<int> _ensureCrashRelease(String token) async {
     const tag = 'crash-reports';
     final existing = await _dio.getUri<Object?>(
-      Uri.https('api.github.com', '/repos/${AppIdentity.githubRepository}/releases/tags/$tag'),
+      _api('/repos/${AppIdentity.githubRepository}/releases/tags/$tag'),
       options: Options(headers: {'Authorization': 'Bearer $token'}),
     );
     if (existing.statusCode == 200) {
@@ -129,7 +141,7 @@ final class GitHubCrashIssueClient implements CrashIssueClient {
     }
     if (existing.statusCode != 404) throw _httpError(existing);
     final created = await _dio.postUri<Object?>(
-      Uri.https('api.github.com', '/repos/${AppIdentity.githubRepository}/releases'),
+      _api('/repos/${AppIdentity.githubRepository}/releases'),
       data: {
         'tag_name': tag,
         'name': 'Crash reports',

@@ -5,10 +5,12 @@ import 'package:echo_core/echo_core.dart';
 import 'package:flutter/rendering.dart' show RenderParagraph;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:prism_ui/prism_ui.dart' as prism;
+import 'package:record/record.dart' show InputDevice;
 import 'package:today_echo/services/ui_prefs.dart';
 import 'package:today_echo/ui/demo/demo.dart';
 import 'package:today_echo/ui/pages/settings/settings_page.dart';
@@ -26,12 +28,14 @@ void main() {
     WidgetTester tester,
     DemoBackend backend, {
     ({ConnectionTester tester, ModelListFetcher fetcher})? clientActions,
+    List<Override> extraOverrides = const [],
   }) async {
     // 很高的窗口让 ListView 全部子项都构建出来（行式列表换 ListRow 后
     // 行高略增，6000 保证最深的「隐私」分组也在视口内）。
     setWindowSize(tester, const Size(600, 6000));
     await pumpPage(tester, const SettingsPage(), [
       ...backend.overrides,
+      ...extraOverrides,
       if (clientActions != null) llmClientActionsProvider.overrideWithValue(clientActions),
     ]);
   }
@@ -46,6 +50,32 @@ void main() {
 
     expect(saved, isNotEmpty);
     expect(saved.last.silenceTimeoutMinutes, 4);
+  });
+
+  testWidgets('麦克风行：刷新枚举设备并保存所选设备', (tester) async {
+    final backend = DemoBackend(settingsRepository: _CaptureRepo(saved));
+    await pumpHarness(
+      tester,
+      backend,
+      extraOverrides: [
+        inputDeviceListerProvider.overrideWithValue(
+          () async => const [
+            InputDevice(id: 'usb-1', label: 'USB 麦克风'),
+            InputDevice(id: 'builtin', label: '内置麦克风'),
+          ],
+        ),
+      ],
+    );
+
+    await tester.tap(find.byKey(const Key('input-device-refresh')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('input-device-anchor')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('USB 麦克风'));
+    await tester.pumpAndSettle();
+
+    expect(saved.last.inputDeviceId, 'usb-1');
+    expect(saved.last.inputDeviceLabel, 'USB 麦克风');
   });
 
   testWidgets('飞书开关切换后调用 save', (tester) async {
@@ -149,7 +179,10 @@ void main() {
     await pumpHarness(tester, backend);
 
     expect(find.byKey(const Key('privacy-flow')), findsOneWidget);
-    expect(find.text('麦克风'), findsOneWidget);
+    expect(
+      find.descendant(of: find.byKey(const Key('privacy-flow')), matching: find.text('麦克风')),
+      findsOneWidget,
+    );
     expect(find.text('你配置的大模型'), findsOneWidget);
     // 大模型接口分组：供应商域管理（指派两行 + 添加供应商按钮 + 供应商行）。
     expect(find.text('大模型接口'), findsOneWidget);
@@ -183,7 +216,10 @@ void main() {
     // 三张节点都渲染，且最右侧节点（大模型）的右边界不超过页面内容宽。
     final remote = find.text('你配置的大模型');
     expect(remote, findsOneWidget);
-    expect(find.text('麦克风'), findsOneWidget);
+    expect(
+      find.descendant(of: find.byKey(const Key('privacy-flow')), matching: find.text('麦克风')),
+      findsOneWidget,
+    );
     expect(find.text('本机'), findsOneWidget);
     final page = tester.getRect(find.byKey(const Key('privacy-flow')));
     expect(tester.getRect(remote).right, lessThanOrEqualTo(page.right));

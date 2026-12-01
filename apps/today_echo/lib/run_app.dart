@@ -4,16 +4,23 @@
 /// 音频源）；Android 需要先初始化前台服务的通信端口。
 library;
 
+import 'dart:async';
 import 'dart:io';
 
 import 'package:echo_core/echo_core.dart';
 import 'package:flutter/foundation.dart' show kDebugMode;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_foreground_task/flutter_foreground_task.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart' as riverpod;
+import 'package:prism_ui/prism_ui.dart' as prism;
 
 import 'bootstrap/app_bootstrap.dart';
+import 'l10n/app_localizations.dart';
+import 'services/crash_report/crash_capture.dart';
 import 'ui/app.dart';
+import 'ui/l10n/app_ui_localizations.dart';
+import 'ui/theme/theme.dart';
 import 'ui/widgets/format.dart';
 
 /// 装配并运行 App。
@@ -29,27 +36,134 @@ Future<AppAssembly?> runTodayEchoApp({
   AppSettings? initialSettings,
   AudioFrameSourceFactory? frameSourceFactory,
   bool enableDesktopShell = true,
+  AppBootstrap Function()? bootstrapFactory,
+  void Function(Widget app)? runAppOverride,
 }) async {
+  void startApp(Widget app) => (runAppOverride ?? runApp)(app);
   WidgetsFlutterBinding.ensureInitialized();
   echoLog('启动', '应用启动（${Platform.operatingSystem}、${kDebugMode ? 'debug' : 'release'}）');
   if (Platform.isAndroid) {
     // 前台服务与主 isolate 的通信端口必须在 runApp 前初始化。
     FlutterForegroundTask.initCommunicationPort();
   }
-  final bootstrap = AppBootstrap(
-    dataRootOverride: dataRootOverride,
-    initialSettings: initialSettings,
-    frameSourceFactory: frameSourceFactory,
-    enableDesktopShell: enableDesktopShell,
-  );
-  final assembly = await bootstrap.assemble();
-  // 首帧前挂上 Dart / Flutter 层崩溃捕获（数据根与版本信息此时已就绪）。
-  assembly.crashCapture?.install();
-  // intl 日期符号数据显式初始化（环 13 起无 GlobalMaterialLocalizations
-  // 隐式来源）：符号表构建开销放在首帧之前；format.dart 内还有同步兜底。
-  await initDateFormats();
-  runApp(riverpod.ProviderScope(overrides: assembly.overrides, child: const TodayEchoApp()));
+  final AppAssembly assembly;
+  try {
+    final bootstrap =
+        bootstrapFactory?.call() ??
+        AppBootstrap(
+          dataRootOverride: dataRootOverride,
+          initialSettings: initialSettings,
+          frameSourceFactory: frameSourceFactory,
+          enableDesktopShell: enableDesktopShell,
+        );
+    assembly = await bootstrap.assemble();
+    // 先把上次启动留下的原生崩溃导入现有报告存储，再挂 Dart 捕获：
+    // 崩溃提示只读 store，导入必须发生在它之前（导入成功才删原生文件）。
+    await assembly.nativeCrashScanner?.scan();
+    // 首帧前挂上 Dart / Flutter 层崩溃捕获（数据根与版本信息此时已就绪）。
+    assembly.crashCapture?.install();
+    // intl 日期符号数据显式初始化（环 13 起无 GlobalMaterialLocalizations
+    // 隐式来源）：符号表构建开销放在首帧之前；format.dart 内还有同步兜底。
+    await initDateFormats();
+  } catch (error, stackTrace) {
+    // 装配失败必须给用户一个明确错误页，不能只把异常丢进 zone 后静默停在
+    // 首帧前（用户会以为 App 闪退）。录音与文字稿都还在本机，不删数据。
+    echoLogError('启动', '启动装配失败，显示错误页', error, stackTrace);
+    startApp(StartupFailureApp(error: error));
+    return null;
+  }
+  startApp(riverpod.ProviderScope(overrides: assembly.overrides, child: const TodayEchoApp()));
   return assembly;
+}
+
+/// 在 zone 内启动 App：同步异常与异步 Future 异常都汇入 [CrashCapture]。
+///
+/// `runZonedGuarded` 本身只捕获同步异常；`_run` 是 async，必须把返回的
+/// Future 也接住，否则启动失败会变成未处理异步错误（main 里旧写法就是
+/// 这个漏洞）。
+void runGuardedApp(Future<void> Function() app, {void Function(Object, StackTrace)? onError}) {
+  runZonedGuarded(
+    () {
+      unawaited(
+        Future<void>.sync(app).catchError((Object error, StackTrace stackTrace) {
+          CrashCapture.reportZoneError(error, stackTrace);
+          onError?.call(error, stackTrace);
+        }),
+      );
+    },
+    (error, stackTrace) {
+      CrashCapture.reportZoneError(error, stackTrace);
+      onError?.call(error, stackTrace);
+    },
+  );
+}
+
+/// 启动装配失败时的兜底页（无 ProviderScope、无数据库依赖）。
+///
+/// 只渲染错误摘要与退出按钮：数据没被删除，用户可重启重试；不自动退出，
+/// 避免用户连错误原因都看不到。
+final class StartupFailureApp extends StatelessWidget {
+  const StartupFailureApp({super.key, required this.error, this.onQuit});
+
+  final Object error;
+  final VoidCallback? onQuit;
+
+  @override
+  Widget build(BuildContext context) {
+    return prism.PrismApp(
+      theme: EchoPrismTheme.light(),
+      darkTheme: EchoPrismTheme.dark(),
+      themeMode: prism.ThemeMode.system,
+      supportedLocales: const [Locale('zh'), Locale('en')],
+      localizationsDelegates: const [
+        AppLocalizations.delegate,
+        AppUiLocalizations.delegate,
+        GlobalWidgetsLocalizations.delegate,
+      ],
+      home: Center(
+        child: Padding(
+          padding: const EdgeInsets.all(32),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 560),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  '启动失败',
+                  key: const Key('startup-error-page'),
+                  style: prism.AppTextStyle.pageTitle.of(context),
+                ),
+                const SizedBox(height: 10),
+                Text(
+                  '${AppIdentity.nameZh}未能读取本地数据或完成初始化。你的录音与文字稿仍在本机，没有被删除。',
+                  style: prism.AppTextStyle.body.of(context),
+                ),
+                const SizedBox(height: 12),
+                Text(
+                  '$error',
+                  key: const Key('startup-error-message'),
+                  style: prism.AppTextStyle.caption1
+                      .of(context)
+                      .copyWith(
+                        color: prism.ColorScheme.of(context).error,
+                        fontFamily: EchoFonts.mono,
+                        fontFamilyFallback: EchoFonts.monoFallback,
+                      ),
+                ),
+                const SizedBox(height: 20),
+                prism.FilledButton(
+                  key: const Key('startup-error-quit'),
+                  onPressed: onQuit ?? () => exit(0),
+                  child: const Text('退出应用'),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 }
 
 /// 音频源工厂的类型别名（与 bootstrap 的注入点一致）。

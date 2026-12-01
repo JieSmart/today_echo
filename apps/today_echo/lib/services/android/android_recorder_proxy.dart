@@ -27,6 +27,8 @@ final class AndroidRecorderConfig {
     this.liveAsrOptionId,
     this.liveAsrTier,
     this.liveAsrGlossary = const [],
+    this.inputDeviceId = '',
+    this.inputDeviceLabel = '',
     required this.silenceTimeoutMinutes,
     required this.minFreeBytes,
   });
@@ -50,6 +52,11 @@ final class AndroidRecorderConfig {
   /// buildRecordingEngine 同名参数。
   final ModelTier? liveAsrTier;
   final List<String> liveAsrGlossary;
+
+  /// 设置里选用的麦克风（空 id = 系统默认）；服务 isolate 用它构造
+  /// record 的 InputDevice，设备失效时由 MicFrameSource 回退默认。
+  final String inputDeviceId;
+  final String inputDeviceLabel;
   final int silenceTimeoutMinutes;
   final int minFreeBytes;
 
@@ -63,6 +70,8 @@ final class AndroidRecorderConfig {
     'liveAsrOptionId': liveAsrOptionId,
     'liveAsrTier': liveAsrTier?.name,
     'liveAsrGlossary': liveAsrGlossary,
+    'inputDeviceId': inputDeviceId,
+    'inputDeviceLabel': inputDeviceLabel,
     'silenceTimeoutMinutes': silenceTimeoutMinutes,
     'minFreeBytes': minFreeBytes,
   };

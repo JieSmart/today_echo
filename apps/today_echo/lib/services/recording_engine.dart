@@ -15,6 +15,7 @@ import 'package:echo_audio/echo_audio.dart';
 import 'package:echo_core/echo_core.dart';
 import 'package:echo_speech/echo_speech.dart';
 import 'package:path/path.dart' as p;
+import 'package:record/record.dart' show InputDevice;
 
 /// 一套装配完成的录音引擎。
 final class RecordingEngine {
@@ -57,6 +58,8 @@ final class RecordingEngine {
 /// - [liveAsrSource] 为实时字幕识别来源：'local'（默认，本机模型）或
 ///   'remote'（经 WebSocket 流式推送到 [asrBaseUrl] 的自部署服务，本地实时
 ///   模型缺失与否不再影响实时字幕）；remote 且 [asrBaseUrl] 为空时回落本机档；
+/// - [inputDevice] 为设置里选用的麦克风；null = 系统默认。设备失效时
+///   MicFrameSource 会回退默认并记日志；
 /// - [sourceOverride] 供测试 / 集成验收注入 WAV 文件源。
 RecordingEngine buildRecordingEngine({
   required String dataRoot,
@@ -71,11 +74,16 @@ RecordingEngine buildRecordingEngine({
   String? liveAsrOptionId,
   ModelTier? liveAsrTier,
   List<String> liveAsrGlossary = const [],
+  InputDevice? inputDevice,
   AudioFrameSource? sourceOverride,
+  AudioFrameSource Function(InputDevice? device)? sourceFactory,
+  VoiceDetector? vadOverride,
+  SegmentWriter? writerOverride,
   void Function(Object error, StackTrace stackTrace)? onError,
 }) {
-  final source = sourceOverride ?? MicFrameSource();
-  final vad = SileroVoiceDetector(modelPath: vadModelPath);
+  final source =
+      sourceOverride ?? sourceFactory?.call(inputDevice) ?? MicFrameSource(device: inputDevice);
+  final vad = vadOverride ?? SileroVoiceDetector(modelPath: vadModelPath);
   final live = _liveTranscriberOf(
     liveAsrSource: liveAsrSource,
     asrBaseUrl: asrBaseUrl,
@@ -88,7 +96,7 @@ RecordingEngine buildRecordingEngine({
   final recorder = AutoRecorder(
     source: source,
     vad: vad,
-    writer: WavSegmentWriter(dataRoot),
+    writer: writerOverride ?? WavSegmentWriter(dataRoot),
     recordings: recordings,
     diskSpace: diskSpace,
     dataDir: dataRoot,

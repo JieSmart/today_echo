@@ -4,25 +4,34 @@ library;
 
 import 'package:flutter/rendering.dart' show RenderParagraph;
 import 'package:flutter/widgets.dart';
+import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:prism_ui/prism_ui.dart' as prism;
+import 'package:record/record.dart' show InputDevice;
+import 'package:today_echo/ui/demo/demo.dart';
 import 'package:today_echo/ui/models/models_page.dart';
 import 'package:today_echo/ui/pages/settings/settings_dialog.dart';
 import 'package:today_echo/ui/pages/settings/settings_sections.dart';
+import 'package:today_echo/ui/providers/providers.dart';
 
 import 'helpers.dart';
 
 void main() {
   /// pump 弹窗面板本体（不套弹窗 route——结构断言只关心双栏与内容）。
   /// 环 10 起一律 pumpPage（PrismApp 壳，TECH §6.1）。
-  Future<void> pumpPanel(
+  Future<DemoBackend> pumpPanel(
     WidgetTester tester, {
     required Size size,
     SettingsGroupId? initialSection,
+    List<Override> extra = const [],
   }) async {
     final backend = await onboardedBackend();
     setWindowSize(tester, size);
-    await pumpPage(tester, SettingsDialogPanel(initialSection: initialSection), backend.overrides);
+    await pumpPage(tester, SettingsDialogPanel(initialSection: initialSection), [
+      ...backend.overrides,
+      ...extra,
+    ]);
+    return backend;
   }
 
   testWidgets('1536 宽（新桌面默认）：左列导航 + 右栏内容，默认第一组「录音」', (tester) async {
@@ -34,6 +43,8 @@ void main() {
     // 右栏渲染录音组内容。
     expect(find.byKey(const Key('settings-dialog-content')), findsOneWidget);
     expect(find.text('静音停止时长'), findsOneWidget);
+    // 麦克风行与 Android 设置页共用同一构建函数。
+    expect(find.byKey(const Key('input-device')), findsOneWidget);
     // 左列不渲染右栏分组的内容（只渲染选中组）。
     expect(find.text('飞书应用 ID'), findsNothing);
   });
@@ -121,5 +132,51 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('llm-open-models')), findsNothing, reason: '弹窗应先关闭');
     expect(find.byType(ModelsPage), findsOneWidget, reason: '子页应已推入');
+  });
+
+  testWidgets('改静音时长：点 + 后真正写回 SettingsRepository', (tester) async {
+    final backend = await pumpPanel(tester, size: const Size(1536, 1050));
+    final before = (await backend.settings.load()).silenceTimeoutMinutes;
+
+    await tester.tap(find.byKey(const Key('silence-timeout-plus')));
+    await tester.pumpAndSettle();
+
+    expect((await backend.settings.load()).silenceTimeoutMinutes, before + 1);
+    expect(find.text('${before + 1} 分钟'), findsOneWidget);
+  });
+
+  testWidgets('选麦克风：点锚点 → 选设备 → 写回 inputDeviceId/Label', (tester) async {
+    final backend = await pumpPanel(
+      tester,
+      size: const Size(1536, 1050),
+      extra: [
+        inputDeviceListerProvider.overrideWithValue(
+          () async => const [
+            InputDevice(id: 'usb-mic', label: 'USB 麦克风'),
+            InputDevice(id: 'builtin-mic', label: '内建麦克风'),
+          ],
+        ),
+      ],
+    );
+
+    await tester.tap(find.byKey(const Key('input-device-anchor')));
+    await tester.pumpAndSettle();
+    expect(find.text('USB 麦克风'), findsOneWidget);
+
+    await tester.tap(find.text('USB 麦克风'));
+    await tester.pumpAndSettle();
+
+    final saved = await backend.settings.load();
+    expect(saved.inputDeviceId, 'usb-mic');
+    expect(saved.inputDeviceLabel, 'USB 麦克风');
+
+    // 再选回系统默认：写空串（引擎侧 null）。
+    await tester.tap(find.byKey(const Key('input-device-anchor')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('系统默认'));
+    await tester.pumpAndSettle();
+    final reset = await backend.settings.load();
+    expect(reset.inputDeviceId, isEmpty);
+    expect(reset.inputDeviceLabel, isEmpty);
   });
 }

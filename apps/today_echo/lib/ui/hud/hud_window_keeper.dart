@@ -21,6 +21,12 @@ import 'package:echo_core/echo_core.dart';
 import 'hud_window_protocol.dart';
 import 'hud_window_transition.dart';
 
+/// 创建 HUD 子窗的工厂（测试注入 fake；生产用 desktop_multi_window）。
+typedef HudWindowFactory = Future<WindowController> Function(WindowConfiguration configuration);
+
+/// 取当前主窗 controller 的工厂（测试注入 fake；生产用 fromCurrentEngine）。
+typedef HudMainWindowProvider = Future<WindowController> Function();
+
 /// HUD 独立小窗守护：装配层持有，随 app 生命周期存活。
 final class HudWindowKeeper {
   HudWindowKeeper({
@@ -28,7 +34,13 @@ final class HudWindowKeeper {
     required this.onRestoreMain,
     required Stream<AppSettings> settingsStream,
     required AppSettings initialSettings,
-  }) : _themeVariant = initialSettings.themeVariant {
+    HudWindowFactory? createHudWindow,
+    HudMainWindowProvider? mainWindowProvider,
+    bool? isMacOS,
+  }) : _themeVariant = initialSettings.themeVariant,
+       _createHudWindow = createHudWindow ?? WindowController.create,
+       _mainWindowProvider = mainWindowProvider ?? WindowController.fromCurrentEngine,
+       _isMacOS = isMacOS ?? Platform.isMacOS {
     _settingsSub = settingsStream.listen((next) {
       _themeVariant = next.themeVariant;
       // 主色调变化即时推给存活的 HUD（隐藏中的窗口收了也不亏，show 时
@@ -44,6 +56,9 @@ final class HudWindowKeeper {
   final Future<void> Function() onRestoreMain;
 
   AppThemeVariant _themeVariant;
+  final HudWindowFactory _createHudWindow;
+  final HudMainWindowProvider _mainWindowProvider;
+  final bool _isMacOS;
 
   WindowController? _hud;
   RecorderPhase? _lastPhase;
@@ -58,11 +73,11 @@ final class HudWindowKeeper {
   /// 否则装配后用户「开始监听」的首个事件被「首个事件=启动恢复，不动
   /// 窗口」语义吞掉，HUD 永不出现（windowing 轨道真机踩过的坑）。
   Future<void> init() async {
-    if (!Platform.isMacOS) {
+    if (!_isMacOS) {
       return;
     }
     // 命令 handler 只能设在自己的窗口上（主窗 engine = 主窗 controller）。
-    final main = await WindowController.fromCurrentEngine();
+    final main = await _mainWindowProvider();
     await main.setWindowMethodHandler((call) async {
       switch (call.method) {
         case HudWindowMethod.ready:
@@ -131,7 +146,7 @@ final class HudWindowKeeper {
       await _tryPush(HudWindowMethod.status, encodeRecorderStatus(status));
       return;
     }
-    final hud = await WindowController.create(
+    final hud = await _createHudWindow(
       WindowConfiguration(
         arguments: '$kHudWindowArgumentPrefix${_themeVariant.name}',
         hiddenAtLaunch: true,

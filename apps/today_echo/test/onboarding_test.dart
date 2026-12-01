@@ -12,6 +12,16 @@ import 'package:today_echo/ui/demo/demo.dart';
 
 import 'helpers.dart';
 
+/// 首次下载必失败的模型管理器：驱动引导第 3 步的失败态与重试入口。
+final class _FailingModelManager extends DemoModelManager {
+  _FailingModelManager() : super(tickDelay: const Duration(milliseconds: 2));
+
+  @override
+  Stream<ModelDownloadSnapshot> install(ModelTier tier, {DownloadSource? source}) async* {
+    throw Exception('下载 model.int8.onnx 失败：网络连接失败');
+  }
+}
+
 void main() {
   testWidgets('三步完成引导：环境检查后推荐中档，下载完成才出现「开始使用」', (tester) async {
     setWindowSize(tester, const Size(1280, 900));
@@ -206,5 +216,26 @@ void main() {
     await tester.pumpAndSettle();
     FlutterError.onError = old;
     expect(errors.map((e) => e.exceptionAsString()), isEmpty);
+  });
+
+  testWidgets('模型下载失败：显示原因与重试，且不出现「开始使用」', (tester) async {
+    setWindowSize(tester, const Size(1280, 900));
+    final backend = DemoBackend(models: _FailingModelManager());
+    await pumpApp(tester, backend);
+    await tester.tap(find.byKey(const Key('onboarding-next')).hitTestable().first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('request-mic')).hitTestable().first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('onboarding-next')).hitTestable().first);
+    await tester.pumpAndSettle();
+
+    await tapVisible(tester, find.byKey(const Key('model-start')));
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const Key('model-error')), findsOneWidget);
+    expect(find.textContaining('网络连接失败'), findsOneWidget);
+    expect(find.byKey(const Key('model-retry')), findsOneWidget);
+    expect(find.byKey(const Key('onboarding-finish')), findsNothing);
+    expect((await backend.settings.load()).onboardingDone, isFalse);
   });
 }

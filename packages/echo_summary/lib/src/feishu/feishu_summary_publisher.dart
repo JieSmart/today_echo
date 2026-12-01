@@ -33,9 +33,17 @@ class FeishuSummaryPublisher implements SummaryPublisher {
 
   @override
   Future<String> publish({required String title, required String markdown}) async {
-    final feishu = _ensureClient();
+    // 空总结/只有标题不创建云文档：否则飞书里会留下一个空白文档，接收人点开
+    // 只看到标题，既浪费一次 API 调用，也让「总结已推送」变成误导。
+    if (markdown.trim().isEmpty) {
+      throw const FeishuPublishException(step: '转换 Markdown', message: '总结内容为空，未创建飞书文档');
+    }
 
+    final feishu = _ensureClient();
     final blocks = _wrapSyncStep('转换 Markdown', () => converter.convert(markdown));
+    if (!blocks.any(_hasBody)) {
+      throw const FeishuPublishException(step: '转换 Markdown', message: '总结只有标题、没有正文，未创建飞书文档');
+    }
 
     final documentId = await _wrapStep('创建云文档', () => feishu.createDocument(title: title));
 
@@ -70,6 +78,17 @@ class FeishuSummaryPublisher implements SummaryPublisher {
       ),
     );
     return documentUrl;
+  }
+
+  /// 是否是正文块：标题、分割线不算正文；列表/段落/代码块都算。
+  bool _hasBody(Map<String, dynamic> block) {
+    const headingsAndDivider = {
+      MarkdownToFeishuBlocks.blockHeading1,
+      MarkdownToFeishuBlocks.blockHeading2,
+      MarkdownToFeishuBlocks.blockHeading3,
+      MarkdownToFeishuBlocks.blockDivider,
+    };
+    return !headingsAndDivider.contains(block['block_type']);
   }
 
   /// 把 receive_id_type 映射为加权限接口的 member_type；

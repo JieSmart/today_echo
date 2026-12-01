@@ -2,9 +2,12 @@
 /// 「总结今天（N 段）」按钮、正在录制的 LiveClip、空态与日期切换。
 library;
 
+import 'dart:async';
+
 import 'package:echo_core/echo_core.dart';
 import 'package:flutter/rendering.dart' show RenderParagraph;
 import 'package:flutter/widgets.dart';
+import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:prism_ui/prism_ui.dart' as prism;
 
@@ -49,6 +52,45 @@ Recording _rec(
   title: title,
   error: error,
 );
+
+/// 时间线仓储替身：只控制两条 watch 流，其余方法返回空，避免碰真实数据库。
+final class _StubRecordings implements RecordingRepository {
+  _StubRecordings({this.dayStream, this.failDay = false});
+
+  final Stream<List<Recording>>? dayStream;
+  final bool failDay;
+
+  @override
+  Stream<List<Recording>> watchDay(DateTime day) =>
+      failDay ? Stream<List<Recording>>.error(StateError('db corrupted')) : dayStream!;
+
+  @override
+  Stream<List<Recording>> watchTriage(Set<TriageStatus> statuses) => const Stream.empty();
+
+  @override
+  Future<void> upsert(Recording recording) async {}
+  @override
+  Future<Recording?> byId(String id) async => null;
+  @override
+  Future<List<Recording>> byDay(DateTime day) async => const [];
+  @override
+  Future<List<Recording>> pending() async => const [];
+  @override
+  Future<List<Recording>> all() async => const [];
+  @override
+  Future<Set<DateTime>> recordedDaysOfMonth(int year, int month) async => const {};
+  @override
+  Future<List<Recording>> byTriage(Set<TriageStatus> statuses) async => const [];
+  @override
+  Future<List<Recording>> expiredTrash() async => const [];
+  @override
+  Future<void> delete(String id) async {}
+}
+
+List<Override> _replaceRecordingRepo(DemoBackend backend, RecordingRepository repo) => [
+  recordingRepositoryProvider.overrideWithValue(repo),
+  ...backend.overrides.where((o) => !o.toString().contains('RecordingRepository')),
+];
 
 void main() {
   testWidgets('宽屏单列骨架：不再有左 380 状态栏，内容限宽 ~720 居中', (tester) async {
@@ -642,5 +684,24 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.byKey(const Key('today-streak')), findsNothing);
     });
+  });
+
+  testWidgets('时间线加载中：显示加载态，不显示空态', (tester) async {
+    final backend = await onboardedBackend();
+    final never = Completer<List<Recording>>();
+    final repo = _StubRecordings(dayStream: never.future.asStream());
+    await pumpPageNoSettle(tester, const TodayPage(), _replaceRecordingRepo(backend, repo));
+
+    expect(find.byType(prism.ActivityIndicator), findsWidgets);
+    expect(find.text('今天还没有录音'), findsNothing);
+  });
+
+  testWidgets('时间线加载失败：显示加载失败与错误原因，不白屏', (tester) async {
+    final backend = await onboardedBackend();
+    final repo = _StubRecordings(failDay: true);
+    await pumpPage(tester, const TodayPage(), _replaceRecordingRepo(backend, repo));
+
+    expect(find.textContaining('加载失败'), findsOneWidget);
+    expect(find.textContaining('db corrupted'), findsOneWidget);
   });
 }

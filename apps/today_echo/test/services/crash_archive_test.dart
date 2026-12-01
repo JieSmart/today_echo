@@ -17,6 +17,10 @@ void main() {
     await paths.appLogFile.writeAsString('line1 api_key=redactme\nline2 Bearer abc.def\n');
     await paths.reportConfigFile.parent.create(recursive: true);
     await paths.reportConfigFile.writeAsString(jsonEncode({'githubToken': 'mnk_supersecret'}));
+    await paths.nativeCrashes.create(recursive: true);
+    await File('${paths.nativeCrashes.path}/native-1764576000123-42.json').writeAsString(
+      jsonEncode({'source': 'macos-signal', 'signalName': 'SIGSEGV', 'backtrace': '0x100'}),
+    );
 
     final report = CrashReport(
       id: '20261201-101010-ab12',
@@ -48,6 +52,7 @@ void main() {
         'notes.txt',
         'logs/app.log',
         'config/report.json',
+        'native/native-1764576000123-42.json',
       ]),
     );
 
@@ -58,5 +63,6 @@ void main() {
     expect(textOf('logs/app.log'), isNot(contains('redactme2')));
     expect(textOf('config/report.json'), isNot(contains('mnk_supersecret')));
     expect(textOf('config/report.json'), contains('githubTokenConfigured'));
+    expect(textOf('native/native-1764576000123-42.json'), contains('SIGSEGV'));
   });
 }

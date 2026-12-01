@@ -58,6 +58,13 @@ void main() {
       final RecordConfig config = MicFrameSource.buildConfig();
       expect(config.androidConfig.audioSource, AndroidAudioSource.voiceRecognition);
     });
+
+    test('device 透传给 RecordConfig；不传时为系统默认（null）', () {
+      const device = InputDevice(id: 'usb-1', label: 'USB Mic');
+      final selected = MicFrameSource.buildConfig(device: device);
+      expect(selected.device, device);
+      expect(MicFrameSource.buildConfig().device, isNull);
+    });
   });
 
   group('MicFrameSource', () {
@@ -76,6 +83,35 @@ void main() {
       expect(config.noiseSuppress, isFalse);
       expect(config.androidConfig.audioSource, AndroidAudioSource.voiceRecognition);
       await source.stop();
+    });
+
+    test('选定设备失效时回退系统默认并重试一次', () async {
+      var calls = 0;
+      final fallbackStream = StreamController<Uint8List>();
+      when(() => recorder.startStream(any())).thenAnswer((_) async {
+        calls++;
+        if (calls == 1) throw StateError('device not found');
+        issued.add(fallbackStream);
+        return fallbackStream.stream;
+      });
+      const device = InputDevice(id: 'gone', label: '已拔掉的麦克风');
+      final source = MicFrameSource(recorder: recorder, device: device);
+
+      await source.start();
+
+      final captured = verify(() => recorder.startStream(captureAny())).captured;
+      expect(captured, hasLength(2), reason: '失败后应再试一次默认设备');
+      expect((captured[0] as RecordConfig).device, device);
+      expect((captured[1] as RecordConfig).device, isNull);
+      await source.stop();
+    });
+
+    test('listInputDevices 包装 recorder 的枚举结果', () async {
+      const devices = [InputDevice(id: 'a', label: 'Mic A'), InputDevice(id: 'b', label: 'Mic B')];
+      when(() => recorder.listInputDevices()).thenAnswer((_) async => devices);
+      final source = MicFrameSource(recorder: recorder);
+
+      expect(await source.listInputDevices(), devices);
     });
 
     test('sampleRate 契约为 16000', () {

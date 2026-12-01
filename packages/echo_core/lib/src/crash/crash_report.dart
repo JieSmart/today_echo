@@ -1,8 +1,9 @@
 /// 一条崩溃报告的领域模型：落盘、下次启动展示与上报共用。
 ///
-/// 只描述 Dart / Flutter 层错误（原生崩溃不在本期范围）。正文只保存
-/// 错误摘要、堆栈、最近日志与页面/操作线索，不保存转写或总结正文；日志
-/// 行沿用 `echoLog` 的既有约定。所有文本字段在 [sanitized] 中统一脱敏。
+/// 覆盖 Dart / Flutter 层错误与原生层崩溃（后者由 NativeCrashScanner 从
+/// `crashes/native/native-*.json` 导入）。正文只保存错误摘要、堆栈、最近
+/// 日志与页面/操作线索，不保存转写或总结正文；日志行沿用 `echoLog` 的
+/// 既有约定。所有文本字段在 [sanitized] 中统一脱敏。
 library;
 
 import 'dart:math';
@@ -63,6 +64,11 @@ class CrashReport {
 
   /// 是否已经在启动提示里展示过；展示过就不再弹。
   final bool displayed;
+
+  /// 原生层崩溃（macOS 信号 / Android 未捕获异常或 NDK 信号）的错误类型。
+  ///
+  /// 单测与 UI 只认这个字符串，不依赖具体平台实现。
+  static const nativeCrashErrorType = 'NativeCrash';
 
   /// 列表/对话框用的单行摘要。
   String get summary {

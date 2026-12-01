@@ -41,7 +41,7 @@ CrashReport _report() => CrashReport(
   stack: '#0 main',
 );
 
-List<Override> _overrides(DemoCrashReportStore store, _FakeSubmitter submitter) => [
+List<Override> _overrides(DemoCrashReportStore store, CrashReportSubmitter submitter) => [
   crashReportStoreProvider.overrideWithValue(store),
   crashReportSubmitterProvider.overrideWithValue(submitter),
 ];
@@ -125,4 +125,37 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.textContaining('#0 main'), findsNothing);
   });
+
+  testWidgets('上报链路意外抛错：仍到「没能完成上报」降级提示，不静默', (tester) async {
+    final store = DemoCrashReportStore();
+    await store.save(_report());
+    final submitter = _ThrowingSubmitter();
+
+    setWindowSize(tester, const Size(700, 900));
+    await pumpPage(
+      tester,
+      const CrashReportPromptHost(child: SizedBox()),
+      _overrides(store, submitter),
+    );
+
+    await tester.tap(find.byKey(const Key('crash-report')));
+    await tester.pumpAndSettle();
+
+    expect(submitter.calls, 1);
+    expect(find.text('没能完成上报'), findsOneWidget);
+    expect(find.byKey(const Key('crash-result-ok')), findsOneWidget);
+    await tester.tap(find.byKey(const Key('crash-result-ok')));
+    await tester.pumpAndSettle();
+    expect(find.text('没能完成上报'), findsNothing);
+  });
+}
+
+final class _ThrowingSubmitter implements CrashReportSubmitter {
+  int calls = 0;
+
+  @override
+  Future<CrashSubmissionResult> submit(CrashReport report) async {
+    calls++;
+    throw StateError('archive builder crashed');
+  }
 }

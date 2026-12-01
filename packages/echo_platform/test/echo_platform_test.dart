@@ -5,6 +5,9 @@
 /// 以及 [createSleepGuard] 的平台分发（非 macOS 返回 Noop）。
 library;
 
+import 'dart:io';
+
+import 'package:echo_core/echo_core.dart' show setEchoLogSink;
 import 'package:echo_platform/echo_platform.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
@@ -170,6 +173,99 @@ void main() {
         EchoPlatform.isLaunchAtLogin(),
         throwsA(isA<PlatformException>().having((e) => e.code, 'code', 'unsupported')),
       );
+    });
+  });
+
+  group('SecurityBookmarks', () {
+    late List<String> logs;
+    late Directory tempDir;
+
+    setUp(() async {
+      logs = [];
+      setEchoLogSink(logs.add);
+      tempDir = await Directory.systemTemp.createTemp('echo_bookmark_test');
+    });
+
+    tearDown(() async {
+      setEchoLogSink(null);
+      if (tempDir.existsSync()) {
+        await tempDir.delete(recursive: true);
+      }
+    });
+
+    test('save 成功返回原生 bookmark，并传 path 参数', () async {
+      handler = (_) async => 'Ym9va21hcms=';
+
+      expect(await SecurityBookmarks.save('/data/root'), 'Ym9va21hcms=');
+      expect(calls.single.method, EchoPlatformMethods.saveSecurityBookmark);
+      expect(calls.single.arguments, <String, Object?>{'path': '/data/root'});
+    });
+
+    test('save 路径为空时直接返回 null，不打通道', () async {
+      expect(await SecurityBookmarks.save(''), isNull);
+      expect(calls, isEmpty);
+      expect(logs.any((line) => line.contains('路径为空')), isTrue);
+    });
+
+    test('save 原生返回 null / 空串时按失败处理并记日志', () async {
+      handler = (_) async => null;
+      expect(await SecurityBookmarks.save('/data/root'), isNull);
+      expect(logs.any((line) => line.contains('bookmark 创建失败')), isTrue);
+
+      handler = (_) async => '';
+      expect(await SecurityBookmarks.save('/data/root'), isNull);
+    });
+
+    test('save 原生抛 PlatformException 时降级返回 null，不向上抛', () async {
+      handler = (_) async => throw PlatformException(code: 'denied');
+
+      expect(await SecurityBookmarks.save('/data/root'), isNull);
+      expect(logs.any((line) => line.contains('bookmark 创建异常')), isTrue);
+    });
+
+    test('非 macOS（MissingPluginException）save/resolve 都静默返回 null', () async {
+      handler = (_) async => throw MissingPluginException();
+
+      expect(await SecurityBookmarks.save('/data/root'), isNull);
+      expect(await SecurityBookmarks.resolve('Ym9va21hcms='), isNull);
+    });
+
+    test('resolve 空 bookmark 直接返回 null，不打通道', () async {
+      expect(await SecurityBookmarks.resolve(''), isNull);
+      expect(calls, isEmpty);
+      expect(logs.any((line) => line.contains('bookmark 为空')), isTrue);
+    });
+
+    test('resolve 成功返回已存在目录的路径', () async {
+      handler = (_) async => tempDir.path;
+
+      expect(await SecurityBookmarks.resolve('Ym9va21hcms='), tempDir.path);
+      expect(calls.single.method, EchoPlatformMethods.resolveSecurityBookmark);
+      expect(calls.single.arguments, <String, Object?>{'bookmark': 'Ym9va21hcms='});
+    });
+
+    test('resolve 原生返回 null / 空串时回退直读并记日志', () async {
+      handler = (_) async => null;
+      expect(await SecurityBookmarks.resolve('Ym9va21hcms='), isNull);
+      expect(logs.any((line) => line.contains('bookmark 解析失败')), isTrue);
+
+      handler = (_) async => '';
+      expect(await SecurityBookmarks.resolve('Ym9va21hcms='), isNull);
+    });
+
+    test('resolve 指向的目录已删除时回落 null（不让上层拿死路径）', () async {
+      final deleted = Directory('${tempDir.path}/gone');
+      handler = (_) async => deleted.path;
+
+      expect(await SecurityBookmarks.resolve('Ym9va21hcms='), isNull);
+      expect(logs.any((line) => line.contains('目录已不存在')), isTrue);
+    });
+
+    test('resolve 原生抛 PlatformException 时降级返回 null，不向上抛', () async {
+      handler = (_) async => throw PlatformException(code: 'bad_bookmark');
+
+      expect(await SecurityBookmarks.resolve('Ym9va21hcms='), isNull);
+      expect(logs.any((line) => line.contains('bookmark 解析异常')), isTrue);
     });
   });
 

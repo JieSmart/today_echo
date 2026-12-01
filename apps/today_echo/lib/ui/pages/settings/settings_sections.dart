@@ -13,6 +13,8 @@
 /// （TECH §2.6 provider 链路，旧「主色调变体」行按拍板 3 删除）。
 library;
 
+import 'dart:async';
+
 import 'package:echo_core/echo_core.dart';
 import 'package:flutter/foundation.dart' show defaultTargetPlatform, TargetPlatform;
 import 'package:flutter/widgets.dart';
@@ -20,12 +22,14 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:prism_ui/icons/icons.dart' as icons;
 import 'package:prism_ui/prism_ui.dart' as prism;
+import 'package:record/record.dart' show InputDevice;
 
 import '../../../l10n/app_localizations.dart';
 import '../../../platform/android/battery_optimization.dart';
 import '../../../services/ui_prefs.dart';
 import '../../models/model_setup_controller.dart';
 import '../../models/model_setup_format.dart';
+import '../../providers/providers.dart';
 import '../../providers/ui_prefs_provider.dart';
 import '../../widgets/privacy_flow.dart';
 import 'about_section.dart';
@@ -78,7 +82,7 @@ Widget buildSettingsSection(
   final l10n = AppLocalizations.of(context)!;
   switch (groupId) {
     case SettingsGroupId.recording:
-      return _recordingSection(context, settings, onSave, showSectionTitle);
+      return _recordingSection(context, ref, settings, onSave, showSectionTitle);
     case SettingsGroupId.summary:
       return _summarySection(l10n, showSectionTitle);
     case SettingsGroupId.glossary:
@@ -106,6 +110,7 @@ Widget buildSettingsSection(
 
 Widget _recordingSection(
   BuildContext context,
+  WidgetRef ref,
   AppSettings settings,
   SettingsSaver onSave,
   bool showSectionTitle,
@@ -131,10 +136,174 @@ Widget _recordingSection(
               onChanged: (v) => onSave((s) => s.copyWith(silenceTimeoutMinutes: v)),
             ),
           ),
+          _MicDeviceRow(settings: settings, onSave: onSave, isLast: true),
         ],
       );
     },
   );
+}
+
+/// 麦克风选择行：系统默认 + 枚举到的输入设备，支持刷新。
+///
+/// 选择只写 [AppSettings]（下次开始监听生效，不打断正在录音的引擎）；
+/// 设备枚举失败时保留系统默认并给一行提示，不阻塞设置页。
+final class _MicDeviceRow extends ConsumerStatefulWidget {
+  const _MicDeviceRow({required this.settings, required this.onSave, this.isLast = false});
+
+  final AppSettings settings;
+  final SettingsSaver onSave;
+  final bool isLast;
+
+  @override
+  ConsumerState<_MicDeviceRow> createState() => _MicDeviceRowState();
+}
+
+final class _MicDeviceRowState extends ConsumerState<_MicDeviceRow> {
+  List<InputDevice> _devices = const [];
+  var _loading = false;
+  var _loadFailed = false;
+
+  String get _label {
+    final id = widget.settings.inputDeviceId.trim();
+    if (id.isEmpty) return AppLocalizations.of(context)!.inputDeviceSystemDefault;
+    final label = widget.settings.inputDeviceLabel.trim();
+    return label.isEmpty ? id : label;
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    // 首帧后再枚举：既不阻塞设置页构建，又保证用户按下锚点时列表已就绪
+    // （PopupAnchor 在 pointer down 就打开，此时再异步加载来不及刷新菜单）。
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) unawaited(_load());
+    });
+  }
+
+  Future<void> _load() async {
+    if (_loading) return;
+    setState(() {
+      _loading = true;
+      _loadFailed = false;
+    });
+    try {
+      final devices = await ref.read(inputDeviceListerProvider)();
+      if (!mounted) return;
+      setState(() {
+        _devices = devices;
+        _loading = false;
+      });
+    } catch (error, stackTrace) {
+      echoLogError('设置', '读取麦克风列表失败', error, stackTrace);
+      if (!mounted) return;
+      setState(() {
+        _loading = false;
+        _loadFailed = true;
+      });
+    }
+  }
+
+  void _select(InputDevice? device) {
+    unawaited(
+      widget.onSave(
+        (s) => s.copyWith(inputDeviceId: device?.id ?? '', inputDeviceLabel: device?.label ?? ''),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context)!;
+    final scheme = prism.ColorScheme.of(context);
+    return SettingsRow(
+      key: const Key('input-device'),
+      title: l10n.inputDevice,
+      desc: _loadFailed ? l10n.inputDeviceLoadFailed : l10n.inputDeviceDesc,
+      isLast: widget.isLast,
+      trailing: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Flexible(
+            child: prism.PopupAnchor(
+              targetBuilder: (open) => DropdownAnchor(
+                key: const Key('input-device-anchor'),
+                onTap: () async {
+                  // 首次打开/刷新失败后打开才去枚举，避免设置页构建时碰插件。
+                  // 先等枚举完成再弹：PopupMenu 的 items 在路由构建时固化，
+                  // 若先 open 后加载，列表不会随 setState 刷新，用户只看到
+                  // 「加载中」且必须关掉重开。
+                  if (_devices.isEmpty || _loadFailed) {
+                    await _load();
+                  }
+                  if (mounted) open();
+                },
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Flexible(
+                      child: Text(
+                        _label,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: prism.AppTextStyle.footnote
+                            .of(context)
+                            .copyWith(color: scheme.onSurface),
+                      ),
+                    ),
+                    const SizedBox(width: 6),
+                    icons.GlyphIcon(
+                      icons.Glyphs.caretDown,
+                      size: 14,
+                      color: scheme.onSurfaceVariant,
+                    ),
+                  ],
+                ),
+              ),
+              popupBuilder: (_) => prism.PopupMenu(
+                items: [
+                  prism.PopupMenuItem(
+                    label: l10n.inputDeviceSystemDefault,
+                    checked: widget.settings.inputDeviceId.trim().isEmpty,
+                    onPressed: () => _select(null),
+                  ),
+                  for (final device in _devices)
+                    prism.PopupMenuItem(
+                      label: device.label.isEmpty ? device.id : device.label,
+                      subtitle: device.id,
+                      checked: device.id == widget.settings.inputDeviceId,
+                      onPressed: () => _select(device),
+                    ),
+                  if (_loading)
+                    prism.PopupMenuItem(
+                      label: l10n.loading,
+                      section: prism.PopupMenuSection(title: l10n.inputDevice),
+                    ),
+                  if (!_loading && _devices.isEmpty)
+                    prism.PopupMenuItem(
+                      label: _loadFailed ? l10n.inputDeviceLoadFailed : l10n.inputDeviceEmpty,
+                      section: prism.PopupMenuSection(title: l10n.inputDevice),
+                    ),
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(width: 2),
+          prism.IconButton(
+            key: const Key('input-device-refresh'),
+            onPressed: _loading ? null : () => unawaited(_load()),
+            icon: const Icon(LucideIcons.refreshCw),
+            iconSize: 14,
+            padding: EdgeInsets.zero,
+            style: prism.ButtonStyle.from(
+              minimumSize: const Size(28, 28),
+              maximumSize: const Size(28, 28),
+            ),
+            tooltip: l10n.inputDeviceRefresh,
+          ),
+        ],
+      ),
+    );
+  }
 }
 
 Widget _summarySection(AppLocalizations l10n, bool showSectionTitle) => SettingsSection(

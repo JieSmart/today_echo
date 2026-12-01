@@ -3,6 +3,8 @@
 /// 状态只活在内存（不写 AppSettings），避免每次检查触发全局设置流重建。
 library;
 
+import 'dart:io';
+
 import 'package:echo_core/echo_core.dart' hide Notifier;
 import 'package:echo_update/echo_update.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -111,6 +113,15 @@ final class UpdateController extends Notifier<UpdateState> {
               .download(url: asset.url.toString(), savePath: savePath)) {
         state = UpdateDownloading(result, received: received, total: asset.size);
       }
+      // GitHub 的 size 是发布方给出的资产字节数；截断/不完整下载若直接
+      // 交给安装器，Android 会报「解析包失败」、macOS 会挂载失败。下载
+      // 流正常结束不代表文件完整，必须按实际落盘大小再核一次。
+      final actualSize = await File(savePath).length();
+      if (asset.size > 0 && actualSize != asset.size) {
+        await _discardBadPackage(savePath);
+        state = UpdateFailed('下载的安装包大小不符（应为 ${asset.size} 字节，实际 $actualSize 字节），请重试');
+        return;
+      }
       state = UpdateReady(result, savePath);
     } on UpdateDownloadCancelled {
       state = UpdateAvailable(result);
@@ -138,6 +149,16 @@ final class UpdateController extends Notifier<UpdateState> {
     if (state is UpdateFailed || state is UpdateReady) {
       state = const UpdateIdle();
     }
+  }
+}
+
+/// 删掉大小不符的坏包；清理失败不覆盖「请重试」的主错误。
+Future<void> _discardBadPackage(String filePath) async {
+  try {
+    final file = File(filePath);
+    if (await file.exists()) await file.delete();
+  } on FileSystemException {
+    // 保留坏包不影响重试：下次下载会覆盖（或按 Range 续传后再次校验）。
   }
 }
 
