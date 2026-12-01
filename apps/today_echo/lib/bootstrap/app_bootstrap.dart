@@ -44,6 +44,7 @@ import '../services/crash_report/crash_capture.dart';
 import '../services/crash_report/crash_context.dart';
 import '../services/crash_report/external_url_opener.dart';
 import '../services/crash_report/github_crash_issue_client.dart';
+import '../services/crash_report/native_crash_scanner.dart';
 import '../services/desktop_recorder_controller.dart';
 import '../services/io_text_file_writer.dart';
 import '../services/launch_at_login.dart';
@@ -69,7 +70,6 @@ import '../ui/providers/ui_prefs_provider.dart';
 /// 默认只在充电时消化积压；macOS 常供电，保持默认 false。
 AppSettings firstLaunchSettings({required bool isAndroid, required AppSettings base}) =>
     isAndroid ? base.copyWith(processOnlyWhenCharging: true) : base;
-
 /// 一次装配的产物：provider overrides 与需要后续接线 / 测试访问的对象。
 final class AppAssembly {
   const AppAssembly({
@@ -82,6 +82,7 @@ final class AppAssembly {
     this.tray,
     this.lifecycleListener,
     this.crashCapture,
+    this.nativeCrashScanner,
   });
 
   /// 传给 ProviderScope 的全部 override。
@@ -109,6 +110,9 @@ final class AppAssembly {
 
   /// Dart / Flutter 层崩溃捕获（run_app 在首帧前安装）。
   final CrashCapture? crashCapture;
+
+  /// 原生崩溃导入器（run_app 在启动提示读取前扫描）。
+  final NativeCrashScanner? nativeCrashScanner;
 }
 
 /// 装配器。
@@ -650,6 +654,13 @@ final class AppBootstrap {
       readRecentLogs: () => LogTailReader.readTail(paths.appLogFile, maxLines: 200),
       context: CrashContext.instance,
     );
+    final nativeCrashScanner = NativeCrashScanner(
+      paths: paths,
+      store: crashReportStore,
+      appVersion: pkgInfo.version,
+      appBuild: pkgInfo.buildNumber,
+      context: CrashContext.instance,
+    );
 
     // ------------------------------------------------------------------
     // Provider overrides
@@ -702,6 +713,7 @@ final class AppBootstrap {
       tray: tray,
       lifecycleListener: lifecycleListener,
       crashCapture: crashCapture,
+      nativeCrashScanner: nativeCrashScanner,
     );
   }
 

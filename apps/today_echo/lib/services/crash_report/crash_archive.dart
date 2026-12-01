@@ -80,6 +80,25 @@ final class CrashArchive implements CrashArchiveBuilder {
       add('config/llm.json', sanitizeCrashText(await _tail(llmConfig, 256 * 1024)));
     }
 
+    // 尚未导入的原生崩溃原始文件（导入成功的会在启动时删除）；放进
+    // native/ 子目录，与 report.json 里的 NativeCrash 报告互为现场。
+    final nativeDir = paths.nativeCrashes;
+    if (await nativeDir.exists()) {
+      final nativeFiles = <File>[];
+      await for (final entity in nativeDir.list()) {
+        if (entity is! File) continue;
+        final name = entity.path.split(Platform.pathSeparator).last;
+        if (name.startsWith('native-') && name.endsWith('.json')) {
+          nativeFiles.add(entity);
+        }
+      }
+      nativeFiles.sort((a, b) => a.path.compareTo(b.path));
+      for (final file in nativeFiles) {
+        final name = file.path.split(Platform.pathSeparator).last;
+        add('native/$name', sanitizeCrashText(await _tail(file, 256 * 1024)));
+      }
+    }
+
     final bytes = ZipEncoder().encode(archive);
     await file.writeAsBytes(bytes, flush: true);
     return file;
@@ -119,6 +138,7 @@ final class CrashArchive implements CrashArchiveBuilder {
 - logs/：应用日志尾部（已脱敏，最多各 2MB）
 - config/report.json：只记录是否配置了 GitHub token，不含 token 本身
 - config/llm.json：已脱敏的模型配置
+- native/：尚未导入的原生崩溃原始 JSON（信号 / 异常与回溯）
 
 不包含：录音、数据库、转写或总结正文。
 

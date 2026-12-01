@@ -28,6 +28,12 @@ android {
         isCoreLibraryDesugaringEnabled = true
     }
 
+    externalNativeBuild {
+        cmake {
+            path = file("src/main/cpp/CMakeLists.txt")
+        }
+    }
+
     packaging {
         jniLibs {
             // so 压缩存储：下载体积约省一半（安装后磁盘多占解压副本）。

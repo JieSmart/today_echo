@@ -43,6 +43,9 @@ Future<AppAssembly?> runTodayEchoApp({
     enableDesktopShell: enableDesktopShell,
   );
   final assembly = await bootstrap.assemble();
+  // 先把上次启动留下的原生崩溃导入现有报告存储，再挂 Dart 捕获：
+  // 崩溃提示只读 store，导入必须发生在它之前（导入成功才删原生文件）。
+  await assembly.nativeCrashScanner?.scan();
   // 首帧前挂上 Dart / Flutter 层崩溃捕获（数据根与版本信息此时已就绪）。
   assembly.crashCapture?.install();
   // intl 日期符号数据显式初始化（环 13 起无 GlobalMaterialLocalizations
