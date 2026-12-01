@@ -114,6 +114,14 @@ class EchoDatabase extends _$EchoDatabase {
           await customStatement("DELETE FROM app_config WHERE key LIKE 'secret.%'");
         });
       }
+      // 全文索引只在 onCreate 建过；旧库升级路径必须补建，否则 3 字以上
+      // 查询会直接撞「no such table: utterances_fts」。
+      try {
+        await _createFts();
+      } catch (error, stackTrace) {
+        // FTS5/trigram 不可用时不阻断启动：检索层会回退 LIKE，用户仍可搜索。
+        echoLogError('数据', '迁移中创建 FTS 索引失败，检索将回退 LIKE', error, stackTrace);
+      }
       assert(to == 5, '未知的目标 schema 版本 $to，请补充迁移逻辑');
     },
     beforeOpen: (details) async {

@@ -91,11 +91,18 @@ final class FakeFrameSource implements AudioFrameSource {
   /// 设置后 start() 抛出（模拟无麦克风/设备被占用）。
   Object? startError;
 
+  /// 设置后 start() 先等待该 Future（模拟设备打开慢，用于启动/停止代次竞态）。
+  Future<void>? startGate;
+
   @override
   int get sampleRate => 16000;
 
   @override
   Future<Stream<Float32List>> start() async {
+    final gate = startGate;
+    if (gate != null) {
+      await gate;
+    }
     final error = startError;
     if (error != null) {
       throw error;

@@ -10,6 +10,7 @@
 library;
 
 import 'dart:async';
+import 'dart:io';
 
 import 'package:echo_core/echo_core.dart';
 import 'package:flutter/services.dart';
@@ -20,6 +21,10 @@ import 'channel.dart';
 abstract final class SecurityBookmarks {
   /// 为 [path] 创建 bookmark，返回 base64；失败返回 null。
   static Future<String?> save(String path) async {
+    if (path.isEmpty) {
+      echoLog('平台', 'bookmark 路径为空（非致命，按无 bookmark 继续）');
+      return null;
+    }
     try {
       final base64 = await echoPlatformMethodChannel.invokeMethod<String>(
         EchoPlatformMethods.saveSecurityBookmark,
@@ -42,6 +47,10 @@ abstract final class SecurityBookmarks {
   /// 解析 bookmark 并开始访问对应目录（进程存活期内不 stop），返回路径；
   /// 失败返回 null。
   static Future<String?> resolve(String base64Bookmark) async {
+    if (base64Bookmark.isEmpty) {
+      echoLog('平台', 'bookmark 为空（非致命，回退路径直读）');
+      return null;
+    }
     try {
       final path = await echoPlatformMethodChannel.invokeMethod<String>(
         EchoPlatformMethods.resolveSecurityBookmark,
@@ -49,6 +58,12 @@ abstract final class SecurityBookmarks {
       );
       if (path == null || path.isEmpty) {
         echoLog('平台', 'bookmark 解析失败（非致命，回退路径直读）');
+        return null;
+      }
+      if (!Directory(path).existsSync()) {
+        // 解析成功但目录已被删除：返回它只会让上层拿着一条死路径，
+        // 按解析失败处理，让调用方回落指针路径 / 默认位置。
+        echoLog('平台', 'bookmark 指向的目录已不存在（非致命，回退路径直读）：$path');
         return null;
       }
       return path;

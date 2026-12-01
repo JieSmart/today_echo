@@ -219,6 +219,51 @@ void main() {
     });
   });
 
+  group('空内容不创建文档', () {
+    Future<void> expectRejected(String markdown) async {
+      final publisher = FeishuSummaryPublisher(
+        config: const FeishuConfig(appId: 'a', appSecret: 's', receiveId: 'ou_1'),
+        client: client,
+      );
+      await expectLater(
+        publisher.publish(title: '今日总结', markdown: markdown),
+        throwsA(
+          isA<FeishuPublishException>()
+              .having((e) => e.step, 'step', '转换 Markdown')
+              .having((e) => e.message, 'message', contains('未创建飞书文档')),
+        ),
+      );
+      verifyNever(() => client.createDocument(title: any(named: 'title')));
+      verifyNever(
+        () => client.createBlocks(
+          documentId: any(named: 'documentId'),
+          blocks: any(named: 'blocks'),
+        ),
+      );
+      verifyNever(
+        () => client.sendMessage(
+          receiveId: any(named: 'receiveId'),
+          receiveIdType: any(named: 'receiveIdType'),
+          title: any(named: 'title'),
+          overview: any(named: 'overview'),
+          documentUrl: any(named: 'documentUrl'),
+        ),
+      );
+    }
+
+    test('空字符串：拒绝推送，不创建空文档', () async {
+      await expectRejected('');
+    });
+
+    test('全空白：拒绝推送，不创建空文档', () async {
+      await expectRejected('  \n\t  \n');
+    });
+
+    test('只有标题、没有正文：拒绝推送，不创建只有标题的文档', () async {
+      await expectRejected('# 2026-10-12 总结\n\n## 上午\n');
+    });
+  });
+
   group('概览提取（决定 IM 消息内容）', () {
     Future<String> overviewOf(String markdown) async {
       const config = FeishuConfig(appId: 'a', appSecret: 's', receiveId: 'ou_1');
@@ -239,10 +284,6 @@ void main() {
     test('全文只有标题与列表项时概览回落为第一个列表项（含 - 前缀）', () async {
       const md = '# 总结\n\n- 开了例会\n- 写了代码\n';
       expect(await overviewOf(md), '- 开了例会');
-    });
-
-    test('空 Markdown 概览为空字符串', () async {
-      expect(await overviewOf(''), '');
     });
 
     test('超长正文截断到 100 字符并加省略号', () async {

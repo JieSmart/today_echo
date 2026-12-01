@@ -47,28 +47,44 @@ void ensureSherpaBindings() {
 
 /// 在自动解析失败时定位原生库所在目录；找不到返回 null。
 String? resolveFallbackLibPath() {
-  final override = Platform.environment['SHERPA_ONNX_PATH'];
-  if (override != null && Directory(override).existsSync()) {
+  final home = Platform.environment['HOME'];
+  final hosted = home == null ? null : Directory('$home/.pub-cache/hosted/pub.dev');
+  final entries = hosted == null || !hosted.existsSync()
+      ? const <String>[]
+      : [
+          for (final entity in hosted.listSync())
+            if (entity is Directory) entity.path.split(Platform.pathSeparator).last,
+        ];
+  return selectFallbackLibPath(
+    override: Platform.environment['SHERPA_ONNX_PATH'],
+    home: home,
+    directoryExists: (path) => Directory(path).existsSync(),
+    hostedEntries: entries,
+  );
+}
+
+/// 从候选里选出 sherpa-onnx 原生库目录（纯函数，便于测试缺失/版本选择）。
+///
+/// 优先使用 `SHERPA_ONNX_PATH`（存在才采用）；否则在
+/// `$HOME/.pub-cache/hosted/pub.dev/sherpa_onnx_macos-*` 里取按名字排序的
+/// 最后一项（即最高版本），返回其 `macos` 子目录（存在才算找到）。
+String? selectFallbackLibPath({
+  required String? override,
+  required String? home,
+  required bool Function(String path) directoryExists,
+  required List<String> hostedEntries,
+}) {
+  if (override != null && directoryExists(override)) {
     return override;
   }
-  final home = Platform.environment['HOME'];
   if (home == null) {
     return null;
   }
-  final hosted = Directory('$home/.pub-cache/hosted/pub.dev');
-  if (!hosted.existsSync()) {
-    return null;
-  }
-  final candidates =
-      hosted
-          .listSync()
-          .whereType<Directory>()
-          .where((d) => d.path.split(Platform.pathSeparator).last.startsWith('sherpa_onnx_macos-'))
-          .toList()
-        ..sort();
+  final candidates = hostedEntries.where((name) => name.startsWith('sherpa_onnx_macos-')).toList()
+    ..sort();
   if (candidates.isEmpty) {
     return null;
   }
-  // 取最后一个匹配项（按名字排序即最高版本）。
-  return '${candidates.last.path}/macos';
+  final path = '$home/.pub-cache/hosted/pub.dev/${candidates.last}/macos';
+  return directoryExists(path) ? path : null;
 }

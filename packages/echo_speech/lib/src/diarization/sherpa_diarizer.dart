@@ -15,6 +15,7 @@ import 'package:sherpa_onnx/sherpa_onnx.dart' as sherpa;
 
 import '../asr/level_normalizer.dart';
 import '../denoise/sherpa_denoiser.dart' show denoiseSamplesSync;
+import '../media_validation.dart';
 import '../model_manifest.dart';
 import '../native_init.dart';
 import '../vad/silero_voice_detector.dart';
@@ -88,8 +89,12 @@ final class SherpaDiarizer implements Diarizer {
   final double fallbackClusterThreshold;
 
   @override
-  Future<List<SpeakerTurn>> diarize(String wavPath, {int? numSpeakers}) {
-    return Isolate.run(
+  Future<List<SpeakerTurn>> diarize(String wavPath, {int? numSpeakers}) async {
+    // 模型缺失/文件损坏时先给可行动的原因；原生层对缺文件常常只返回空段，
+    // 上层会误以为「这段只有一个人」，而不是去修模型。
+    ensureReadableWav(wavPath);
+    ensureModelArtifacts(paths.diarizationModelFiles, label: '说话人分离模型');
+    return await Isolate.run(
       () => _diarizeSync(
         wavPath,
         numSpeakers,

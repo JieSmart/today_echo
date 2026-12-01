@@ -2,5 +2,6 @@
 # 模型缓存在包目录的 .models/ 下（已 gitignore，不进仓库）。
 tags:
   models:
-    description: 需要下载真实模型（约 200 MB）的集成测试
+    description: 需要下载真实模型（约 1.6 GB）的集成测试
+    skip: "真实模型测试默认跳过（避免默认 flutter test 下载 1.6 GB）；运行：flutter test --tags models --run-skipped"
     timeout: 30m

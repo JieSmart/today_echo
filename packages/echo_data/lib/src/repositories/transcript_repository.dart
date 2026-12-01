@@ -85,21 +85,38 @@ LIMIT ? OFFSET ?''';
       return const [];
     }
 
-    var sql = _baseSql.replaceFirst(
-      '{trashFilter}',
-      includeTrashed ? '' : ' AND r.trashed_at_ms IS NULL',
-    );
-    final String matchParam;
+    final trashFilter = includeTrashed ? '' : ' AND r.trashed_at_ms IS NULL';
     if (supportsTrigram(q)) {
+      try {
+        return await _runQuery(q, trashFilter, limit, offset, useFts: true);
+      } catch (error, stackTrace) {
+        // FTS 索引缺失/损坏（旧库迁移失败、索引表被删）时降级 LIKE，
+        // 不让「能搜到」这件事依赖索引是否健在。
+        echoLogError('数据', 'FTS 查询失败，回退 LIKE 检索', error, stackTrace);
+      }
+    }
+    return _runQuery(q, trashFilter, limit, offset, useFts: false);
+  }
+
+  Future<List<TranscriptHit>> _runQuery(
+    String query,
+    String trashFilter,
+    int limit,
+    int offset, {
+    required bool useFts,
+  }) async {
+    var sql = _baseSql.replaceFirst('{trashFilter}', trashFilter);
+    final String matchParam;
+    if (useFts) {
       sql = sql.replaceFirst(
         '{match}',
         'u.rowid IN (SELECT rowid FROM $utterancesFtsName '
             'WHERE $utterancesFtsName MATCH ?)',
       );
-      matchParam = ftsPhrase(q);
+      matchParam = ftsPhrase(query);
     } else {
       sql = sql.replaceFirst('{match}', "u.body LIKE ? ESCAPE '$likeEscapeChar'");
-      matchParam = likePattern(q);
+      matchParam = likePattern(query);
     }
 
     final rows = await _db
