@@ -79,9 +79,13 @@ final class AndroidRecorderConfig {
 
 /// 主 isolate 的录音控制器代理（仅 Android 使用）。
 final class AndroidForegroundRecorderProxy implements RecorderController {
-  AndroidForegroundRecorderProxy({required this._configProvider});
+  AndroidForegroundRecorderProxy({
+    required this._configProvider,
+    Future<void> Function()? stopService,
+  }) : _stopServiceImpl = stopService ?? _stopServiceIfRunning;
 
   final Future<AndroidRecorderConfig> Function() _configProvider;
+  final Future<void> Function() _stopServiceImpl;
 
   final _statusController = StreamController<RecorderStatus>.broadcast();
   final _levelController = StreamController<double>.broadcast();
@@ -207,7 +211,9 @@ final class AndroidForegroundRecorderProxy implements RecorderController {
     }
   }
 
-  Future<void> _stopService() async {
+  Future<void> _stopService() => _stopServiceImpl();
+
+  static Future<void> _stopServiceIfRunning() async {
     if (await FlutterForegroundTask.isRunningService) {
       await FlutterForegroundTask.stopService();
     }
@@ -256,11 +262,9 @@ final class AndroidForegroundRecorderProxy implements RecorderController {
     if (data is Map && data.containsKey('phase')) {
       final status = decodeRecorderStatus(data);
       _emit(status);
-      // 服务 isolate 输入源结束等导致的 stopped：停掉前台服务。
-      if (status.phase == RecorderPhase.stopped && _listenRequested) {
-        _listenRequested = false;
-        _stopService();
-      }
+      // 系统中断（麦克风被掐断等）现在由服务侧发 paused 并自行退避重建，
+      // 代理不清监听请求、不停前台服务；只有用户 stopListening 才停服务。
+      // stopped 仍保留为防御：即使服务回传非用户 stopped，也不在这里停服务。
       // 服务被系统杀死：只收到 paused，主侧仍以为在监听。清掉请求标记，
       // 用户点一次「开始监听」就能真正重启（而不是先停再开两次）。
       if (status.phase == RecorderPhase.paused && (status.pauseReason?.contains('系统终止') ?? false)) {
@@ -269,6 +273,14 @@ final class AndroidForegroundRecorderProxy implements RecorderController {
       }
     }
   }
+
+  /// 测试钩子：当前是否仍持有「用户想监听」的请求。
+  @visibleForTesting
+  bool get debugListenRequested => _listenRequested;
+
+  /// 测试钩子：设置监听请求标记（跳过权限 / 服务启动的真实链路）。
+  @visibleForTesting
+  void debugSetListenRequested(bool value) => _listenRequested = value;
 
   void _emit(RecorderStatus status) {
     _current = status;

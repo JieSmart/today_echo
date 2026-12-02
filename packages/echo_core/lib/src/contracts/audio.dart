@@ -40,13 +40,17 @@ abstract interface class VoiceDetector {
 /// 录制中的实时转写器（流式 ASR 端口）。
 ///
 /// 由 AutoRecorder 在每次写盘后喂入恰好写入文件的帧（含片段开头的预录帧），
-/// 保证实时字幕与落盘内容一致。识别有进展时通过 [lines] 发出当前片段的
-/// 全部行（已定稿行 + 末尾一条 partial 行）；[reset] 在新片段开始时调用。
+/// 保证实时字幕与落盘内容一致。**push 接收的是已条件化 PCM**（AutoRecorder
+/// 已按唯一增益所有者算好 `clamp(raw * gain)`），实现方不得再挂一层电平
+/// 归一化，否则会二次放大。识别有进展时通过 [lines] 发出当前片段的全部行
+/// （已定稿行 + 末尾一条 partial 行）；[reset] 在新片段开始时调用。
 abstract interface class LiveTranscriber {
   /// 实时转写行流：每次文本有变化发出当前全部行；reset 时发出空表。
   Stream<List<LiveUtterance>> get lines;
 
-  /// 喂入一帧已写入当前片段的采样（长度任意，16 kHz）。
+  /// 喂入一帧已写入当前片段的**已条件化**采样（长度任意，16 kHz）。
+  ///
+  /// 这里不再判断电平、不再放大；输入就是写盘的那份 PCM。
   void push(Float32List frame);
 
   /// 新片段开始：清空行、复位识别状态（保持原生资源，可继续使用）。

@@ -96,6 +96,7 @@ final class EchoRecorderTaskHandler extends TaskHandler {
     TaskEngineBuilder? engineBuilder,
     void Function(Map<String, Object?> data)? sendToMain,
     void Function(String notificationText)? updateService,
+    this.retryDelays = const [Duration(seconds: 1), Duration(seconds: 2), Duration(seconds: 5)],
   }) : _engineBuilder = engineBuilder ?? _buildEngine,
        _sendToMain = sendToMain ?? FlutterForegroundTask.sendDataToMain,
        _updateService =
@@ -108,6 +109,12 @@ final class EchoRecorderTaskHandler extends TaskHandler {
   final TaskEngineBuilder _engineBuilder;
   final void Function(Map<String, Object?> data) _sendToMain;
   final void Function(String notificationText) _updateService;
+
+  /// 音频中断后的重建退避序列（最后一项为上限），与桌面控制器同构。
+  final List<Duration> retryDelays;
+
+  Timer? _retryTimer;
+  int _retryStrikes = 0;
 
   /// 引擎配置（startListening / reinit 命令携带）。
   EchoRecorderTaskConfig? _config;
@@ -145,14 +152,18 @@ final class EchoRecorderTaskHandler extends TaskHandler {
       case 'startListening':
         _config = EchoRecorderTaskConfig.fromCommand(data);
         _listenRequested = true;
+        _resetRetry();
         _ensureEngine();
       case 'reinit':
         _config = EchoRecorderTaskConfig.fromCommand(data);
+        _resetRetry();
         if (_listenRequested) {
           _restartEngine();
         }
       case 'stopListening':
+        // 用户主动停止：取消所有在途重建，服务不再自愈。
         _listenRequested = false;
+        _resetRetry();
         _teardownEngine();
       case 'finishSegment':
         // 手动收尾当前片段；未在录音时引擎侧是空操作，监听继续。
@@ -160,12 +171,14 @@ final class EchoRecorderTaskHandler extends TaskHandler {
       case 'retryListening':
         // 暂停（装配失败 / 麦克风被回收）后重试：重建引擎再启动。
         _listenRequested = true;
+        _resetRetry();
         _restartEngine();
     }
   }
 
   @override
   Future<void> onDestroy(DateTime timestamp, bool isTimeout) async {
+    _resetRetry();
     await _teardownEngine();
     if (_listenRequested) {
       // 被系统终止时告知主 isolate（用户要求停止的不算）。
@@ -177,10 +190,10 @@ final class EchoRecorderTaskHandler extends TaskHandler {
     }
   }
 
-  /// 装配并启动引擎（已运行或缺配置时为空操作）。
+  /// 装配并启动引擎（已运行、缺配置或用户已停止时为空操作）。
   Future<void> _ensureEngine() async {
     final config = _config;
-    if (_engine != null || config == null) {
+    if (!_listenRequested || _engine != null || config == null) {
       return;
     }
     try {
@@ -190,10 +203,15 @@ final class EchoRecorderTaskHandler extends TaskHandler {
       _subscription = engine.recorder.status.listen((status) {
         _sendToMain(encodeRecorderStatus(status));
         _updateNotification(status);
+        _onEngineStatus(status);
       });
       // 实时电平转发给主 isolate（界面波形）；约 10 Hz，开销可忽略。
       _levelSubscription = engine.recorder.levels.listen((level) {
         _sendToMain(<String, Object?>{'level': level});
+        // 只有真实非零帧才算恢复；暂停时补发的 0 不能取消重试。
+        if (level > 0) {
+          _resetRetry();
+        }
       });
       // 实时转写行转发给主 isolate（HUD 与「今天」页字幕）；文本变化时才发，
       // 帧率与电平流同量级，跨 isolate 开销可忽略。
@@ -202,11 +220,18 @@ final class EchoRecorderTaskHandler extends TaskHandler {
       });
       _engine = engine;
       await engine.recorder.startListening();
+      if (!_listenRequested) {
+        // 启动期间用户已 stop：别把刚装配好的引擎挂回去。
+        await _teardownEngine();
+      }
     } catch (error) {
       // 服务 isolate 装配失败（模型缺失 / VAD 加载失败）不能让用户看到
       // 「正在监听」却没在录：清理半成品并回传暂停原因。
       _sendToMain({'evt': 'engineError', 'message': '$error'});
       await _teardownEngine();
+      if (!_listenRequested) {
+        return; // 用户已主动停止：不要再用 paused 覆盖 stopped。
+      }
       _sendToMain(
         encodeRecorderStatus(
           RecorderStatus(phase: RecorderPhase.paused, pauseReason: '录音引擎启动失败：$error'),
@@ -239,7 +264,56 @@ final class EchoRecorderTaskHandler extends TaskHandler {
   /// 设置变化后的重建：收尾当前片段，用新配置重启。
   Future<void> _restartEngine() async {
     await _teardownEngine();
+    if (!_listenRequested) {
+      return;
+    }
     await _ensureEngine();
+  }
+
+  /// 引擎状态驱动的服务侧自愈：音频中断（以及启动失败）的 paused 按
+  /// [retryDelays] 退避重建；回到 listening / recording 即取消重试。
+  void _onEngineStatus(RecorderStatus status) {
+    switch (status.phase) {
+      case RecorderPhase.listening:
+      case RecorderPhase.recording:
+        _resetRetry();
+      case RecorderPhase.paused:
+        final reason = status.pauseReason;
+        if (!_listenRequested || reason == null) {
+          return;
+        }
+        if (reason.startsWith(kAudioInterruptedPausePrefix) ||
+            reason.startsWith(kAudioStartFailedPausePrefix)) {
+          _scheduleRetry();
+        }
+      case RecorderPhase.stopped:
+        // 用户 stop 由命令侧同步取消重试；非用户 stopped 不在这里自愈。
+        break;
+    }
+  }
+
+  void _scheduleRetry() {
+    if (!_listenRequested || _retryTimer != null) {
+      return;
+    }
+    final delays = retryDelays;
+    final delay = delays.isEmpty
+        ? const Duration(seconds: 1)
+        : delays[_retryStrikes < delays.length ? _retryStrikes : delays.length - 1];
+    _retryStrikes++;
+    _retryTimer = Timer(delay, () {
+      _retryTimer = null;
+      if (!_listenRequested) {
+        return;
+      }
+      unawaited(_restartEngine());
+    });
+  }
+
+  void _resetRetry() {
+    _retryTimer?.cancel();
+    _retryTimer = null;
+    _retryStrikes = 0;
   }
 
   void _updateNotification(RecorderStatus status) {

@@ -28,6 +28,9 @@ final class _FakeChecker implements UpdateChecker {
     required UpdatePlatform platform,
     String? androidAbi,
   }) async => result;
+
+  @override
+  Future<ReleaseInfo?> releaseForVersion(String version) async => null;
 }
 
 /// 把指定字节写入 savePath，并按「累计接收字节数」发一次进度。

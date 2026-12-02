@@ -28,6 +28,9 @@ jobs:
     steps:
       - name: 检出代码
         uses: actions/checkout@v4
+        with:
+          # 发版说明要读上一个 tag 到 HEAD 的提交，浅克隆拿不到历史。
+          fetch-depth: 0
 
       - name: 校验 tag 与 pubspec 版本一致
         if: startsWith(github.ref, 'refs/tags/')
@@ -122,7 +125,68 @@ jobs:
       - name: 生成发版说明
         if: startsWith(github.ref, 'refs/tags/')
         run: |
-          cat > /tmp/release_body.md <<'EOF'
+          # 更新说明：上一个 tag 到 HEAD 的提交按 Conventional Commit 分类；
+          # 没有上一个 tag（首次发版）时取最近 50 条，只输出「本次更新」。
+          PREV_TAG=$(git describe --tags --abbrev=0 HEAD^ 2>/dev/null || true)
+          if [ -n "$PREV_TAG" ]; then
+            echo "上一个 tag：$PREV_TAG"
+            git log "$PREV_TAG..HEAD" --no-merges --pretty=format:'%s' -n 50 > /tmp/commits.txt
+          else
+            echo "没有上一个 tag，取最近 50 条提交"
+            git log HEAD --no-merges --pretty=format:'%s' -n 50 > /tmp/commits.txt
+          fi
+
+          if [ -n "$PREV_TAG" ]; then
+            : > /tmp/notes_feat.txt
+            : > /tmp/notes_fix.txt
+            : > /tmp/notes_opt.txt
+            : > /tmp/notes_other.txt
+            while IFS= read -r subject || [ -n "$subject" ]; do
+              [ -z "$subject" ] && continue
+              case "$subject" in
+                feat:*|feat\(*\):*) echo "- ${subject#*: }" >> /tmp/notes_feat.txt ;;
+                fix:*|fix\(*\):*) echo "- ${subject#*: }" >> /tmp/notes_fix.txt ;;
+                perf:*|perf\(*\):*|refactor:*|refactor\(*\):*) echo "- ${subject#*: }" >> /tmp/notes_opt.txt ;;
+                *) echo "- $subject" >> /tmp/notes_other.txt ;;
+              esac
+            done < /tmp/commits.txt
+
+            {
+              echo "### 本次更新"
+              if [ -s /tmp/notes_feat.txt ]; then
+                echo
+                echo "#### 新增"
+                cat /tmp/notes_feat.txt
+              fi
+              if [ -s /tmp/notes_fix.txt ]; then
+                echo
+                echo "#### 修复"
+                cat /tmp/notes_fix.txt
+              fi
+              if [ -s /tmp/notes_opt.txt ]; then
+                echo
+                echo "#### 优化"
+                cat /tmp/notes_opt.txt
+              fi
+              if [ -s /tmp/notes_other.txt ]; then
+                echo
+                echo "#### 其他"
+                cat /tmp/notes_other.txt
+              fi
+            } > /tmp/changelog.md
+          else
+            {
+              echo "### 本次更新"
+              echo
+              sed 's/^/- /' /tmp/commits.txt
+            } > /tmp/changelog.md
+          fi
+
+          # 更新说明在前，原有安装说明在后。
+          {
+            cat /tmp/changelog.md
+            echo
+            cat <<'EOF'
           ### Android（二选一）
 
           - **today_echo-{VERSION}-android-arm64.apk**：现代手机（近十年的主流机型）选这个，体积小。
@@ -139,6 +203,7 @@ jobs:
 
           录音、文字稿与总结默认保存在本机（macOS 默认 `~/.today_echo`，可在应用内更换；Android 为应用专属目录）；只有你主动点击总结时，才会把文字发给你自己配置的大模型接口。
           EOF
+          } > /tmp/release_body.md
           sed -i '' "s/{VERSION}/$VERSION/g" /tmp/release_body.md
 
       - name: 创建 GitHub Release 并上传产物

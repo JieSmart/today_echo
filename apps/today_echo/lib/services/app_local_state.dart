@@ -51,4 +51,22 @@ final class AppLocalState {
       // 标记写失败只影响下次是否重复应用默认值，不阻断启动。
     }
   }
+
+  /// 上次已展示更新说明的版本；没有记录或读取失败时返回 null。
+  Future<String?> readChangelogSeenVersion() async {
+    try {
+      return await _store.read(ConfigKeys.changelogSeenVersion);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// 记录已展示过更新说明的版本；写入失败静默（下次启动会再展示一次）。
+  Future<void> writeChangelogSeenVersion(String version) async {
+    try {
+      await _store.write(ConfigKeys.changelogSeenVersion, version);
+    } catch (_) {
+      // 记录失败只影响下次是否重复展示，不阻断启动。
+    }
+  }
 }

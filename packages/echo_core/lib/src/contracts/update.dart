@@ -92,6 +92,13 @@ abstract interface class UpdateChecker {
     required UpdatePlatform platform,
     String? androidAbi,
   });
+
+  /// 按版本号取单条发布记录（用于展示该版本的更新说明）。
+  ///
+  /// [version] 不含或含 `v` 前缀均可，实现统一按 `v<version>` 请求
+  /// `/releases/tags/<tag>`；该 tag 没有发布记录时返回 null，其他非 200
+  /// 响应抛 [UpdateException]。
+  Future<ReleaseInfo?> releaseForVersion(String version);
 }
 
 /// 版本检查失败（网络、限流、响应异常等）。

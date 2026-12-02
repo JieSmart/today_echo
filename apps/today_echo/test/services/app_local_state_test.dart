@@ -57,15 +57,27 @@ void main() {
     expect(store.values[ConfigKeys.firstLaunchDone], 'true');
   });
 
+  test('更新说明已见版本写入后可读回，落在 ConfigKeys.changelogSeenVersion', () async {
+    final store = FakeConfigStore();
+    final state = AppLocalState(store);
+    expect(await state.readChangelogSeenVersion(), isNull);
+
+    await state.writeChangelogSeenVersion('0.4.0-alpha.4');
+    expect(await state.readChangelogSeenVersion(), '0.4.0-alpha.4');
+    expect(store.values[ConfigKeys.changelogSeenVersion], '0.4.0-alpha.4');
+  });
+
   test('读取失败时回落 false（不抛异常）', () async {
     final state = AppLocalState(ThrowingConfigStore());
     expect(await state.readListeningFlag(), isFalse);
     expect(await state.readFirstLaunchDone(), isFalse);
+    expect(await state.readChangelogSeenVersion(), isNull);
   });
 
   test('写失败静默（不抛异常）', () async {
     final state = AppLocalState(ThrowingConfigStore());
     await state.writeListeningFlag(true); // 不应抛出
     await state.writeFirstLaunchDone(true); // 不应抛出
+    await state.writeChangelogSeenVersion('0.4.0-alpha.4'); // 不应抛出
   });
 }

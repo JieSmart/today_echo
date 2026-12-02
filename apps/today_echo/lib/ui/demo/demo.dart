@@ -14,6 +14,7 @@ import 'package:echo_update/echo_update.dart';
 import 'package:flutter_riverpod/misc.dart' show Override;
 
 import '../../platform/update_installer.dart';
+import '../../services/app_local_state.dart';
 import '../../services/app_version.dart';
 import '../../services/crash_report/crash_archive.dart';
 import '../../services/crash_report/external_url_opener.dart';
@@ -1096,6 +1097,10 @@ final class DemoBackend {
 
   final SettingsRepository settings;
 
+  /// 本地状态（内存配置表）：测试可直接读写更新说明已见版本等标记。
+  final configStore = DemoConfigStore();
+  late final localState = AppLocalState(configStore);
+
   /// LLM 供应商域配置（内存版，测试可注入）。
   final LlmConfigRepository llmConfig;
   final AudioPlaybackFactory? _customAudioFactory;
@@ -1323,6 +1328,7 @@ final class DemoBackend {
     transcriptRepositoryProvider.overrideWithValue(transcripts),
     summaryRepositoryProvider.overrideWithValue(summaries),
     settingsRepositoryProvider.overrideWithValue(settings),
+    appLocalStateProvider.overrideWithValue(localState),
     secretStoreProvider.overrideWithValue(secrets),
     llmConfigRepositoryProvider.overrideWithValue(llmConfig),
     modelManagerProvider.overrideWithValue(models),
@@ -1368,6 +1374,26 @@ final class _DemoUpdateChecker implements UpdateChecker {
     required UpdatePlatform platform,
     String? androidAbi,
   }) async => UpdateCheckResult.upToDate(currentVersion: currentVersion);
+
+  @override
+  Future<ReleaseInfo?> releaseForVersion(String version) async => null;
+}
+
+/// 内存版配置表（键值字符串），演示/测试不落盘。
+final class DemoConfigStore implements ConfigStore {
+  final values = <String, String>{};
+
+  @override
+  Future<String?> read(String key) async => values[key];
+
+  @override
+  Future<void> write(String key, String? value) async {
+    if (value == null) {
+      values.remove(key);
+    } else {
+      values[key] = value;
+    }
+  }
 }
 
 final class _DemoUpdateDownloader implements UpdateDownloader {

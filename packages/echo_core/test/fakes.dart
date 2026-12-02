@@ -83,13 +83,17 @@ final class FakeLiveTranscriber implements LiveTranscriber {
 /// 内存音频输入源：测试通过 [emit] 注入采样，通过 [close] 模拟输入结束（如 WAV 读完），
 /// 通过 [emitError] 模拟麦克风中途出错，通过 [startError] 模拟启动失败（无权限/被占用）。
 final class FakeFrameSource implements AudioFrameSource {
-  final _controller = StreamController<Float32List>();
+  var _controller = StreamController<Float32List>();
+  var _streamIssued = false;
 
   var started = false;
   var stopCount = 0;
 
   /// 设置后 start() 抛出（模拟无麦克风/设备被占用）。
   Object? startError;
+
+  /// 设置后 stop() 抛出（模拟底层录音器关闭失败）。
+  Object? stopError;
 
   /// 设置后 start() 先等待该 Future（模拟设备打开慢，用于启动/停止代次竞态）。
   Future<void>? startGate;
@@ -107,6 +111,11 @@ final class FakeFrameSource implements AudioFrameSource {
     if (error != null) {
       throw error;
     }
+    if (_streamIssued) {
+      // 取消订阅后单订阅流不能被再次监听：每次重新 start 换一条新流。
+      _controller = StreamController<Float32List>();
+    }
+    _streamIssued = true;
     started = true;
     return _controller.stream;
   }
@@ -114,6 +123,10 @@ final class FakeFrameSource implements AudioFrameSource {
   @override
   Future<void> stop() async {
     stopCount++;
+    final error = stopError;
+    if (error != null) {
+      throw error;
+    }
   }
 
   void emit(Float32List chunk) => _controller.add(chunk);

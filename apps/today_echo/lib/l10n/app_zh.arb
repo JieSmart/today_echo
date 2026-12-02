@@ -808,6 +808,16 @@
     }
   },
   "aboutGithub": "GitHub",
+  "changelogTitle": "版本更新",
+  "changelogIntro": "已更新到 v{version}，以下是本次更新内容：",
+  "@changelogIntro": {
+    "placeholders": {
+      "version": {
+        "type": "String"
+      }
+    }
+  },
+  "changelogDismiss": "知道了",
   "crashDialogTitle": "上次使用中出错了",
   "crashDialogIntro": "上次使用中出错了，可以把这次错误报告发给开发者，帮助我们修好它。",
   "crashDialogTime": "时间",

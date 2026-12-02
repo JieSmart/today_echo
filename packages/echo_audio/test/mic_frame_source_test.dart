@@ -217,6 +217,66 @@ void main() {
       await expectLater(source.stop(), throwsStateError);
     });
 
+    test('recorder.stop 抛错后 running 复位，随后可再次 start', () async {
+      final MicFrameSource source = MicFrameSource(recorder: recorder);
+      await source.start();
+      var stopCalls = 0;
+      when(() => recorder.stop()).thenAnswer((_) async {
+        stopCalls++;
+        if (stopCalls == 1) {
+          throw StateError('already stopped');
+        }
+        return null;
+      });
+
+      await expectLater(source.stop(), throwsStateError);
+      // 第一次 stop 失败也必须复位 _running / controller，否则再次 start 会撞锁。
+      final Stream<Float32List> again = await source.start();
+      expect(again, isNotNull);
+      await source.stop();
+      verify(() => recorder.stop()).called(2);
+    });
+
+    test('重复 stop 幂等：不抛错、不重复调用 recorder.stop', () async {
+      final MicFrameSource source = MicFrameSource(recorder: recorder);
+      await source.start();
+      await source.stop();
+      await source.stop();
+      await source.stop();
+      verify(() => recorder.stop()).called(1);
+    });
+
+    test('stop 失败后再次 stop 仍是幂等空操作，不重复抛错', () async {
+      final MicFrameSource source = MicFrameSource(recorder: recorder);
+      await source.start();
+      var stopCalls = 0;
+      when(() => recorder.stop()).thenAnswer((_) async {
+        stopCalls++;
+        throw StateError('stop failed');
+      });
+      await expectLater(source.stop(), throwsStateError);
+      await source.stop(); // 已复位：直接返回，不再调用底层 stop。
+      expect(stopCalls, 1);
+    });
+
+    test('start 失败后状态回滚，可再次 start', () async {
+      var calls = 0;
+      when(() => recorder.startStream(any())).thenAnswer((_) async {
+        calls++;
+        if (calls == 1) {
+          throw StateError('microphone busy');
+        }
+        final controller = StreamController<Uint8List>();
+        issued.add(controller);
+        return controller.stream;
+      });
+      final MicFrameSource source = MicFrameSource(recorder: recorder);
+      await expectLater(source.start(), throwsStateError);
+      final Stream<Float32List> stream = await source.start();
+      expect(stream, isNotNull);
+      await source.stop();
+    });
+
     test('hasPermission 透传给 recorder', () async {
       final MicFrameSource source = MicFrameSource(recorder: recorder);
       expect(await source.hasPermission(request: false), isTrue);

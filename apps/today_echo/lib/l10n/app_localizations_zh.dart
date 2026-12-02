@@ -1427,6 +1427,17 @@ class AppLocalizationsZh extends AppLocalizations {
   String get aboutGithub => 'GitHub';
 
   @override
+  String get changelogTitle => '版本更新';
+
+  @override
+  String changelogIntro(String version) {
+    return '已更新到 v$version，以下是本次更新内容：';
+  }
+
+  @override
+  String get changelogDismiss => '知道了';
+
+  @override
   String get crashDialogTitle => '上次使用中出错了';
 
   @override

@@ -8,10 +8,11 @@
 /// - 单段超过 maxSegment（默认 60 分钟）时无缝切到新文件：不再需要触发防抖，也不丢样本；
 /// - finishSegment 手动结束当前片段（同静音超时的收尾口径），不打断监听；
 /// - 磁盘剩余空间低于 [minFreeBytes] 时暂停监听并给出原因（开始监听时与每次开新片段前检查）；
-/// - 输入流结束（如 WAV 读完）时收尾当前片段；区分用户主动停止与输入流
-///   自行结束 / 出错（[RecorderStopReason]），供上层看门狗自愈重建；
-/// - 写盘前对 VAD 判为人声的帧做电平归一化（[SpeechGainNormalizer]），
-///   远场小音量语音回放也能听见，底噪不放大；
+/// - 输入流结束（如 WAV 读完）/ 出错时收尾当前片段并进入 paused
+///   （[kAudioInterruptedPausePrefix]）；用户主动停止才发 stopped，供上层
+///   看门狗按退避自愈重建；两者仍以 [RecorderStopReason] 区分作观测；
+/// - 唯一的增益所有者：用 raw 做 VAD / 能量判定，`conditioned = clamp(raw * gain)`
+///   同时供给预录、写盘与实时字幕（[AdaptiveLevelNormalizer]）；VAD 永不喂放大帧；
 /// - 启动代次：stop 会作废仍在进行的 start，避免延迟完成的启动把麦克风
 ///   重新打开；重复 start 幂等；
 /// - 写盘异常时结束本段并把片段标记为 failed，不崩溃。
@@ -36,6 +37,7 @@ import '../contracts/control.dart';
 import '../contracts/storage.dart';
 import '../log/echo_log.dart';
 import '../models/recording.dart';
+import 'level_normalizer.dart';
 
 /// 录音停止的原因：用于区分「用户主动停止」与「输入流异常结束」。
 enum RecorderStopReason {
@@ -47,86 +49,6 @@ enum RecorderStopReason {
 
   /// 输入流出错（读取失败、设备被占用等）。
   sourceError,
-}
-
-/// 写盘前的语音电平归一化器。
-///
-/// 按 VAD 的人声判定与自适应底噪门限工作：只有人声帧才可能被放大，
-/// 并且帧 RMS 必须高出估计底噪 [noiseGateMarginDb]；非人声帧只用于
-/// 更新底噪（取更低的实测值），增益回落到 1。增益逐帧平滑，避免逐帧
-/// 跳变造成抽吸感。
-final class SpeechGainNormalizer {
-  SpeechGainNormalizer({
-    double targetDbfs = -22.0,
-    double maxGainDb = 36.0,
-    double noiseGateMarginDb = 6.0,
-    double noiseFloorDbfs = -70.0,
-  }) : _targetRms = _dbToRms(targetDbfs),
-       _maxGain = math.pow(10.0, maxGainDb / 20.0).toDouble(),
-       _gateFactor = math.pow(10.0, noiseGateMarginDb / 20.0).toDouble(),
-       _defaultFloorRms = _dbToRms(noiseFloorDbfs);
-
-  final double _targetRms;
-  final double _maxGain;
-  final double _gateFactor;
-  final double _defaultFloorRms;
-
-  double? _observedFloorRms;
-  double _gain = 1.0;
-
-  /// 当前（平滑后的）线性增益，测试可观测。
-  double get currentGain => _gain;
-
-  static double _dbToRms(double db) => math.pow(10.0, db / 20.0).toDouble();
-
-  /// 新会话开始时复位底噪与增益。
-  void reset() {
-    _observedFloorRms = null;
-    _gain = 1.0;
-  }
-
-  /// 处理一帧；[isSpeech] 来自 VAD。返回写盘用的帧（无需放大时原样返回）。
-  Float32List process(Float32List frame, {required bool isSpeech}) {
-    if (frame.isEmpty) {
-      return frame;
-    }
-    var sumSquares = 0.0;
-    for (final sample in frame) {
-      sumSquares += sample * sample;
-    }
-    final rms = math.sqrt(sumSquares / frame.length);
-    if (rms <= 0) {
-      _gain += (1.0 - _gain) * 0.2;
-      return frame;
-    }
-    if (!isSpeech) {
-      // 只信「更低」的底噪观测：人声之间的停顿通常就是底噪；
-      // 不让人声帧把底噪抬高，否则远端轻声会永远过不了门限。
-      final observed = _observedFloorRms;
-      if (observed == null || rms < observed) {
-        _observedFloorRms = rms;
-      }
-    }
-    final floor = _observedFloorRms ?? _defaultFloorRms;
-    final gate = floor * _gateFactor;
-    final target = _targetRms;
-    var desired = 1.0;
-    if (isSpeech && rms > gate && rms < target) {
-      desired = (target / rms).clamp(1.0, _maxGain);
-    }
-    // 起音快、释放慢：说话一开口就补上，句间停顿缓慢回落，避免抽吸。
-    final smoothing = desired > _gain ? 0.25 : 0.05;
-    _gain += (desired - _gain) * smoothing;
-    if ((_gain - 1.0).abs() < 1e-4) {
-      _gain = 1.0;
-      return frame;
-    }
-    final output = Float32List(frame.length);
-    for (var i = 0; i < frame.length; i++) {
-      output[i] = (frame[i] * _gain).clamp(-1.0, 1.0);
-    }
-    return output;
-  }
 }
 
 /// 人声触发的自动录音控制器。
@@ -154,11 +76,18 @@ final class AutoRecorder implements RecorderController {
     _silenceSamplesLimit = config.samplesOf(config.silenceTimeout);
     _maxSegmentSamples = config.samplesOf(config.maxSegment);
     _tailKeepSamples = config.samplesOf(config.tailKeep);
-    _gainNormalizer = SpeechGainNormalizer(
+    _gainNormalizer = AdaptiveLevelNormalizer(
       targetDbfs: config.gainTargetDbfs,
       maxGainDb: config.maxGainDb,
       noiseGateMarginDb: config.noiseGateMarginDb,
       noiseFloorDbfs: config.noiseFloorDbfs,
+      minSpeechLevelDbfs: config.minSpeechLevelDbfs,
+      snrThresholdDb: config.snrThresholdDb,
+      stationaryStdRatio: config.stationaryStdRatio,
+      stationaryFrames: config.stationaryFrames,
+      energyFallback: config.vadEnergyFallback,
+      maxBoostDuration: config.maxGainDuration,
+      sampleRate: config.sampleRate,
     );
     // 订阅随 LiveTranscriber.dispose 关流而结束（引擎收尾时释放），无需持有引用。
     liveTranscriber?.lines.listen((lines) {
@@ -193,7 +122,7 @@ final class AutoRecorder implements RecorderController {
   late final int _silenceSamplesLimit;
   late final int _maxSegmentSamples;
   late final int _tailKeepSamples;
-  late final SpeechGainNormalizer _gainNormalizer;
+  late final AdaptiveLevelNormalizer _gainNormalizer;
 
   late Float32List _carry;
   var _carryLen = 0;
@@ -313,6 +242,9 @@ final class AutoRecorder implements RecorderController {
       }
       _reportError(error, stackTrace);
       echoLog('录音', '音频源启动失败：$error');
+      // 启动失败也要走统一收尾：设备可能已被部分打开，stop 尽力释放；
+      // 之后允许用户 / 看门狗再次 start。
+      await _detachSource();
       _setStatus(
         RecorderStatus(
           phase: RecorderPhase.paused,
@@ -447,9 +379,13 @@ final class AutoRecorder implements RecorderController {
     if (!_active) {
       return;
     }
-    final speech = _vad.isSpeech(frame);
-    // 落盘前做电平归一化：只在 VAD 判为人声且高出底噪门限时放大。
-    final output = config.autoGain ? _gainNormalizer.process(frame, isSpeech: speech) : frame;
+    // Silero 永远看原始帧；是否放大由同一个归一化器基于 raw 决定。
+    final vadSpeech = _vad.isSpeech(frame);
+    final conditioned = config.autoGain
+        ? _gainNormalizer.process(frame, vadSpeech: vadSpeech)
+        : LevelFrame(samples: frame, isSpeech: vadSpeech, gain: 1.0);
+    final speech = conditioned.isSpeech;
+    final output = conditioned.samples;
     final frameEndAbs = _totalAbs + _frameSize;
     _totalAbs = frameEndAbs;
     _trackLevel(frame);
@@ -594,6 +530,8 @@ final class AutoRecorder implements RecorderController {
     _segmentStartedAtWall = null;
     _consecutiveSpeechSamples = 0;
     _discardPreRoll();
+    // 片段边界：复位增益与语音估计、保留底噪；下一段预录从 1 倍开始。
+    _gainNormalizer.resetSegment();
     // 片段结束：清空实时字幕（回到监听/停止后界面不再显示上一段的字）。
     if (!_liveTranscriptController.isClosed) {
       _liveTranscriptController.add(const []);
@@ -704,10 +642,16 @@ final class AutoRecorder implements RecorderController {
     _setStatus(RecorderStatus(phase: RecorderPhase.paused, pauseReason: reason));
   }
 
+  /// 释放音频源：先摘掉订阅（不再收帧 / 不再触发 done、error），再尽力关闭
+  /// 底层源。任一步失败只上报，不阻断收尾（否则状态机会卡在旧音源上）。
   Future<void> _detachSource() async {
     final subscription = _subscription;
     _subscription = null;
-    await subscription?.cancel();
+    try {
+      await subscription?.cancel();
+    } catch (error, stackTrace) {
+      _reportError(error, stackTrace);
+    }
     try {
       await _source.stop();
     } catch (error, stackTrace) {
@@ -719,43 +663,54 @@ final class AutoRecorder implements RecorderController {
   // 输入流收尾
   // ---------------------------------------------------------------------------
 
-  /// 输入源结束（如 WAV 读完）：收尾当前片段并停止。
+  /// 输入源结束（如麦克风被系统掐断）：收尾当前片段并进入 paused。
   ///
-  /// 只有仍处于监听 / 录音时才记为异常停止：用户 stop 后迟到的 onDone
-  /// 不能把停止原因改写成「源结束」，否则看门狗会误以为需要自愈。
+  /// 这不是用户主动停止，发 `paused` + [kAudioInterruptedPausePrefix]，让上层
+  /// 看门狗 / 前台服务按退避重建；用户 stop 后迟到的 onDone 不能把 stopped
+  /// 改写成 paused，也不能改写 [stopReason]。
   Future<void> _onSourceDone() async {
     if (!_active) {
       return;
     }
     _active = false;
     _stopReason = RecorderStopReason.sourceDone;
-    echoLog('录音', '音频输入结束，收尾并停止监听');
-    try {
-      await _source.stop();
-    } catch (error, stackTrace) {
-      _reportError(error, stackTrace);
-    }
+    echoLog('录音', '音频输入结束，收尾并暂停监听');
+    await _detachSource();
     if (_recording) {
       await _closeSegment(keepSamples: _keepSamplesFor());
     }
     _emitZeroLevel();
-    _setStatus(RecorderStatus.stopped);
+    _setStatus(
+      RecorderStatus(
+        phase: RecorderPhase.paused,
+        pauseReason: '$kAudioInterruptedPausePrefix：音频输入已结束',
+      ),
+    );
   }
 
-  /// 输入源出错：收尾当前片段并停止，异常只上报不崩溃。
+  /// 输入源出错：收尾当前片段并进入 paused，异常只上报不崩溃。
+  ///
+  /// 与 [_onSourceDone] 一样先走 [_detachSource] 释放旧音源，避免设备一直被
+  /// 占着导致下一次 start 失败。
   Future<void> _onSourceError(Object error, StackTrace stackTrace) async {
     if (!_active) {
       return;
     }
     _active = false;
     _stopReason = RecorderStopReason.sourceError;
-    echoLog('录音', '音频输入出错，收尾并停止监听：$error');
+    echoLog('录音', '音频输入出错，收尾并暂停监听：$error');
     _reportError(error, stackTrace);
+    await _detachSource();
     if (_recording) {
       await _closeSegment(keepSamples: _keepSamplesFor());
     }
     _emitZeroLevel();
-    _setStatus(RecorderStatus.stopped);
+    _setStatus(
+      RecorderStatus(
+        phase: RecorderPhase.paused,
+        pauseReason: '$kAudioInterruptedPausePrefix：$error',
+      ),
+    );
   }
 
   // ---------------------------------------------------------------------------

@@ -103,6 +103,23 @@ void main() {
     await expectLater(bootstrap(root: root).assemble(), throwsA(anything));
   });
 
+  test('监听标记只认用户 stopped：paused 不清 listening=false', () {
+    expect(listeningFlagForStatus(const RecorderStatus(phase: RecorderPhase.paused)), isNull);
+    expect(
+      listeningFlagForStatus(
+        const RecorderStatus(
+          phase: RecorderPhase.paused,
+          pauseReason: '$kAudioInterruptedPausePrefix：音频输入已结束',
+        ),
+      ),
+      isNull,
+      reason: '系统打断不是用户意图，重启后仍应恢复监听',
+    );
+    expect(listeningFlagForStatus(RecorderStatus.stopped), isFalse);
+    expect(listeningFlagForStatus(const RecorderStatus(phase: RecorderPhase.listening)), isTrue);
+    expect(listeningFlagForStatus(const RecorderStatus(phase: RecorderPhase.recording)), isTrue);
+  });
+
   test('迁移抛错：装配直接失败（由错误页兜底）', () async {
     await expectLater(
       bootstrap(legacyMigration: () async => throw StateError('migration boom')).assemble(),

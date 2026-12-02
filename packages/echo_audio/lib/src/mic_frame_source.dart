@@ -41,6 +41,9 @@ final class MicFrameSource implements AudioFrameSource {
   StreamSubscription<Uint8List>? _subscription;
   bool _running = false;
 
+  /// 在途 stop：重复 stop 复用同一 Future，且不重复关闭 controller。
+  Future<void>? _stopFuture;
+
   /// 组装 record 配置：16 kHz 单声道 PCM16，关闭系统 AGC/回声消除/降噪，
   /// Android 音源用 voiceRecognition（远场、避免通话音源的激进处理）。
   static RecordConfig buildConfig({int sampleRate = defaultSampleRate, InputDevice? device}) {
@@ -72,6 +75,7 @@ final class MicFrameSource implements AudioFrameSource {
     if (_running) {
       throw StateError('MicFrameSource 已在采集中，重复 start 前须先 stop');
     }
+    _stopFuture = null;
     _running = true;
     _decoder.reset();
     final StreamController<Float32List> controller = StreamController<Float32List>();
@@ -81,12 +85,8 @@ final class MicFrameSource implements AudioFrameSource {
       raw = await _startWithFallback();
     } catch (error) {
       // 启动失败要回滚状态：否则同一引擎再点「开始监听」会抛
-      // 「已在采集中」，用户以为按钮坏了。
-      _running = false;
-      _controller = null;
-      if (!controller.isClosed) {
-        unawaited(controller.close());
-      }
+      // 「已在采集中」，用户以为按钮坏了。与 stop 共用同一套状态收尾。
+      _releaseCaptureState();
       rethrow;
     }
     _subscription = raw.listen(
@@ -98,9 +98,11 @@ final class MicFrameSource implements AudioFrameSource {
       },
       onError: controller.addError,
       onDone: () {
+        // 只复位 running；保留 controller/subscription 引用，让随后显式
+        // stop() 仍能调用一次 recorder.stop() 释放底层录音器。
         _running = false;
         if (!controller.isClosed) {
-          controller.close();
+          unawaited(controller.close());
         }
       },
     );
@@ -123,16 +125,47 @@ final class MicFrameSource implements AudioFrameSource {
   }
 
   @override
-  Future<void> stop() async {
+  Future<void> stop() {
+    final inFlight = _stopFuture;
+    if (inFlight != null) {
+      return inFlight;
+    }
+    // 已经停过 / 从未启动：幂等返回，不重复调用 recorder.stop()。
+    if (!_running && _subscription == null && _controller == null) {
+      return Future<void>.value();
+    }
+    late final Future<void> tracked;
+    tracked = _stopInternal().whenComplete(() {
+      if (identical(_stopFuture, tracked)) {
+        _stopFuture = null;
+      }
+    });
+    _stopFuture = tracked;
+    return tracked;
+  }
+
+  Future<void> _stopInternal() async {
     final StreamSubscription<Uint8List>? subscription = _subscription;
     _subscription = null;
-    await subscription?.cancel();
-    await _recorder.stop();
+    try {
+      await subscription?.cancel();
+      await _recorder.stop();
+    } finally {
+      // 无论 cancel / recorder.stop 是否抛错，都必须复位 running、置空并
+      // 关闭 controller；否则下一次 start 会撞「已在采集中」永久锁死。
+      // 异常在 finally 之后照常 rethrow，保持调用方看到的失败语义。
+      _releaseCaptureState();
+    }
+  }
+
+  /// 复位一次采集的所有状态；controller 的 close 不 await（消费方尚未
+  /// 监听时 close() 的 future 永不完成）。
+  void _releaseCaptureState() {
     _running = false;
+    _subscription = null;
     final StreamController<Float32List>? controller = _controller;
     _controller = null;
     if (controller != null && !controller.isClosed) {
-      // 不能 await：若消费方尚未监听，close() 的 future 永不完成。
       unawaited(controller.close());
     }
   }
