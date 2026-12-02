@@ -113,7 +113,7 @@ final class _ChangelogDialog extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
-    final blocks = _parseNotes(notes);
+    final blocks = _parseNotes(_extractChangelogSection(notes));
 
     return prism.AlertDialog(
       title: l10n.changelogTitle,
@@ -156,6 +156,35 @@ final class _NoteBlock {
 
   final _NoteKind kind;
   final String text;
+}
+
+/// 只取 Release notes 的「本次更新」段落：从标题行（`#` ~ `###`）开始，
+/// 到下一个同级或更高级标题为止，安装说明、数据目录等尾部段落不进入正文。
+/// 找不到该标题时回退整段 notes（兼容旧 release 只有安装说明的情况）。
+String _extractChangelogSection(String notes) {
+  final lines = notes.split('\n');
+  final headingPattern = RegExp(r'^(#{1,3})\s+本次更新\s*$');
+  final anyHeadingPattern = RegExp(r'^(#{1,6})\s+');
+
+  var start = -1;
+  var level = 0;
+  for (var i = 0; i < lines.length; i++) {
+    final match = headingPattern.firstMatch(lines[i].trim());
+    if (match != null) {
+      start = i;
+      level = match.group(1)!.length;
+      break;
+    }
+  }
+  if (start < 0) return notes;
+
+  final section = <String>[lines[start]];
+  for (var i = start + 1; i < lines.length; i++) {
+    final match = anyHeadingPattern.firstMatch(lines[i].trim());
+    if (match != null && match.group(1)!.length <= level) break;
+    section.add(lines[i]);
+  }
+  return section.join('\n');
 }
 
 /// 极简 Release notes 行解析：`#` 标题、`-` / `*` 列表项、空行；其余行按
