@@ -1,8 +1,8 @@
 /// 流式断句：把逐帧喂入的采样按「语音开始 → 语音结束」切成段，供伪流式
 /// 实时字幕（PseudoLiveTranscriber）在段末送离线识别。
 ///
-/// 真实现基于 sherpa VoiceActivityDetector（Silero v5），喂入前做流式电平
-/// 归一化（与 SherpaLiveTranscriber 同口径）；测试可注入纯 Dart fake。
+/// 真实现基于 sherpa VoiceActivityDetector（Silero v5），喂入的是 AutoRecorder
+/// 已条件化的 PCM（唯一增益所有者），这里不再归一化；测试可注入纯 Dart fake。
 library;
 
 import 'dart:typed_data';
@@ -11,10 +11,9 @@ import 'package:sherpa_onnx/sherpa_onnx.dart' as sherpa;
 
 import '../native_init.dart';
 import '../vad/silero_voice_detector.dart' show SileroVoiceDetector;
-import 'live_level_normalizer.dart';
 
 /// 一个完成的语音段：[startSample] 为相对「上次 reset 以来喂入的流」的起始
-/// 采样点，[samples] 为该段采样（16 kHz，已经过电平归一化）。
+/// 采样点，[samples] 为该段采样（16 kHz，已由 AutoRecorder 条件化）。
 final class CompletedSpan {
   const CompletedSpan({required this.startSample, required this.samples});
 
@@ -48,7 +47,7 @@ final class SherpaLiveSegmenter implements LiveSegmenter {
     this.minSilenceDuration = 0.5,
     this.minSpeechDuration = 0.25,
     this.maxSpeechDuration = 30.0,
-  }) : _normalizer = StreamingLevelNormalizer() {
+  }) {
     ensureSherpaBindings();
     _vad = sherpa.VoiceActivityDetector(
       config: sherpa.VadModelConfig(
@@ -77,13 +76,11 @@ final class SherpaLiveSegmenter implements LiveSegmenter {
   final double maxSpeechDuration;
 
   late final sherpa.VoiceActivityDetector _vad;
-  final StreamingLevelNormalizer _normalizer;
 
   @override
   List<CompletedSpan> push(Float32List frame) {
-    // 与实时字幕同口径：喂入前做流式电平归一化（低增益麦克风输入的识别
-    // 明显受益；段采样即归一化后的音频）。
-    _vad.acceptWaveform(_normalizer.process(frame));
+    // 契约：frame 已由 AutoRecorder 条件化，这里不再二次归一化。
+    _vad.acceptWaveform(frame);
     final spans = <CompletedSpan>[];
     while (!_vad.isEmpty()) {
       final segment = _vad.front();

@@ -32,6 +32,7 @@ export 'src/pipeline/post_processor.dart';
 export 'src/pipeline/transcript_merge.dart';
 export 'src/pipeline/wav_health.dart';
 export 'src/recorder/auto_recorder.dart';
+export 'src/recorder/level_normalizer.dart';
 export 'src/recorder/streak.dart';
 export 'src/retention/retention_cleaner.dart';
 export 'src/storage/storage_path_realign.dart';

@@ -7,7 +7,6 @@ library;
 
 export 'src/asr/chunked_remote_transcriber.dart';
 export 'src/asr/level_normalizer.dart';
-export 'src/asr/live_level_normalizer.dart';
 export 'src/asr/live_segmenter.dart';
 export 'src/asr/live_transcriber.dart';
 export 'src/asr/pseudo_live_transcriber.dart';

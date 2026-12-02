@@ -10,8 +10,8 @@
 /// - [reset] 供新片段开始时清空行并复位识别状态；
 /// - 识别文本做 token 级清洗（见 [cleanLiveTokens]）：中文 token 间去空格、
 ///   英文按词空格、字节回退 token 解码、统一转简体。
-/// - 喂入前做流式电平归一化（见 [StreamingLevelNormalizer]）：麦克风原始
-///   增益偏低时流式识别错字率显著上升（办公室实测）。
+/// - push 接收 AutoRecorder 已条件化的 PCM（唯一增益所有者），这里不再做
+///   任何电平归一化——否则会二次放大；VAD 与增益都由上游基于 raw 决定。
 ///
 /// 解码在调用线程同步执行：与 Silero VAD 同粒度（AutoRecorder 逐帧调用）；
 /// xlarge 单线程一帧 32ms 解码约十几毫秒（M 系桌面实测），跟不上实时时以
@@ -28,7 +28,6 @@ import 'package:sherpa_onnx/sherpa_onnx.dart' as sherpa;
 
 import '../model_manifest.dart';
 import '../native_init.dart';
-import 'live_level_normalizer.dart';
 import 'traditional_to_simplified.dart';
 
 /// 实时字幕端点规则（sherpa-onnx OnlineRecognizerConfig）——同传档预设。
@@ -122,7 +121,7 @@ final class SherpaLiveTranscriber implements LiveTranscriber {
   SherpaLiveTranscriber._fromConfig({
     required sherpa.OnlineModelConfig modelConfig,
     this.sampleRate = 16000,
-  }) : _normalizer = StreamingLevelNormalizer() {
+  }) {
     ensureSherpaBindings();
     _recognizer = sherpa.OnlineRecognizer(
       sherpa.OnlineRecognizerConfig(
@@ -142,7 +141,6 @@ final class SherpaLiveTranscriber implements LiveTranscriber {
 
   late final sherpa.OnlineRecognizer _recognizer;
   late final sherpa.OnlineStream _stream;
-  final StreamingLevelNormalizer _normalizer;
   final _linesController = StreamController<List<LiveUtterance>>.broadcast(sync: true);
 
   /// 已定稿的行（partial=false，按定稿顺序）。
@@ -167,8 +165,8 @@ final class SherpaLiveTranscriber implements LiveTranscriber {
     if (_disposed) {
       return;
     }
-    final normalized = _normalizer.process(frame);
-    _stream.acceptWaveform(samples: normalized, sampleRate: sampleRate);
+    // 契约：frame 已由 AutoRecorder 条件化，不再二次归一化。
+    _stream.acceptWaveform(samples: frame, sampleRate: sampleRate);
     _samples += frame.length;
     while (_recognizer.isReady(_stream)) {
       _recognizer.decode(_stream);

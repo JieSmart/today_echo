@@ -3,6 +3,7 @@
 library;
 
 import 'dart:async';
+import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'package:clock/clock.dart';
@@ -59,6 +60,83 @@ Future<List<Recording>> _saved(_Harness h) => h.recordings.all();
 
 Duration _samplesToDuration(int samples) =>
     Duration(microseconds: samples * Duration.microsecondsPerSecond ~/ 16000);
+
+/// 一帧 [rms] 的正弦波；帧长与 VAD 一致。
+Float32List _sineFrame(
+  double rms, {
+  int frameSize = testFrameSize,
+  double index = 0,
+  double freq = 220,
+}) {
+  final amplitude = rms * math.sqrt2;
+  final out = Float32List(frameSize);
+  for (var i = 0; i < frameSize; i++) {
+    out[i] = amplitude * math.sin(index + 2 * math.pi * freq * i / 16000);
+  }
+  return out;
+}
+
+/// 连续 [frames] 帧语音样信号：逐帧包络起伏，避免被稳态判定当成空调噪声。
+Float32List _speechChunk(int frames, double rms, {int startFrame = 0}) {
+  const envelope = [1.0, 0.6, 0.9, 0.7, 0.8, 0.55];
+  final out = Float32List(frames * testFrameSize);
+  for (var f = 0; f < frames; f++) {
+    final scale = envelope[(startFrame + f) % envelope.length];
+    out.setRange(
+      f * testFrameSize,
+      (f + 1) * testFrameSize,
+      _sineFrame(rms * scale, index: f * 0.7),
+    );
+  }
+  return out;
+}
+
+/// 连续 [frames] 帧恒稳态噪声。
+Float32List _noiseChunk(int frames, double rms) {
+  final out = Float32List(frames * testFrameSize);
+  for (var f = 0; f < frames; f++) {
+    out.setRange(f * testFrameSize, (f + 1) * testFrameSize, _sineFrame(rms, index: f * 0.31));
+  }
+  return out;
+}
+
+double _rmsOf(Iterable<double> samples) {
+  var sum = 0.0;
+  var count = 0;
+  for (final v in samples) {
+    sum += v * v;
+    count++;
+  }
+  return count == 0 ? 0 : math.sqrt(sum / count);
+}
+
+/// 捕获写盘采样的内存写盘器（按打开顺序保留每个文件）。
+final class _CapturingWriter implements SegmentWriter {
+  /// 按打开顺序保存每个文件的采样（id 在同一秒内可能重复，不能拿 id 当键）。
+  final files = <List<double>>[];
+  List<double>? _current;
+
+  @override
+  Future<String> open(String recordingId) async {
+    _current = <double>[];
+    files.add(_current!);
+    return '/data/$recordingId.wav';
+  }
+
+  @override
+  Future<void> write(Float32List samples) async {
+    _current!.addAll(samples);
+  }
+
+  @override
+  Future<void> closeAndTruncate(int keepSamples) async {
+    final samples = _current!;
+    if (keepSamples < samples.length) {
+      samples.removeRange(keepSamples, samples.length);
+    }
+    _current = null;
+  }
+}
 
 void main() {
   group('触发防抖', () {
@@ -707,34 +785,113 @@ void main() {
     });
   });
 
-  group('写盘电平归一化', () {
-    test('SpeechGainNormalizer：小音量人声放大，稳态底噪保持原样', () {
-      final normalizer = SpeechGainNormalizer();
-      // 底噪：峰值/有效值都远低于默认 -70 dBFS 门限的人声判定。
-      final noise = Float32List(512);
-      for (var i = 0; i < noise.length; i++) {
-        noise[i] = (i.isEven ? 1 : -1) * 0.0005;
-      }
-      final quiet = normalizer.process(noise, isSpeech: false);
-      expect(quiet, same(noise), reason: '非人声帧原样写盘');
+  group('自适应增益与片段边界（B 组）', () {
+    test('-40 dB 语音在 VAD 沉默时也能触发片段并落盘', () async {
+      final source = FakeFrameSource();
+      final writer = _CapturingWriter();
+      final recordings = MemoryRecordingRepository();
+      final recorder = AutoRecorder(
+        source: source,
+        vad: ThresholdVad(threshold: 0.1),
+        writer: writer,
+        recordings: recordings,
+        diskSpace: FakeDiskSpace(1 << 40),
+        dataDir: '/data',
+      );
+      await recorder.startListening();
+      // 先把 0.003 稳态底噪喂进历史，再喂 -40 dBFS（RMS 0.01）语音。
+      source.emit(_noiseChunk(40, 0.003));
+      await _pump();
+      source.emit(_speechChunk(60, 0.01));
+      await _pump();
+      expect(recorder.current.phase, RecorderPhase.recording);
+      await recorder.stopListening();
 
-      // -30 dB 附近的人声：帧 RMS≈75/32768，反复处理让平滑增益收敛。
-      final speech = Float32List(512);
-      for (var i = 0; i < speech.length; i++) {
-        speech[i] = (i.isEven ? 1 : -1) * (75 / 32768) * 1.4142;
+      final saved = await recordings.all();
+      expect(saved, hasLength(1), reason: '远场 -40 dB 语音应触发并落盘');
+      final samples = writer.files.single;
+      expect(samples.length, greaterThan(0));
+      expect(
+        _rmsOf(samples.skip(samples.length - 4000)),
+        greaterThan(0.02),
+        reason: '落盘语音应被放大到可听区间',
+      );
+    });
+
+    test('连续两段：第二段开头不继承旧增益，RMS 不超 1.0 且不削顶', () async {
+      final source = FakeFrameSource();
+      final writer = _CapturingWriter();
+      final recorder = AutoRecorder(
+        source: source,
+        vad: ThresholdVad(threshold: 0.01),
+        writer: writer,
+        recordings: MemoryRecordingRepository(),
+        diskSpace: FakeDiskSpace(1 << 40),
+        dataDir: '/data',
+      );
+      await recorder.startListening();
+      source.emit(_noiseChunk(31, 0.003));
+      await _pump();
+      source.emit(_speechChunk(40, 0.02)); // 第一段：轻声，高增益
+      await _pump();
+      expect(recorder.current.phase, RecorderPhase.recording);
+
+      // 手动关段：gain/语音估计复位、底噪保留；下一段预录从 1 倍开始。
+      await recorder.finishSegment();
+      expect(recorder.current.phase, RecorderPhase.listening);
+
+      source.emit(_noiseChunk(8, 0.003));
+      await _pump();
+      source.emit(_speechChunk(40, 0.3)); // 第二段：正常音量
+      await _pump();
+      expect(recorder.current.phase, RecorderPhase.recording);
+      await recorder.stopListening();
+
+      expect(writer.files, hasLength(2));
+      final second = writer.files.last;
+      expect(_rmsOf(second), lessThanOrEqualTo(1.0));
+      var peak = 0.0;
+      for (final v in second) {
+        peak = math.max(peak, v.abs());
       }
-      var output = speech;
-      for (var i = 0; i < 40; i++) {
-        output = normalizer.process(speech, isSpeech: true);
+      expect(peak, lessThanOrEqualTo(0.99 + 1e-6), reason: '第二段首词不应削顶（峰值 $peak）');
+      // 第二段开头是预录的底噪 + 正常语音，增益为 1，不应被旧高增益再次放大。
+      expect(_rmsOf(second.take(4000)), lessThan(0.02));
+    });
+
+    test('稳态 0.006 噪声 10 秒不产生片段', () async {
+      final source = FakeFrameSource();
+      final writer = _CapturingWriter();
+      final recordings = MemoryRecordingRepository();
+      final recorder = AutoRecorder(
+        source: source,
+        vad: ThresholdVad(threshold: 0.1),
+        writer: writer,
+        recordings: recordings,
+        diskSpace: FakeDiskSpace(1 << 40),
+        dataDir: '/data',
+      );
+      await recorder.startListening();
+      source.emit(_noiseChunk(16000 * 10 ~/ testFrameSize, 0.006));
+      await _pump();
+      expect(recorder.current.phase, RecorderPhase.listening);
+      expect(await recordings.all(), isEmpty);
+      expect(writer.files, isEmpty);
+      await recorder.stopListening();
+    });
+
+    test('稳态噪声后正常说话 0.3 秒内恢复增益', () async {
+      final normalizer = AdaptiveLevelNormalizer(noiseFloorDbfs: -50.5);
+      final noise = _sineFrame(0.003);
+      for (var i = 0; i < 90; i++) {
+        normalizer.process(noise, vadSpeech: false);
       }
-      var sum = 0.0;
-      for (final sample in output) {
-        sum += sample * sample;
+      const envelope = [1.0, 0.6, 0.9, 0.7, 0.8, 0.55];
+      for (var f = 0; f < 9; f++) {
+        final frame = _sineFrame(0.03 * envelope[f % envelope.length]);
+        normalizer.process(frame, vadSpeech: false);
       }
-      final meanSquare = sum / output.length;
-      // 目标 -22 dBFS ≈ RMS 0.0794（均方≈0.0063）；允许平滑误差。
-      expect(meanSquare, greaterThan(0.0009), reason: '归一化后 RMS 应进入可听区间');
-      expect(normalizer.currentGain, greaterThan(10));
+      expect(normalizer.currentGain, greaterThan(2.0));
     });
   });
 }

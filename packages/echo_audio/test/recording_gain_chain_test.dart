@@ -147,8 +147,8 @@ void main() {
     await recorder.startListening();
     // 1 秒纯底噪（峰值 0.0007，VAD 不判人声）：写进预录，但不应被放大。
     source.emit(_sine(16000, 16));
-    // 1 秒 -30dB 语音（RMS≈75/32768），VAD 判人声，触发录音。
-    source.emit(_sine(16000, 75, phase: 0.4));
+    // 1 秒 -30dBFS 语音（RMS≈1036/32768≈0.0316），VAD 判人声，触发录音。
+    source.emit(_sine(16000, 1036, phase: 0.4));
     // 让帧处理链走完，再主动停止收尾。
     await Future<void>.delayed(const Duration(milliseconds: 300));
     await recorder.stopListening();
@@ -171,5 +171,52 @@ void main() {
     final speechRms = _rms(samples.skip(samples.length - 8000));
     expect(speechRms, greaterThan(0.04), reason: '-30dB 语音落盘后应可听（实际 RMS $speechRms）');
     expect(speechRms, lessThan(0.2), reason: '增益不应把语音推到削波');
+  });
+
+  test('段边界后正常说话不继承旧增益、不削顶', () async {
+    final tempDir = await Directory.systemTemp.createTemp('echo_gain_boundary');
+    addTearDown(() => tempDir.delete(recursive: true));
+
+    final source = _EmitSource();
+    final recorder = AutoRecorder(
+      source: source,
+      vad: _PeakVad(0.002),
+      writer: WavSegmentWriter(tempDir.path),
+      recordings: _MemoryRecordings(),
+      diskSpace: _Disk(),
+      dataDir: tempDir.path,
+    );
+
+    await recorder.startListening();
+    // 第一段：轻声（RMS≈0.02），增益会拉到较高档。
+    source.emit(_sine(16000, 655));
+    source.emit(_sine(16000, 655, phase: 0.4));
+    await Future<void>.delayed(const Duration(milliseconds: 300));
+    expect(recorder.current.phase, RecorderPhase.recording);
+    await recorder.finishSegment();
+    expect(recorder.current.phase, RecorderPhase.listening);
+
+    // 第二段：段边界复位增益后，正常音量说话（RMS≈0.3）。
+    source.emit(_sine(8000, 9830));
+    source.emit(_sine(16000, 9830, phase: 0.4));
+    await Future<void>.delayed(const Duration(milliseconds: 300));
+    expect(recorder.current.phase, RecorderPhase.recording);
+    await recorder.stopListening();
+
+    final files =
+        tempDir
+            .listSync(recursive: true)
+            .whereType<File>()
+            .where((file) => file.path.endsWith('.wav'))
+            .toList()
+          ..sort((a, b) => a.path.compareTo(b.path));
+    expect(files, hasLength(2), reason: '两段应各落一个 WAV');
+    final (samples, _) = await _readBack(files.last.path);
+    expect(_rms(samples), lessThanOrEqualTo(1.0));
+    var peak = 0.0;
+    for (final sample in samples) {
+      peak = math.max(peak, sample.abs());
+    }
+    expect(peak, lessThan(0.995), reason: '段边界后正常说话不应削顶（峰值 $peak）');
   });
 }

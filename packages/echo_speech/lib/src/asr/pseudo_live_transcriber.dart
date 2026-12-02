@@ -3,8 +3,8 @@
 /// 与 SherpaLiveTranscriber（真流式，token 逐个出现）实现同一 LiveTranscriber
 /// 契约、按装配需要互换。识别模型**复用当前已装档位的离线识别模型**（目录项
 /// `offline-pseudo`，无需额外下载），四档都可用。链路：
-/// - push 缓冲采样并用 Silero VAD 流式断句（见 LiveSegmenter；超长段由 VAD
-///   强制切），喂入前做流式电平归一化；
+/// - push 缓冲**已由 AutoRecorder 条件化**的采样，并用 Silero VAD 流式断句
+///   （见 LiveSegmenter；超长段由 VAD 强制切），这里不再二次归一化；
 /// - 一个语音段结束后送**常驻**的后台识别 isolate：OfflineRecognizer 只构造
 ///   一次、跨段不解绑模型（Qwen3-ASR 模型加载数秒，不能每段重载），识别串行
 ///   排队，不阻塞 push；识别配置与离线转写共用同一分派（recognizerModelConfig：

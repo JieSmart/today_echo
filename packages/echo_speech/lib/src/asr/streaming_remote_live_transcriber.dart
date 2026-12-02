@@ -2,7 +2,9 @@
 ///（伪流式：服务端每轮把当前窗口整段重编码，客户端只管推音频）。
 ///
 /// 与 SherpaLiveTranscriber（本机档）同实现 [LiveTranscriber] 契约，引擎装配可互换：
-/// - `push` 把 float 采样转 16-bit LE PCM，攒约 160ms 一包发出；连接未就绪或
+/// - `push` 接收 AutoRecorder 已条件化的 PCM，**不再做任何增益归一化**（B5：
+///   远程档不额外挂一层 normalizer），只把 float 转 16-bit LE PCM 发送；
+/// - 把 float 采样转 16-bit LE PCM，攒约 160ms 一包发出；连接未就绪或
 ///   正在重连时帧只进会话缓冲不丢；
 /// - 服务端每条消息为 `{"type":"partial","committed":"...","pending":"..."}`：
 ///   committed 只增不改（按句末标点切成 final 行），pending 每次整段替换
