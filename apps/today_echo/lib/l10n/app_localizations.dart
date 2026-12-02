@@ -417,6 +417,36 @@ abstract class AppLocalizations {
   /// **'包含最近删除'**
   String get searchIncludeTrashed;
 
+  /// No description provided for @settingsCategoryCapture.
+  ///
+  /// In zh, this message translates to:
+  /// **'录音与识别'**
+  String get settingsCategoryCapture;
+
+  /// No description provided for @settingsCategorySummary.
+  ///
+  /// In zh, this message translates to:
+  /// **'总结与推送'**
+  String get settingsCategorySummary;
+
+  /// No description provided for @settingsCategoryData.
+  ///
+  /// In zh, this message translates to:
+  /// **'数据与隐私'**
+  String get settingsCategoryData;
+
+  /// No description provided for @settingsCategoryAppearance.
+  ///
+  /// In zh, this message translates to:
+  /// **'外观与语言'**
+  String get settingsCategoryAppearance;
+
+  /// No description provided for @settingsCategoryAbout.
+  ///
+  /// In zh, this message translates to:
+  /// **'关于'**
+  String get settingsCategoryAbout;
+
   /// No description provided for @sectionRecording.
   ///
   /// In zh, this message translates to:
@@ -752,6 +782,12 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'输入术语并回车添加'**
   String get glossaryHint;
+
+  /// No description provided for @glossaryDuplicate.
+  ///
+  /// In zh, this message translates to:
+  /// **'这个术语已经在列表里了'**
+  String get glossaryDuplicate;
 
   /// No description provided for @addTerm.
   ///

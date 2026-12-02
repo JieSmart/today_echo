@@ -40,6 +40,10 @@ void main() {
     expect(find.byKey(const Key('settings-nav-recording')), findsOneWidget);
     expect(find.byKey(const Key('settings-nav-llm')), findsOneWidget);
     expect(find.byKey(const Key('settings-nav-privacy')), findsOneWidget);
+    // 5 个类目标题都在（左列收拢为「类目 + 子项」）。
+    for (final category in const ['capture', 'summary', 'data', 'appearance', 'about']) {
+      expect(find.byKey(Key('settings-group-$category')), findsOneWidget);
+    }
     // 右栏渲染录音组内容。
     expect(find.byKey(const Key('settings-dialog-content')), findsOneWidget);
     expect(find.text('静音停止时长'), findsOneWidget);
@@ -90,6 +94,17 @@ void main() {
     await tester.tap(find.byKey(const Key('settings-nav-storage')));
     await tester.pumpAndSettle();
     expect(find.text('原始音频保留天数'), findsOneWidget);
+    expect(find.text('静音停止时长'), findsNothing);
+  });
+
+  testWidgets('切换分组：点类目「总结与推送」下的大模型接口，右栏是供应商管理', (tester) async {
+    await pumpPanel(tester, size: const Size(1536, 1050));
+
+    await tester.tap(find.byKey(const Key('settings-nav-llm')));
+    await tester.pumpAndSettle();
+    expect(find.text('总结模型'), findsOneWidget);
+    expect(find.text('判定模型'), findsOneWidget);
+    expect(find.byKey(const Key('llm-add-provider')), findsOneWidget);
     expect(find.text('静音停止时长'), findsNothing);
   });
 

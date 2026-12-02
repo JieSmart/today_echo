@@ -40,6 +40,18 @@ void main() {
     ]);
   }
 
+  testWidgets('窄屏：滚动能看到 5 个类目标题', (tester) async {
+    final backend = await onboardedBackend();
+    setWindowSize(tester, const Size(600, 800));
+    await pumpPage(tester, const SettingsPage(), backend.overrides);
+
+    for (final category in const ['capture', 'summary', 'data', 'appearance', 'about']) {
+      final header = find.byKey(Key('settings-group-$category'));
+      await tester.scrollUntilVisible(header, 300, scrollable: find.byType(Scrollable).first);
+      expect(header, findsOneWidget);
+    }
+  });
+
   testWidgets('静音停止时长 stepper：+ 调整后调用 save', (tester) async {
     final backend = DemoBackend(settingsRepository: _CaptureRepo(saved));
     await pumpHarness(tester, backend);
@@ -295,6 +307,38 @@ void main() {
     await tester.tap(find.byKey(const Key('glossary-term-GLM-5')));
     await tester.pumpAndSettle();
     expect(saved.last.glossary, isNot(contains('GLM-5')));
+  });
+
+  testWidgets('术语表：重复术语（大小写/空白不同）不写回，提示已在列表', (tester) async {
+    final backend = DemoBackend(settingsRepository: _CaptureRepo(saved));
+    await pumpHarness(tester, backend);
+
+    await tester.tap(find.byKey(const Key('add-term')));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const Key('glossary-input')), 'GLM-5');
+    await tester.tap(find.text('确定'));
+    await tester.pumpAndSettle();
+    expect(saved.last.glossary, ['GLM-5']);
+    final savedCount = saved.length;
+
+    // 等第一次保存的「已保存」info Banner 自动退场：BannerHost 单条栈，
+    // 前一条未退时新 warning 会排队（不是不显示）。
+    await tester.pump(const Duration(seconds: 4));
+    await tester.pumpAndSettle();
+
+    // 大小写 + 前后空白都不同，但按 trim + lowercase 口径算重复。
+    await tester.tap(find.byKey(const Key('add-term')));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const Key('glossary-input')), ' glm-5 ');
+    await tester.tap(find.text('确定'));
+    await tester.pump(const Duration(milliseconds: 300));
+    await tester.pumpAndSettle();
+    expect(find.text('这个术语已经在列表里了'), findsOneWidget);
+
+    // 不写回设置、页面仍只有一颗 GLM-5 chip，且给出 warning 提示。
+    expect(saved.length, savedCount);
+    expect(saved.last.glossary, ['GLM-5']);
+    expect(find.text('GLM-5'), findsOneWidget);
   });
 
   testWidgets('已有术语时显示 chip 且可删除', (tester) async {
