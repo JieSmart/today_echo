@@ -200,10 +200,12 @@ void main() {
       final kept = h.writer.closedKeepSamples.values.reduce((a, b) => a + b);
       expect(kept, 58560000);
       expect(h.writer.writtenSamplesPerFile.values.reduce((a, b) => a + b), 58560000);
-      expect(h.recorder.current.phase, RecorderPhase.stopped);
+      // 输入流自行结束不是用户停止：进入 paused（带中断前缀）等上层自愈。
+      expect(h.recorder.current.phase, RecorderPhase.paused);
+      expect(h.recorder.stopReason, RecorderStopReason.sourceDone);
     });
 
-    test('输入流结束时收尾当前片段并停止', () async {
+    test('输入流结束时收尾当前片段并暂停', () async {
       final h = _Harness();
       h.listenStatus();
       await h.recorder.startListening();
@@ -212,11 +214,12 @@ void main() {
       await h.source.close();
       await _pump();
       expect(await _saved(h), hasLength(1));
-      expect(h.recorder.current.phase, RecorderPhase.stopped);
+      expect(h.recorder.current.phase, RecorderPhase.paused);
+      expect(h.recorder.current.pauseReason, startsWith(kAudioInterruptedPausePrefix));
       expect(h.source.stopCount, 1);
     });
 
-    test('输入流结束且无活动片段时直接停止', () async {
+    test('输入流结束且无活动片段时直接暂停', () async {
       final h = _Harness();
       h.listenStatus();
       await h.recorder.startListening();
@@ -224,7 +227,8 @@ void main() {
       await h.source.close();
       await _pump();
       expect(await _saved(h), isEmpty);
-      expect(h.recorder.current.phase, RecorderPhase.stopped);
+      expect(h.recorder.current.phase, RecorderPhase.paused);
+      expect(h.recorder.current.pauseReason, startsWith(kAudioInterruptedPausePrefix));
     });
   });
 
@@ -402,13 +406,14 @@ void main() {
       expect(recorder.current.pauseReason, contains('无法启动音频输入'));
       expect(recorder.current.pauseReason, contains('microphone busy'));
       expect(errors, isNotEmpty);
+      expect(h.source.stopCount, 1, reason: '启动失败回滚也要释放音频源');
       // 恢复后可正常启动。
       h.source.startError = null;
       await recorder.startListening();
       expect(recorder.current.phase, RecorderPhase.listening);
     });
 
-    test('输入流中途出错：收尾当前片段并停止，不崩溃', () async {
+    test('输入流中途出错：释放音源、收尾片段并暂停，可再次 start', () async {
       final h = _Harness();
       h.listenStatus();
       final errors = <Object>[];
@@ -426,15 +431,24 @@ void main() {
       expect(recorder.current.phase, RecorderPhase.recording);
       h.source.emitError(StateError('device taken'));
       await _pump();
-      expect(recorder.current.phase, RecorderPhase.stopped);
+      expect(recorder.current.phase, RecorderPhase.paused);
+      expect(recorder.current.pauseReason, startsWith(kAudioInterruptedPausePrefix));
+      expect(recorder.stopReason, RecorderStopReason.sourceError);
+      expect(h.source.stopCount, 1, reason: '出错后必须关掉旧音源，不能继续占着设备');
       final saved = await _saved(h);
       expect(saved, hasLength(1));
       // 尾部裁剪：预录 8192 + 触发后写入的 2 帧（1024），此后再无写入。
       expect(saved.single.duration, _samplesToDuration(8192 + 1024));
       expect(errors, isNotEmpty);
-      // 输入源已死，后续喂入不再产生新片段。
+      // 订阅已取消：旧源后续喂入不再产生新片段。
       await _feed(h, silenceSamples(1024));
       expect(await _saved(h), hasLength(1));
+
+      // 释放后可再次 start（A1：错误不再锁死）。
+      await recorder.startListening();
+      expect(recorder.current.phase, RecorderPhase.listening);
+      await _feed(h, speechSamples(9600));
+      expect(recorder.current.phase, RecorderPhase.recording);
     });
 
     test('关闭写盘失败：片段仍落库，error 带关闭失败说明', () async {
@@ -501,7 +515,7 @@ void main() {
     });
   });
 
-  test('状态流按 listening → recording → listening → stopped 顺序广播', () async {
+  test('状态流按 listening → recording → listening → paused 顺序广播（源结束）', () async {
     final h = _Harness();
     h.listenStatus();
     await h.recorder.startListening();
@@ -516,7 +530,9 @@ void main() {
           .having((s) => s.currentRecordingId, 'id', isNotNull)
           .having((s) => s.segmentStartedAt, 'startedAt', isNotNull),
       const RecorderStatus(phase: RecorderPhase.listening),
-      const RecorderStatus(phase: RecorderPhase.stopped),
+      isA<RecorderStatus>()
+          .having((s) => s.phase, 'phase', RecorderPhase.paused)
+          .having((s) => s.pauseReason, 'pauseReason', startsWith(kAudioInterruptedPausePrefix)),
     ]);
   });
 
@@ -639,8 +655,46 @@ void main() {
       await ended.recorder.startListening();
       await ended.source.close();
       await _pump();
-      expect(ended.recorder.current.phase, RecorderPhase.stopped);
+      expect(ended.recorder.current.phase, RecorderPhase.paused);
       expect(ended.recorder.stopReason, RecorderStopReason.sourceDone);
+    });
+
+    test('用户 stop 后迟到的 done / error 不把 stopped 改回 paused', () async {
+      final h = _Harness();
+      await h.recorder.startListening();
+      await h.recorder.stopListening();
+      // 订阅已取消：迟到的 error / done 都不能改写 stopped 与停止原因。
+      h.source.emitError(StateError('迟到的设备错误'));
+      await h.source.close();
+      await _pump();
+      expect(h.recorder.current.phase, RecorderPhase.stopped);
+      expect(h.recorder.current.pauseReason, isNull);
+      expect(h.recorder.stopReason, RecorderStopReason.user);
+    });
+
+    test('源出错且 stop 也抛错：只上报，仍进入 paused 并可再次 start', () async {
+      final h = _Harness();
+      final errors = <Object>[];
+      final recorder = AutoRecorder(
+        source: h.source,
+        vad: h.vad,
+        writer: h.writer,
+        recordings: h.recordings,
+        diskSpace: h.disk,
+        dataDir: '/data',
+        onError: (error, _) => errors.add(error),
+      );
+      await recorder.startListening();
+      h.source.emitError(StateError('device taken'));
+      h.source.stopError = StateError('stop failed');
+      await _pump();
+      expect(recorder.current.phase, RecorderPhase.paused);
+      expect(recorder.current.pauseReason, startsWith(kAudioInterruptedPausePrefix));
+      expect(errors.where((e) => '$e'.contains('stop failed')), isNotEmpty);
+      // stop 失败不阻断收尾，也不锁死：清掉故障后可再次 start。
+      h.source.stopError = null;
+      await recorder.startListening();
+      expect(recorder.current.phase, RecorderPhase.listening);
     });
 
     test('输入流出错 → sourceError', () async {
@@ -648,7 +702,7 @@ void main() {
       await h.recorder.startListening();
       h.source.emitError(StateError('麦克风被系统掐断'));
       await _pump();
-      expect(h.recorder.current.phase, RecorderPhase.stopped);
+      expect(h.recorder.current.phase, RecorderPhase.paused);
       expect(h.recorder.stopReason, RecorderStopReason.sourceError);
     });
   });

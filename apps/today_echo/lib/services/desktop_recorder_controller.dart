@@ -213,9 +213,13 @@ final class DesktopRecorderController implements RecorderController {
     });
     _levelSubscription = engine.recorder.levels.listen((level) {
       _levelController.add(level);
-      _stallStrikes = 0;
-      _interruptStrikes = 0;
-      _nextInterruptRetryAt = null;
+      // 暂停时引擎会补发 0 电平：它不能算「帧恢复」，否则会不断清掉
+      // 中断/停滞退避，让重试被推迟或反复从头计数。只有真实非零帧才归零。
+      if (level > 0) {
+        _stallStrikes = 0;
+        _interruptStrikes = 0;
+        _nextInterruptRetryAt = null;
+      }
       _lastLevelAt = DateTime.now();
     });
     _liveSubscription = engine.recorder.liveTranscript.listen((lines) {
@@ -270,8 +274,8 @@ final class DesktopRecorderController implements RecorderController {
     _levelController.add(0.0);
   }
 
-  /// 看门狗巡检：监听 / 录音中长时间无帧，或音频源启动失败的暂停，
-  /// 按指数退避重建引擎。
+  /// 看门狗巡检：监听 / 录音中长时间无帧，或音频源启动失败 / 被系统中断的
+  /// 暂停，按退避重建引擎。
   void _onStallTick() {
     if (_engine == null || _rebuilding) {
       return;
@@ -279,13 +283,21 @@ final class DesktopRecorderController implements RecorderController {
     if (_current.phase == RecorderPhase.stopped && _wantEngine) {
       final reason = _engine!.recorder.stopReason;
       if (reason != null && reason != RecorderStopReason.user) {
-        _scheduleInterruptRecovery(reason);
+        _scheduleInterruptRecovery(reason.name);
         return;
       }
     }
+    // 音频输入被系统中断：AutoRecorder 现在发 paused（而不是 stopped），
+    // 与异常停止共用同一套退避重建，用户 stop 时 _wantEngine=false 不会走到这里。
+    final pauseReason = _current.pauseReason;
+    if (_current.phase == RecorderPhase.paused &&
+        (pauseReason?.startsWith(kAudioInterruptedPausePrefix) ?? false)) {
+      _scheduleInterruptRecovery(pauseReason!);
+      return;
+    }
     final retryablePause =
         _current.phase == RecorderPhase.paused &&
-        (_current.pauseReason?.startsWith(kAudioStartFailedPausePrefix) ?? false);
+        (pauseReason?.startsWith(kAudioStartFailedPausePrefix) ?? false);
     if (_current.phase != RecorderPhase.listening &&
         _current.phase != RecorderPhase.recording &&
         !retryablePause) {
@@ -310,9 +322,9 @@ final class DesktopRecorderController implements RecorderController {
     unawaited(rebuildEngine());
   }
 
-  /// 输入流异常结束（不是用户主动 stop）且用户仍想监听：按
+  /// 输入流异常结束 / 被系统中断（不是用户主动 stop）且用户仍想监听：按
   /// [interruptRetryDelays] 退避重建引擎，避免麦克风被系统掐断后永久停住。
-  void _scheduleInterruptRecovery(RecorderStopReason reason) {
+  void _scheduleInterruptRecovery(String reason) {
     final now = DateTime.now();
     final due = _nextInterruptRetryAt;
     if (due == null) {
@@ -330,7 +342,7 @@ final class DesktopRecorderController implements RecorderController {
     _nextInterruptRetryAt = null;
     echoLog(
       '录音',
-      '音频输入异常停止（${reason.name}），按退避重建引擎'
+      '音频输入异常停止（$reason），按退避重建引擎'
           '（第 $_interruptStrikes 次）',
     );
     unawaited(rebuildEngine());

@@ -55,10 +55,14 @@ final class PumpFrameSource implements AudioFrameSource {
   @override
   Future<void> stop() async {}
 
-  /// 泵入 [frames] 帧静音采样。
-  void pump(int frames) {
+  /// 泵入 [frames] 帧采样；默认静音，可指定幅度模拟真实非零电平。
+  void pump(int frames, {double amplitude = 0}) {
     if (!_controller.isClosed) {
-      _controller.add(Float32List(frames * 512));
+      final samples = Float32List(frames * 512);
+      if (amplitude != 0) {
+        samples.fillRange(0, samples.length, amplitude);
+      }
+      _controller.add(samples);
     }
   }
 
@@ -584,7 +588,7 @@ void main() {
 
       // 新引擎恢复供帧 → 退避归零；再次断流应在基础阈值（200ms）后重建，
       // 而非翻倍的 400ms。
-      sources.last.pump(20);
+      sources.last.pump(20, amplitude: 0.1);
       await flushFrames();
       await Future<void>.delayed(const Duration(milliseconds: 350));
       expect(factoryCalls, 3);
@@ -596,7 +600,7 @@ void main() {
   // #9 输入流异常结束后的自愈
   // ---------------------------------------------------------------------------
 
-  test('输入流异常结束（onDone）→ stopped，看门狗按退避重建并恢复监听', () async {
+  test('输入流异常结束（onDone）→ paused，看门狗按退避重建并恢复监听', () async {
     final sources = <PumpFrameSource>[];
     Future<RecordingEngine> factory() async {
       factoryCalls++;
@@ -631,10 +635,8 @@ void main() {
     expect(controller.current.phase, RecorderPhase.listening);
 
     sources.last.end();
-    await waitUntil(
-      () => controller.current.phase == RecorderPhase.stopped,
-      label: '源结束后进入 stopped',
-    );
+    await waitUntil(() => controller.current.phase == RecorderPhase.paused, label: '源结束后进入 paused');
+    expect(controller.current.pauseReason, startsWith(kAudioInterruptedPausePrefix));
     final callsAtStop = factoryCalls;
     expect(callsAtStop, 1);
 
@@ -675,6 +677,11 @@ void main() {
     );
     await controller.startListening();
     sources.last.fail(StateError('系统结束麦克风流'));
+    await waitUntil(
+      () => controller.current.phase == RecorderPhase.paused,
+      label: 'onError 后进入 paused',
+    );
+    expect(controller.current.pauseReason, startsWith(kAudioInterruptedPausePrefix));
     await waitUntil(
       () => factoryCalls > 1 && controller.current.phase == RecorderPhase.listening,
       label: 'onError 后自愈',

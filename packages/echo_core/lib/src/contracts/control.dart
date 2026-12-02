@@ -26,6 +26,13 @@ enum RecorderPhase {
 /// 等需要用户处理的暂停。
 const String kAudioStartFailedPausePrefix = '无法启动音频输入';
 
+/// [RecorderStatus.pauseReason] 的前缀：音频输入被系统中断导致的暂停。
+///
+/// 输入流自行结束（麦克风被系统掐断、设备被拔掉）或读取失败时，用户意图仍是
+/// 继续监听；上层（桌面看门狗 / Android 前台服务）据此做退避重建，而不是把
+/// 它当成用户主动停止。用户主动停止仍发 [RecorderPhase.stopped]，不会带这个前缀。
+const String kAudioInterruptedPausePrefix = '音频输入中断';
+
 final class RecorderStatus {
   const RecorderStatus({
     required this.phase,

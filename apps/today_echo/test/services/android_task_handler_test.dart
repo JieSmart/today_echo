@@ -34,6 +34,13 @@ final class _FakeSource implements AudioFrameSource {
     stops++;
     if (!_controller.isClosed) await _controller.close();
   }
+
+  /// 模拟麦克风被系统掐断（输入流错误）。
+  void fail(Object error) {
+    if (!_controller.isClosed) {
+      _controller.addError(error);
+    }
+  }
 }
 
 final class _FakeVad implements VoiceDetector {
@@ -222,6 +229,85 @@ void main() {
     expect(sent, hasLength(1));
     expect(sent.single['phase'], 'paused');
     expect(sent.single['pauseReason'], '前台服务被系统终止');
+  });
+
+  test('音频中断 paused：退避重建；用户 stop 取消所有重试', () async {
+    final sent = <Map<String, Object?>>[];
+    final built = <_BuiltEngine>[];
+
+    Future<void> drain() => Future<void>.delayed(Duration.zero);
+    Future<void> waitUntil(bool Function() condition, {String? label}) async {
+      final sw = Stopwatch()..start();
+      while (!condition()) {
+        if (sw.elapsed > const Duration(seconds: 3)) {
+          fail('等待条件超时${label == null ? '' : '：$label'}');
+        }
+        await Future<void>.delayed(const Duration(milliseconds: 5));
+      }
+    }
+
+    final handler = EchoRecorderTaskHandler(
+      sendToMain: sent.add,
+      updateService: (_) {},
+      retryDelays: const [Duration(milliseconds: 10), Duration(milliseconds: 20)],
+      engineBuilder: (config, onError) {
+        final source = _FakeSource();
+        final vad = _FakeVad();
+        final engine = RecordingEngine(
+          recorder: AutoRecorder(
+            source: source,
+            vad: vad,
+            writer: _FakeWriter(),
+            recordings: const NoopRecordingRepository(),
+            diskSpace: const UnavailableDiskSpace(),
+            dataDir: '/tmp/echo-data',
+            minFreeBytes: config.minFreeBytes,
+            onError: onError,
+          ),
+          source: source,
+          vad: vad,
+        );
+        built.add(_BuiltEngine(source, vad, engine));
+        return engine;
+      },
+    );
+
+    handler.onReceiveData(_command());
+    await drain();
+    expect(built, hasLength(1));
+    expect(built.single.engine.recorder.current.phase, RecorderPhase.listening);
+
+    // 麦克风被掐断：AutoRecorder 发 paused（不是 stopped），服务侧按退避重建。
+    built.single.source.fail(StateError('麦克风被系统掐断'));
+    await waitUntil(
+      () => sent.any(
+        (e) =>
+            e['phase'] == 'paused' &&
+            '${e['pauseReason']}'.startsWith(kAudioInterruptedPausePrefix),
+      ),
+      label: '服务侧收到中断 paused',
+    );
+    await waitUntil(
+      () =>
+          built.length == 2 && built.last.engine.recorder.current.phase == RecorderPhase.listening,
+      label: '退避后重建并回到 listening',
+    );
+    // 成功回到 listening 后定时器应已取消，不会再多建引擎。
+    await Future<void>.delayed(const Duration(milliseconds: 60));
+    expect(built, hasLength(2));
+
+    // 再次中断后用户马上 stop：在途重试必须全部取消。
+    built.last.source.fail(StateError('再次被掐断'));
+    await waitUntil(
+      () => sent.where((e) => e['phase'] == 'paused').length >= 2,
+      label: '第二次中断 paused 已到达',
+    );
+    handler.onReceiveData(const {'cmd': 'stopListening'});
+    await drain();
+    await Future<void>.delayed(const Duration(milliseconds: 80));
+    expect(built, hasLength(2), reason: '用户 stop 后不能再重建');
+    expect(handler.debugHasEngine, isFalse);
+    expect(handler.debugActiveSubscriptions, 0);
   });
 
   test('装配抛错：回 engineError + paused，不留下半成品引擎', () async {

@@ -72,6 +72,16 @@ import '../ui/providers/ui_prefs_provider.dart';
 AppSettings firstLaunchSettings({required bool isAndroid, required AppSettings base}) =>
     isAndroid ? base.copyWith(processOnlyWhenCharging: true) : base;
 
+/// 录音状态 → 「上次在监听」标记要写入的值；null 表示保持原值。
+///
+/// 只有用户主动停止（stopped）才写 false；paused（磁盘不足、音频输入中断、
+/// 权限/模型问题）不代表用户意图改变，重启后仍应恢复监听。
+bool? listeningFlagForStatus(RecorderStatus status) => switch (status.phase) {
+  RecorderPhase.listening || RecorderPhase.recording => true,
+  RecorderPhase.stopped => false,
+  RecorderPhase.paused => null,
+};
+
 /// 设置里的麦克风选择 → record 的 [InputDevice]；空 id 表示系统默认。
 ///
 /// 设备有效性不在这里查（枚举可能失败 / 设备刚好被拔掉）：交给
@@ -530,16 +540,11 @@ final class AppBootstrap {
     );
 
     // 监听标记：跨重启记住「用户上次是否在监听」。
-    // 用户主动停止才写 false；暂停（磁盘/权限/模型）不算主动停止，重启后仍恢复。
+    // 用户主动停止才写 false；暂停（磁盘/权限/模型/音频中断）不算主动停止，重启后仍恢复。
     recorder.status.listen((status) {
-      switch (status.phase) {
-        case RecorderPhase.listening:
-        case RecorderPhase.recording:
-          unawaited(localState.writeListeningFlag(true));
-        case RecorderPhase.stopped:
-          unawaited(localState.writeListeningFlag(false));
-        case RecorderPhase.paused:
-          break;
+      final flag = listeningFlagForStatus(status);
+      if (flag != null) {
+        unawaited(localState.writeListeningFlag(flag));
       }
     });
 
