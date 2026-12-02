@@ -85,7 +85,7 @@ final class _SettingsDialogPanelState extends ConsumerState<SettingsDialogPanel>
     final l10n = AppLocalizations.of(context)!;
     final scheme = prism.ColorScheme.of(context);
 
-    final items = _sectionItems(l10n);
+    final items = {for (final item in _sectionItems(l10n)) item.group: item};
 
     // 弹窗表面：showFloatingDialog 提供浮层上下文，本体自绘 Prism 表面
     // （surface + 1px 描边 + radius 16，DESIGN.md §6.3 容器层级表达）。
@@ -131,14 +131,29 @@ final class _SettingsDialogPanelState extends ConsumerState<SettingsDialogPanel>
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
-                          for (final item in items)
-                            _DialogNavItem(
-                              key: Key('settings-nav-${item.group.name}'),
-                              icon: item.icon,
-                              label: item.label,
-                              selected: item.group == _selected,
-                              onTap: () => setState(() => _selected = item.group),
+                          // 5 个类目标题（caption，不可点击）+ 其下子项。类目
+                          // 标题只是视觉收拢，导航语义仍落在子项上；现有
+                          // settings-nav-<group> key 全部保留。
+                          for (final category in settingsCategories) ...[
+                            Padding(
+                              key: Key('settings-group-${category.id.name}'),
+                              padding: const EdgeInsets.fromLTRB(10, 12, 10, 4),
+                              child: Text(
+                                settingsCategoryLabel(l10n, category.id),
+                                style: prism.AppTextStyle.caption1
+                                    .of(context)
+                                    .copyWith(color: scheme.onSurfaceVariant),
+                              ),
                             ),
+                            for (final item in category.groups.map((group) => items[group]!))
+                              _DialogNavItem(
+                                key: Key('settings-nav-${item.group.name}'),
+                                icon: item.icon,
+                                label: item.label,
+                                selected: item.group == _selected,
+                                onTap: () => setState(() => _selected = item.group),
+                              ),
+                          ],
                         ],
                       ),
                     ),
@@ -208,7 +223,7 @@ final class _SettingsDialogPanelState extends ConsumerState<SettingsDialogPanel>
     _SectionItem(SettingsGroupId.model, LucideIcons.audioWaveform, l10n.sectionModel),
     _SectionItem(SettingsGroupId.appearance, LucideIcons.palette, l10n.sectionAppearance),
     _SectionItem(SettingsGroupId.language, LucideIcons.globe, l10n.sectionLanguage),
-    _SectionItem(SettingsGroupId.privacy, LucideIcons.lock, l10n.sectionPrivacyFull),
+    _SectionItem(SettingsGroupId.privacy, LucideIcons.lock, l10n.sectionPrivacy),
     _SectionItem(SettingsGroupId.about, LucideIcons.info, l10n.sectionAbout),
   ];
 }

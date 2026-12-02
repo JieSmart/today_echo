@@ -43,7 +43,9 @@ void main() {
 
     // DemoBackend 注入的版本号为 0.4.0-alpha.2 (8)。
     expect(find.text('0.4.0-alpha.2 (8)'), findsOneWidget);
-    expect(find.text('关于'), findsOneWidget);
+    // 5 类目结构：类目标题「关于」+ 其下分组标题「关于」各一处。
+    expect(find.byKey(const Key('settings-group-about')), findsOneWidget);
+    expect(find.text('关于'), findsNWidgets(2));
 
     await tester.tap(find.byKey(const Key('about-check-update')));
     await tester.pumpAndSettle();

@@ -93,6 +93,10 @@ final class _SettingsColumns extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // 类目下只有一个可入列的分组时不必空出半列（「数据与隐私」的存储、
+    // 「关于」）：直接整行渲染，隐私流向图仍由调用方单独通栏。
+    if (left.isEmpty) return Column(children: right);
+    if (right.isEmpty) return Column(children: left);
     if (!isWideContent(context)) {
       return Column(children: [...left, ...right]);
     }
@@ -103,6 +107,28 @@ final class _SettingsColumns extends StatelessWidget {
         const SizedBox(width: 32),
         Expanded(child: Column(children: right)),
       ],
+    );
+  }
+}
+
+/// 类目标题（5 个主题）：小号 caption，只做视觉收拢，不是可点项。
+/// 与桌面弹窗左列同一份 [settingsCategories] 顺序与文案。
+final class _SettingsCategoryHeader extends StatelessWidget {
+  const _SettingsCategoryHeader({required this.category, required this.label});
+
+  final SettingsCategoryId category;
+  final String label;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = prism.ColorScheme.of(context);
+    return Padding(
+      key: Key('settings-group-${category.name}'),
+      padding: const EdgeInsets.only(top: 20),
+      child: Text(
+        label,
+        style: prism.AppTextStyle.caption1.of(context).copyWith(color: scheme.onSurfaceVariant),
+      ),
     );
   }
 }
@@ -158,29 +184,38 @@ final class _SettingsFormState extends ConsumerState<_SettingsForm> {
       },
     );
 
+    final l10n = AppLocalizations.of(context)!;
+
+    // 通栏分组：隐私流向图三节点横排需要整行宽度，放进半列只能纵向堆叠或
+    // 横向裁切，隐私承诺不该被折起来看。
+    const fullWidthGroups = {SettingsGroupId.privacy};
+
+    Widget categoryBody(SettingsCategory category) {
+      final columnGroups = category.groups.where((g) => !fullWidthGroups.contains(g)).toList();
+      // 每个类目内部左右分列（宽屏），窄屏由 _SettingsColumns 自己塌成单列。
+      final split = (columnGroups.length + 1) ~/ 2;
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          _SettingsColumns(
+            left: [for (final group in columnGroups.take(split)) section(group)],
+            right: [for (final group in columnGroups.skip(split)) section(group)],
+          ),
+          for (final group in category.groups.where(fullWidthGroups.contains)) section(group),
+        ],
+      );
+    }
+
     return ListView(
       padding: EdgeInsets.zero,
       children: [
-        _SettingsColumns(
-          left: [
-            section(SettingsGroupId.recording),
-            section(SettingsGroupId.summary),
-            section(SettingsGroupId.glossary),
-            section(SettingsGroupId.llm),
-            section(SettingsGroupId.asrRemote),
-          ],
-          right: [
-            section(SettingsGroupId.feishu),
-            section(SettingsGroupId.storage),
-            section(SettingsGroupId.model),
-            section(SettingsGroupId.appearance),
-            section(SettingsGroupId.language),
-          ],
-        ),
-        // 隐私说明通栏：隐私流向图三节点横排需要整行宽度，放进半列只能纵向
-        // 堆叠或横向裁切，隐私承诺不该被折起来看。
-        section(SettingsGroupId.privacy),
-        section(SettingsGroupId.about),
+        for (final category in settingsCategories) ...[
+          _SettingsCategoryHeader(
+            category: category.id,
+            label: settingsCategoryLabel(l10n, category.id),
+          ),
+          categoryBody(category),
+        ],
         const SizedBox(height: 32),
       ],
     );

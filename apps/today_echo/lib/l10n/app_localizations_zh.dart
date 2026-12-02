@@ -186,6 +186,21 @@ class AppLocalizationsZh extends AppLocalizations {
   String get searchIncludeTrashed => '包含最近删除';
 
   @override
+  String get settingsCategoryCapture => '录音与识别';
+
+  @override
+  String get settingsCategorySummary => '总结与推送';
+
+  @override
+  String get settingsCategoryData => '数据与隐私';
+
+  @override
+  String get settingsCategoryAppearance => '外观与语言';
+
+  @override
+  String get settingsCategoryAbout => '关于';
+
+  @override
   String get sectionRecording => '录音';
 
   @override
@@ -362,6 +377,9 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get glossaryHint => '输入术语并回车添加';
+
+  @override
+  String get glossaryDuplicate => '这个术语已经在列表里了';
 
   @override
   String get addTerm => '添加术语';

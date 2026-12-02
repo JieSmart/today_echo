@@ -187,6 +187,21 @@ class AppLocalizationsEn extends AppLocalizations {
   String get searchIncludeTrashed => 'Include recently deleted';
 
   @override
+  String get settingsCategoryCapture => 'Recording & recognition';
+
+  @override
+  String get settingsCategorySummary => 'Summary & delivery';
+
+  @override
+  String get settingsCategoryData => 'Data & privacy';
+
+  @override
+  String get settingsCategoryAppearance => 'Appearance & language';
+
+  @override
+  String get settingsCategoryAbout => 'About';
+
+  @override
   String get sectionRecording => 'Recording';
 
   @override
@@ -367,6 +382,9 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get glossaryHint => 'Type a term and press enter';
+
+  @override
+  String get glossaryDuplicate => 'This term is already in the list';
 
   @override
   String get addTerm => 'Add term';

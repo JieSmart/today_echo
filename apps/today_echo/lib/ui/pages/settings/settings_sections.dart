@@ -53,6 +53,48 @@ enum SettingsGroupId {
   about,
 }
 
+/// 设置类目：把平铺的子分组收拢成 5 个主题。桌面弹窗左列与全屏设置页
+/// 共用同一份顺序与归属（不各自维护两套清单，避免两入口结构漂移）。
+enum SettingsCategoryId { capture, summary, data, appearance, about }
+
+/// 一个类目：标识 + 其下按展示顺序排列的子分组。
+class SettingsCategory {
+  const SettingsCategory(this.id, this.groups);
+
+  final SettingsCategoryId id;
+  final List<SettingsGroupId> groups;
+}
+
+/// 类目顺序即两端的展示顺序；「关于」固定最后。
+const settingsCategories = [
+  SettingsCategory(SettingsCategoryId.capture, [
+    SettingsGroupId.recording,
+    SettingsGroupId.asrRemote,
+    SettingsGroupId.model,
+    SettingsGroupId.glossary,
+  ]),
+  SettingsCategory(SettingsCategoryId.summary, [
+    SettingsGroupId.summary,
+    SettingsGroupId.llm,
+    SettingsGroupId.feishu,
+  ]),
+  SettingsCategory(SettingsCategoryId.data, [SettingsGroupId.storage, SettingsGroupId.privacy]),
+  SettingsCategory(SettingsCategoryId.appearance, [
+    SettingsGroupId.appearance,
+    SettingsGroupId.language,
+  ]),
+  SettingsCategory(SettingsCategoryId.about, [SettingsGroupId.about]),
+];
+
+/// 类目标题文案（l10n，中英两份 ARB）。
+String settingsCategoryLabel(AppLocalizations l10n, SettingsCategoryId id) => switch (id) {
+  SettingsCategoryId.capture => l10n.settingsCategoryCapture,
+  SettingsCategoryId.summary => l10n.settingsCategorySummary,
+  SettingsCategoryId.data => l10n.settingsCategoryData,
+  SettingsCategoryId.appearance => l10n.settingsCategoryAppearance,
+  SettingsCategoryId.about => l10n.settingsCategoryAbout,
+};
+
 /// 设置修改的统一动作：更新设置表单并保存（调用方决定是否提示「已保存」）。
 typedef SettingsSaver = Future<void> Function(AppSettings Function(AppSettings) update);
 
@@ -943,15 +985,27 @@ final class GlossarySection extends StatelessWidget {
 
   Future<void> _showAddDialog(BuildContext context) async {
     final l10n = AppLocalizations.of(context)!;
-    final term = await showEchoInputDialog(
+    // 先取 BannerHost：await 之后 context 可能已失效（且避免
+    // use_build_context_synchronously）。
+    final bannerHost = prism.BannerHost.maybeOf(context);
+    final input = await showEchoInputDialog(
       context,
       title: l10n.addTerm,
       hint: l10n.glossaryHint,
       inputKey: const Key('glossary-input'),
     );
-    if (term != null && term.isNotEmpty) {
-      await onAdd(term);
+    if (input == null) return;
+    final term = input.trim();
+    if (term.isEmpty) return;
+    // 查重口径：两侧都 trim + 转小写，大小写不同也算重复；重复只提示，
+    // 不写回、不新增 chip（用户可回到列表看到唯一那颗）。
+    final normalized = term.toLowerCase();
+    final duplicate = settings.glossary.any((t) => t.trim().toLowerCase() == normalized);
+    if (duplicate) {
+      bannerHost?.show(l10n.glossaryDuplicate, level: prism.BannerLevel.warning);
+      return;
     }
+    await onAdd(term);
   }
 
   @override
