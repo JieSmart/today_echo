@@ -302,10 +302,13 @@ final class LiveAsrSetupController extends Notifier<LiveAsrSetupState> {
   }
 
   /// 下载 [optionId]，完成后自动设为选用；进行中重复点击是空操作。
-  void install(String optionId) {
+  Future<void> install(String optionId) async {
     if (state.downloadingId != null || (state.installedIds.contains(optionId))) {
       return;
     }
+    // 手动路径先记一笔：此后重启不再自动补默认（用户主动选的才算数）。
+    await _manager.markLiveAsrChoiceTouched();
+    if (_disposed) return;
     unawaited(_sub?.cancel());
     state = state.copyWith(downloadingId: optionId, error: null, progress: null, clearError: true);
     _sub = _manager
@@ -337,6 +340,7 @@ final class LiveAsrSetupController extends Notifier<LiveAsrSetupState> {
   /// 把已安装的 [optionId] 设为选用；重开监听后生效。
   Future<void> select(String optionId) async {
     if (!state.installedIds.contains(optionId)) return;
+    await _manager.markLiveAsrChoiceTouched();
     // 复用 manager 的写入路径：install 幂等跳过已完成文件后只写选用标记。
     await for (final _ in _manager.installLiveAsr(optionId)) {}
     await refresh();
@@ -347,6 +351,8 @@ final class LiveAsrSetupController extends Notifier<LiveAsrSetupState> {
   /// 删除已下载的 [optionId]；若它是选用型号，选用一并清除。
   Future<void> remove(String optionId) async {
     if (state.downloadingId != null) return;
+    // 用户主动清空选择：记 touched，避免下次启动又被自动补回默认。
+    await _manager.markLiveAsrChoiceTouched();
     await _manager.removeLiveAsr(optionId);
     await refresh();
     ref.invalidate(liveAsrReadyProvider);

@@ -430,17 +430,23 @@ final class RemoteLiveTranscriber implements LiveTranscriber {
   /// 把服务端 committed 并入显示文本，带重连去重。
   ///
   /// 正常情况 committed 只增不改且是已显示前缀的延长，直接取新增；重连后
-  /// 服务端整段重算，前缀可能变化——已定稿行不回改（尽力而为），只把超出
-  /// 已确认字数的部分续到显示文本，保证新字不丢；已知代价是重算改写过的
-  /// 尾部字可能与已显示内容重复。
+  /// 服务端按新波形整段重算，committed 可能变短或前缀变化——这是服务端
+  /// 重算，已上屏的文字不回退、不重写，显示层以「只增不减」为准：只有
+  /// committed 不短于已确认基准时才更新基准并续接超出部分；变短时保留旧
+  /// 基准、不追加。前缀不一致时仍按已确认字数续接并记日志（降级策略），
+  /// 只保证新字不丢；已知代价是重算改写过的尾部字可能与已显示内容重复。
   void _mergeCommitted(String committed) {
-    if (committed.length > _shownCommitted.length) {
-      if (!committed.startsWith(_shownCommitted)) {
-        echoLog('语音', '实时字幕远端 committed 前缀变化，按字数差续接');
+    if (committed.length >= _shownCommitted.length) {
+      if (committed.length > _shownCommitted.length) {
+        if (!committed.startsWith(_shownCommitted)) {
+          echoLog('语音', '实时字幕远端 committed 前缀变化，按字数差续接');
+        }
+        _displayCommitted += committed.substring(_shownCommitted.length);
       }
-      _displayCommitted += committed.substring(_shownCommitted.length);
+      // 基准只增不减：服务端重连后变短是重算，不能把去重基准改小，否则
+      // 下一轮恢复长度时会把已显示过的字再追加一遍。
+      _shownCommitted = committed;
     }
-    _shownCommitted = committed;
   }
 
   /// [committed] 超出 [baseline] 字数的部分（收口补尾字与去重同口径）。

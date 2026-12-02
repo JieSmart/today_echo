@@ -102,6 +102,12 @@ abstract final class ConfigKeys {
   /// 选用的实时字幕型号 id（模型目录键，见 LiveAsrOptionInfo）；未选择时无此键。
   static const liveAsrModel = 'model.live_asr';
 
+  /// 用户是否手动选择/下载/删除过实时字幕型号，值为 `'true'`。
+  ///
+  /// 自动补默认（[ModelManager.ensureLiveAsrDefault]）不写此键，用来区分
+  /// 「用户主动清空过」与「从未选择过」：前者重启后不再自动补。
+  static const liveAsrChoiceTouched = 'model.live_asr_choice_touched';
+
   /// 上次退出时是否在监听，值为 `'true'` / `'false'`。
   static const listening = 'state.listening';
 

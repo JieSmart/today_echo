@@ -42,6 +42,13 @@ final class _OnboardingPageState extends ConsumerState<OnboardingPage> {
     final repo = ref.read(settingsRepositoryProvider);
     final settings = await repo.load();
     await repo.save(settings.copyWith(onboardingDone: true));
+    // 用户没有手动选实时字幕型号时补默认（offline-pseudo，零下载），
+    // 否则录制没有字幕。补默认失败不阻断引导与监听，只记日志。
+    try {
+      await ref.read(modelManagerProvider).ensureLiveAsrDefault();
+    } catch (error, stackTrace) {
+      echoLog('语音', '引导完成时补默认实时字幕失败（忽略）：$error\n$stackTrace');
+    }
     // 产品承诺「全天自动听」：引导完成即开始监听，不要求用户再找按钮。
     // 授权已在这一步之前拿到；失败（如系统拒绝）会由状态卡显示原因。
     unawaited(ref.read(recorderControllerProvider).startListening());
