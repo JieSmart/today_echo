@@ -7,6 +7,7 @@ library;
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'package:echo_core/echo_core.dart';
@@ -21,6 +22,149 @@ final class _FakeConnection {
 
   final binary = <Uint8List>[];
   final text = <String>[];
+}
+
+/// AutoRecorder 集成测试用的内存假件（不接真麦克风）。
+final class _AutoSource implements AudioFrameSource {
+  final _controller = StreamController<Float32List>(sync: true);
+
+  @override
+  int get sampleRate => 16000;
+
+  @override
+  Future<Stream<Float32List>> start() async => _controller.stream;
+
+  @override
+  Future<void> stop() async {
+    if (!_controller.isClosed) {
+      await _controller.close();
+    }
+  }
+
+  void emit(Float32List samples) {
+    if (!_controller.isClosed) {
+      _controller.add(samples);
+    }
+  }
+}
+
+final class _ThresholdVad implements VoiceDetector {
+  _ThresholdVad(this.threshold);
+
+  final double threshold;
+
+  @override
+  int get frameSize => 512;
+
+  @override
+  bool isSpeech(Float32List frame) {
+    for (final sample in frame) {
+      if (sample.abs() > threshold) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  @override
+  void reset() {}
+
+  @override
+  void dispose() {}
+}
+
+final class _NoopWriter implements SegmentWriter {
+  @override
+  Future<String> open(String recordingId) async => '/data/$recordingId.wav';
+
+  @override
+  Future<void> write(Float32List samples) async {}
+
+  @override
+  Future<void> closeAndTruncate(int keepSamples) async {}
+}
+
+final class _MemoryRecordings implements RecordingRepository {
+  @override
+  Future<void> upsert(Recording recording) async {}
+
+  @override
+  Future<Recording?> byId(String id) async => null;
+
+  @override
+  Future<List<Recording>> byDay(DateTime day) async => const [];
+
+  @override
+  Future<List<Recording>> pending() async => const [];
+
+  @override
+  Future<List<Recording>> all() async => const [];
+
+  @override
+  Future<Set<DateTime>> recordedDaysOfMonth(int year, int month) async => const {};
+
+  @override
+  Future<List<Recording>> byTriage(Set<TriageStatus> statuses) async => const [];
+
+  @override
+  Future<List<Recording>> expiredTrash() async => const [];
+
+  @override
+  Stream<List<Recording>> watchDay(DateTime day) => const Stream.empty();
+
+  @override
+  Stream<List<Recording>> watchTriage(Set<TriageStatus> statuses) => const Stream.empty();
+
+  @override
+  Future<void> delete(String id) async {}
+}
+
+final class _Disk implements DiskSpace {
+  @override
+  Future<int> freeBytes(String path) async => 1 << 40;
+}
+
+/// 一帧 [rms] 的正弦波。
+Float32List _sine(int samples, double rms, {double phase = 0}) {
+  final amplitude = rms * math.sqrt2;
+  final out = Float32List(samples);
+  for (var i = 0; i < samples; i++) {
+    out[i] = amplitude * math.sin(phase + 2 * math.pi * 220 * i / 16000);
+  }
+  return out;
+}
+
+/// 逐帧包络起伏的语音样信号，避免被稳态噪声判定吃掉。
+Float32List _speechChunk(int frames, double rms) {
+  const envelope = [1.0, 0.6, 0.9, 0.7, 0.8, 0.55];
+  final out = Float32List(frames * 512);
+  for (var f = 0; f < frames; f++) {
+    out.setRange(
+      f * 512,
+      (f + 1) * 512,
+      _sine(512, rms * envelope[f % envelope.length], phase: f * 0.7),
+    );
+  }
+  return out;
+}
+
+Float32List _noiseChunk(int frames, double rms) {
+  final out = Float32List(frames * 512);
+  for (var f = 0; f < frames; f++) {
+    out.setRange(f * 512, (f + 1) * 512, _sine(512, rms, phase: f * 0.31));
+  }
+  return out;
+}
+
+double _pcmRms(Uint8List pcm) {
+  final data = ByteData.sublistView(pcm);
+  var sum = 0.0;
+  final count = pcm.length ~/ 2;
+  for (var i = 0; i < count; i++) {
+    final v = data.getInt16(i * 2, Endian.little) / 32768.0;
+    sum += v * v;
+  }
+  return count == 0 ? 0 : math.sqrt(sum / count);
 }
 
 void main() {
@@ -298,6 +442,62 @@ void main() {
       await waitUntil(() => connections.first.text.contains('flush'));
       await streamDone.future.timeout(const Duration(seconds: 5));
       await sub.cancel();
+    });
+
+    test('AutoRecorder 条件化后推给 Remote：PCM RMS 明显高于原始 -30 dB', () async {
+      final source = _AutoSource();
+      final remote = makeTranscriber();
+      addTearDown(remote.dispose);
+      final recorder = AutoRecorder(
+        source: source,
+        vad: _ThresholdVad(0.005),
+        writer: _NoopWriter(),
+        recordings: _MemoryRecordings(),
+        diskSpace: _Disk(),
+        dataDir: '/data',
+        liveTranscriber: remote,
+      );
+      await recorder.startListening();
+      source.emit(_noiseChunk(31, 0.003));
+      source.emit(_speechChunk(70, 0.0316)); // -30 dBFS 语音
+      await waitUntil(() => connections.isNotEmpty && connections.first.binary.length >= 5);
+      final pcm = Uint8List.fromList(connections.first.binary.expand((b) => b).toList());
+      final outputRms = _pcmRms(pcm);
+      expect(outputRms, greaterThan(0.045), reason: '条件化后应明显高于原始 -30 dB');
+      expect(outputRms, greaterThan(0.0316 * 1.5), reason: '增益确实生效');
+      await recorder.stopListening();
+    });
+
+    test('reset 后新片段不继承旧增益：第二段 PCM 不被旧高增益二次放大', () async {
+      final source = _AutoSource();
+      final remote = makeTranscriber();
+      addTearDown(remote.dispose);
+      final recorder = AutoRecorder(
+        source: source,
+        vad: _ThresholdVad(0.005),
+        writer: _NoopWriter(),
+        recordings: _MemoryRecordings(),
+        diskSpace: _Disk(),
+        dataDir: '/data',
+        liveTranscriber: remote,
+      );
+      await recorder.startListening();
+      // 第一段：-40 dBFS 轻声，归一化会拿到约 8 倍增益。
+      source.emit(_noiseChunk(31, 0.003));
+      source.emit(_speechChunk(70, 0.01));
+      await waitUntil(() => recorder.current.phase == RecorderPhase.recording);
+      await waitUntil(() => connections.isNotEmpty && connections.first.binary.isNotEmpty);
+
+      await recorder.finishSegment();
+      // 段边界后恢复 1 倍；喂一点静音，再正常音量说话。
+      source.emit(Float32List(512 * 10));
+      source.emit(_speechChunk(70, 0.1));
+      await waitUntil(() => connections.length >= 2 && connections[1].binary.length >= 3);
+      final pcm = Uint8List.fromList(connections[1].binary.expand((b) => b).toList());
+      final outputRms = _pcmRms(pcm);
+      expect(outputRms, greaterThan(0.04), reason: '新片段语音应保留正常音量');
+      expect(outputRms, lessThan(0.2), reason: '不应沿用上一段的约 8 倍旧增益');
+      await recorder.stopListening();
     });
   });
 }

@@ -1,6 +1,12 @@
 /// SherpaLiveTranscriber 的纯逻辑测试：流式 token 清洗（中文去空格、英文按词
 /// 空格、繁转简）。原生识别部分在 models_integration_test（tag: models）覆盖。
+/// 另验证 LiveTranscriber 生产链路对已条件化 PCM 原样编码、不做二次放大。
 library;
+
+import 'dart:async';
+import 'dart:io';
+import 'dart:math' as math;
+import 'dart:typed_data';
 
 import 'package:echo_speech/echo_speech.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -84,5 +90,42 @@ void main() {
         expect(cleanLiveTokens(['推', '<0xE8>', '<0x8D>']), '推');
       });
     });
+  });
+
+  test('输入已是目标电平时不再二次放大（生产链路原样编码）', () async {
+    final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+    addTearDown(() => server.close(force: true));
+    final firstPacket = Completer<Uint8List>();
+    server.listen((request) async {
+      final ws = await WebSocketTransformer.upgrade(request);
+      ws.listen((data) {
+        if (data is List<int> && !firstPacket.isCompleted) {
+          firstPacket.complete(Uint8List.fromList(data));
+        }
+      });
+    });
+
+    final transcriber = RemoteLiveTranscriber(baseUrl: 'http://127.0.0.1:${server.port}');
+    addTearDown(transcriber.dispose);
+
+    // 目标 -22 dBFS（RMS≈0.0794）的一包 2560 采样。
+    const samples = 2560;
+    final targetRms = math.pow(10, -22 / 20).toDouble();
+    final input = Float32List(samples);
+    for (var i = 0; i < samples; i++) {
+      input[i] = targetRms * math.sqrt2 * math.sin(2 * math.pi * 220 * i / 16000);
+    }
+    transcriber.push(input);
+
+    final pcm = await firstPacket.future.timeout(const Duration(seconds: 5));
+    final data = ByteData.sublistView(pcm);
+    var sum = 0.0;
+    for (var i = 0; i < samples; i++) {
+      final v = data.getInt16(i * 2, Endian.little) / 32768.0;
+      sum += v * v;
+    }
+    final outputRms = math.sqrt(sum / samples);
+    // 只允许 16-bit 量化误差；若有二次放大，RMS 会明显偏离输入。
+    expect(outputRms, closeTo(targetRms, 0.002));
   });
 }
