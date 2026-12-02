@@ -2727,6 +2727,24 @@ abstract class AppLocalizations {
   /// **'GitHub'**
   String get aboutGithub;
 
+  /// No description provided for @changelogTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'版本更新'**
+  String get changelogTitle;
+
+  /// No description provided for @changelogIntro.
+  ///
+  /// In zh, this message translates to:
+  /// **'已更新到 v{version}，以下是本次更新内容：'**
+  String changelogIntro(String version);
+
+  /// No description provided for @changelogDismiss.
+  ///
+  /// In zh, this message translates to:
+  /// **'知道了'**
+  String get changelogDismiss;
+
   /// No description provided for @crashDialogTitle.
   ///
   /// In zh, this message translates to:

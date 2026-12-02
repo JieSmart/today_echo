@@ -13,6 +13,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:record/record.dart' show InputDevice;
 
 import '../../platform/update_installer.dart';
+import '../../services/app_local_state.dart';
 import '../../services/app_version.dart';
 import '../../services/crash_report/crash_archive.dart';
 import '../../services/crash_report/crash_report_service.dart';
@@ -145,6 +146,25 @@ final settingsProvider = StreamProvider<AppSettings>((ref) async* {
   yield await repo.load();
   yield* repo.watch();
 });
+
+/// 本地状态（监听标记、更新说明已见版本等）：装配层 override 为
+/// [AppLocalState]；默认 throw，避免测试悄悄绕过真实存储。
+final appLocalStateProvider = Provider<AppLocalState>(
+  (ref) => throw UnimplementedError('装配层须 override appLocalStateProvider'),
+);
+
+/// 启动期崩溃提示是否正在检查/展示。
+///
+/// 崩溃提示优先：`CrashReportPromptHost` 在检查与弹窗期间置 true，更新
+/// 说明弹窗监听它，等崩溃提示结束后再检查，保证两者不会同时出现。
+final class CrashPromptActive extends Notifier<bool> {
+  @override
+  bool build() => false;
+
+  void set(bool value) => state = value;
+}
+
+final crashPromptActiveProvider = NotifierProvider<CrashPromptActive, bool>(CrashPromptActive.new);
 
 /// 界面上「当前查看的那一天」（本地时区自然日）。
 final class SelectedDay extends Notifier<DateTime> {

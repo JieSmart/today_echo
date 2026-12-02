@@ -228,6 +228,77 @@ void main() {
       );
     });
   });
+
+  group('按版本取单条 release', () {
+    test('按 tag 请求成功，notes 与版本解析正确', () async {
+      late http.Request captured;
+      const notes = '### 本次更新\n\n#### 新增\n- 版本更新说明弹窗';
+      final client = MockClient((request) async {
+        captured = request;
+        return http.Response(
+          jsonEncode(
+            _release(
+              'v0.4.0-alpha.4',
+              prerelease: true,
+              body: notes,
+              assets: [_asset('today_echo-0.4.0-alpha.4-macos.dmg')],
+            ),
+          ),
+          200,
+          headers: {'content-type': 'application/json'},
+        );
+      });
+
+      final release = await _checker(client).releaseForVersion('0.4.0-alpha.4');
+
+      expect(
+        captured.url.toString(),
+        'https://api.github.com/repos/JieSmart/today_echo/releases/tags/v0.4.0-alpha.4',
+      );
+      expect(captured.headers['Accept'], 'application/vnd.github+json');
+      expect(captured.headers['X-GitHub-Api-Version'], '2022-11-28');
+      expect(captured.headers['User-Agent'], 'today_echo/0.4.0-alpha.4');
+      expect(release, isNotNull);
+      expect(release!.tagName, 'v0.4.0-alpha.4');
+      expect(release.version, '0.4.0-alpha.4');
+      expect(release.notes, notes);
+      expect(release.prerelease, isTrue);
+      expect(release.assets.single.name, 'today_echo-0.4.0-alpha.4-macos.dmg');
+    });
+
+    test('版本已带 v 前缀时原样使用', () async {
+      late http.Request captured;
+      final client = MockClient((request) async {
+        captured = request;
+        return http.Response(
+          jsonEncode(_release('v0.4.0')),
+          200,
+          headers: {'content-type': 'application/json'},
+        );
+      });
+
+      final release = await _checker(client).releaseForVersion('v0.4.0');
+
+      expect(
+        captured.url.toString(),
+        'https://api.github.com/repos/JieSmart/today_echo/releases/tags/v0.4.0',
+      );
+      expect(release?.version, '0.4.0');
+    });
+
+    test('404 返回 null（该版本没有发布记录）', () async {
+      final client = MockClient((_) async => http.Response('{"message":"Not Found"}', 404));
+      expect(await _checker(client).releaseForVersion('0.4.0-alpha.4'), isNull);
+    });
+
+    test('500 抛 UpdateException', () async {
+      final client = MockClient((_) async => http.Response('{"message":"boom"}', 500));
+      expect(
+        () => _checker(client).releaseForVersion('0.4.0-alpha.4'),
+        throwsA(isA<UpdateException>().having((e) => e.statusCode, 'statusCode', 500)),
+      );
+    });
+  });
 }
 
 /// 把 http.Client 适配成 dio 的 HttpClientAdapter（与 echo_summary 测试同款）。

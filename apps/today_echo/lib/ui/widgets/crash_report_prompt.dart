@@ -38,6 +38,9 @@ final class _CrashReportPromptHostState extends ConsumerState<CrashReportPromptH
   Future<void> _checkPending() async {
     if (_checking) return;
     _checking = true;
+    // 崩溃提示优先：检查/弹窗期间置忙，更新说明等它结束后再检查，避免
+    // 两个启动弹窗叠在一起。
+    ref.read(crashPromptActiveProvider.notifier).set(true);
     try {
       final store = ref.read(crashReportStoreProvider);
       CrashReport? report;
@@ -76,6 +79,7 @@ final class _CrashReportPromptHostState extends ConsumerState<CrashReportPromptH
       await _showResult(result);
     } finally {
       _checking = false;
+      ref.read(crashPromptActiveProvider.notifier).set(false);
     }
   }
 

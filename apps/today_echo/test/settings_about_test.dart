@@ -27,6 +27,9 @@ final class _FakeChecker implements UpdateChecker {
     if (error != null) throw error;
     return result!;
   }
+
+  @override
+  Future<ReleaseInfo?> releaseForVersion(String version) async => null;
 }
 
 void main() {

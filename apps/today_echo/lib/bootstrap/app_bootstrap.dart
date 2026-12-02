@@ -727,6 +727,7 @@ final class AppBootstrap {
       retranscribeProvider.overrideWithValue(processor.retranscribe),
       storageLocationServiceProvider.overrideWithValue(storageLocationService),
       uiPrefsServiceProvider.overrideWithValue(uiPrefsService),
+      appLocalStateProvider.overrideWithValue(localState),
       updateCheckerProvider.overrideWithValue(updateChecker),
       updateDownloaderProvider.overrideWithValue(updateDownloader),
       updateInstallerProvider.overrideWithValue(updateInstaller),

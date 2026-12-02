@@ -108,6 +108,9 @@ abstract final class ConfigKeys {
   /// 首次启动的默认设置是否已落库。
   static const firstLaunchDone = 'flags.firstLaunchDone';
 
+  /// 上次已展示过更新说明的版本号（不含构建号，如 `0.4.0-alpha.4`）。
+  static const changelogSeenVersion = 'flags.changelogSeenVersion';
+
   /// 旧版散落在钥匙串与小文件里的配置是否已完成一次性迁移。
   static const configMigrated = 'flags.configMigrated';
 

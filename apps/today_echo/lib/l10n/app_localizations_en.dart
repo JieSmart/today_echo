@@ -1469,6 +1469,17 @@ class AppLocalizationsEn extends AppLocalizations {
   String get aboutGithub => 'GitHub';
 
   @override
+  String get changelogTitle => 'What\'s new';
+
+  @override
+  String changelogIntro(String version) {
+    return 'Updated to v$version. Here\'s what changed:';
+  }
+
+  @override
+  String get changelogDismiss => 'Got it';
+
+  @override
   String get crashDialogTitle => 'Something went wrong last time';
 
   @override

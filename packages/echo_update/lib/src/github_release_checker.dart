@@ -52,13 +52,7 @@ final class GitHubReleaseChecker implements UpdateChecker {
     try {
       final response = await _dio.getUri<Object?>(
         _releasesUri,
-        options: Options(
-          headers: {
-            'Accept': 'application/vnd.github+json',
-            'X-GitHub-Api-Version': '2022-11-28',
-            'User-Agent': '$userAgentPrefix/$currentVersion',
-          },
-        ),
+        options: _requestOptions(currentVersion),
       );
       releases = _parseReleases(response);
     } on DioException catch (e) {
@@ -90,6 +84,56 @@ final class GitHubReleaseChecker implements UpdateChecker {
     return UpdateCheckResult.available(currentVersion: currentVersion, latest: best, asset: asset);
   }
 
+  @override
+  Future<ReleaseInfo?> releaseForVersion(String version) async {
+    final trimmed = version.trim();
+    final tag = trimmed.startsWith('v') ? trimmed : 'v$trimmed';
+    final Response<Object?> response;
+    try {
+      response = await _dio.getUri<Object?>(
+        _releaseTagUri(tag),
+        options: _requestOptions(_stripV(trimmed)),
+      );
+    } on DioException catch (e) {
+      throw _mapDioException(e);
+    }
+
+    final status = response.statusCode ?? 0;
+    // 该版本还没发布（或 tag 不存在）：不是错误，返回 null 让调用方决定。
+    if (status == 404) return null;
+    if (status != 200) throw _httpError(response);
+
+    final data = response.data;
+    if (data is! Map) {
+      throw const UpdateException('GitHub 返回了无法识别的响应（不是 release 对象）');
+    }
+    return _parseRelease(data);
+  }
+
+  Options _requestOptions(String version) => Options(
+    headers: {
+      'Accept': 'application/vnd.github+json',
+      'X-GitHub-Api-Version': '2022-11-28',
+      'User-Agent': '$userAgentPrefix/$version',
+    },
+  );
+
+  /// 单条 release 端点：把列表地址的 `/releases` 换成 `/releases/tags/<tag>`，
+  /// 且不带列表用的分页参数。测试注入的 releasesUri 因此同样生效。
+  Uri _releaseTagUri(String tag) {
+    final segments = List<String>.of(_releasesUri.pathSegments);
+    if (segments.isNotEmpty && segments.last == 'releases') {
+      segments.removeLast();
+    }
+    return Uri(
+      scheme: _releasesUri.scheme,
+      userInfo: _releasesUri.userInfo,
+      host: _releasesUri.host,
+      port: _releasesUri.hasPort ? _releasesUri.port : null,
+      pathSegments: [...segments, 'releases', 'tags', tag],
+    );
+  }
+
   List<ReleaseInfo> _parseReleases(Response<Object?> response) {
     final status = response.statusCode ?? 0;
     if (status != 200) throw _httpError(response);
@@ -103,22 +147,26 @@ final class GitHubReleaseChecker implements UpdateChecker {
     for (final item in data) {
       if (item is! Map) continue;
       if (item['draft'] == true) continue;
-      final tag = item['tag_name'];
-      if (tag is! String || tag.isEmpty) continue;
-      releases.add(
-        ReleaseInfo(
-          tagName: tag,
-          version: _stripV(tag),
-          notes: item['body'] is String ? item['body'] as String : '',
-          publishedAt:
-              DateTime.tryParse(item['published_at'] as String? ?? '') ??
-              DateTime.fromMillisecondsSinceEpoch(0),
-          prerelease: item['prerelease'] == true,
-          assets: _parseAssets(item['assets']),
-        ),
-      );
+      final release = _parseRelease(item);
+      if (release != null) releases.add(release);
     }
     return releases;
+  }
+
+  /// 单条 release JSON → [ReleaseInfo]；缺 tag 的条目返回 null。
+  ReleaseInfo? _parseRelease(Map<dynamic, dynamic> item) {
+    final tag = item['tag_name'];
+    if (tag is! String || tag.isEmpty) return null;
+    return ReleaseInfo(
+      tagName: tag,
+      version: _stripV(tag),
+      notes: item['body'] is String ? item['body'] as String : '',
+      publishedAt:
+          DateTime.tryParse(item['published_at'] as String? ?? '') ??
+          DateTime.fromMillisecondsSinceEpoch(0),
+      prerelease: item['prerelease'] == true,
+      assets: _parseAssets(item['assets']),
+    );
   }
 
   List<ReleaseAsset> _parseAssets(Object? raw) {

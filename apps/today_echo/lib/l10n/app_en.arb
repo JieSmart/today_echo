@@ -808,6 +808,16 @@
     }
   },
   "aboutGithub": "GitHub",
+  "changelogTitle": "What's new",
+  "changelogIntro": "Updated to v{version}. Here's what changed:",
+  "@changelogIntro": {
+    "placeholders": {
+      "version": {
+        "type": "String"
+      }
+    }
+  },
+  "changelogDismiss": "Got it",
   "crashDialogTitle": "Something went wrong last time",
   "crashDialogIntro": "Something went wrong last time. You can send this error report to the developer to help fix it.",
   "crashDialogTime": "Time",
