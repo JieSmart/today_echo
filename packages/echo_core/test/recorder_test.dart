@@ -100,6 +100,19 @@ Float32List _noiseChunk(int frames, double rms) {
   return out;
 }
 
+/// 带缓慢起伏的 seeded 随机底噪（模拟室内麦克风底噪，ZCR≈0.5 的宽带噪声）。
+Float32List _ambientNoiseChunk(int frames, double amplitude, {int seed = 20261012}) {
+  final random = math.Random(seed);
+  final out = Float32List(frames * testFrameSize);
+  for (var f = 0; f < frames; f++) {
+    final shape = 1.0 + 0.35 * math.sin(2 * math.pi * f / 62);
+    for (var i = 0; i < testFrameSize; i++) {
+      out[f * testFrameSize + i] = amplitude * shape * (random.nextDouble() * 2 - 1);
+    }
+  }
+  return out;
+}
+
 double _rmsOf(Iterable<double> samples) {
   var sum = 0.0;
   var count = 0;
@@ -878,6 +891,34 @@ void main() {
       expect(await recordings.all(), isEmpty);
       expect(writer.files, isEmpty);
       await recorder.stopListening();
+    });
+
+    test('带缓慢起伏的随机底噪 10 秒不产生片段、不进入 recording', () async {
+      final frames = 16000 * 10 ~/ testFrameSize;
+      for (final amplitude in [0.006, 0.01, 0.02]) {
+        final source = FakeFrameSource();
+        final writer = _CapturingWriter();
+        final recordings = MemoryRecordingRepository();
+        final recorder = AutoRecorder(
+          source: source,
+          vad: ThresholdVad(threshold: 0.1), // 峰值 ≤0.027，VAD 全程 false。
+          writer: writer,
+          recordings: recordings,
+          diskSpace: FakeDiskSpace(1 << 40),
+          dataDir: '/data',
+        );
+        await recorder.startListening();
+        source.emit(_ambientNoiseChunk(frames, amplitude, seed: 20261012));
+        await _pump();
+        expect(
+          recorder.current.phase,
+          RecorderPhase.listening,
+          reason: 'amplitude=$amplitude 的随机底噪不应进入录音',
+        );
+        expect(await recordings.all(), isEmpty, reason: 'amplitude=$amplitude 不应落库片段');
+        expect(writer.files, isEmpty, reason: 'amplitude=$amplitude 不应打开写盘文件');
+        await recorder.stopListening();
+      }
     });
 
     test('稳态噪声后正常说话 0.3 秒内恢复增益', () async {

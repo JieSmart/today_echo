@@ -85,6 +85,8 @@ final class AutoRecorder implements RecorderController {
       snrThresholdDb: config.snrThresholdDb,
       stationaryStdRatio: config.stationaryStdRatio,
       stationaryFrames: config.stationaryFrames,
+      minEnergyZcr: config.minEnergyZcr,
+      maxEnergyZcr: config.maxEnergyZcr,
       energyFallback: config.vadEnergyFallback,
       maxBoostDuration: config.maxGainDuration,
       sampleRate: config.sampleRate,
@@ -357,6 +359,9 @@ final class AutoRecorder implements RecorderController {
   void _enqueueChunk(Float32List chunk) {
     final next = _chain.then((_) => _processChunk(chunk));
     _chain = next.catchError((Object error, StackTrace stackTrace) {
+      // 帧处理异常不是高频日志（正常路径不打）；落日志便于服务 isolate 里
+      // 没有 onError 落盘通道时也能在 app.log 看到现场。
+      echoLogError('录音', '音频帧处理失败', error, stackTrace);
       _reportError(error, stackTrace);
     });
   }
@@ -602,6 +607,8 @@ final class AutoRecorder implements RecorderController {
     try {
       liveTranscriber?.push(frame);
     } catch (error, stackTrace) {
+      // 只在失败时落一条日志；推送成功路径保持静默（帧率高）。
+      echoLogError('录音', '实时字幕推送失败', error, stackTrace);
       _reportError(error, stackTrace);
     }
     return true;

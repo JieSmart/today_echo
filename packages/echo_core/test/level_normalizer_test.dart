@@ -29,6 +29,17 @@ Float32List _speechFrame(double rms, int index) {
   return _sineFrame(rms * scale, freq: 180 + (index % 5) * 40);
 }
 
+/// 带缓慢起伏的 seeded 随机底噪（模拟室内麦克风底噪）：约 2 秒一个起伏
+/// 周期，振幅在 ±35% 内缓慢变化；样本本身是白噪声（ZCR≈0.5）。
+Float32List _ambientNoiseFrame(math.Random random, double amplitude, int frameIndex) {
+  final shape = 1.0 + 0.35 * math.sin(2 * math.pi * frameIndex / 62);
+  final out = Float32List(_frameSize);
+  for (var i = 0; i < _frameSize; i++) {
+    out[i] = amplitude * shape * (random.nextDouble() * 2 - 1);
+  }
+  return out;
+}
+
 double _rmsOf(Float32List samples) {
   var sum = 0.0;
   for (final v in samples) {
@@ -73,6 +84,17 @@ void main() {
       final result = n.process(_speechFrame(0.01, 0), vadSpeech: false);
       expect(result.isSpeech, isFalse);
       expect(result.gain, 1.0);
+    });
+
+    test('Silero 判人声时不受 ZCR 限制（宽带噪声 + vadSpeech=true 仍算语音）', () {
+      final n = AdaptiveLevelNormalizer();
+      final random = math.Random(7);
+      final noise = Float32List(_frameSize);
+      for (var i = 0; i < _frameSize; i++) {
+        noise[i] = random.nextDouble() * 2 - 1; // ZCR≈0.5，远超能量回退上限。
+      }
+      final result = n.process(noise, vadSpeech: true);
+      expect(result.isSpeech, isTrue, reason: 'Silero 的判定不能被能量回退的 ZCR 条件推翻');
     });
   });
 
@@ -124,6 +146,42 @@ void main() {
       final out = n.process(_speechFrame(0.03, framesIn300ms), vadSpeech: false);
       expect(_rmsOf(out.samples), greaterThan(0.02));
     });
+  });
+
+  group('宽带噪声不被能量回退当人声', () {
+    test('低频嗡声（80Hz，ZCR<0.02）不被能量回退当人声', () {
+      final n = AdaptiveLevelNormalizer(noiseFloorDbfs: -50.5);
+      _primeNoise(n, 0.003);
+      const envelope = [1.0, 0.6, 0.9, 0.7, 0.8, 0.55];
+      for (var i = 0; i < 20; i++) {
+        final frame = _sineFrame(0.03 * envelope[i % envelope.length], freq: 80);
+        expect(n.process(frame, vadSpeech: false).isSpeech, isFalse, reason: '80Hz 嗡声不是语音');
+      }
+    });
+
+    for (final amplitude in [0.006, 0.01, 0.02]) {
+      test('seeded 随机底噪 amplitude=$amplitude 10 秒：全非人声、增益 1、maxRun<16', () {
+        final n = AdaptiveLevelNormalizer();
+        final random = math.Random(20261012);
+        final totalFrames = _sampleRate * 10 ~/ _frameSize;
+        var speechFrames = 0;
+        var run = 0;
+        var maxRun = 0;
+        for (var f = 0; f < totalFrames; f++) {
+          final result = n.process(_ambientNoiseFrame(random, amplitude, f), vadSpeech: false);
+          if (result.isSpeech) {
+            speechFrames++;
+            run++;
+            maxRun = math.max(maxRun, run);
+          } else {
+            run = 0;
+          }
+        }
+        expect(speechFrames, 0, reason: '随机底噪不应被能量回退判为语音（speech=$speechFrames maxRun=$maxRun）');
+        expect(n.currentGain, 1.0);
+        expect(maxRun, lessThan(16), reason: '连续 speech 帧必须短于 500ms 防抖');
+      });
+    }
   });
 
   group('复位边界', () {
