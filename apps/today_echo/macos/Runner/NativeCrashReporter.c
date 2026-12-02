@@ -5,7 +5,8 @@
 // - 只用 open/write/close、backtrace、clock_gettime、signal/raise 等
 //   async-signal-safe 或接近安全的系统调用；
 // - 写完恢复默认处理器并 re-raise，绝不吞掉崩溃；
-// - 文件：`~/.today_echo/crashes/native/native-<毫秒时间戳>-<pid>.json`。
+// - 文件：`<crash_dir>/native-<毫秒时间戳>-<pid>.json`。crash_dir 由 Swift
+//   经 echo_set_native_crash_dir 传入（缺省回退 `$HOME/.today_echo/crashes/native`）。
 //
 // 注意：backtrace() 只写地址（不含符号名）。符号化留给事后用 atos 处理，
 // 避免在 handler 里调用 malloc/backtrace_symbols。
@@ -273,25 +274,40 @@ static void ensure_directory(const char *path) {
   (void)mkdir(buffer, 0700);
 }
 
+void echo_set_native_crash_dir(const char *dir) {
+  if (dir == NULL || dir[0] == '\0') {
+    return;
+  }
+  const size_t length = strlen(dir);
+  if (length >= sizeof(g_dir)) {
+    return;
+  }
+  memcpy(g_dir, dir, length + 1);
+  ensure_directory(g_dir);
+}
+
 void echo_install_native_crash_handlers(void) {
   if (g_installed) {
     return;
   }
   g_installed = 1;
 
-  const char *home = getenv("HOME");
-  if (home == NULL || home[0] == '\0') {
-    return;
+  // Swift 已显式指定目录（NSHomeDirectory 口径）；仅在未指定时回退 $HOME。
+  if (g_dir[0] == '\0') {
+    const char *home = getenv("HOME");
+    if (home == NULL || home[0] == '\0') {
+      return;
+    }
+    const char *suffix = "/.today_echo/crashes/native";
+    const size_t home_length = strlen(home);
+    const size_t suffix_length = strlen(suffix);
+    if (home_length + suffix_length + 1 > sizeof(g_dir)) {
+      return;
+    }
+    memcpy(g_dir, home, home_length);
+    memcpy(g_dir + home_length, suffix, suffix_length + 1);
+    ensure_directory(g_dir);
   }
-  const char *suffix = "/.today_echo/crashes/native";
-  const size_t home_length = strlen(home);
-  const size_t suffix_length = strlen(suffix);
-  if (home_length + suffix_length + 1 > sizeof(g_dir)) {
-    return;
-  }
-  memcpy(g_dir, home, home_length);
-  memcpy(g_dir + home_length, suffix, suffix_length + 1);
-  ensure_directory(g_dir);
 
   uint32_t executable_size = sizeof(g_executable);
   if (_NSGetExecutablePath(g_executable, &executable_size) != 0) {

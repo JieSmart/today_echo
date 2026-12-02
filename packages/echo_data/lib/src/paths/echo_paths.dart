@@ -76,6 +76,12 @@ class EchoPaths {
   /// 应用日志文件（`echoLog` 的可选文件 sink 指向这里）。
   File get appLogFile => File(p.join(logs.path, 'app.log'));
 
+  /// 运行标记文件（`{pid, startedAt, version, build}`）。
+  ///
+  /// 启动时写入、正常退出时删除；崩溃或 SIGKILL 会留下它，下次启动据此
+  /// 生成一条 `AbnormalExit` 崩溃报告。
+  File get runMarkerFile => File(p.join(logs.path, 'run.json'));
+
   /// 崩溃上报配置（`config/report.json`，含可选的 GitHub token）。
   File get reportConfigFile => File(p.join(configDir.path, 'report.json'));
 

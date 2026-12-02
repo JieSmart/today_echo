@@ -46,9 +46,11 @@ import '../services/crash_report/crash_context.dart';
 import '../services/crash_report/external_url_opener.dart';
 import '../services/crash_report/github_crash_issue_client.dart';
 import '../services/crash_report/native_crash_scanner.dart';
+import '../services/crash_report/run_marker.dart';
 import '../services/desktop_recorder_controller.dart';
 import '../services/io_text_file_writer.dart';
 import '../services/launch_at_login.dart';
+import '../services/native_log_sink.dart';
 import '../services/pipeline_orchestrator.dart';
 import '../services/recording_engine.dart';
 import '../services/retention_runner.dart';
@@ -106,6 +108,8 @@ final class AppAssembly {
     this.lifecycleListener,
     this.crashCapture,
     this.nativeCrashScanner,
+    required this.crashReportStore,
+    this.runMarker,
   });
 
   /// 传给 ProviderScope 的全部 override。
@@ -136,6 +140,12 @@ final class AppAssembly {
 
   /// 原生崩溃导入器（run_app 在启动提示读取前扫描）。
   final NativeCrashScanner? nativeCrashScanner;
+
+  /// 崩溃报告存储（崩溃提示与异常退出 marker 共用）。
+  final CrashReportStore crashReportStore;
+
+  /// 异常退出 marker（仅 macOS 装配；run_app 在首帧前导入并写当前进程）。
+  final RunMarker? runMarker;
 }
 
 /// 装配器。
@@ -185,8 +195,16 @@ final class AppBootstrap {
     final pointerEntry = await dataRootPointer.read();
     final paths = await _resolveDataRoot(pointerEntry);
     await paths.ensure();
+    // 原生信号处理器的落盘目录对齐到 Dart 数据根（默认根两者本来就一致，
+    // 自定义数据根时也必须一致，否则 NativeCrashScanner 扫不到）。
+    await NativeLogSink.setCrashDirectory(paths.nativeCrashes.path);
     // 日志文件 sink 尽早接上：后续启动日志与崩溃现场都落在数据根。
-    setEchoLogSink(RotatingFileLogSink(paths.appLogFile).write);
+    // 文件日志保持原样，macOS unified logging 只是并行的额外通道。
+    final fileSink = RotatingFileLogSink(paths.appLogFile).write;
+    setEchoLogSink((line) {
+      fileSink(line);
+      NativeLogSink.write(line);
+    });
     echoLog('启动', '数据目录就绪：${paths.root.path}');
     // 版本与通知初始化放在常驻服务之前：它们失败时装配直接抛给启动兜底页，
     // 不会出现「后台已起、首帧却没出来」的半启动状态。
@@ -203,6 +221,15 @@ final class AppBootstrap {
     final llmConfigRepo = LlmConfigRepository(paths);
     final crashReportStore = FileCrashReportStore(paths);
     final reportConfigRepo = ReportConfigRepository(paths);
+    // 异常退出 marker 只在 macOS 装配：Android 启动/退出行为不变。
+    final runMarker = Platform.isMacOS
+        ? RunMarker(
+            paths: paths,
+            store: crashReportStore,
+            appVersion: pkgInfo.version,
+            appBuild: pkgInfo.buildNumber,
+          )
+        : null;
     // UI 外观偏好（玻璃档位 / 文字大小）：落 `config/ui_prefs.json`，
     // provider 首次 build 同步读文件（TECH §2.6）。
     final uiPrefsService = UiPrefsService(paths);
@@ -662,6 +689,8 @@ final class AppBootstrap {
         },
         onQuit: () async {
           await recorder.stopListening();
+          // 正常退出：先删异常退出 marker，再走 exit(0)。
+          await runMarker?.clear();
           await tray?.dispose();
           exit(0);
         },
@@ -766,6 +795,8 @@ final class AppBootstrap {
       lifecycleListener: lifecycleListener,
       crashCapture: crashCapture,
       nativeCrashScanner: nativeCrashScanner,
+      crashReportStore: crashReportStore,
+      runMarker: runMarker,
     );
   }
 
