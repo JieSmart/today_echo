@@ -231,31 +231,31 @@ static void write_report(int signal) {
   close(fd);
 }
 
-static void crash_handler(int signal) {
+static void crash_handler(int sig) {
   if (g_in_handler) {
-    signal(signal, SIG_DFL);
+    signal(sig, SIG_DFL);
     sigset_t unblock;
     sigemptyset(&unblock);
-    sigaddset(&unblock, signal);
+    sigaddset(&unblock, sig);
     sigprocmask(SIG_UNBLOCK, &unblock, nullptr);
-    raise(signal);
-    _exit(128 + signal);
+    raise(sig);
+    _exit(128 + sig);
   }
   g_in_handler = 1;
-  write_report(signal);
+  write_report(sig);
   for (size_t i = 0; i < sizeof(kSignals) / sizeof(kSignals[0]); i++) {
-    if (kSignals[i] == signal) {
-      sigaction(signal, &g_old_actions[i], nullptr);
+    if (kSignals[i] == sig) {
+      sigaction(sig, &g_old_actions[i], nullptr);
       break;
     }
   }
   // 处理器运行期间该信号被阻塞；解除后再 re-raise，让系统默认行为接手。
   sigset_t unblock;
   sigemptyset(&unblock);
-  sigaddset(&unblock, signal);
+  sigaddset(&unblock, sig);
   sigprocmask(SIG_UNBLOCK, &unblock, nullptr);
-  raise(signal);
-  _exit(128 + signal);
+  raise(sig);
+  _exit(128 + sig);
 }
 
 extern "C" JNIEXPORT void JNICALL
