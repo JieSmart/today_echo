@@ -245,8 +245,16 @@ Future<RecordingSession> runRecording(
   final subscription = recorder.status.listen(statuses.add);
   await withClock(clock, () async {
     await recorder.startListening();
-    // WAV 读完（或写盘异常）后状态机进入 stopped。
-    await recorder.status.firstWhere((status) => status.phase == RecorderPhase.stopped);
+    // A1/A2 起，输入源结束/出错会收尾当前片段并进入 paused（带
+    // kAudioInterruptedPausePrefix），不再发 stopped；用户主动 stop 才发
+    // stopped。验收跑的是 WAV 文件，读完就是 sourceDone，必须等 paused，
+    // 否则 firstWhere 永远不返回，整包测试会挂在 30 分钟超时上。
+    await recorder.status.firstWhere(
+      (status) =>
+          status.phase == RecorderPhase.stopped ||
+          (status.phase == RecorderPhase.paused &&
+              (status.pauseReason ?? '').startsWith(kAudioInterruptedPausePrefix)),
+    );
   });
   await subscription.cancel();
   return RecordingSession._(db, recordings, vad, clock, statuses, rawRoot);
