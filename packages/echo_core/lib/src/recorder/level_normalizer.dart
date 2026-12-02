@@ -3,7 +3,8 @@
 /// 设计目标（B 组信号链收口）：
 /// - Silero VAD 永远吃**原始帧**；这里只处理 raw 的 RMS / 底噪 / SNR，
 ///   输出的 conditioned 帧才进入预录、写盘与实时字幕；
-/// - 人声判定 = Silero 判人声，或「SNR 足够 + 非稳态 + 高于最低有效电平」；
+/// - 人声判定 = Silero 判人声，或「SNR 足够 + 非稳态 + 高于最低有效电平 +
+///   零交叉率像语音」；能量回退只补 VAD 漏掉的语音，不把宽带噪声当语音；
 /// - 底噪只慢速跟随非语音帧，且上升限速——轻声说话不能把底噪抬高；
 /// - 约 1 秒能量历史持续平稳（std/mean < 0.12）约 60 帧即判稳态噪声：
 ///   不累计语音、增益快速回 1；
@@ -42,6 +43,8 @@ final class AdaptiveLevelNormalizer {
     this.snrThresholdDb = 8.0,
     this.stationaryStdRatio = 0.12,
     this.stationaryFrames = 60,
+    this.minEnergyZcr = 0.02,
+    this.maxEnergyZcr = 0.28,
     this.energyFallback = true,
     this.maxBoostDuration = const Duration(seconds: 3),
     this.sampleRate = 16000,
@@ -85,6 +88,14 @@ final class AdaptiveLevelNormalizer {
 
   /// 连续多少帧满足稳态条件才确认稳态噪声。
   final int stationaryFrames;
+
+  /// 能量回退的零交叉率下限（默认 0.02≈160 Hz 基频）：低于它更像低频嗡声 /
+  /// 空调风扇，不算语音。Silero 判人声不受此限。
+  final double minEnergyZcr;
+
+  /// 能量回退的零交叉率上限（默认 0.28）：高于它更像宽带噪声 / 白噪声
+  /// （白噪声 ZCR≈0.5），不算语音。Silero 判人声不受此限。
+  final double maxEnergyZcr;
 
   /// 是否启用能量回退；关闭时只信 Silero（旧行为）。
   final bool energyFallback;
@@ -160,13 +171,24 @@ final class AdaptiveLevelNormalizer {
       return LevelFrame(samples: frame, isSpeech: vadSpeech, gain: _gain);
     }
     var sumSquares = 0.0;
-    for (final sample in frame) {
+    var crossings = 0;
+    var previous = frame.first;
+    for (var i = 0; i < frame.length; i++) {
+      final sample = frame[i];
       if (!sample.isFinite) {
         return LevelFrame(samples: frame, isSpeech: vadSpeech, gain: _gain);
       }
+      if (i > 0 && (sample >= 0) != (previous >= 0)) {
+        crossings++;
+      }
+      previous = sample;
       sumSquares += sample * sample;
     }
     final rms = math.sqrt(sumSquares / frame.length);
+    // 零交叉率（每采样过零次数）：语音基频 180–220 Hz 约 0.023–0.028，
+    // 白噪声约 0.5，空调 / 风扇低频嗡声 < 0.02。只用于能量回退，Silero
+    // 判人声不受此限。
+    final zcr = frame.length > 1 ? crossings / (frame.length - 1) : 0.0;
 
     // 1) 稳态判定（只看 raw 能量历史）。确认稳态后不累计语音、增益回 1；
     //    由轻到响的能量跳变立即解除稳态，避免噪声段之后 1 秒都不出增益。
@@ -199,11 +221,19 @@ final class AdaptiveLevelNormalizer {
       _speechRms = 0.0;
     }
 
-    // 2) 人声判定：Silero 原始判定优先，其次能量回退。
+    // 2) 人声判定：Silero 原始判定优先，其次能量回退。能量回退只补 VAD 漏掉
+    //    的语音：SNR / 非稳态 / 最低电平之外还要 ZCR 落在语音范围，避免把
+    //    宽带随机底噪（ZCR≈0.5）或低频空调声（ZCR<0.02）当人声。
     final floor = _noiseFloorRms;
     final snr = floor <= 0 ? double.infinity : rms / floor;
     final energySpeech =
-        energyFallback && !_stationary && !candidate && snr >= _snrFactor && rms >= _minSpeechRms;
+        energyFallback &&
+        !_stationary &&
+        !candidate &&
+        snr >= _snrFactor &&
+        rms >= _minSpeechRms &&
+        zcr >= minEnergyZcr &&
+        zcr <= maxEnergyZcr;
     _lastEnergySpeech = energySpeech;
     final speech = vadSpeech || energySpeech;
 

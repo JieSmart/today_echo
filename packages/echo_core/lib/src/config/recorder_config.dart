@@ -21,6 +21,8 @@ final class RecorderConfig {
     this.snrThresholdDb = 8.0,
     this.stationaryStdRatio = 0.12,
     this.stationaryFrames = 60,
+    this.minEnergyZcr = 0.02,
+    this.maxEnergyZcr = 0.28,
     this.maxGainDuration = const Duration(seconds: 3),
   });
 
@@ -49,8 +51,9 @@ final class RecorderConfig {
   /// 与实时字幕共用同一份 conditioned 帧；电平显示仍用 raw 峰值。
   final bool autoGain;
 
-  /// 能量回退：Silero 未判人声时，若 raw SNR ≥ [snrThresholdDb]、非稳态且
-  /// 高于 [minSpeechLevelDbfs]，也判为语音（远场小音量语音靠它触发）。
+  /// 能量回退：Silero 未判人声时，若 raw SNR ≥ [snrThresholdDb]、非稳态、
+  /// 高于 [minSpeechLevelDbfs]，且零交叉率落在 [minEnergyZcr]..[maxEnergyZcr]
+  /// （像语音而非宽带噪声），也判为语音（远场小音量语音靠它触发）。
   ///
   /// 关闭后回到「只信 Silero」的旧行为，便于对照排查。
   final bool vadEnergyFallback;
@@ -81,6 +84,14 @@ final class RecorderConfig {
   /// 连续多少帧满足稳态条件才确认稳态噪声（512 采样约 60 帧 ≈ 1.9 秒）。
   final int stationaryFrames;
 
+  /// 能量回退的零交叉率下限：低于它更像低频嗡声 / 空调风扇（默认 0.02，
+  /// 约 160 Hz 基频）。Silero 判人声不受此限。
+  final double minEnergyZcr;
+
+  /// 能量回退的零交叉率上限：高于它更像宽带噪声 / 白噪声（默认 0.28；
+  /// 白噪声 ZCR≈0.5）。Silero 判人声不受此限。
+  final double maxEnergyZcr;
+
   /// 单次连续放大时长上限；到点后增益快速回 1，直到出现非语音帧。
   final Duration maxGainDuration;
 
@@ -99,6 +110,8 @@ final class RecorderConfig {
     double? snrThresholdDb,
     double? stationaryStdRatio,
     int? stationaryFrames,
+    double? minEnergyZcr,
+    double? maxEnergyZcr,
     Duration? maxGainDuration,
   }) => RecorderConfig(
     sampleRate: sampleRate,
@@ -117,6 +130,8 @@ final class RecorderConfig {
     snrThresholdDb: snrThresholdDb ?? this.snrThresholdDb,
     stationaryStdRatio: stationaryStdRatio ?? this.stationaryStdRatio,
     stationaryFrames: stationaryFrames ?? this.stationaryFrames,
+    minEnergyZcr: minEnergyZcr ?? this.minEnergyZcr,
+    maxEnergyZcr: maxEnergyZcr ?? this.maxEnergyZcr,
     maxGainDuration: maxGainDuration ?? this.maxGainDuration,
   );
 }
