@@ -409,6 +409,67 @@ void main() {
       t.dispose();
     });
 
+    test('同连接 committed 变短（服务端重算）不缩基准，恢复变长后不重复已显示文字', () async {
+      final t = makeTranscriber();
+      final events = <List<LiveUtterance>>[];
+      final sub = t.lines.listen(events.add);
+      t.push(frameOf(2560));
+      await waitUntil(() => connections.isNotEmpty);
+
+      final ws = connections.first.ws;
+      ws.add(jsonEncode({'type': 'partial', 'committed': '一二三', 'pending': ''}));
+      await waitUntil(() => events.isNotEmpty);
+      expect(events.last.single.text, '一二三');
+
+      // 重连后服务端重算：committed 从 3 字变 2 字，显示不回退、基准不缩。
+      // 紧接着恢复到 5 字：只应续接「四五」，不能把「三」再追加一次。
+      ws
+        ..add(jsonEncode({'type': 'partial', 'committed': '一二', 'pending': ''}))
+        ..add(jsonEncode({'type': 'partial', 'committed': '一二三四五', 'pending': ''}));
+      await waitUntil(() => events.length >= 2);
+      expect(events.last.single.text, '一二三四五');
+      expect(events.map((e) => e.single.text), isNot(contains('一二三三四五')));
+      await sub.cancel();
+      t.dispose();
+    });
+
+    test('断线重连后变短再恢复原长：显示不回退，后续新字不重复追加', () async {
+      final t = makeTranscriber();
+      var restored = false;
+      onConnect = (c) {
+        if (identical(c, connections.first)) {
+          c.ws.add(jsonEncode({'type': 'partial', 'committed': '一二三四五', 'pending': ''}));
+        } else {
+          // 重连后服务端按新波形重算，先给出较短的结果。
+          c.ws.add(jsonEncode({'type': 'partial', 'committed': '一二三', 'pending': ''}));
+        }
+      };
+      onData = (c, _) {
+        if (identical(c, connections.first)) {
+          c.ws.close();
+          return;
+        }
+        if (restored) return;
+        restored = true;
+        // 再恢复原长（5 字），随后继续增长到 6 字：只有「六」是新增。
+        c.ws
+          ..add(jsonEncode({'type': 'partial', 'committed': '一二三四五', 'pending': ''}))
+          ..add(jsonEncode({'type': 'partial', 'committed': '一二三四五六', 'pending': ''}));
+      };
+      final events = <List<LiveUtterance>>[];
+      final sub = t.lines.listen(events.add);
+      t.push(frameOf(2560));
+      await waitUntil(() => events.any((e) => e.length == 1 && e.single.text == '一二三四五'));
+
+      await waitUntil(() => connections.length >= 2);
+      await waitUntil(() => events.any((e) => e.length == 1 && e.single.text == '一二三四五六'));
+      expect(events.last.single.text, '一二三四五六');
+      expect(events.map((e) => e.single.text), isNot(contains('一二三四五五')));
+      expect(events.map((e) => e.single.text), isNot(contains('一二三四五六六')));
+      await sub.cancel();
+      t.dispose();
+    });
+
     test('非约定 JSON：记日志并按断线处理（重连）', () async {
       final t = makeTranscriber();
       onConnect = (c) {

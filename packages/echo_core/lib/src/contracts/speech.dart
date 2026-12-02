@@ -3,6 +3,7 @@ library;
 
 import '../models/model_setup.dart';
 import '../models/transcript.dart';
+import 'storage.dart';
 
 /// 离线降噪：读入原始 WAV，生成降噪后的 WAV（GTCRN）。
 abstract interface class Denoiser {
@@ -67,6 +68,15 @@ abstract interface class ModelManager {
 
   /// 删除已下载的实时字幕型号；若它是当前选用，一并清除选用标记。
   Future<void> removeLiveAsr(String optionId);
+
+  /// 记录用户手动选择/下载/删除过实时字幕型号：此后自动补默认不再生效
+  /// （用户可以主动选择「不要实时字幕」）。
+  Future<void> markLiveAsrChoiceTouched();
+
+  /// 首次补默认实时字幕：仅在已装档位、从未选择过（且用户从未手动操作过
+  /// 实时字幕型号）时选用免下载的伪流式型号 `offline-pseudo`；否则直接
+  /// 返回，不覆盖用户已有选择。幂等，不写 [ConfigKeys.liveAsrChoiceTouched]。
+  Future<void> ensureLiveAsrDefault();
 
   /// 各档的下载与占用体积（不联网，来自内置清单）。
   List<ModelTierInfo> tiers();

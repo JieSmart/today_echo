@@ -622,6 +622,7 @@ base class DemoModelManager implements ModelManager {
   DemoModelManager({
     this.ready = false,
     this.selectedLiveAsr,
+    this.liveAsrChoiceTouched = false,
     List<String> installedLiveAsr = const [],
     this.tickDelay = const Duration(milliseconds: 10),
   }) : _installedLive = {...installedLiveAsr};
@@ -630,6 +631,9 @@ base class DemoModelManager implements ModelManager {
 
   /// 选用的实时字幕型号 id；null 为未选择（录制没有实时字幕）。
   String? selectedLiveAsr;
+
+  /// 用户是否手动选择/下载/删除过实时字幕型号（自动补默认不置位）。
+  bool liveAsrChoiceTouched;
 
   /// 已完整下载的实时字幕型号。
   final Set<String> _installedLive;
@@ -842,6 +846,19 @@ base class DemoModelManager implements ModelManager {
   Future<void> removeLiveAsr(String optionId) async {
     _installedLive.remove(optionId);
     if (selectedLiveAsr == optionId) selectedLiveAsr = null;
+  }
+
+  @override
+  Future<void> markLiveAsrChoiceTouched() async {
+    liveAsrChoiceTouched = true;
+  }
+
+  @override
+  Future<void> ensureLiveAsrDefault() async {
+    if (selectedLiveAsr != null || liveAsrChoiceTouched) return;
+    if (await installedTier() == null) return;
+    // 伪流式 0 文件、免下载：只写选用，不置 touched。
+    selectedLiveAsr = kPseudoLiveAsrOptionId;
   }
 
   /// 选中档位的下载清单：已装档位的文件标 done，其余 waiting，

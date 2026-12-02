@@ -347,6 +347,15 @@ final class AppBootstrap {
       device: PlatformDeviceProbe(diskSpace: diskSpace),
       config: configStore,
     );
+    // 老用户迁移：已完成引导、已装档位且从未手动选过实时字幕型号时，补一次
+    // 免下载的伪流式默认；已选型号 / 用户主动删除过（touched）都不会覆盖。
+    if (settings.onboardingDone) {
+      try {
+        await modelManager.ensureLiveAsrDefault();
+      } catch (error, stackTrace) {
+        _logError(error, stackTrace);
+      }
+    }
     final speech = TieredSpeechEngines(
       modelsRoot: paths.models.path,
       loadTier: modelManager.installedTier,

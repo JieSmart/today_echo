@@ -22,6 +22,22 @@ final class _FailingModelManager extends DemoModelManager {
   }
 }
 
+/// 走完三步引导并点「开始使用」（默认中档下载完成）。
+Future<void> _completeOnboarding(WidgetTester tester, DemoBackend backend) async {
+  setWindowSize(tester, const Size(1280, 900));
+  await pumpApp(tester, backend);
+  await tester.tap(find.byKey(const Key('onboarding-next')));
+  await tester.pumpAndSettle();
+  await tester.tap(find.byKey(const Key('request-mic')));
+  await tester.pumpAndSettle();
+  await tester.tap(find.byKey(const Key('onboarding-next')));
+  await tester.pumpAndSettle();
+  await tapVisible(tester, find.byKey(const Key('model-start')));
+  await tester.pumpAndSettle(const Duration(seconds: 5));
+  await tapVisible(tester, find.byKey(const Key('onboarding-finish')));
+  await tester.pumpAndSettle();
+}
+
 void main() {
   testWidgets('三步完成引导：环境检查后推荐中档，下载完成才出现「开始使用」', (tester) async {
     setWindowSize(tester, const Size(1280, 900));
@@ -80,6 +96,44 @@ void main() {
     // 触发「Timer 仍挂起」不变量失败。
     await backend.recorder.dispose();
     await tester.pump();
+  });
+
+  testWidgets('完成引导后自动补默认实时字幕 offline-pseudo（零下载）', (tester) async {
+    final backend = DemoBackend();
+    await _completeOnboarding(tester, backend);
+    expect(await backend.models.liveAsrSelected(), 'offline-pseudo');
+    expect(backend.models.liveAsrChoiceTouched, isFalse, reason: '自动补默认不算用户手动选择');
+    await backend.recorder.dispose();
+    await tester.pump();
+  });
+
+  testWidgets('引导完成不覆盖用户已选的流式实时字幕型号', (tester) async {
+    final models = DemoModelManager(
+      selectedLiveAsr: 'paraformer',
+      installedLiveAsr: const ['paraformer'],
+    );
+    final backend = DemoBackend(models: models);
+    await _completeOnboarding(tester, backend);
+    expect(await models.liveAsrSelected(), 'paraformer');
+    await backend.recorder.dispose();
+    await tester.pump();
+  });
+
+  test('用户删除实时字幕型号后重启（touched 已持久化）不再自动补默认', () async {
+    // 上一次运行：选用 offline-pseudo 后用户手动删除（控制器会先置 touched）。
+    final beforeRestart = DemoModelManager(ready: true, selectedLiveAsr: 'offline-pseudo');
+    await beforeRestart.markLiveAsrChoiceTouched();
+    await beforeRestart.removeLiveAsr('offline-pseudo');
+    expect(beforeRestart.selectedLiveAsr, isNull);
+
+    // 模拟重启：touched 已落库，本次启动装配调用 ensureLiveAsrDefault 时
+    // 不应把 offline-pseudo 补回来。
+    final restarted = DemoModelManager(
+      ready: true,
+      liveAsrChoiceTouched: beforeRestart.liveAsrChoiceTouched,
+    );
+    await restarted.ensureLiveAsrDefault();
+    expect(restarted.selectedLiveAsr, isNull);
   });
 
   testWidgets('授权按钮调用 gateway 申请麦克风与通知权限', (tester) async {

@@ -128,11 +128,15 @@ final class Fixture {
 final class FakeConfigStore implements ConfigStore {
   final values = <String, String>{};
 
+  /// 写入过的键（按顺序；含 null 删除）——用于断言自动补默认只写一次。
+  final writes = <String>[];
+
   @override
   Future<String?> read(String key) async => values[key];
 
   @override
   Future<void> write(String key, String? value) async {
+    writes.add(key);
     if (value == null) {
       values.remove(key);
     } else {
@@ -629,6 +633,56 @@ void main() {
       // 快照空表：总量 0、已完成。
       expect(snaps.last.files, isEmpty);
       expect(snaps.last.isDone, isTrue);
+    });
+
+    test('ensureLiveAsrDefault：已装档位且从未选择时补伪流式，只补一次且不写 touched', () async {
+      final config = FakeConfigStore();
+      final m = pseudoManager(config);
+      await m.install(ModelTier.medium).drain<void>();
+      expect(await m.liveAsrSelected(), isNull);
+
+      await m.ensureLiveAsrDefault();
+      expect(await m.liveAsrSelected(), kPseudoLiveAsrOptionId);
+      expect(config.values[ConfigKeys.liveAsrModel], kPseudoLiveAsrOptionId);
+      expect(config.values.containsKey(ConfigKeys.liveAsrChoiceTouched), isFalse);
+      expect(config.writes.where((k) => k == ConfigKeys.liveAsrModel), hasLength(1));
+
+      // 再跑一次（模拟下次启动）：已有选用，不重复写。
+      await m.ensureLiveAsrDefault();
+      expect(config.writes.where((k) => k == ConfigKeys.liveAsrModel), hasLength(1));
+    });
+
+    test('ensureLiveAsrDefault：touched 后不补（用户主动删除过）', () async {
+      final config = FakeConfigStore();
+      final m = pseudoManager(config);
+      await m.install(ModelTier.medium).drain<void>();
+      await m.markLiveAsrChoiceTouched();
+      expect(config.values[ConfigKeys.liveAsrChoiceTouched], 'true');
+
+      await m.ensureLiveAsrDefault();
+      expect(await m.liveAsrSelected(), isNull);
+      expect(config.values.containsKey(ConfigKeys.liveAsrModel), isFalse);
+    });
+
+    test('ensureLiveAsrDefault：未装档位不补', () async {
+      final config = FakeConfigStore();
+      final m = pseudoManager(config);
+      expect(await m.installedTier(), isNull);
+      await m.ensureLiveAsrDefault();
+      expect(await m.liveAsrSelected(), isNull);
+      expect(config.writes, isEmpty);
+    });
+
+    test('ensureLiveAsrDefault：已有选用型号不覆盖', () async {
+      final config = FakeConfigStore();
+      final m = pseudoManager(config);
+      await m.install(ModelTier.medium).drain<void>();
+      await config.write(ConfigKeys.liveAsrModel, 'paraformer');
+      final writesBefore = config.writes.length;
+
+      await m.ensureLiveAsrDefault();
+      expect(config.values[ConfigKeys.liveAsrModel], 'paraformer');
+      expect(config.writes, hasLength(writesBefore));
     });
 
     test('manifestForLiveAsr 为空表，removeLiveAsr 清除选用', () async {

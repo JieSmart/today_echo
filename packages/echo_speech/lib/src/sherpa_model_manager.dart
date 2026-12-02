@@ -99,6 +99,9 @@ final class SherpaModelManager implements ModelManager {
   /// 实时字幕选用标记的回退文件（未注入 ConfigStore 时用）。
   File get _liveAsrMarker => File(p.join(modelsRoot, 'live_asr.txt'));
 
+  /// 用户手动操作过实时字幕型号的回退标记（未注入 ConfigStore 时用）。
+  File get _liveAsrChoiceMarker => File(p.join(modelsRoot, 'live_asr_choice_touched.txt'));
+
   @override
   Future<ModelTier?> installedTier() async {
     final config = this.config;
@@ -200,7 +203,10 @@ final class SherpaModelManager implements ModelManager {
     }
     _pauseRequested = false;
     final files = option.files;
-    final chosen = source ?? (await _probeAll()).firstOrNull?.source ?? DownloadSource.github;
+    // 伪流式（0 文件）没有什么可下载，不必探测下载源，避免首次补默认时联网。
+    final chosen = files.isEmpty
+        ? (source ?? DownloadSource.github)
+        : (source ?? (await _probeAll()).firstOrNull?.source ?? DownloadSource.github);
     echoLog(_logTag, '开始安装实时字幕模型 $optionId（${files.length} 个文件，来源 ${chosen.name}）');
     final state = manifestForLiveAsr(optionId).toList();
     final speed = _SpeedMeter(_speedWindow);
@@ -233,6 +239,36 @@ final class SherpaModelManager implements ModelManager {
     }
     await _clearLiveAsrSelection(optionId);
     _pruneEmptyDirs(Directory(modelsRoot));
+  }
+
+  @override
+  Future<void> markLiveAsrChoiceTouched() async {
+    final config = this.config;
+    if (config != null) {
+      await config.write(ConfigKeys.liveAsrChoiceTouched, 'true');
+      if (_liveAsrChoiceMarker.existsSync()) _liveAsrChoiceMarker.deleteSync();
+      return;
+    }
+    _liveAsrChoiceMarker.writeAsStringSync('true');
+  }
+
+  Future<bool> _liveAsrChoiceWasTouched() async {
+    final config = this.config;
+    if (config != null) {
+      return (await config.read(ConfigKeys.liveAsrChoiceTouched))?.trim() == 'true';
+    }
+    return _liveAsrChoiceMarker.existsSync() &&
+        _liveAsrChoiceMarker.readAsStringSync().trim() == 'true';
+  }
+
+  @override
+  Future<void> ensureLiveAsrDefault() async {
+    // 已有选用、用户手动操作过、或还没装任何档位：都不该自动补默认。
+    if (await liveAsrSelected() != null) return;
+    if (await _liveAsrChoiceWasTouched()) return;
+    if (await installedTier() == null) return;
+    // 伪流式复用已装档位的识别模型，0 文件、不下载，只写选用标记。
+    await installLiveAsr(kPseudoLiveAsrOptionId).drain<void>();
   }
 
   @override
