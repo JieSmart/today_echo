@@ -16,6 +16,16 @@ import '../providers/providers.dart';
 
 enum CrashPromptChoice { report, dismiss }
 
+/// 崩溃提示两个动作按钮的统一尺寸口径。
+///
+/// Prism 的 `AlertDialog` 只给 text 槽注入 48 高/贴边 padding，filled 槽没有，
+/// 两个按钮并排会一高一矮；这里对两者显式给同一份尺寸，不改库。
+final prism.ButtonStyle _actionStyle = prism.ButtonStyle.from(
+  minimumSize: const Size(0, 48),
+  padding: const EdgeInsets.symmetric(horizontal: 16),
+  tapTargetSize: prism.TapTargetSize.shrinkWrap,
+);
+
 /// 包住 App home 的启动检查器（`TodayEchoApp` 在根上挂一层）。
 final class CrashReportPromptHost extends ConsumerStatefulWidget {
   const CrashReportPromptHost({super.key, required this.child});
@@ -190,11 +200,13 @@ final class _CrashReportDialogState extends State<CrashReportDialog> {
         prism.TextButton(
           key: const Key('crash-dismiss'),
           onPressed: () => Navigator.of(context).pop(CrashPromptChoice.dismiss),
+          style: _actionStyle,
           child: Text(l10n.crashDialogDismiss),
         ),
         prism.FilledButton(
           key: const Key('crash-report'),
           onPressed: () => Navigator.of(context).pop(CrashPromptChoice.report),
+          style: _actionStyle,
           child: Text(l10n.crashDialogReport),
         ),
       ],

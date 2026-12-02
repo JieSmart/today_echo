@@ -78,6 +78,25 @@ void main() {
     expect(find.text('上次使用中出错了'), findsNothing);
   });
 
+  testWidgets('两个动作按钮高度一致，统一为 48', (tester) async {
+    final store = DemoCrashReportStore();
+    await store.save(_report());
+
+    setWindowSize(tester, const Size(700, 900));
+    await pumpPage(
+      tester,
+      const CrashReportPromptHost(child: SizedBox()),
+      _overrides(store, _FakeSubmitter()),
+    );
+
+    final dismissHeight = tester.getSize(find.byKey(const Key('crash-dismiss'))).height;
+    final reportHeight = tester.getSize(find.byKey(const Key('crash-report'))).height;
+
+    expect(dismissHeight, closeTo(48, 1));
+    expect(reportHeight, closeTo(48, 1));
+    expect(dismissHeight, reportHeight);
+  });
+
   testWidgets('点「上报」调用提交器，成功后显示已提交；同样只弹一次', (tester) async {
     final store = DemoCrashReportStore();
     await store.save(_report());
