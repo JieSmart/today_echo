@@ -9,6 +9,8 @@ import 'dart:io';
 
 import 'package:echo_core/echo_core.dart';
 
+import '../services/crash_report/run_marker.dart';
+
 /// 从可执行文件路径（`Platform.resolvedExecutable`）向上找最近的 `.app`
 /// bundle 目录；不在 .app 内（如 flutter run 直跑）返回 null。
 String? macAppBundlePath(String resolvedExecutable) {
@@ -44,6 +46,8 @@ Future<bool> restartApp() async {
       echoLog('数据', 'open -n 拉起新进程失败（exit $exitCode），请手动重启');
       return false;
     }
+    // 正常重启不是异常退出：先删 marker，避免新进程误弹崩溃提示。
+    await RunMarker.current?.clear();
     exit(0);
   } catch (error) {
     echoLog('数据', '重启失败（$error），请手动重启');

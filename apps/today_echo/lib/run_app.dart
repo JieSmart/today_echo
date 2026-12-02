@@ -46,7 +46,7 @@ Future<AppAssembly?> runTodayEchoApp({
     // 前台服务与主 isolate 的通信端口必须在 runApp 前初始化。
     FlutterForegroundTask.initCommunicationPort();
   }
-  final AppAssembly assembly;
+  AppAssembly? assembly;
   try {
     final bootstrap =
         bootstrapFactory?.call() ??
@@ -56,24 +56,41 @@ Future<AppAssembly?> runTodayEchoApp({
           frameSourceFactory: frameSourceFactory,
           enableDesktopShell: enableDesktopShell,
         );
-    assembly = await bootstrap.assemble();
+    final assembled = await bootstrap.assemble();
+    assembly = assembled;
     // 先把上次启动留下的原生崩溃导入现有报告存储，再挂 Dart 捕获：
     // 崩溃提示只读 store，导入必须发生在它之前（导入成功才删原生文件）。
-    await assembly.nativeCrashScanner?.scan();
+    final importedNativeCrashes = await assembled.nativeCrashScanner?.scan() ?? 0;
+    // 原生崩溃扫描之后处理异常退出 marker：本轮导入过 native 崩溃（原文件
+    // 已删）或目录里仍有待导入文件时，都让 scanner 的报告优先，避免同一次
+    // 崩溃生成两条；旧 marker 处理完再写当前进程。
+    try {
+      await assembled.runMarker?.recoverAndMark(nativeCrashImported: importedNativeCrashes > 0);
+    } catch (error, stackTrace) {
+      // marker 只是启动提示的增强，失败不阻断启动，保留文件下次重试。
+      echoLogError('启动', '异常退出标记处理失败，继续启动', error, stackTrace);
+    }
     // 首帧前挂上 Dart / Flutter 层崩溃捕获（数据根与版本信息此时已就绪）。
-    assembly.crashCapture?.install();
+    assembled.crashCapture?.install();
     // intl 日期符号数据显式初始化（环 13 起无 GlobalMaterialLocalizations
     // 隐式来源）：符号表构建开销放在首帧之前；format.dart 内还有同步兜底。
     await initDateFormats();
   } catch (error, stackTrace) {
     // 装配失败必须给用户一个明确错误页，不能只把异常丢进 zone 后静默停在
     // 首帧前（用户会以为 App 闪退）。录音与文字稿都还在本机，不删数据。
+    // 若失败发生在 marker 写入之后，先清掉，错误页退出不算异常退出。
+    try {
+      await assembly?.runMarker?.clear();
+    } catch (_) {
+      // 清理失败不掩盖原始装配错误。
+    }
     echoLogError('启动', '启动装配失败，显示错误页', error, stackTrace);
     startApp(StartupFailureApp(error: error));
     return null;
   }
-  startApp(riverpod.ProviderScope(overrides: assembly.overrides, child: const TodayEchoApp()));
-  return assembly;
+  final ready = assembly;
+  startApp(riverpod.ProviderScope(overrides: ready.overrides, child: const TodayEchoApp()));
+  return ready;
 }
 
 /// 在 zone 内启动 App：同步异常与异步 Future 异常都汇入 [CrashCapture]。

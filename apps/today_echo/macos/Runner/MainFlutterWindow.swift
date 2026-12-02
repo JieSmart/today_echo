@@ -27,9 +27,16 @@ class MainFlutterWindow: NSWindow {
   /// 窗高收缩，见 live_hud.dart）。
   private static let hudContentSize = NSSize(width: 270, height: 270)
 
+  /// Dart 日志 / 运行标记通道。必须由窗口持有，方法通道注册后若被释放，
+  /// Dart 侧的 `write` 会退化成 MissingPluginException。
+  private var nativeLogChannel: FlutterMethodChannel?
+
   override func awakeFromNib() {
     let flutterViewController = FlutterViewController()
     self.contentViewController = flutterViewController
+
+    installNativeLogChannel(for: flutterViewController)
+    NativeLog.write("[native] MainFlutterWindow awakeFromNib")
 
     // NSWindow.minSize 是「窗口 frame」尺寸，包含标题栏 chrome 高度，
     // 而我们约束的是「内容」最小尺寸，所以要把标题栏高度加回去。
@@ -155,6 +162,47 @@ class MainFlutterWindow: NSWindow {
     }
 
     super.awakeFromNib()
+  }
+
+  /// 主引擎的日志 / 运行标记通道。
+  ///
+  /// - `write`：Dart `echoLog` 的额外通道，写入 macOS unified logging；
+  /// - `setRunMarker` / `clearRunMarker`：记录异常退出 marker 路径，供
+  ///   `applicationWillTerminate` 与 `atexit` 正常退出时删除；
+  /// - `setCrashDirectory`：把 C 信号处理器的落盘目录对齐到 Dart
+  ///   `EchoPaths.nativeCrashes`（自定义数据根时也能被扫描器导入）。
+  private func installNativeLogChannel(for controller: FlutterViewController) {
+    let channel = FlutterMethodChannel(
+      name: "today_echo/native_log",
+      binaryMessenger: controller.engine.binaryMessenger)
+    channel.setMethodCallHandler { call, result in
+      let arguments = call.arguments as? [String: Any]
+      switch call.method {
+      case "write":
+        if let line = arguments?["line"] as? String {
+          NativeLog.write(line)
+        }
+        result(nil)
+      case "setRunMarker":
+        if let path = arguments?["path"] as? String, !path.isEmpty {
+          RunMarkerBridge.setPath(path)
+          NativeLog.write("[native] run marker registered at \(path)")
+        }
+        result(nil)
+      case "clearRunMarker":
+        RunMarkerBridge.clear()
+        result(nil)
+      case "setCrashDirectory":
+        if let path = arguments?["path"] as? String, !path.isEmpty {
+          echo_set_native_crash_dir(path)
+          NativeLog.write("[native] crash directory updated to \(path)")
+        }
+        result(nil)
+      default:
+        result(FlutterMethodNotImplemented)
+      }
+    }
+    self.nativeLogChannel = channel
   }
 
   /// 把记忆 frame 从旧默认尺寸一次性迁到新默认尺寸。
