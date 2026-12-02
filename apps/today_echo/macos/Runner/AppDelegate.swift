@@ -11,8 +11,51 @@ import os
 enum NativeLog {
   static let logger = Logger(subsystem: "cn.jiedev.todayEcho", category: "app")
 
+  /// 文件 sink 的路径与写入锁。Dart 日志与原生生命周期日志可能并发，
+  /// `write` 的时间戳格式化与追加写都在锁内完成。
+  private static let lock = NSLock()
+  private static var logFile: String?
+  private static let timestampFormatter: DateFormatter = {
+    let formatter = DateFormatter()
+    formatter.locale = Locale(identifier: "en_US_POSIX")
+    formatter.dateFormat = "yyyy-MM-dd HH:mm:ss.SSS"
+    return formatter
+  }()
+
+  /// 注册 `logs/native.log`；父目录不存在时先创建。失败静默，不影响 App。
+  static func setLogFile(_ path: String) {
+    let url = URL(fileURLWithPath: path)
+    try? FileManager.default.createDirectory(
+      at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+    lock.lock()
+    logFile = path
+    lock.unlock()
+  }
+
   static func write(_ line: String) {
     logger.log("\(line, privacy: .public)")
+
+    // `native.log` 只收原生事件，避免把高频 Dart 日志在主线程同步落盘；
+    // Dart 日志仍由 `logs/app.log` 负责，崩溃包两者都会带。
+    guard line.hasPrefix("[native]") else { return }
+
+    lock.lock()
+    defer { lock.unlock() }
+    guard let path = logFile else { return }
+    let timestamp = timestampFormatter.string(from: Date())
+    guard let data = "\(timestamp) \(line)\n".data(using: .utf8) else { return }
+    do {
+      if FileManager.default.fileExists(atPath: path) {
+        let handle = try FileHandle(forWritingTo: URL(fileURLWithPath: path))
+        defer { try? handle.close() }
+        _ = try handle.seekToEnd()
+        try handle.write(contentsOf: data)
+      } else {
+        try data.write(to: URL(fileURLWithPath: path), options: .atomic)
+      }
+    } catch {
+      // 原生日志落盘是尽力而为：磁盘满 / 权限问题都不能影响 App。
+    }
   }
 }
 

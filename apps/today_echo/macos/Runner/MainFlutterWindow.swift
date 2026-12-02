@@ -183,6 +183,12 @@ class MainFlutterWindow: NSWindow {
           NativeLog.write(line)
         }
         result(nil)
+      case "setLogFile":
+        if let path = arguments?["path"] as? String, !path.isEmpty {
+          NativeLog.setLogFile(path)
+          NativeLog.write("[native] native log file set at \(path)")
+        }
+        result(nil)
       case "setRunMarker":
         if let path = arguments?["path"] as? String, !path.isEmpty {
           RunMarkerBridge.setPath(path)

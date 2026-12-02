@@ -19,6 +19,17 @@ final class NativeLogSink {
     unawaited(channel.invokeMethod<void>('write', {'line': line}).catchError((_) {}));
   }
 
+  /// 注册原生层日志文件（`<dataRoot>/logs/native.log`）。原生 `NativeLog`
+  /// 之后会把每条日志追加写入该文件，崩溃诊断包直接读取。
+  static Future<void> setLogFile(String path) async {
+    if (!Platform.isMacOS) return;
+    try {
+      await channel.invokeMethod<void>('setLogFile', {'path': path});
+    } catch (_) {
+      // 通道不可用（测试 / 非 mac 宿主）：原生日志仍只走 unified logging。
+    }
+  }
+
   /// 告诉原生层当前进程的 marker 路径，供 `applicationWillTerminate` /
   /// `atexit` 正常退出时删除。
   static Future<void> setRunMarker(String path) async {
