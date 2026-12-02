@@ -195,6 +195,8 @@ final class AppBootstrap {
     final pointerEntry = await dataRootPointer.read();
     final paths = await _resolveDataRoot(pointerEntry);
     await paths.ensure();
+    // 原生层日志并行落一份到数据根，崩溃诊断包才能带上崩溃前现场。
+    await NativeLogSink.setLogFile('${paths.logs.path}/native.log');
     // 原生信号处理器的落盘目录对齐到 Dart 数据根（默认根两者本来就一致，
     // 自定义数据根时也必须一致，否则 NativeCrashScanner 扫不到）。
     await NativeLogSink.setCrashDirectory(paths.nativeCrashes.path);

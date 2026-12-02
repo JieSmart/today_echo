@@ -15,6 +15,8 @@ void main() {
     await paths.ensure();
     await paths.logs.create(recursive: true);
     await paths.appLogFile.writeAsString('line1 api_key=redactme\nline2 Bearer abc.def\n');
+    await File('${paths.logs.path}/native.log')
+        .writeAsString('2026-12-01 10:09:59.000 [native] SIGSEGV captured api_key=redactme\n');
     await paths.reportConfigFile.parent.create(recursive: true);
     await paths.reportConfigFile.writeAsString(jsonEncode({'githubToken': 'mnk_supersecret'}));
     await paths.nativeCrashes.create(recursive: true);
@@ -51,6 +53,7 @@ void main() {
         'environment.txt',
         'notes.txt',
         'logs/app.log',
+        'logs/native.log',
         'config/report.json',
         'native/native-1764576000123-42.json',
       ]),
@@ -61,6 +64,8 @@ void main() {
     expect(textOf('report.json'), isNot(contains('redactme')));
     expect(textOf('logs/app.log'), isNot(contains('redactme')));
     expect(textOf('logs/app.log'), isNot(contains('redactme2')));
+    expect(textOf('logs/native.log'), contains('SIGSEGV'));
+    expect(textOf('logs/native.log'), isNot(contains('redactme')));
     expect(textOf('config/report.json'), isNot(contains('mnk_supersecret')));
     expect(textOf('config/report.json'), contains('githubTokenConfigured'));
     expect(textOf('native/native-1764576000123-42.json'), contains('SIGSEGV'));
