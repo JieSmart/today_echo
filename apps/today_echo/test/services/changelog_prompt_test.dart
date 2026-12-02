@@ -90,6 +90,36 @@ void main() {
     expect(await backend.localState.readChangelogSeenVersion(), '0.4.0-alpha.2');
   });
 
+  testWidgets('弹窗只显示「本次更新」段，不带安装说明和数据目录', (tester) async {
+    const notes = '''
+### 本次更新
+
+#### 修复
+- 修复更新说明弹窗混入安装步骤的问题
+
+### Android（二选一）
+- 从 GitHub Releases 下载 APK，允许未知来源安装
+
+### macOS
+- 下载 DMG 后拖入「应用程序」文件夹
+
+### 数据目录
+- ~/Library/Application Support/today_echo
+''';
+    final checker = _FakeUpdateChecker(release: _release(notes));
+    final backend = await onboardedBackend(updateChecker: checker);
+
+    await _pumpHost(tester, backend);
+
+    expect(find.text('本次更新'), findsOneWidget);
+    expect(find.text('修复'), findsOneWidget);
+    expect(find.text('修复更新说明弹窗混入安装步骤的问题'), findsOneWidget);
+    expect(find.textContaining('Android（二选一）'), findsNothing);
+    expect(find.textContaining('macOS'), findsNothing);
+    expect(find.textContaining('数据目录'), findsNothing);
+    expect(find.textContaining('未知来源'), findsNothing);
+  });
+
   testWidgets('已见版本等于当前版本 → 不请求、不弹窗', (tester) async {
     final checker = _FakeUpdateChecker(release: _release(_notes));
     final backend = await onboardedBackend(updateChecker: checker);
