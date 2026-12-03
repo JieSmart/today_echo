@@ -3,7 +3,8 @@
 /// 其余代码一律经 [echoLog] / [echoLogError] 打日志，不直接 `print` /
 /// `debugPrint`。Dart 只负责生产「一行一事」的日志行，控制台输出已退役：
 /// macOS 上由原生层统一落 `logs/native.log` 并写入 unified logging，Android
-/// 等没有原生 sink 的环境保持静默（落盘/Console 交给对应平台）。约定：
+/// 由原生层写 logcat 与同一相对路径的 `native.log`；没有注册 sink 的测试 /
+/// 纯 Dart 环境保持静默。
 ///
 /// - **标签是中文链路名**，定死十一个：`启动`、`录音`、`语音`、`判定`、`总结`、
 ///   `留存`、`数据`、`配置`、`平台`、`窗口`，另有 `后台错误` 专门承接
