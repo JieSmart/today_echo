@@ -1,7 +1,7 @@
 {
-  "updatedAt": "2026-12-03T16:56:50+08:00",
+  "updatedAt": "2026-12-03T17:32:12+08:00",
   "overallPercent": 100,
-  "currentTask": "GitHub Actions 发版中：v0.4.0-alpha.15",
+  "currentTask": "全部完成 · v0.4.0-alpha.15 已发布",
   "tasks": [
     {
       "id": "W1",
@@ -283,6 +283,10 @@
     {
       "time": "2026-12-03T16:56:50+08:00",
       "message": "已合并推送 GitHub main（ca158da）并打 tag v0.4.0-alpha.15；Actions run 47071133794 排队中"
+    },
+    {
+      "time": "2026-12-03T17:32:12+08:00",
+      "message": "发版成功：Actions run 47071133794（34m25s）；Release v0.4.0-alpha.15 已发布（macOS dmg 78.4MB / arm64 APK 47.6MB / universal APK 95.4MB）"
     }
   ]
 }
