@@ -1,30 +1,30 @@
 /// `echoLog` / `echoLogError` / `echoShortId` 的行为测试。
+///
+/// 日志已改为「Dart 只生产行，sink 负责落盘」：测试通过 `setEchoLogSink`
+/// 收集行，不再捕获控制台 print。
 library;
-
-import 'dart:async';
 
 import 'package:echo_core/echo_core.dart';
 import 'package:test/test.dart';
 
 void main() {
-  /// 在捕获 print 的 Zone 里执行 [action]，返回捕获到的行。
-  List<String> capturePrint(void Function() action) {
+  tearDown(() => setEchoLogSink(null));
+
+  List<String> captureLog(void Function() action) {
     final lines = <String>[];
-    runZoned(
-      action,
-      zoneSpecification: ZoneSpecification(print: (self, parent, zone, line) => lines.add(line)),
-    );
+    setEchoLogSink(lines.add);
+    action();
     return lines;
   }
 
   test('echoLog：一行一条，格式 [HH:mm:ss.SSS][标签] 事件', () {
-    final lines = capturePrint(() => echoLog('录音', '开始监听'));
+    final lines = captureLog(() => echoLog('录音', '开始监听'));
     expect(lines, hasLength(1));
     expect(lines.single, matches(RegExp(r'^\[\d{2}:\d{2}:\d{2}\.\d{3}\]\[录音\] 开始监听$')));
   });
 
   test('echoLogError：附错误与堆栈', () {
-    final lines = capturePrint(() {
+    final lines = captureLog(() {
       try {
         throw StateError('写盘失败');
       } catch (error, stackTrace) {
@@ -38,7 +38,7 @@ void main() {
   });
 
   test('echoLogError：无堆栈时不附加空行', () {
-    final lines = capturePrint(() => echoLogError('总结', '推送失败', Exception('x'), null));
+    final lines = captureLog(() => echoLogError('总结', '推送失败', Exception('x'), null));
     expect(lines.single.split('\n'), hasLength(1));
   });
 
