@@ -87,6 +87,29 @@ void main() {
     expect(report.id, 'native-1764576000123-4242');
   });
 
+  test('原生崩溃报告带 native.log 尾部现场，且按注入读取', () async {
+    await paths.nativeLogFile.writeAsString(
+      [
+        '2026-12-01 09:59:59.000 [pid 4242 tid 0x1] [09:59:59.000][启动] 数据目录就绪',
+        '2026-12-01 09:59:59.100 [pid 4242 tid 0x1] [09:59:59.100][录音] 开始监听',
+      ].join('\n'),
+    );
+    final file = File('${paths.nativeCrashes.path}/native-1764576000123-4242.json');
+    await file.writeAsString(jsonEncode({'source': 'macos-signal', 'signalName': 'SIGSEGV'}));
+    final store = _MemoryStore();
+
+    await NativeCrashScanner(
+      paths: paths,
+      store: store,
+      appVersion: 'v',
+      appBuild: '1',
+      readRecentLogs: () => LogTailReader.readTail(paths.nativeLogFile, maxLines: 200),
+    ).scan();
+
+    expect(store.saved.single.recentLogs, hasLength(2));
+    expect(store.saved.single.recentLogs.last, contains('开始监听'));
+  });
+
   test('真实 macOS SIGSEGV 产物 fixture → NativeCrash；文件名无尾部分隔符', () async {
     // fixture 由本机编译 NativeCrashReporter.c 后 raise(SIGSEGV) 生成，
     // 仅把 executable 脱敏为安装路径。它保证 scanner 吃的是原生 handler

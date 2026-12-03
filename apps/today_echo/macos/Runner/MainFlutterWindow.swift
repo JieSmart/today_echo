@@ -31,6 +31,16 @@ class MainFlutterWindow: NSWindow {
   /// Dart 侧的 `write` 会退化成 MissingPluginException。
   private var nativeLogChannel: FlutterMethodChannel?
 
+  override func becomeKey() {
+    NativeLog.write("[native] main window becomeKey")
+    super.becomeKey()
+  }
+
+  override func resignKey() {
+    NativeLog.write("[native] main window resignKey")
+    super.resignKey()
+  }
+
   override func awakeFromNib() {
     let flutterViewController = FlutterViewController()
     self.contentViewController = flutterViewController
@@ -85,6 +95,16 @@ class MainFlutterWindow: NSWindow {
     FlutterMultiWindowPlugin.setOnWindowCreatedCallback { controller in
       RegisterGeneratedPlugins(registry: controller)
       guard let window = controller.view.window else { return }
+      NativeLog.write("[native] HUD window created")
+      // 子窗的显示/隐藏由 Dart 侧 show/hide 驱动；AppKit 没有公开的
+      // order-on/off 通知，用遮挡状态变化旁听可见性（show 后 .visible
+      // 置位，hide/orderOut 后清位），只记日志、不改变窗口行为。
+      NotificationCenter.default.addObserver(
+        forName: NSWindow.didChangeOcclusionStateNotification, object: window, queue: .main
+      ) { _ in
+        let visible = window.occlusionState.contains(.visible)
+        NativeLog.write("[native] HUD window \(visible ? "shown" : "hidden")")
+      }
       window.styleMask = .borderless
       window.isOpaque = false
       window.backgroundColor = .clear
@@ -186,7 +206,7 @@ class MainFlutterWindow: NSWindow {
       case "setLogFile":
         if let path = arguments?["path"] as? String, !path.isEmpty {
           NativeLog.setLogFile(path)
-          NativeLog.write("[native] native log file set at \(path)")
+          NativeLog.write("[native] native log file registered at \(path)")
         }
         result(nil)
       case "setRunMarker":

@@ -154,7 +154,7 @@ final class RunMarker {
   Future<CrashReport> _reportFor(_PreviousRun previous) async {
     List<String> logs = const [];
     try {
-      logs = await LogTailReader.readTail(paths.appLogFile, maxLines: 200);
+      logs = await LogTailReader.readTail(paths.nativeLogFile, maxLines: 200);
     } catch (error, stackTrace) {
       echoLogError('启动', '读取异常退出现场日志失败', error, stackTrace);
     }

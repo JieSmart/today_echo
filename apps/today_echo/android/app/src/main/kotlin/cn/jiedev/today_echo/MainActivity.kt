@@ -31,6 +31,25 @@ import java.io.File
 class MainActivity : FlutterActivity() {
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, NATIVE_LOG_CHANNEL)
+            .setMethodCallHandler { call, result ->
+                when (call.method) {
+                    "write" -> {
+                        call.argument<String>("line")?.let(NativeLog::write)
+                        result.success(null)
+                    }
+                    "setLogFile" -> {
+                        val path = call.argument<String>("path")
+                        if (path.isNullOrBlank()) {
+                            result.error("bad_args", "缺少日志路径", null)
+                        } else {
+                            NativeLog.setLogFile(path)
+                            result.success(null)
+                        }
+                    }
+                    else -> result.notImplemented()
+                }
+            }
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, CHANNEL_NAME)
             .setMethodCallHandler { call, result ->
                 when (call.method) {
@@ -131,6 +150,7 @@ class MainActivity : FlutterActivity() {
 
     private companion object {
         const val CHANNEL_NAME = "cn.jiedev.today_echo/platform"
+        const val NATIVE_LOG_CHANNEL = "today_echo/native_log"
         const val METHOD_FREE_DISK_SPACE = "freeDiskSpace"
         const val METHOD_INSTALL_APK = "installApk"
         const val METHOD_CAN_INSTALL_PACKAGES = "canInstallPackages"

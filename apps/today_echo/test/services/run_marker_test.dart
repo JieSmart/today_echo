@@ -82,9 +82,9 @@ void main() {
   });
 
   test('有旧 marker：生成 AbnormalExit 报告，recentLogs 带现场', () async {
-    await paths.appLogFile.writeAsString(
+    await paths.nativeLogFile.writeAsString(
       [
-        '[09:00:00.000][启动] 数据目录就绪',
+        '2026-12-01 09:00:00.000 [pid 4242 tid 0x123] [09:00:00.000][启动] 数据目录就绪',
         '[09:00:00.100][启动] 设置加载完成',
         '[09:00:00.200][启动] 装配完成',
       ].join('\n'),

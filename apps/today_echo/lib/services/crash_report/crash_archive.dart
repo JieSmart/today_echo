@@ -60,16 +60,17 @@ final class CrashArchive implements CrashArchiveBuilder {
     );
     add('notes.txt', _notes);
 
-    for (final name in ['app.log', 'app.log.1']) {
+    // 原生层统一日志：Flutter 行 + Swift 生命周期 + signal 前后现场，崩溃
+    // 重启后仍可从数据根读取，不依赖用户手动跑 `log show`。
+    for (final name in ['native.log', 'native.log.1']) {
       final f = File('${paths.logs.path}/$name');
       if (await f.exists()) {
         add('logs/$name', await _tail(f));
       }
     }
 
-    // 原生层（Swift / signal 前后）日志单独落成 native.log，崩溃重启后
-    // 仍可从数据根读取，不依赖用户手动跑 `log show`。
-    for (final name in ['native.log', 'native.log.1']) {
+    // 旧安装的 app.log 仍带上（兼容旧报告），新版本不再生成。
+    for (final name in ['app.log', 'app.log.1']) {
       final f = File('${paths.logs.path}/$name');
       if (await f.exists()) {
         add('logs/$name', await _tail(f));
@@ -144,8 +145,8 @@ final class CrashArchive implements CrashArchiveBuilder {
 包含：
 - report.json：错误类型、消息、堆栈、最近 200 行日志、页面/操作线索
 - environment.txt：版本、平台、系统版本、生成时间
-- logs/：应用日志尾部（已脱敏，最多各 2MB）
-- logs/native.log：原生层日志（Swift 生命周期与崩溃现场；已脱敏，最多 2MB；重启后仍可读取）
+- logs/native.log：原生层统一日志（Flutter 行 + Swift 生命周期 + 崩溃现场；已脱敏，最多 2MB；重启后仍可读取）
+- logs/app.log：旧版兼容日志（仅旧安装存在时附带，不再生成）
 - config/report.json：只记录是否配置了 GitHub token，不含 token 本身
 - config/llm.json：已脱敏的模型配置
 - native/：尚未导入的原生崩溃原始 JSON（信号 / 异常与回溯）

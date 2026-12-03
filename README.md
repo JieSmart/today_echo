@@ -41,6 +41,12 @@ dart analyze           # 零告警为准
 - **测试**：纯 Dart 包（echo_core、echo_summary 等）用 `dart test`；依赖 Flutter 的（apps/today_echo、echo_acceptance）必须 `flutter test`。
 - **l10n**：只改 `apps/today_echo/lib/l10n/*.arb`（中英两份），`app_localizations*.dart` 是 `flutter gen-l10n` 的生成物，不手改。
 - **macOS windowing 轨道**（HUD 独立小窗）：需要 main channel SDK + 本地 nativeapi 补丁，根 `pubspec.yaml` 里已把对应 `dependency_overrides` 整段注释保留，做法见 `docs/CONTRIBUTING.md`「多窗口备注」；stable SDK 下 hosted nativeapi 可正常解析，无需补丁。
+- **日志**：Dart 不再写控制台或 `logs/app.log`；`echoLog` 的每一行都交给 macOS 原生层，统一落 `<数据根>/logs/native.log`（4MB 轮转）并写入 unified logging。查看：`log show --last 5m --predicate 'subsystem == "cn.jiedev.todayEcho"'`。旧安装的 `app.log` 只保留兼容读取，不再生成。
+- **Sentry（可选）**：仅当构建期注入 `SENTRY_DSN` 时启用；DSN 为空时完全不初始化 Sentry。不要提交真实 DSN：
+  ```bash
+  flutter build macos --dart-define=SENTRY_DSN=...
+  ```
+  Sentry 负责第三方崩溃/错误上报，本地 `native.log` 与崩溃诊断包仍保留。macOS 自定义 C signal handler 作为本地 fallback 在启动时先安装，Sentry 原生集成随后安装并接管；两者都不改变系统默认退出行为。
 
 ## 文档
 

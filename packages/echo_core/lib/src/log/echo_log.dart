@@ -1,7 +1,9 @@
-/// 控制台日志：全仓唯一的控制台输出出口。
+/// 应用日志行：全仓唯一的日志生产出口。
 ///
 /// 其余代码一律经 [echoLog] / [echoLogError] 打日志，不直接 `print` /
-/// `debugPrint`（直接 `print` 只出现在本文件）。约定：
+/// `debugPrint`。Dart 只负责生产「一行一事」的日志行，控制台输出已退役：
+/// macOS 上由原生层统一落 `logs/native.log` 并写入 unified logging，Android
+/// 等没有原生 sink 的环境保持静默（落盘/Console 交给对应平台）。约定：
 ///
 /// - **标签是中文链路名**，定死十一个：`启动`、`录音`、`语音`、`判定`、`总结`、
 ///   `留存`、`数据`、`配置`、`平台`、`窗口`，另有 `后台错误` 专门承接
@@ -14,10 +16,10 @@
 /// - 输出是同步的，可以安全插在事件点，不改变异步时序。
 library;
 
-/// 日志 sink：每条日志同时交给它一份完整行（含时间与标签）。
+/// 日志 sink：每条日志交给它一份完整行（含时间与标签）。
 ///
-/// 默认 null（只打控制台，零行为变化）。App 启动时指向数据根的
-/// `logs/app.log`（见 echo_data 的 `RotatingFileLogSink`），崩溃收集再从
+/// 默认 null 时静默丢弃（不会退回 stdout）。App 启动时指向 macOS 原生
+/// `NativeLogSink`（`logs/native.log` + unified logging），崩溃收集再从
 /// 文件尾部读最近 200 行。sink 自身抛错会被吞掉，绝不让日志拖垮业务。
 typedef EchoLogSink = void Function(String line);
 
@@ -38,14 +40,12 @@ void echoLogError(String tag, String message, Object error, StackTrace? stackTra
 }
 
 void _emit(String line) {
-  // ignore: avoid_print
-  print(line);
   final sink = _sink;
   if (sink == null) return;
   try {
     sink(line);
   } catch (_) {
-    // 日志落盘失败不能反过来打断业务；控制台输出已经发生。
+    // 日志落盘失败不能反过来打断业务。
   }
 }
 
