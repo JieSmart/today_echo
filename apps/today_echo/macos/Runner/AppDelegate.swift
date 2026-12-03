@@ -207,11 +207,18 @@ enum RunMarkerBridge {
 }
 
 private func clearRunMarkerAtExit() {
+  NativeLog.write("[native] atexit")
   RunMarkerBridge.clear()
 }
 
 @main
 class AppDelegate: FlutterAppDelegate {
+  /// 阻止 macOS 在无窗口/空闲时把常驻录音进程当“可回收”进程收走。
+  /// 这是系统层面的静默终止，Dart 和信号处理器都收不到，外部表现就是
+  /// “过一会儿自己退出”，也不会留下 .ips。
+  private var activityToken: NSObjectProtocol?
+  private var heartbeatTimer: DispatchSourceTimer?
+
   /// 原生崩溃信号处理器要尽早安装：目录只在启动时创建一次，之后任何
   /// SIGABRT/SIGSEGV 等都会先落盘再 re-raise（不改变系统默认退出行为）。
   ///
@@ -229,6 +236,18 @@ class AppDelegate: FlutterAppDelegate {
       .path
     NativeLog.setLogFile(defaultLog)
     NativeLog.write("[native] applicationWillFinishLaunching")
+    // 常驻菜单栏 app 不能被 macOS 当作“无窗口空闲进程”静默终止。
+    ProcessInfo.processInfo.disableSuddenTermination()
+    activityToken = ProcessInfo.processInfo.beginActivity(
+      options: [
+        .userInitiatedAllowingIdleSystemSleep,
+        .suddenTerminationDisabled,
+        .automaticTerminationDisabled,
+      ],
+      reason: "今日回响常驻监听，退出必须走托盘菜单"
+    )
+    NativeLog.write(
+      "[native] process activity token started (sudden/automatic termination disabled)")
     RunMarkerBridge.installAtExitHandler()
     let crashDirectory = URL(fileURLWithPath: NSHomeDirectory())
       .appendingPathComponent(".today_echo")
@@ -243,13 +262,42 @@ class AppDelegate: FlutterAppDelegate {
 
   override func applicationDidFinishLaunching(_ notification: Notification) {
     NativeLog.write("[native] applicationDidFinishLaunching")
+    startHeartbeat()
     super.applicationDidFinishLaunching(notification)
+  }
+
+  /// 每 60 秒落一行心跳：进程如果被系统静默收走，日志会停在最后一次
+  /// 心跳，能直接区分“Dart/原生崩溃”和“系统终止”。
+  private func startHeartbeat() {
+    guard heartbeatTimer == nil else { return }
+    NativeLog.write("[native] heartbeat timer started")
+    let timer = DispatchSource.makeTimerSource(queue: .main)
+    timer.schedule(deadline: .now() + 60, repeating: 60)
+    timer.setEventHandler {
+      let rss = ProcessInfo.processInfo.physicalMemory
+      NativeLog.write("[native] heartbeat pid=\(getpid()) physicalMemory=\(rss)")
+    }
+    timer.resume()
+    heartbeatTimer = timer
   }
 
   override func applicationWillTerminate(_ notification: Notification) {
     NativeLog.write("[native] applicationWillTerminate")
+    heartbeatTimer?.cancel()
+    heartbeatTimer = nil
+    if let token = activityToken {
+      ProcessInfo.processInfo.endActivity(token)
+      activityToken = nil
+      NativeLog.write("[native] process activity token ended")
+    }
     RunMarkerBridge.clear()
     super.applicationWillTerminate(notification)
+  }
+
+  /// 系统/其他 app 请求退出时先留一行，区分正常退出和进程被直接收走。
+  override func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+    NativeLog.write("[native] applicationShouldTerminate requested")
+    return .terminateNow
   }
 
   // 关窗不退程序：主窗关闭由 Flutter 侧拦截为「隐藏 + 藏 Dock 图标」
