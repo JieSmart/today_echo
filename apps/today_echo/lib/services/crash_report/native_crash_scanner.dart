@@ -57,8 +57,13 @@ final class NativeCrashScanner {
   ///
   /// 目录不存在 / 单个文件损坏 / 保存失败都只记日志，绝不打断启动。
   Future<int> scan() async {
+    final watch = Stopwatch()..start();
     final dir = paths.nativeCrashes;
-    if (!await dir.exists()) return 0;
+    if (!await dir.exists()) {
+      EchoLog.verbose(EchoTag.diagnostics, '原生崩溃目录不存在，无需扫描');
+      return 0;
+    }
+    EchoLog.info(EchoTag.diagnostics, '扫描原生崩溃目录');
 
     final files = <File>[];
     try {
@@ -74,6 +79,7 @@ final class NativeCrashScanner {
       return 0;
     }
     files.sort((a, b) => a.path.compareTo(b.path));
+    EchoLog.debug(EchoTag.diagnostics, '发现 ${files.length} 个原生崩溃文件');
 
     var imported = 0;
     for (final file in files) {
@@ -87,6 +93,7 @@ final class NativeCrashScanner {
         continue;
       }
       imported++;
+      EchoLog.debug(EchoTag.diagnostics, '已导入原生崩溃 ${report.id}');
       try {
         await file.delete();
       } catch (error, stackTrace) {
@@ -95,7 +102,9 @@ final class NativeCrashScanner {
       }
     }
     if (imported > 0) {
-      echoLog('启动', '已导入 $imported 条原生崩溃报告');
+      EchoLog.info(EchoTag.diagnostics, '已导入 $imported 条原生崩溃报告（${watch.elapsedMilliseconds}ms）');
+    } else {
+      EchoLog.debug(EchoTag.diagnostics, '没有可导入的原生崩溃（${watch.elapsedMilliseconds}ms）');
     }
     return imported;
   }
@@ -109,10 +118,14 @@ final class NativeCrashScanner {
       return null;
     }
     if (decoded is! Map) {
-      echoLog('启动', '原生崩溃文件结构异常，保留原文件：${_baseName(file.path)}');
+      EchoLog.warning(EchoTag.diagnostics, '原生崩溃文件结构异常，保留原文件：${_baseName(file.path)}');
       return null;
     }
     final raw = Map<String, Object?>.from(decoded);
+    EchoLog.debug(
+      EchoTag.diagnostics,
+      '解析原生崩溃文件 ${_baseName(file.path)}（来源 ${_text(raw['source'])}）',
+    );
     final occurredAt = _timeOf(raw, file);
     final signal = _signalText(raw);
     final exception = _text(raw['exception']);
@@ -175,6 +188,7 @@ final class NativeCrashScanner {
     try {
       return file.lastModifiedSync().toLocal();
     } catch (_) {
+      EchoLog.verbose(EchoTag.diagnostics, '读取原生崩溃文件时间失败，用当前时间兜底');
       return _now();
     }
   }

@@ -4,6 +4,8 @@
 /// （自动录音状态机、后处理流水线、每日总结调度）。
 library;
 
+export 'package:echo_logging/echo_logging.dart';
+
 export 'src/config/app_identity.dart';
 export 'src/config/recorder_config.dart';
 export 'src/contracts/audio.dart';
@@ -18,7 +20,6 @@ export 'src/contracts/update.dart';
 export 'src/crash/crash_issue.dart';
 export 'src/crash/crash_report.dart';
 export 'src/crash/crash_report_sanitizer.dart';
-export 'src/log/echo_log.dart';
 export 'src/models/app_settings.dart';
 export 'src/models/daily_summary.dart';
 export 'src/models/llm_provider.dart';

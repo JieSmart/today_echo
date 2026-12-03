@@ -33,10 +33,12 @@ class EchoPaths {
     if (Platform.isMacOS) {
       final home = Platform.environment['HOME'];
       if (home != null && home.isNotEmpty) {
+        EchoLog.debug('配置', '数据根解析：macOS 家目录下的数据目录');
         return EchoPaths(Directory(p.join(home, '.today_echo')));
       }
     }
     final support = await getApplicationSupportDirectory();
+    EchoLog.debug('配置', '数据根解析：application support + ${AppIdentity.dataDirName}');
     return EchoPaths(Directory(p.join(support.path, AppIdentity.dataDirName)));
   }
 
@@ -70,14 +72,17 @@ class EchoPaths {
   /// `NativeCrashScanner` 导入成 [CrashReport] 后删除原文件。
   Directory get nativeCrashes => Directory(p.join(crashes.path, 'native'));
 
-  /// 应用日志目录（原生 `native.log`，4MB 轮转保留 1 份旧文件）。
+  /// 应用日志目录（Talker 落盘，8MB 轮转保留 1 份旧文件）。
   Directory get logs => Directory(p.join(root.path, 'logs'));
 
-  /// 原生层统一日志（Flutter 行 + Swift 生命周期；崩溃报告从这里读）。
-  File get nativeLogFile => File(p.join(logs.path, 'native.log'));
-
-  /// 旧版 Dart 文件日志（`app.log`）；仅保留兼容读取，不再生成新文件。
+  /// 主进程 Talker 日志（Dart 直接写；崩溃报告从这里读）。
   File get appLogFile => File(p.join(logs.path, 'app.log'));
+
+  /// Android 前台服务 isolate 自己的 Talker 日志（主进程仍可见服务日志）。
+  File get serviceLogFile => File(p.join(logs.path, 'app.service.log'));
+
+  /// 旧版原生日志（`native.log`）：系统日志退役后只保留兼容读取。
+  File get nativeLogFile => File(p.join(logs.path, 'native.log'));
 
   /// 运行标记文件（`{pid, startedAt, version, build}`）。
   ///
@@ -99,19 +104,17 @@ class EchoPaths {
 
   /// 创建根目录与全部子目录（幂等），返回自身便于链式调用。
   Future<EchoPaths> ensure() async {
-    for (final dir in [
-      raw,
-      denoised,
-      summaries,
-      models,
-      db,
-      configDir,
-      crashes,
-      nativeCrashes,
-      logs,
-    ]) {
-      await dir.create(recursive: true);
+    final watch = Stopwatch()..start();
+    final dirs = [raw, denoised, summaries, models, db, configDir, crashes, nativeCrashes, logs];
+    try {
+      for (final dir in dirs) {
+        await dir.create(recursive: true);
+      }
+      EchoLog.debug('配置', '数据目录就绪：${dirs.length} 个子目录（${watch.elapsedMilliseconds}ms）');
+      return this;
+    } catch (error, stackTrace) {
+      EchoLog.error('配置', '数据目录创建失败（${error.runtimeType}）', null, stackTrace);
+      rethrow;
     }
-    return this;
   }
 }

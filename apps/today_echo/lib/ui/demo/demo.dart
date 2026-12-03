@@ -19,9 +19,11 @@ import '../../services/app_version.dart';
 import '../../services/crash_report/crash_archive.dart';
 import '../../services/crash_report/external_url_opener.dart';
 import '../../services/crash_report/github_crash_issue_client.dart';
+import '../../services/logging_settings.dart';
 import '../../services/triage_service.dart';
 import '../../services/ui_prefs.dart';
 import '../playback/audio_playback.dart';
+import '../providers/logging_settings_provider.dart';
 import '../providers/providers.dart';
 import '../providers/ui_prefs_provider.dart';
 
@@ -1159,6 +1161,11 @@ final class DemoBackend {
     EchoPaths(Directory.systemTemp.createTempSync('today_echo_demo_prefs')),
   );
 
+  /// 日志设置：演示态同样落临时目录，保证设置页「日志」分组可用。
+  late final LoggingSettingsService loggingSettingsService = LoggingSettingsService(
+    EchoPaths(Directory.systemTemp.createTempSync('today_echo_demo_logging')),
+  );
+
   AudioPlayback playbackFactory() =>
       _customAudioFactory != null ? _customAudioFactory() : DemoAudioPlayback();
 
@@ -1362,6 +1369,7 @@ final class DemoBackend {
     ),
     // 外观偏好：演示态临时目录服务（环 3b 起 PrismApp 装配依赖）。
     uiPrefsServiceProvider.overrideWithValue(uiPrefsService),
+    loggingSettingsServiceProvider.overrideWithValue(loggingSettingsService),
     // 更新检查：演示态固定「已是最新」，不触网；测试可注入可控 fake。
     updateCheckerProvider.overrideWithValue(_customUpdateChecker ?? const _DemoUpdateChecker()),
     updateDownloaderProvider.overrideWithValue(const _DemoUpdateDownloader()),

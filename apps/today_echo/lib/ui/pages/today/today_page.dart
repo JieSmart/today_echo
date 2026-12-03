@@ -39,6 +39,7 @@ import 'recording_status_card.dart';
 /// TECH §2.2.1）。
 /// （磁盘阈值横幅的「去调整」与总结页「去配置」共用。）
 void openSettingsEntry(BuildContext context, {SettingsGroupId? section}) {
+  EchoLog.info('界面', '打开设置${section == null ? '' : '（${section.name}）'}');
   if (Platform.isMacOS && isWideContent(context)) {
     showSettingsDialog(context, initialSection: section);
   } else {
@@ -68,6 +69,7 @@ final class _TodayPageState extends ConsumerState<TodayPage> {
   @override
   void initState() {
     super.initState();
+    EchoLog.debug('页面', '进入「今天」页');
     // 跨午夜：App 常驻时「今天」页不能一直停在昨天。
     _midnightTicker = Timer.periodic(const Duration(minutes: 1), (_) {
       if (mounted) {
@@ -78,8 +80,16 @@ final class _TodayPageState extends ConsumerState<TodayPage> {
 
   @override
   void dispose() {
+    EchoLog.debug('页面', '离开「今天」页');
     _midnightTicker?.cancel();
     super.dispose();
+  }
+
+  /// 日期切换（页头左右箭头 / 日历选中）：动作 + 目标日期。
+  void _shiftDay(int days) {
+    final next = ref.read(selectedDayProvider).add(Duration(days: days));
+    EchoLog.info('界面', '今天页切换日期：${formatDayLabel(next)}');
+    ref.read(selectedDayProvider.notifier).shift(days);
   }
 
   bool _matches(Recording recording) => switch (_filter) {
@@ -95,6 +105,12 @@ final class _TodayPageState extends ConsumerState<TodayPage> {
   Widget build(BuildContext context) {
     final day = ref.watch(selectedDayProvider);
     final recordingsAsync = ref.watch(recordingsOfDayProvider(day));
+    // 片段流异常：记一条（同一错误可能随重建重复，量小可接受）。
+    ref.listen(recordingsOfDayProvider(day), (_, next) {
+      if (next.hasError) {
+        EchoLog.error('页面', '今天页片段加载失败（${formatDayLabel(day)}）', next.error, next.stackTrace);
+      }
+    });
     final status = ref.watch(recorderStatusProvider).value ?? RecorderStatus.stopped;
     // 计数只算「这一天」：全局累计数会在用几天后与副标题对不上。
     final confirmedCount = ref.watch(confirmedCountOfDayProvider(day)).value ?? 0;
@@ -141,8 +157,8 @@ final class _TodayPageState extends ConsumerState<TodayPage> {
           status: status,
           confirmedCount: confirmedCount,
           isToday: isToday,
-          onPrevDay: () => ref.read(selectedDayProvider.notifier).shift(-1),
-          onNextDay: () => ref.read(selectedDayProvider.notifier).shift(1),
+          onPrevDay: () => _shiftDay(-1),
+          onNextDay: () => _shiftDay(1),
           onPickDate: _openCalendar,
         ),
         const SizedBox(height: 4),
@@ -163,9 +179,15 @@ final class _TodayPageState extends ConsumerState<TodayPage> {
         const SizedBox(height: 16),
         _FilterChips(
           selected: _filter,
-          onSelected: (f) => setState(() => _filter = f),
+          onSelected: (f) {
+            EchoLog.info('界面', '今天页过滤切换：${f.name}');
+            setState(() => _filter = f);
+          },
           latestFirst: _latestFirst,
-          onToggleOrder: () => setState(() => _latestFirst = !_latestFirst),
+          onToggleOrder: () {
+            EchoLog.info('界面', '今天页时间线排序：${_latestFirst ? '最早在前' : '最近在前'}');
+            setState(() => _latestFirst = !_latestFirst);
+          },
         ),
         const SizedBox(height: 16),
         // 监听状态卡只属于「今天」；历史日期不显示实时状态（录音仍在后台）。
@@ -192,11 +214,13 @@ final class _TodayPageState extends ConsumerState<TodayPage> {
   /// 打开「选择日期」日历；选中后写回 selectedDayProvider 跳转
   /// （取消 / 点对话框外部返回 null，不跳转，面板随 pop 关闭）。
   Future<void> _openCalendar() async {
+    EchoLog.debug('界面', '今天页打开日期选择');
     final picked = await showEchoCalendarDialog(
       context,
       selectedDay: ref.read(selectedDayProvider),
     );
     if (picked != null && mounted) {
+      EchoLog.info('界面', '今天页选择日期：${formatDayLabel(picked)}');
       ref.read(selectedDayProvider.notifier).set(picked);
     }
   }
@@ -306,10 +330,12 @@ final class _TodayHead extends StatelessWidget {
                 // 返回今天」切 Tab 即生效（push 独立实例时按钮在卡片底下
                 // 切换、用户看不到变化）。selectedDayProvider 两页共用，
                 // 总结 Tab 显示的就是当前所看日期的总结，语义不变。
-                onPressed: () =>
-                    ProviderScope.containerOf(context)
-                        .read(currentTabIndexProvider.notifier)
-                        .set(BranchIndex.summary),
+                onPressed: () {
+                  EchoLog.info('界面', '今天页点击「查看总结」');
+                  ProviderScope.containerOf(context)
+                      .read(currentTabIndexProvider.notifier)
+                      .set(BranchIndex.summary);
+                },
                 child: Text(
                   // 历史日期不再写「总结今天」：那天的按钮是看/补生成那天的总结。
                   !isToday
@@ -452,7 +478,10 @@ final class _PauseBanner extends ConsumerWidget {
         // 产品行为已兑现「自动恢复」，文案与实现一致。
         body: l10n.diskBannerBody,
         actionLabel: l10n.goAdjustThreshold,
-        onAction: () => openSettingsEntry(context),
+        onAction: () {
+          EchoLog.info('界面', '暂停横幅：去调整磁盘阈值');
+          openSettingsEntry(context);
+        },
       );
     }
     if (isPermission) {
@@ -463,7 +492,10 @@ final class _PauseBanner extends ConsumerWidget {
         // 这里给「重试」让用户在设置里打开后立即重开监听。
         body: l10n.micPausedBody,
         actionLabel: l10n.retry,
-        onAction: () => ref.read(recorderControllerProvider).startListening(),
+        onAction: () {
+          EchoLog.info('界面', '暂停横幅：重试麦克风监听');
+          ref.read(recorderControllerProvider).startListening();
+        },
       );
     }
     if (isModel) {
@@ -472,9 +504,10 @@ final class _PauseBanner extends ConsumerWidget {
         title: l10n.modelPausedTitle,
         body: l10n.modelPausedBody,
         actionLabel: l10n.goModels,
-        onAction: () =>
-            Navigator.of(context)
-                .push(prism.CardPageRoute<void>(builder: (_) => const ModelsPage())),
+        onAction: () {
+          EchoLog.info('界面', '暂停横幅：去本机语音模型页');
+          Navigator.of(context).push(prism.CardPageRoute<void>(builder: (_) => const ModelsPage()));
+        },
       );
     }
     return _WarnBanner(
@@ -482,7 +515,10 @@ final class _PauseBanner extends ConsumerWidget {
       title: l10n.pausedBannerTitle,
       body: reason,
       actionLabel: l10n.retry,
-      onAction: () => ref.read(recorderControllerProvider).startListening(),
+      onAction: () {
+        EchoLog.info('界面', '暂停横幅：重试监听（${reason.length} 字原因）');
+        ref.read(recorderControllerProvider).startListening();
+      },
     );
   }
 }

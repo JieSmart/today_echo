@@ -137,11 +137,18 @@ final class TrayController with TrayListener {
     // 构造到 init 之间相位可能已变化（如启动恢复监听刚完成）：初始化前
     // 再对齐一次当前状态，之后仍由 status 流更新。
     _phase = _recorder.current.phase;
+    EchoLog.info(EchoTag.window, '初始化菜单栏托盘（相位 ${_phase.name}）');
     trayManager.addListener(this);
-    await trayManager.setIcon(trayIconAsset(_phase), isTemplate: true);
-    await trayManager.setToolTip('今日回响');
-    await trayManager.setContextMenu(_buildMenu());
-    _ensureMenuTrigger();
+    try {
+      await trayManager.setIcon(trayIconAsset(_phase), isTemplate: true);
+      await trayManager.setToolTip('今日回响');
+      await trayManager.setContextMenu(_buildMenu());
+      _ensureMenuTrigger();
+      EchoLog.info(EchoTag.window, '菜单栏托盘初始化完成');
+    } catch (error, stackTrace) {
+      EchoLog.error(EchoTag.window, '菜单栏托盘初始化失败', error, stackTrace);
+      rethrow;
+    }
   }
 
   /// 菜单触发模式：nativeapi 的托盘图标默认 trigger = None——菜单挂上
@@ -156,9 +163,15 @@ final class TrayController with TrayListener {
     if (phase == _phase) {
       return;
     }
+    EchoLog.debug(EchoTag.window, '托盘相位 ${_phase.name}→${phase.name}');
     _phase = phase;
-    await trayManager.setIcon(trayIconAsset(phase), isTemplate: true);
-    await trayManager.setContextMenu(_buildMenu());
+    try {
+      await trayManager.setIcon(trayIconAsset(phase), isTemplate: true);
+      await trayManager.setContextMenu(_buildMenu());
+    } catch (error, stackTrace) {
+      EchoLog.error(EchoTag.window, '更新托盘图标/菜单失败', error, stackTrace);
+      rethrow;
+    }
   }
 
   Menu _buildMenu() => Menu(
@@ -170,6 +183,7 @@ final class TrayController with TrayListener {
 
   @override
   void onTrayMenuItemClick(MenuItem menuItem) {
+    EchoLog.info(EchoTag.window, '托盘菜单动作：${menuItem.key ?? '未知'}');
     switch (menuItem.key) {
       case TrayActionKeys.openMainWindow:
         onOpenMainWindow();
@@ -186,6 +200,7 @@ final class TrayController with TrayListener {
 
   /// 释放托盘资源。
   Future<void> dispose() async {
+    EchoLog.info(EchoTag.window, '释放菜单栏托盘');
     await _subscription?.cancel();
     trayManager.removeListener(this);
     await trayManager.destroy();
@@ -195,15 +210,23 @@ final class TrayController with TrayListener {
 /// 打开主窗口：恢复 Dock 图标（关窗驻留时 app 已 accessory 化）再把
 /// 窗口调回前台。托盘「打开主窗口」与 HUD「恢复主窗」共用此入口。
 Future<void> showMainWindow() async {
+  EchoLog.verbose(EchoTag.window, '恢复主窗口与 Dock 图标');
   setDockIconVisible(true);
-  await windowManager.show();
+  try {
+    await windowManager.show();
+  } catch (error, stackTrace) {
+    EchoLog.error(EchoTag.window, '恢复主窗口失败', error, stackTrace);
+    rethrow;
+  }
 }
 
 /// Dock 图标显隐：隐藏 = accessory 化（从 Dock 与 Cmd+Tab 消失，进程
 /// 继续运行）；恢复 = regular。window_manager 不暴露该能力，走 vendored
 /// nativeapi 的 Application.setDockIconVisible（NSApp.setActivationPolicy）。
 bool setDockIconVisible(bool visible) {
-  return nativeapi.Application.instance.setDockIconVisible(visible);
+  final ok = nativeapi.Application.instance.setDockIconVisible(visible);
+  EchoLog.debug(EchoTag.window, 'Dock 图标${visible ? '显示' : '隐藏'}：${ok ? '成功' : '失败'}');
+  return ok;
 }
 
 /// 主窗口的「关闭即驻留」：拦截关闭事件，隐藏窗口 + 藏起 Dock 图标，
@@ -216,16 +239,27 @@ final class HideOnCloseWindowKeeper with WindowListener {
 
   /// 初始化 window_manager 并注册拦截。
   Future<void> init() async {
-    await windowManager.ensureInitialized();
-    windowManager.addListener(this);
-    await windowManager.setPreventClose(true);
+    EchoLog.info(EchoTag.window, '初始化主窗口「关闭即驻留」');
+    try {
+      await windowManager.ensureInitialized();
+      windowManager.addListener(this);
+      await windowManager.setPreventClose(true);
+      EchoLog.info(EchoTag.window, '主窗口关闭拦截已注册');
+    } catch (error, stackTrace) {
+      EchoLog.error(EchoTag.window, '初始化主窗口关闭拦截失败', error, stackTrace);
+      rethrow;
+    }
   }
 
   @override
   void onWindowClose() async {
-    echoLog('窗口', '关闭窗口：隐藏并驻留菜单栏');
-    await windowManager.hide();
-    setDockIconVisible(false);
-    onMinimized?.call();
+    EchoLog.info(EchoTag.window, '关闭窗口：隐藏并驻留菜单栏');
+    try {
+      await windowManager.hide();
+      setDockIconVisible(false);
+      onMinimized?.call();
+    } catch (error, stackTrace) {
+      EchoLog.error(EchoTag.window, '隐藏主窗口失败', error, stackTrace);
+    }
   }
 }

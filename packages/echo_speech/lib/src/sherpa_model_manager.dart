@@ -9,7 +9,6 @@ library;
 
 import 'dart:async';
 import 'dart:io';
-import 'dart:isolate';
 
 import 'package:crypto/crypto.dart';
 import 'package:echo_core/echo_core.dart';
@@ -111,13 +110,20 @@ final class SherpaModelManager implements ModelManager {
     if (recorded != null) {
       final name = recorded.trim();
       for (final t in ModelTier.values) {
-        if (t.name == name && _filesPresent(t)) return t;
+        if (t.name == name && _filesPresent(t)) {
+          EchoLog.debug(_logTag, '已安装档位：${t.name}（按记录 $name）');
+          return t;
+        }
       }
     }
     // 标记缺失（如手动拷贝模型）时，按「中 → 低 → 高 → max」找一个文件齐全的档位。
     for (final t in const [ModelTier.medium, ModelTier.low, ModelTier.high, ModelTier.max]) {
-      if (_filesPresent(t)) return t;
+      if (_filesPresent(t)) {
+        EchoLog.debug(_logTag, '已安装档位：${t.name}（按文件齐全度探测）');
+        return t;
+      }
     }
+    EchoLog.debug(_logTag, '未安装任何语音模型档位');
     return null;
   }
 
@@ -136,9 +142,17 @@ final class SherpaModelManager implements ModelManager {
         ? await config.read(ConfigKeys.liveAsrModel)
         : (_liveAsrMarker.existsSync() ? _liveAsrMarker.readAsStringSync().trim() : null);
     final id = recorded?.trim();
-    if (id == null || id.isEmpty) return null;
+    if (id == null || id.isEmpty) {
+      EchoLog.debug(_logTag, '实时字幕型号：未选择');
+      return null;
+    }
     // 目录里不存在的 id（版本变化 / 配置残留）按未选择处理。
-    return liveAsrOptionById(id) == null ? null : id;
+    if (liveAsrOptionById(id) == null) {
+      EchoLog.warning(_logTag, '实时字幕型号 $id 不在目录中，按未选择处理');
+      return null;
+    }
+    EchoLog.debug(_logTag, '实时字幕型号：$id');
+    return id;
   }
 
   Future<void> _writeLiveAsrSelection(String optionId) async {
@@ -168,8 +182,13 @@ final class SherpaModelManager implements ModelManager {
   @override
   Future<bool> liveAsrInstalled(String optionId) async {
     final option = liveAsrOptionById(optionId);
-    if (option == null) return false;
-    return option.files.every(_isDone);
+    if (option == null) {
+      EchoLog.warning(_logTag, '实时字幕安装检查：未知型号 $optionId');
+      return false;
+    }
+    final done = option.files.every(_isDone);
+    EchoLog.debug(_logTag, '实时字幕 $optionId 安装状态：${done ? '已装齐' : '未装齐'}');
+    return done;
   }
 
   @override
@@ -199,6 +218,7 @@ final class SherpaModelManager implements ModelManager {
   Stream<ModelDownloadSnapshot> installLiveAsr(String optionId, {DownloadSource? source}) async* {
     final option = liveAsrOptionById(optionId);
     if (option == null) {
+      EchoLog.error(_logTag, '安装实时字幕模型失败：未知型号 $optionId');
       throw SpeechModelException('未知的实时字幕型号：$optionId');
     }
     _pauseRequested = false;
@@ -230,15 +250,23 @@ final class SherpaModelManager implements ModelManager {
   @override
   Future<void> removeLiveAsr(String optionId) async {
     final option = liveAsrOptionById(optionId);
-    if (option == null) return;
+    if (option == null) {
+      EchoLog.warning(_logTag, '删除实时字幕模型：未知型号 $optionId');
+      return;
+    }
+    var removed = 0;
     for (final f in option.files) {
       for (final path in [_abs(f), '${_abs(f)}.part']) {
         final file = File(path);
-        if (file.existsSync()) file.deleteSync();
+        if (file.existsSync()) {
+          file.deleteSync();
+          removed++;
+        }
       }
     }
     await _clearLiveAsrSelection(optionId);
     _pruneEmptyDirs(Directory(modelsRoot));
+    echoLog(_logTag, '已删除实时字幕模型 $optionId（$removed 个文件）');
   }
 
   @override
@@ -247,9 +275,11 @@ final class SherpaModelManager implements ModelManager {
     if (config != null) {
       await config.write(ConfigKeys.liveAsrChoiceTouched, 'true');
       if (_liveAsrChoiceMarker.existsSync()) _liveAsrChoiceMarker.deleteSync();
+      EchoLog.debug(_logTag, '已记录实时字幕型号手动选择标记（SQLite）');
       return;
     }
     _liveAsrChoiceMarker.writeAsStringSync('true');
+    EchoLog.debug(_logTag, '已记录实时字幕型号手动选择标记（文件回退）');
   }
 
   Future<bool> _liveAsrChoiceWasTouched() async {
@@ -265,9 +295,13 @@ final class SherpaModelManager implements ModelManager {
   Future<void> ensureLiveAsrDefault() async {
     // 已有选用、用户手动操作过、或还没装任何档位：都不该自动补默认。
     if (await liveAsrSelected() != null) return;
-    if (await _liveAsrChoiceWasTouched()) return;
+    if (await _liveAsrChoiceWasTouched()) {
+      EchoLog.debug(_logTag, '实时字幕默认补装跳过：用户手动选择过');
+      return;
+    }
     if (await installedTier() == null) return;
     // 伪流式复用已装档位的识别模型，0 文件、不下载，只写选用标记。
+    EchoLog.debug(_logTag, '实时字幕默认补装：选用伪流式（复用档位模型）');
     await installLiveAsr(kPseudoLiveAsrOptionId).drain<void>();
   }
 
@@ -299,6 +333,7 @@ final class SherpaModelManager implements ModelManager {
   @override
   Future<EnvironmentReport> checkEnvironment() async {
     Directory(modelsRoot).createSync(recursive: true);
+    final watch = Stopwatch()..start();
     final results = await Future.wait([
       _device.platformLabel(),
       _device.totalMemoryBytes(),
@@ -309,7 +344,7 @@ final class SherpaModelManager implements ModelManager {
     final free = results[2] as int?;
     final probes = results[3]! as List<SourceProbe>;
     final installed = await installedTier();
-    return EnvironmentReport(
+    final report = EnvironmentReport(
       platformLabel: results[0]! as String,
       totalMemoryBytes: memory,
       freeDiskBytes: free,
@@ -321,6 +356,14 @@ final class SherpaModelManager implements ModelManager {
       ),
       installed: installed,
     );
+    echoLog(
+      _logTag,
+      '环境检查：${report.platformLabel}，'
+      '内存 ${memory == null ? '未知' : _mb(memory)}，'
+      '可用空间 ${free == null ? '未知' : _mb(free)}，推荐 ${report.recommended.name} 档'
+      '（耗时 ${watch.elapsedMilliseconds}ms）',
+    );
+    return report;
   }
 
   /// 推荐档位：默认中档；内存不足 4GB 或空间不够中档时降到低档。
@@ -343,6 +386,10 @@ final class SherpaModelManager implements ModelManager {
       if (a.reachable != b.reachable) return a.reachable ? -1 : 1;
       return (a.latency ?? Duration.zero).compareTo(b.latency ?? Duration.zero);
     });
+    EchoLog.debug(
+      _logTag,
+      '下载源探测结果：${probes.map((p) => '${p.source.name}=${p.reachable ? '${p.latency?.inMilliseconds}ms' : '不可达'}').join('，')}',
+    );
     return probes;
   }
 
@@ -353,13 +400,15 @@ final class SherpaModelManager implements ModelManager {
     try {
       final r = await _downloader.probe(probeFile.urlFor(source));
       return SourceProbe(source: source, latency: r);
-    } catch (_) {
+    } catch (error) {
+      EchoLog.warning(_logTag, '下载源 ${source.name} 探测失败（${error.runtimeType}）');
       return SourceProbe(source: source, error: '连接失败');
     }
   }
 
   @override
   void pause() {
+    EchoLog.debug(_logTag, '模型下载已请求暂停');
     _pauseRequested = true;
     _downloader.cancel();
   }
@@ -388,6 +437,12 @@ final class SherpaModelManager implements ModelManager {
     final chosen = source ?? (await _probeAll()).firstOrNull?.source ?? DownloadSource.github;
     echoLog(_logTag, '开始安装 ${tier.name} 档模型（${files.length} 个文件，来源 ${chosen.name}）');
     final state = _initialFiles(tier);
+    final doneCount = state.where((f) => f.state == FileState.done).length;
+    EchoLog.debug(
+      _logTag,
+      '${tier.name} 档安装清单：${files.length} 个文件，已完整 $doneCount 个，'
+      '待下载 ${files.length - doneCount} 个',
+    );
     final speed = _SpeedMeter(_speedWindow);
     ModelDownloadSnapshot snap(DownloadSource s) => ModelDownloadSnapshot(
       tier: tier,
@@ -428,6 +483,9 @@ final class SherpaModelManager implements ModelManager {
       ];
       Object? lastError;
       for (final s in order) {
+        if (lastError != null) {
+          EchoLog.warning(_logTag, '${f.name} 换源重试：改用 ${s.name}');
+        }
         try {
           echoLog(_logTag, '开始下载 ${f.name}（第 ${i + 1}/${files.length} 个，来源 ${s.name}）');
           await for (final received in _downloadOne(f, s)) {
@@ -484,16 +542,23 @@ final class SherpaModelManager implements ModelManager {
     final part = File('${_abs(f)}.part');
     final size = part.lengthSync();
     if (size != f.bytes) {
+      EchoLog.warning(_logTag, '${f.name} 大小不符（${_mb(size)}，应为 ${_mb(f.bytes)}），删除后重新下载');
       part.deleteSync();
       throw SpeechModelException('${f.name} 大小不符（${_mb(size)}，应为 ${_mb(f.bytes)}），已删除，将重新下载');
     }
     if (verifyHashes) {
       final path = part.path;
-      final digest = await Isolate.run(() => _sha256File(path));
+      final watch = Stopwatch()..start();
+      final digest = await runLoggedIsolate(() => _sha256File(path));
       if (digest != f.sha256) {
+        EchoLog.error(_logTag, '${f.name} sha256 校验失败，删除损坏文件');
         part.deleteSync();
         throw SpeechModelException('${f.name} 校验失败，文件可能损坏，已删除，将重新下载');
       }
+      EchoLog.debug(
+        _logTag,
+        '${f.name} sha256 校验通过（${_mb(f.bytes)}，${watch.elapsedMilliseconds}ms）',
+      );
     }
     part.renameSync(_abs(f));
   }
@@ -501,17 +566,24 @@ final class SherpaModelManager implements ModelManager {
   /// 删除不属于 [keep] 档位的文件（共用文件保留）。
   Future<void> _removeOthers(ModelTier keep) async {
     final keepPaths = {for (final f in _files(keep)) f.path};
+    var removed = 0;
     for (final t in ModelTier.values) {
       if (t == keep) continue;
       for (final f in _files(t)) {
         if (keepPaths.contains(f.path)) continue;
         for (final path in [_abs(f), '${_abs(f)}.part']) {
           final file = File(path);
-          if (file.existsSync()) file.deleteSync();
+          if (file.existsSync()) {
+            file.deleteSync();
+            removed++;
+          }
         }
       }
     }
     _pruneEmptyDirs(Directory(modelsRoot));
+    if (removed > 0) {
+      EchoLog.debug(_logTag, '清理其他档位文件：删除 $removed 个（保留 ${keep.name} 档）');
+    }
   }
 
   /// 写入档位标记：注入 [ConfigStore] 时进 SQLite，否则回退 `tier.txt`。
@@ -521,9 +593,11 @@ final class SherpaModelManager implements ModelManager {
       await config.write(ConfigKeys.modelTier, tier.name);
       // 迁移期可能还留着旧标记文件，写库后顺手清掉，避免下次读到过期的档位。
       if (_tierMarker.existsSync()) _tierMarker.deleteSync();
+      EchoLog.debug(_logTag, '档位标记已写入 SQLite：${tier.name}');
       return;
     }
     _tierMarker.writeAsStringSync(tier.name);
+    EchoLog.debug(_logTag, '档位标记已写入 tier.txt：${tier.name}');
   }
 
   /// 清除 [tier] 对应的档位标记（只在标记确实指向该档时清）。
@@ -533,11 +607,13 @@ final class SherpaModelManager implements ModelManager {
       final recorded = await config.read(ConfigKeys.modelTier);
       if (recorded != null && recorded.trim() == tier.name) {
         await config.write(ConfigKeys.modelTier, null);
+        EchoLog.debug(_logTag, '已清除 SQLite 档位标记：${tier.name}');
       }
       return;
     }
     if (_tierMarker.existsSync() && _tierMarker.readAsStringSync().trim() == tier.name) {
       _tierMarker.deleteSync();
+      EchoLog.debug(_logTag, '已清除 tier.txt 档位标记：${tier.name}');
     }
   }
 
@@ -547,15 +623,20 @@ final class SherpaModelManager implements ModelManager {
     final keep = {
       if (installed != null && installed != tier) ..._files(installed).map((f) => f.path),
     };
+    var removed = 0;
     for (final f in _files(tier)) {
       if (keep.contains(f.path)) continue;
       for (final path in [_abs(f), '${_abs(f)}.part']) {
         final file = File(path);
-        if (file.existsSync()) file.deleteSync();
+        if (file.existsSync()) {
+          file.deleteSync();
+          removed++;
+        }
       }
     }
     await _clearTier(tier);
     _pruneEmptyDirs(Directory(modelsRoot));
+    echoLog(_logTag, '已删除 ${tier.name} 档模型（$removed 个文件）');
   }
 
   void _pruneEmptyDirs(Directory dir) {

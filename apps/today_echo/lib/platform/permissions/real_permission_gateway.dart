@@ -27,20 +27,38 @@ final class RealPermissionGateway implements PermissionGateway {
   /// record 的 hasPermission(request: true)：未授权时弹出系统对话框。
   @override
   Future<bool> requestMicrophone() async {
-    echoLog('平台', '请求麦克风权限');
+    final watch = Stopwatch()..start();
+    EchoLog.info(EchoTag.platform, '请求麦克风权限');
     final probe = microphoneProbe ?? _defaultMicrophoneProbe;
-    final granted = await probe();
-    echoLog('平台', '麦克风权限${granted ? '已授权' : '被拒绝'}');
-    return granted;
+    try {
+      final granted = await probe();
+      EchoLog.info(
+        EchoTag.platform,
+        '麦克风权限${granted ? '已授权' : '被拒绝'}（${watch.elapsedMilliseconds}ms）',
+      );
+      return granted;
+    } catch (error, stackTrace) {
+      EchoLog.error(EchoTag.platform, '请求麦克风权限异常', error, stackTrace);
+      rethrow;
+    }
   }
 
   @override
   Future<bool> requestNotifications() async {
-    echoLog('平台', '请求通知权限');
+    final watch = Stopwatch()..start();
+    EchoLog.info(EchoTag.platform, '请求通知权限');
     final probe = notificationProbe ?? requestNotificationPermission;
-    final granted = await probe();
-    echoLog('平台', '通知权限${granted ? '已授权' : '被拒绝'}');
-    return granted;
+    try {
+      final granted = await probe();
+      EchoLog.info(
+        EchoTag.platform,
+        '通知权限${granted ? '已授权' : '被拒绝'}（${watch.elapsedMilliseconds}ms）',
+      );
+      return granted;
+    } catch (error, stackTrace) {
+      EchoLog.error(EchoTag.platform, '请求通知权限异常', error, stackTrace);
+      rethrow;
+    }
   }
 
   static Future<bool> _defaultMicrophoneProbe() => AudioRecorder().hasPermission(request: true);

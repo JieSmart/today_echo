@@ -125,12 +125,15 @@ final class _ClipCardState extends ConsumerState<ClipCard> {
   /// 完成回调直接走缓存引用写状态。错误文案由 retranscribeClipProvider
   /// 包装成纯中文句子，这里原样落到卡片状态里展示。
   Future<void> _startRetranscribe(String recordingId) async {
+    EchoLog.info('界面', '片段卡片重新转写（${echoShortId(recordingId)}）');
     final states = ref.read(clipRetranscribeStateProvider.notifier);
     states.start(recordingId);
     try {
       await ref.read(retranscribeClipProvider)(recordingId);
+      EchoLog.info('界面', '片段重新转写完成（${echoShortId(recordingId)}）');
       states.succeed(recordingId);
-    } catch (error) {
+    } catch (error, stackTrace) {
+      EchoLog.error('页面', '片段重新转写失败（${echoShortId(recordingId)}）', error, stackTrace);
       states.fail(recordingId, '$error');
     }
   }
@@ -142,6 +145,16 @@ final class _ClipCardState extends ConsumerState<ClipCard> {
     final dark = prism.Theme.brightnessOf(context) == Brightness.dark;
     final recording = widget.recording;
     final transcriptAsync = ref.watch(transcriptProvider(recording.id));
+    ref.listen(transcriptProvider(recording.id), (_, next) {
+      if (next.hasError) {
+        EchoLog.error(
+          '页面',
+          '片段卡片读取文字稿失败（${echoShortId(recording.id)}）',
+          next.error,
+          next.stackTrace,
+        );
+      }
+    });
     // 其他卡开始播放时本卡让位（build 里监听，与组件生命周期同步）。
     ref.listen(nowPlayingCardIdProvider, (_, next) => _yieldPlayback(next));
 
@@ -165,6 +178,7 @@ final class _ClipCardState extends ConsumerState<ClipCard> {
               if (_expanded) {
                 _player?.pause();
               }
+              EchoLog.debug('界面', '片段卡片${_expanded ? '收起' : '展开'}（${echoShortId(recording.id)}）');
               setState(() => _expanded = !_expanded);
             },
             child: Padding(
@@ -290,7 +304,10 @@ final class _ClipCardState extends ConsumerState<ClipCard> {
             padding: const EdgeInsets.only(left: 23),
             child: prism.OutlinedButton.icon(
               key: const Key('retry-processing'),
-              onPressed: () => ref.read(pipelineControllerProvider).runNow(),
+              onPressed: () {
+                EchoLog.info('界面', '片段卡片重试处理（${echoShortId(recording.id)}）');
+                ref.read(pipelineControllerProvider).runNow();
+              },
               icon: const Icon(LucideIcons.refreshCw, size: 12),
               label: Text(l10n.retry),
             ),
@@ -371,6 +388,10 @@ final class _ClipCardState extends ConsumerState<ClipCard> {
                     shape: prism.AppShape.all(prism.AppCorner.xs),
                   ),
                   onPressed: () {
+                    EchoLog.debug(
+                      '界面',
+                      '片段卡片${_playing ? '暂停' : '播放'}（${echoShortId(recording.id)}）',
+                    );
                     if (_playing) {
                       unawaited(_player?.pause());
                     } else {
@@ -417,7 +438,23 @@ final class _ClipCardState extends ConsumerState<ClipCard> {
                 children: [
                   prism.OutlinedButton.icon(
                     key: const Key('confirm-clip'),
-                    onPressed: () => ref.read(triageActionsProvider).confirm(recording.id),
+                    onPressed: () {
+                      EchoLog.info('界面', '片段卡片确认正事（${echoShortId(recording.id)}）');
+                      unawaited(
+                        ref.read(triageActionsProvider).confirm(recording.id).catchError((
+                          Object error,
+                          StackTrace stackTrace,
+                        ) {
+                          EchoLog.error(
+                            '页面',
+                            '确认片段失败（${echoShortId(recording.id)}）',
+                            error,
+                            stackTrace,
+                          );
+                          Error.throwWithStackTrace(error, stackTrace);
+                        }),
+                      );
+                    },
                     // 确认 = 青瓷语义显式色（§2.2a，不走 successContainer 库绿）。
                     style: prism.ButtonStyle(
                       foregroundColor: WidgetStateProperty.all(
@@ -432,7 +469,23 @@ final class _ClipCardState extends ConsumerState<ClipCard> {
                   ),
                   prism.OutlinedButton.icon(
                     key: const Key('reject-clip'),
-                    onPressed: () => ref.read(triageActionsProvider).reject(recording.id),
+                    onPressed: () {
+                      EchoLog.info('界面', '片段卡片判为非正事（${echoShortId(recording.id)}）');
+                      unawaited(
+                        ref.read(triageActionsProvider).reject(recording.id).catchError((
+                          Object error,
+                          StackTrace stackTrace,
+                        ) {
+                          EchoLog.error(
+                            '页面',
+                            '判为非正事失败（${echoShortId(recording.id)}）',
+                            error,
+                            stackTrace,
+                          );
+                          Error.throwWithStackTrace(error, stackTrace);
+                        }),
+                      );
+                    },
                     // 删除 = dangerInk 显式色（§2.2a，不用 destructive 库红）。
                     style: _dangerButtonStyle(dark),
                     icon: const Icon(LucideIcons.trash2, size: 12),
@@ -443,8 +496,19 @@ final class _ClipCardState extends ConsumerState<ClipCard> {
                     prism.OutlinedButton.icon(
                       key: const Key('retry-triage'),
                       onPressed: () async {
-                        await ref.read(triageActionsProvider).retryTriage(recording.id);
-                        await ref.read(triageReprocessProvider)();
+                        EchoLog.info('界面', '片段卡片重试判定（${echoShortId(recording.id)}）');
+                        try {
+                          await ref.read(triageActionsProvider).retryTriage(recording.id);
+                          await ref.read(triageReprocessProvider)();
+                        } catch (error, stackTrace) {
+                          EchoLog.error(
+                            '页面',
+                            '重试判定失败（${echoShortId(recording.id)}）',
+                            error,
+                            stackTrace,
+                          );
+                          rethrow;
+                        }
                       },
                       icon: const Icon(LucideIcons.refreshCw, size: 12),
                       label: Text(l10n.retry),
@@ -461,13 +525,45 @@ final class _ClipCardState extends ConsumerState<ClipCard> {
                   // 反悔：已确认可改回待确认或不是正事（产品定稿）。
                   prism.OutlinedButton.icon(
                     key: const Key('unconfirm-clip'),
-                    onPressed: () => ref.read(triageActionsProvider).unconfirm(recording.id),
+                    onPressed: () {
+                      EchoLog.info('界面', '片段卡片反悔为待确认（${echoShortId(recording.id)}）');
+                      unawaited(
+                        ref.read(triageActionsProvider).unconfirm(recording.id).catchError((
+                          Object error,
+                          StackTrace stackTrace,
+                        ) {
+                          EchoLog.error(
+                            '页面',
+                            '反悔为待确认失败（${echoShortId(recording.id)}）',
+                            error,
+                            stackTrace,
+                          );
+                          Error.throwWithStackTrace(error, stackTrace);
+                        }),
+                      );
+                    },
                     icon: const Icon(LucideIcons.undo2, size: 12),
                     label: Text(l10n.recoverClip),
                   ),
                   prism.OutlinedButton.icon(
                     key: const Key('reject-confirmed-clip'),
-                    onPressed: () => ref.read(triageActionsProvider).reject(recording.id),
+                    onPressed: () {
+                      EchoLog.info('界面', '片段卡片（已确认）判为非正事（${echoShortId(recording.id)}）');
+                      unawaited(
+                        ref.read(triageActionsProvider).reject(recording.id).catchError((
+                          Object error,
+                          StackTrace stackTrace,
+                        ) {
+                          EchoLog.error(
+                            '页面',
+                            '判为非正事失败（${echoShortId(recording.id)}）',
+                            error,
+                            stackTrace,
+                          );
+                          Error.throwWithStackTrace(error, stackTrace);
+                        }),
+                      );
+                    },
                     style: _dangerButtonStyle(dark),
                     icon: const Icon(LucideIcons.trash2, size: 12),
                     label: Text(l10n.rejectClip),
@@ -635,9 +731,12 @@ final class _PlayButton extends StatelessWidget {
     final l10n = AppLocalizations.of(context)!;
     return prism.TextButton.icon(
       key: Key('play-$recordingId'),
-      onPressed: () => Navigator.of(context).push(
-        prism.CardPageRoute<void>(builder: (_) => SegmentDetailPage(recordingId: recordingId)),
-      ),
+      onPressed: () {
+        EchoLog.info('界面', '片段卡片打开详情页（${echoShortId(recordingId)}）');
+        Navigator.of(context).push(
+          prism.CardPageRoute<void>(builder: (_) => SegmentDetailPage(recordingId: recordingId)),
+        );
+      },
       icon: const Icon(LucideIcons.play, size: 12),
       label: Text(l10n.playRecording),
     );

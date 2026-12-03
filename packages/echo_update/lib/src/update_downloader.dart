@@ -9,6 +9,7 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:dio/dio.dart';
+import 'package:echo_core/echo_core.dart' show EchoLog, echoLogOrigin;
 
 /// 可注入的安装包下载器。
 abstract interface class UpdateDownloader {
@@ -53,6 +54,13 @@ final class DioUpdateDownloader implements UpdateDownloader {
     unawaited(() async {
       final file = File(savePath);
       final existing = file.existsSync() ? file.lengthSync() : 0;
+      final watch = Stopwatch()..start();
+      final fileName = savePath.split('/').last;
+      EchoLog.debug(
+        '更新',
+        '安装包下载开始：${echoLogOrigin(url)} → $fileName'
+            '${existing > 0 ? '（续传 $existing 字节）' : ''}',
+      );
       IOSink? sink;
       try {
         final response = await _dio.get<ResponseBody>(
@@ -66,6 +74,7 @@ final class DioUpdateDownloader implements UpdateDownloader {
         );
         if (response.statusCode == 416) {
           // 服务端认为 Range 越界：本地文件已完整。
+          EchoLog.debug('更新', '安装包下载：服务端判定已完整（$existing 字节）');
           controller.add(existing);
           return;
         }
@@ -79,13 +88,21 @@ final class DioUpdateDownloader implements UpdateDownloader {
           controller.add(received);
         }
         await sink.flush();
+        EchoLog.info(
+          '更新',
+          '安装包下载完成：$fileName，${(received / 1e6).toStringAsFixed(1)} MB'
+              '${resume ? '（续传）' : ''}，耗时 ${watch.elapsedMilliseconds}ms',
+        );
       } on DioException catch (e, st) {
         if (CancelToken.isCancel(e)) {
+          EchoLog.warning('更新', '安装包下载已取消（$fileName）');
           controller.addError(const UpdateDownloadCancelled(), st);
         } else {
+          EchoLog.error('更新', '安装包下载失败（$fileName，${e.type.name}）', e, st);
           controller.addError(e, st);
         }
       } catch (e, st) {
+        EchoLog.error('更新', '安装包下载失败（$fileName）', e, st);
         controller.addError(e, st);
       } finally {
         await sink?.close();
@@ -97,5 +114,8 @@ final class DioUpdateDownloader implements UpdateDownloader {
   }
 
   @override
-  void cancel() => _token?.cancel();
+  void cancel() {
+    EchoLog.debug('更新', '安装包下载取消请求');
+    _token?.cancel();
+  }
 }

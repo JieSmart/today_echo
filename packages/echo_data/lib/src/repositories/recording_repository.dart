@@ -57,9 +57,16 @@ class DriftRecordingRepository implements RecordingRepository {
   }
 
   @override
-  Future<void> upsert(Recording recording) => _db
-      .into<$RecordingsTable, RecordingRow>(_db.recordings)
-      .insertOnConflictUpdate(_companion(recording));
+  Future<void> upsert(Recording recording) async {
+    try {
+      await _db
+          .into<$RecordingsTable, RecordingRow>(_db.recordings)
+          .insertOnConflictUpdate(_companion(recording));
+    } catch (error, stackTrace) {
+      EchoLog.error('数据', '录音片段写入失败：${recording.id}（${recording.status.name}）', error, stackTrace);
+      rethrow;
+    }
+  }
 
   @override
   Future<Recording?> byId(String id) async {
@@ -112,7 +119,7 @@ class DriftRecordingRepository implements RecordingRepository {
   }
 
   @override
-  Future<List<Recording>> pending() {
+  Future<List<Recording>> pending() async {
     final query = _db.select<$RecordingsTable, RecordingRow>(_db.recordings)
       ..where(
         (t) => t.status.isInValues([
@@ -122,7 +129,9 @@ class DriftRecordingRepository implements RecordingRepository {
         ]),
       )
       ..orderBy([(t) => OrderingTerm.asc(t.startedAtMs)]);
-    return query.get().then((rows) => rows.map(_map).toList());
+    final rows = await query.get();
+    EchoLog.debug('数据', '待处理片段查询：${rows.length} 条');
+    return rows.map(_map).toList();
   }
 
   @override
@@ -149,7 +158,11 @@ class DriftRecordingRepository implements RecordingRepository {
           readsFrom: {_db.recordings},
         )
         .get();
-    return rows.map(_mapFromQueryRow).toList();
+    final recordings = rows.map(_mapFromQueryRow).toList();
+    if (recordings.isNotEmpty) {
+      EchoLog.debug('数据', '回收站到期片段：${recordings.length} 条待清理');
+    }
+    return recordings;
   }
 
   /// 手写 SQL 行 → 领域模型（列名与 drift 生成名一致：snake_case）。
@@ -188,9 +201,15 @@ class DriftRecordingRepository implements RecordingRepository {
   }
 
   @override
-  Future<void> delete(String id) {
-    final query = _db.delete<$RecordingsTable, RecordingRow>(_db.recordings)
-      ..where((t) => t.id.equals(id));
-    return query.go();
+  Future<void> delete(String id) async {
+    try {
+      final query = _db.delete<$RecordingsTable, RecordingRow>(_db.recordings)
+        ..where((t) => t.id.equals(id));
+      await query.go();
+      EchoLog.info('数据', '录音片段已删除：$id');
+    } catch (error, stackTrace) {
+      EchoLog.error('数据', '录音片段删除失败：$id', error, stackTrace);
+      rethrow;
+    }
   }
 }

@@ -20,8 +20,15 @@ final class SqliteSecretStore implements SecretStore {
   String _storageKey(String key) => '${ConfigKeys.secretPrefix}$key';
 
   @override
-  Future<String?> read(String key) => _config.read(_storageKey(key));
+  Future<String?> read(String key) async {
+    final value = await _config.read(_storageKey(key));
+    EchoLog.debug('配置', '读取密钥 $key（${value == null || value.isEmpty ? '无' : '有'}）');
+    return value;
+  }
 
   @override
-  Future<void> write(String key, String? value) => _config.write(_storageKey(key), value);
+  Future<void> write(String key, String? value) {
+    EchoLog.debug('配置', value == null ? '删除密钥 $key' : '写入密钥 $key（值不落日志）');
+    return _config.write(_storageKey(key), value);
+  }
 }

@@ -1,83 +1,84 @@
 package cn.jiedev.today_echo
 
 import android.os.Build
-import android.util.Log
-import java.io.File
-import java.io.FileOutputStream
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
+import android.os.Handler
+import android.os.Looper
+import io.flutter.plugin.common.MethodChannel
 
 /**
- * Android 侧的原生日志出口：Flutter 的 `echoLog` 统一经
- * `today_echo/native_log` 通道送到这里，同时写 logcat 与
- * `<dataRoot>/logs/native.log`。
+ * 原生日志转发桥：不再使用 android.util.Log，也不再写日志文件。
  *
- * 与 macOS 的 NativeLog 保持一致：4MB 轮转、保留一份 `.1`、
- * 写失败静默（日志不能影响业务）。Dart 在数据根解析完成后会
- * 再调用一次 setLogFile 切到最终路径。
+ * 原生事件在 Dart 引擎就绪前进入内存队列（上限 500 条）；Dart 通过
+ * `today_echo/native_log` 的 `attach` 通知就绪后，逐条 `invokeMethod("log")`
+ * 转发给 Dart EchoLog，由 Talker 统一落 `logs/app.log` 与 logcat 控制台。
+ * 等级由 `setLogLevel` 下发：0 verbose / 1 debug / 2 info / 3 warning /
+ * 4 error / 5 critical。
  */
-object NativeLog {
-    private const val TAG = "TodayEcho"
-    private const val MAX_BYTES = 4L * 1024 * 1024
+object NativeLogBridge {
+    private const val MAX_PENDING = 500
     private val lock = Any()
-    private val timestamp = SimpleDateFormat("yyyy-MM-dd HH:mm:ss.SSS", Locale.US)
+    private val pending = ArrayDeque<Triple<Int, String, String>>()
 
-    @Volatile private var logFile: File? = null
+    @Volatile private var minLevel = 2
+    @Volatile private var channel: MethodChannel? = null
 
-    /** 注册日志文件；父目录不存在时创建，并写一行环境快照。 */
-    fun setLogFile(path: String) {
-        val file = File(path)
-        file.parentFile?.mkdirs()
-        synchronized(lock) {
-            logFile = file
-        }
-        write(
-            "[native] 环境快照 app=${versionName()} Android=${Build.VERSION.RELEASE} " +
-                "sdk=${Build.VERSION.SDK_INT} abi=${Build.SUPPORTED_ABIS.firstOrNull() ?: "unknown"} " +
-                "pid=${android.os.Process.myPid()} model=${Build.MODEL} logFile=$path"
-        )
+    fun setMinLevel(level: Int) {
+        minLevel = level
     }
 
-    /** 写一行；线程安全，超过 4MB 时轮转。 */
-    fun write(line: String) {
-        Log.i(TAG, line)
-        val file = logFile ?: return
-        val payload = buildString {
-            append(timestamp.format(Date()))
-            append(" [pid ").append(android.os.Process.myPid())
-            append(" tid ").append(android.os.Process.myTid())
-            append(" ").append(Thread.currentThread().name).append("] ")
-            append(line.replace("\n", "\n  "))
-            append('\n')
+    /** Dart 就绪：保存通道；下一拍主线程再刷缓冲与环境快照。 */
+    fun attach(channel: MethodChannel) {
+        this.channel = channel
+        // 同 macOS：attach 回调里同步回推 log 会与尚未 result 的 Dart→原生
+        // 调用打架，首条 native→Dart 消息会丢。post 到主线程下一拍再刷。
+        Handler(Looper.getMainLooper()).post {
+            flushPending()
+            write(2, "原生", environmentSnapshot())
         }
+    }
+
+    private fun flushPending() {
+        val current = channel ?: return
         synchronized(lock) {
-            try {
-                if (file.length() > MAX_BYTES) rotate(file)
-                FileOutputStream(file, true).use { it.write(payload.toByteArray(Charsets.UTF_8)) }
-            } catch (_: Throwable) {
-                // 磁盘满 / 权限 / 文件被占用：下一行再试。
+            while (pending.isNotEmpty()) {
+                val (level, tag, message) = pending.removeFirst()
+                send(current, level, tag, message)
             }
         }
     }
 
-    private fun rotate(file: File) {
-        val old = File(file.path + ".1")
-        if (old.exists()) old.delete()
-        file.renameTo(old)
+    fun write(level: Int, tag: String, message: String) {
+        if (level < minLevel) return
+        val current = channel
+        if (current != null) {
+            send(current, level, tag, message)
+            return
+        }
+        synchronized(lock) {
+            val attached = channel
+            if (attached != null) {
+                send(attached, level, tag, message)
+                return
+            }
+            if (pending.size >= MAX_PENDING) pending.removeFirst()
+            pending.addLast(Triple(level, tag, message))
+        }
     }
 
-    private fun versionName(): String = try {
-        val context = appContext ?: return "unknown"
-        context.packageManager.getPackageInfo(context.packageName, 0).versionName ?: "unknown"
-    } catch (_: Throwable) {
-        "unknown"
+    private fun send(channel: MethodChannel, level: Int, tag: String, message: String) {
+        try {
+            channel.invokeMethod(
+                "log",
+                mapOf("level" to level, "tag" to tag, "message" to message),
+            )
+        } catch (_: Throwable) {
+            // 通道不可用：日志不能影响业务。
+        }
     }
 
-    /** 由 TodayEchoApplication 注入，只用于读版本号。 */
-    @Volatile private var appContext: android.content.Context? = null
-
-    fun attach(context: android.content.Context) {
-        appContext = context.applicationContext
+    private fun environmentSnapshot(): String {
+        val abi = Build.SUPPORTED_ABIS.firstOrNull() ?: "unknown"
+        return "环境快照 Android=${Build.VERSION.RELEASE} sdk=${Build.VERSION.SDK_INT} " +
+            "abi=$abi pid=${android.os.Process.myPid()} model=${Build.MODEL}"
     }
 }

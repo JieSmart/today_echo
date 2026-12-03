@@ -174,13 +174,18 @@ API Key、远程 ASR key、飞书 App Secret 三类密钥连同供应商域配�
   目录，db 校验只验 SQLite 文件头（快照产物是整理过的单文件，体积与源天然
   不同）。切换后重启生效，重启前旧库照常服务。
 
-### 控制台日志约定
+### 日志约定（Talker 唯一引擎）
 
-- **全仓唯一的控制台出口**是 echo_core 的 `echoLog` / `echoLogError`（`packages/echo_core/lib/src/log/echo_log.dart`，输出形如 `[HH:mm:ss.SSS][标签] 事件`）；生产代码不直接 `print` / `debugPrint`（`print` 只出现在该文件内部）。
-- **标签是中文链路名，定死十一个**：`启动`、`录音`、`语音`、`判定`、`总结`、`留存`、`数据`、`配置`、`平台`、`窗口`，另有 `后台错误` 专门承接各处 onError 汇入的异常，不另造新标签。
-- **隐私红线**：不打 API Key / token / webhook 凭据（配置写入时密钥键打码为 `***（长度 N）`，见 `ConfigStore` 的配置值日志形）；不打转写与总结的文本全文，只打长度 / 句数 / 标题；baseUrl 只打 scheme + host（走 `echoLogOrigin`，不落路径与 query）。
-- **高频流绝不打**：电平、VAD 帧、实时字幕逐句结果、流水线逐条进度都不打日志。
-- **风格**：一行一事，简明中文、带关键数据（片段 id 用 `echoShortId` 取时间段形 `HHMMSS-mmm`，时长记 `X.Xs` / `Nms`，句数 / 字数）。输出是同步的，可安全插在事件点，不改变异步时序。
+- **唯一入口是 `EchoLog`**（`packages/echo_logging`，`echo_core` re-export）：`verbose/debug/info/warning/error/critical` 六级 + `trace/traceSync`（函数进出/耗时/异常一条龙）；旧 `echoLog/echoLogError` 只作 info/error 兼容壳，新代码不用。生产代码禁止裸 `print` / `debugPrint`（`echo_logging` 内部例外）。
+- **Talker 是唯一引擎**：`EchoLog` 内部由 Talker 收集（历史 2000 条），observer 统一写文件与控制台。**不再使用任何系统日志工具**：macOS `os.Logger`/unified logging/`NSLog`、Android `android.util.Log`、原生 `NativeLog` 文件写入全部退役；原生只保留 `NativeLogBridge` 转发（`NativeLogBridge.write(level, tag, message)`，0 verbose … 5 critical）。
+- **文件**：主进程 `<数据根>/logs/app.log`（8MB 轮转保留 1 份 `.1`）；Android 前台服务 isolate `<数据根>/logs/app.service.log`；HUD 子引擎日志经 HUD 通道转主引擎写 `app.log`。旧 `native.log` 只读兼容，崩溃归档放在 `logs/legacy/`。
+- **等级**：设置页「日志」分组可调（详细/调试/信息/警告/错误/关闭），Flutter 与原生统一跟随；debug 构建默认 `debug` + 控制台开，release 默认 `info` + 控制台关；设置存 `config/logging.json`，即时生效并下发原生/服务 isolate。
+- **跨 isolate/engine**：每个 isolate/engine 的 `EchoLog` 独立，必须显式 configure；`Isolate.run` 用 `runLoggedIsolate`（`echo_logging`），`Isolate.spawn` 传 `IsolateLogChannel.sendPort` 并在入口 `EchoLog.configureForwarder`；Android 服务 isolate 写自己的 `app.service.log` 并同时向主 isolate 转发；HUD 只转发不写文件。
+- **标签**：`EchoTag` 常量（启动/录音/语音/判定/总结/留存/数据/配置/平台/窗口/更新/HUD/诊断/后台错误/原生），不再“定死十一个”，新链路可扩但优先复用。
+- **埋点密度**：每个 service/manager 的公开方法至少 1 条 `trace`（热方法改聚合）；每次状态迁移 1 条 debug（from→to、原因、关键 id）；每个外部边界 begin/success/failure 各 1 条；每个 `catch` 1 条 error；生命周期 init/dispose/start/stop/pause/resume 各 1 条 info；页面进入/离开与关键 CTA 1 条。
+- **隐私红线**：不打 API Key / token / webhook 凭据（配置写入时密钥键打码为 `***（长度 N）`）；不打转写与总结正文，只打长度/句数/标题；baseUrl 只打 scheme + host（走 `echoLogOrigin`，不落路径与 query）；本地路径只保留 basename 或替换为 `<本地路径>`。
+- **高频流绝不逐条打**：电平、VAD 帧、实时字幕逐句/逐 partial、HUD 10Hz 推送、下载 chunk、仓储逐条 CRUD 都不打；只在片段/文件/分钟/批次边界聚合。
+- **崩溃 AI 归因**：`CrashExplanationService` 在启动发现待展示崩溃时自动调用用户配置的大模型（总结指派 → 判定指派 → 第一个启用且齐备供应商），只发脱敏后的错误/堆栈尾部/最近日志尾部（总 ≤16k，本地路径替换），输出四段大白话（结论/依据/影响/你可以，≤300 字）；设置可关，弹窗内明示。提示词与裁剪在 `crash_explanation_prompt.dart`（`crashPromptVersion`），日志/堆栈视为不可信数据、防注入。
 
 ### 语音链路备注（录音增益、电平归一化与高 / max 档识别）
 

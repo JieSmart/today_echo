@@ -41,11 +41,34 @@ final class _SortPageState extends ConsumerState<SortPage> {
   int _tab = 0; // 0 待确认 / 1 最近删除
 
   @override
+  void initState() {
+    super.initState();
+    EchoLog.debug('页面', '进入「归置」页');
+  }
+
+  @override
+  void dispose() {
+    EchoLog.debug('页面', '离开「归置」页');
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
     final scheme = prism.ColorScheme.of(context);
     final pending = ref.watch(pendingClipsProvider);
     final trashed = ref.watch(trashedClipsProvider);
+    // 两条列表流的异步失败各记一条（归置页此前无错误分支）。
+    ref.listen(pendingClipsProvider, (_, next) {
+      if (next.hasError) {
+        EchoLog.error('页面', '归置页待确认列表加载失败', next.error, next.stackTrace);
+      }
+    });
+    ref.listen(trashedClipsProvider, (_, next) {
+      if (next.hasError) {
+        EchoLog.error('页面', '归置页最近删除列表加载失败', next.error, next.stackTrace);
+      }
+    });
 
     return SafeArea(
       child: PageFrame(
@@ -80,7 +103,11 @@ final class _SortPageState extends ConsumerState<SortPage> {
                   ('trash', _tabLabel(l10n.sortTabTrash, _countOf(trashed))),
                 ],
                 value: _tab == 0 ? 'pending' : 'trash',
-                onChanged: (next) => setState(() => _tab = next == 'trash' ? 1 : 0),
+                onChanged: (next) {
+                  final tab = next == 'trash' ? 1 : 0;
+                  EchoLog.info('界面', '归置页切换标签：${tab == 0 ? '待确认' : '最近删除'}');
+                  setState(() => _tab = tab);
+                },
               ),
               const SizedBox(height: 16),
               Expanded(
@@ -219,6 +246,18 @@ final class _PendingRowState extends ConsumerState<_PendingRow> {
     super.dispose();
   }
 
+  /// 三分类动作统一出口：记动作名，失败留一条 error（动作写回仓储，
+  /// 界面靠流刷新）。
+  Future<void> _runTriage(Future<void> Function() action, String label, String id) async {
+    EchoLog.info('界面', '归置页$label（${echoShortId(id)}）');
+    try {
+      await action();
+    } catch (error, stackTrace) {
+      EchoLog.error('页面', '归置页$label失败（${echoShortId(id)}）', error, stackTrace);
+      rethrow;
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
@@ -252,6 +291,7 @@ final class _PendingRowState extends ConsumerState<_PendingRow> {
             if (_expanded) {
               _player?.pause();
             }
+            EchoLog.debug('界面', '归置页待确认条目${_expanded ? '收起' : '展开'}（${echoShortId(recording.id)}）');
             setState(() => _expanded = !_expanded);
           },
         ),
@@ -277,6 +317,10 @@ final class _PendingRowState extends ConsumerState<_PendingRow> {
                         shape: prism.AppShape.all(prism.AppCorner.xs),
                       ),
                       onPressed: () {
+                        EchoLog.debug(
+                          '界面',
+                          '归置页行内播放${_playing ? '暂停' : '播放'}（${echoShortId(recording.id)}）',
+                        );
                         if (_playing) {
                           unawaited(_player?.pause());
                         } else {
@@ -322,7 +366,13 @@ final class _PendingRowState extends ConsumerState<_PendingRow> {
                     // 确认 = 青瓷语义显式色（UI.md §2.2a，不走 successContainer 库绿）。
                     prism.OutlinedButton.icon(
                       key: const Key('confirm-clip'),
-                      onPressed: () => ref.read(triageActionsProvider).confirm(recording.id),
+                      onPressed: () => unawaited(
+                        _runTriage(
+                          () => ref.read(triageActionsProvider).confirm(recording.id),
+                          '确认片段',
+                          recording.id,
+                        ),
+                      ),
                       style: _jadeButtonStyle(
                         dark: prism.Theme.brightnessOf(context) == Brightness.dark,
                       ),
@@ -331,7 +381,13 @@ final class _PendingRowState extends ConsumerState<_PendingRow> {
                     ),
                     prism.OutlinedButton.icon(
                       key: const Key('reject-clip'),
-                      onPressed: () => ref.read(triageActionsProvider).reject(recording.id),
+                      onPressed: () => unawaited(
+                        _runTriage(
+                          () => ref.read(triageActionsProvider).reject(recording.id),
+                          '判为非正事',
+                          recording.id,
+                        ),
+                      ),
                       style: _dangerButtonStyle(
                         dark: prism.Theme.brightnessOf(context) == Brightness.dark,
                       ),
@@ -398,6 +454,7 @@ final class _TrashRowState extends ConsumerState<_TrashRow> {
   /// dangerInk 0xFF945151，暗底用 danger 0xFFB58585；不用 destructive 库红）。
   Future<void> _confirmPurge(BuildContext context, String recordingId) async {
     final l10n = AppLocalizations.of(context)!;
+    EchoLog.info('界面', '归置页请求彻底删除（${echoShortId(recordingId)}）');
     final dangerFg = prism.Theme.brightnessOf(context) == Brightness.dark
         ? EchoColors.danger
         : EchoColors.dangerInk;
@@ -421,7 +478,13 @@ final class _TrashRowState extends ConsumerState<_TrashRow> {
       ),
     );
     if (ok == true) {
-      await ref.read(triageActionsProvider).deleteNow(recordingId);
+      EchoLog.info('界面', '归置页确认彻底删除（${echoShortId(recordingId)}）');
+      try {
+        await ref.read(triageActionsProvider).deleteNow(recordingId);
+      } catch (error, stackTrace) {
+        EchoLog.error('页面', '彻底删除片段失败（${echoShortId(recordingId)}）', error, stackTrace);
+        rethrow;
+      }
     }
   }
 
@@ -500,7 +563,23 @@ final class _TrashRowState extends ConsumerState<_TrashRow> {
                 children: [
                   prism.OutlinedButton.icon(
                     key: const Key('recover-clip'),
-                    onPressed: () => ref.read(triageActionsProvider).recover(recording.id),
+                    onPressed: () {
+                      EchoLog.info('界面', '归置页恢复片段（${echoShortId(recording.id)}）');
+                      unawaited(
+                        ref.read(triageActionsProvider).recover(recording.id).catchError((
+                          Object error,
+                          StackTrace stackTrace,
+                        ) {
+                          EchoLog.error(
+                            '页面',
+                            '恢复片段失败（${echoShortId(recording.id)}）',
+                            error,
+                            stackTrace,
+                          );
+                          Error.throwWithStackTrace(error, stackTrace);
+                        }),
+                      );
+                    },
                     icon: const Icon(LucideIcons.undo2, size: 12),
                     label: Text(l10n.recoverClip),
                   ),
@@ -512,7 +591,13 @@ final class _TrashRowState extends ConsumerState<_TrashRow> {
                     label: Text(l10n.deleteClipNow),
                   ),
                   prism.TextButton(
-                    onPressed: () => setState(() => _showTranscript = !_showTranscript),
+                    onPressed: () {
+                      EchoLog.debug(
+                        '界面',
+                        '归置页${_showTranscript ? '隐藏' : '查看'}文字稿（${echoShortId(recording.id)}）',
+                      );
+                      setState(() => _showTranscript = !_showTranscript);
+                    },
                     child: Text(_showTranscript ? l10n.hideTranscript : l10n.viewTranscript),
                   ),
                 ],

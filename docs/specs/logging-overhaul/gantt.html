@@ -1,0 +1,255 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>今日回响 · 日志重构进度</title>
+<style>
+  :root{
+    --bg:#0d1015; --panel:#141922; --panel2:#1a212c; --line:#26303d;
+    --ink:#e8edf4; --muted:#8b98a9; --blue:#3b82f6; --teal:#2dd4bf;
+    --amber:#f59e0b; --red:#ef4444; --green:#34d399; --gray:#3a4554;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--ink);
+    font:14px/1.55 -apple-system,BlinkMacSystemFont,"PingFang SC","Hiragino Sans GB",sans-serif}
+  .wrap{max-width:1500px;margin:0 auto;padding:22px 24px 48px}
+  header{display:flex;align-items:flex-end;justify-content:space-between;gap:20px;flex-wrap:wrap;
+    padding-bottom:16px;border-bottom:1px solid var(--line)}
+  h1{font-size:20px;margin:0 0 4px;letter-spacing:.02em}
+  .sub{color:var(--muted);font-size:12px}
+  .head-right{display:flex;gap:22px;align-items:center;flex-wrap:wrap}
+  .big{font-size:34px;font-weight:700;letter-spacing:-.02em}
+  .big small{font-size:14px;color:var(--muted);font-weight:500;margin-left:4px}
+  .stat{display:flex;flex-direction:column;gap:2px}
+  .stat b{font-size:15px;font-weight:600}
+  .stat span{font-size:11px;color:var(--muted);letter-spacing:.04em}
+  .pill{display:inline-flex;align-items:center;gap:6px;padding:4px 10px;border-radius:999px;
+    font-size:12px;border:1px solid var(--line);background:var(--panel2);color:var(--muted)}
+  .dot{width:7px;height:7px;border-radius:50%;background:var(--teal)}
+  .grid{display:grid;grid-template-columns:minmax(0,1fr) 330px;gap:18px;margin-top:18px}
+  @media(max-width:1050px){.grid{grid-template-columns:1fr}}
+  .panel{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:16px}
+  .panel h2{font-size:13px;letter-spacing:.08em;color:var(--muted);margin:0 0 12px;font-weight:600}
+  .timeline{position:relative;padding-left:210px}
+  .axis{position:relative;height:24px;margin-left:210px;border-bottom:1px solid var(--line);margin-bottom:6px}
+  .axis span{position:absolute;top:0;font-size:10px;color:var(--muted);transform:translateX(-50%)}
+  .axis i{position:absolute;top:18px;bottom:-6px;width:1px;background:var(--line);opacity:.5}
+  .group{margin-top:6px}
+  .group-title{font-size:11px;letter-spacing:.08em;color:var(--muted);margin:14px 0 6px}
+  .row{position:relative;display:flex;align-items:center;min-height:32px;border-bottom:1px dashed rgba(38,48,61,.45)}
+  .row:last-child{border-bottom:0}
+  .label{position:absolute;left:-210px;width:200px;padding-right:10px;font-size:12px;color:var(--ink);
+    white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .label em{font-style:normal;color:var(--muted);font-size:11px;margin-right:6px}
+  .track{position:relative;flex:1;height:18px}
+  .bar{position:absolute;top:4px;height:10px;border-radius:6px;background:var(--gray);overflow:hidden}
+  .bar .fill{height:100%;border-radius:6px;background:var(--blue);transition:width .45s ease}
+  .bar.done .fill{background:var(--green)}
+  .bar.running .fill{background:var(--blue);box-shadow:0 0 12px rgba(59,130,246,.55)}
+  .bar.blocked .fill{background:var(--red)}
+  .pct{position:absolute;top:0;font-size:10px;color:var(--muted);transform:translateX(6px)}
+  .status{position:absolute;right:0;top:50%;transform:translateY(-50%);font-size:10px;color:var(--muted);
+    background:var(--panel);padding-left:8px}
+  .events{max-height:520px;overflow:auto;display:flex;flex-direction:column;gap:10px}
+  .ev{border-left:2px solid var(--line);padding:2px 0 2px 10px}
+  .ev time{display:block;font-size:10px;color:var(--muted)}
+  .ev p{margin:2px 0 0;font-size:12px;color:var(--ink)}
+  .ev.latest{border-left-color:var(--teal)}
+  table{width:100%;border-collapse:collapse;margin-top:14px;font-size:12px}
+  th,td{text-align:left;padding:7px 8px;border-bottom:1px solid rgba(38,48,61,.6)}
+  th{color:var(--muted);font-weight:500;font-size:11px;letter-spacing:.05em}
+  td.mono{font-variant-numeric:tabular-nums;color:var(--muted)}
+  .badge{display:inline-block;padding:1px 8px;border-radius:999px;font-size:11px;border:1px solid var(--line)}
+  .badge.done{color:var(--green);border-color:rgba(52,211,153,.35)}
+  .badge.running{color:var(--blue);border-color:rgba(59,130,246,.4)}
+  .badge.blocked{color:var(--red);border-color:rgba(239,68,68,.4)}
+  .badge.todo{color:var(--muted)}
+  .foot{display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap;margin-top:14px;color:var(--muted);font-size:11px}
+  .live{display:inline-flex;align-items:center;gap:6px}
+  .live .dot{animation:pulse 1.8s infinite}
+  @keyframes pulse{0%,100%{opacity:1}50%{opacity:.35}}
+  .err{color:var(--amber)}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div>
+      <h1>今日回响 · 日志体系重构</h1>
+      <div class="sub">Talker 唯一引擎 · 系统日志退役 · 全量埋点 · 实时进度</div>
+    </div>
+    <div class="head-right">
+      <div class="stat"><span>总进度</span><div class="big" id="overall">0<small>%</small></div></div>
+      <div class="stat"><span>当前任务</span><b id="current">加载中…</b></div>
+      <div class="stat"><span>状态</span><b id="counts">—</b></div>
+      <div class="pill live"><span class="dot"></span><span id="live">连接中</span></div>
+    </div>
+  </header>
+
+  <div class="grid">
+    <section class="panel">
+      <h2>甘特图</h2>
+      <div class="axis" id="axis"></div>
+      <div class="timeline" id="chart"></div>
+      <div class="foot">
+        <span>最后更新：<b id="updated">—</b></span>
+        <span>计划工期为相对进度单位，按实时完成度更新</span>
+      </div>
+    </section>
+
+    <aside class="panel">
+      <h2>实时事件</h2>
+      <div class="events" id="events"></div>
+    </aside>
+  </div>
+
+  <section class="panel" style="margin-top:18px">
+    <h2>任务明细</h2>
+    <table>
+      <thead><tr><th>ID</th><th>任务</th><th>计划</th><th>进度</th><th>状态</th><th>备注</th></tr></thead>
+      <tbody id="table"></tbody>
+    </table>
+  </section>
+</div>
+
+<script>
+const state = {tasks: [], events: [], overallPercent: 0, currentTask: '', updatedAt: ''};
+const totalDays = 10;
+
+function el(id){ return document.getElementById(id); }
+function fmtTime(iso){
+  if(!iso) return '—';
+  const d = new Date(iso);
+  if(isNaN(d)) return iso;
+  return d.toLocaleString('zh-CN', {hour12:false});
+}
+function statusClass(s){
+  if(s === '完成') return 'done';
+  if(s === '进行中') return 'running';
+  if(s === '阻塞') return 'blocked';
+  return 'todo';
+}
+function esc(s){ return String(s ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])); }
+
+function renderAxis(){
+  let html = '';
+  for(let i = 0; i <= totalDays; i++){
+    const left = (i / totalDays) * 100;
+    html += `<i style="left:${left}%"></i>`;
+    if(i % 2 === 0) html += `<span style="left:${left}%">D${i}</span>`;
+  }
+  el('axis').innerHTML = html;
+}
+
+function renderChart(){
+  const groups = [];
+  const byGroup = new Map();
+  for(const t of state.tasks){
+    const g = t.group || t.id;
+    if(!byGroup.has(g)){ byGroup.set(g, []); groups.push(g); }
+    byGroup.get(g).push(t);
+  }
+  let html = '';
+  for(const g of groups){
+    html += `<div class="group"><div class="group-title">${esc(g)}</div>`;
+    for(const t of byGroup.get(g)){
+      const left = (t.startDay / totalDays) * 100;
+      const width = Math.max((t.durationDays / totalDays) * 100, 0.8);
+      const cls = statusClass(t.status);
+      const pct = Math.max(0, Math.min(100, Number(t.progress) || 0));
+      html += `<div class="row">
+        <div class="label" title="${esc(t.name)}"><em>${esc(t.id)}</em>${esc(t.name)}</div>
+        <div class="track">
+          <div class="bar ${cls}" style="left:${left}%;width:${width}%">
+            <div class="fill" style="width:${pct}%"></div>
+          </div>
+          <span class="pct" style="left:calc(${left + width}% + 6px)">${pct}%</span>
+        </div>
+        <span class="status">${esc(t.status)}</span>
+      </div>`;
+    }
+    html += '</div>';
+  }
+  el('chart').innerHTML = html || '<p class="sub">暂无任务</p>';
+}
+
+function renderTable(){
+  el('table').innerHTML = state.tasks.map(t => `<tr>
+    <td class="mono">${esc(t.id)}</td>
+    <td>${esc(t.name)}</td>
+    <td class="mono">D${t.startDay} · ${t.durationDays}d</td>
+    <td class="mono">${t.progress}%</td>
+    <td><span class="badge ${statusClass(t.status)}">${esc(t.status)}</span></td>
+    <td class="sub">${esc(t.note || '')}</td>
+  </tr>`).join('');
+}
+
+function renderHeader(){
+  el('overall').innerHTML = `${Math.round(state.overallPercent || 0)}<small>%</small>`;
+  el('current').textContent = state.currentTask || '—';
+  el('updated').textContent = fmtTime(state.updatedAt);
+  const counts = {完成:0, 进行中:0, 阻塞:0, 未开始:0};
+  for(const t of state.tasks){ counts[t.status] = (counts[t.status] || 0) + 1; }
+  el('counts').textContent = `完成 ${counts['完成']||0} · 进行中 ${counts['进行中']||0} · 阻塞 ${counts['阻塞']||0} · 未开始 ${counts['未开始']||0}`;
+}
+
+function renderEvents(){
+  const list = (state.events || []).slice(-30).reverse();
+  el('events').innerHTML = list.map((e, i) => `<div class="ev ${i===0?'latest':''}">
+    <time>${esc(fmtTime(e.time))}</time><p>${esc(e.message)}</p></div>`).join('') || '<p class="sub">暂无事件</p>';
+}
+
+function apply(next){
+  if(!next || !Array.isArray(next.tasks)) return;
+  Object.assign(state, next);
+  renderHeader(); renderChart(); renderTable(); renderEvents();
+}
+
+let lastRaw = '';
+
+function ingest(raw){
+  if(!raw || raw === lastRaw) return;
+  let next;
+  try{ next = JSON.parse(raw); }catch(_){ return; }
+  if(!next || !Array.isArray(next.tasks)) return;
+  lastRaw = raw;
+  apply(next);
+  el('live').textContent = '实时（3s 轮询）';
+}
+
+async function pull(){
+  try{
+    const res = await fetch('/progress.json?t=' + Date.now(), {cache:'no-store'});
+    if(!res.ok) throw new Error('HTTP ' + res.status);
+    ingest(await res.text());
+  }catch(e){
+    el('live').textContent = '轮询重试';
+  }
+}
+
+let source = null;
+function connect(){
+  try{
+    source = new EventSource('/events');
+    // 服务端用命名事件 `event: progress`，onmessage 收不到，必须显式监听。
+    source.addEventListener('progress', ev => ingest(ev.data));
+    source.onmessage = ev => ingest(ev.data);
+    source.onerror = () => {
+      el('live').textContent = 'SSE 重连中（仍每 3s 轮询）';
+      source.close(); source = null;
+      setTimeout(connect, 1500);
+    };
+  }catch(_){
+    el('live').textContent = '轮询模式（3s）';
+  }
+}
+
+renderAxis();
+pull();
+connect();
+// 任务列表固定每 3 秒刷新一次；SSE 正常时是即时的，轮询做兜底。
+setInterval(pull, 3000);
+</script>
+</body>
+</html>

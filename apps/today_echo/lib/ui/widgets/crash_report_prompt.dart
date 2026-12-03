@@ -4,6 +4,8 @@
 /// 条。上报结果用独立提示框，绝不重复弹崩溃框。
 library;
 
+import 'dart:async';
+
 import 'package:echo_core/echo_core.dart';
 import 'package:flutter/services.dart' show Clipboard, ClipboardData;
 import 'package:flutter/widgets.dart';
@@ -12,6 +14,7 @@ import 'package:prism_ui/prism_ui.dart' as prism;
 
 import '../../l10n/app_localizations.dart';
 import '../../services/crash_report/crash_report_service.dart';
+import '../providers/crash_explanation_provider.dart';
 import '../providers/providers.dart';
 
 enum CrashPromptChoice { report, dismiss }
@@ -57,23 +60,49 @@ final class _CrashReportPromptHostState extends ConsumerState<CrashReportPromptH
       try {
         report = await store.oldestPending();
       } catch (error, stackTrace) {
-        echoLogError('后台错误', '读取待展示崩溃报告失败', error, stackTrace);
+        EchoLog.error('后台错误', '读取待展示崩溃报告失败', error, stackTrace);
         return;
       }
       if (!mounted || report == null) return;
 
+      EchoLog.info('诊断', '展示崩溃提示（${report.id}，版本=${report.displayVersion}）');
+      final reportId = report.id;
+      Future<String?> explanation;
+      if (report.aiExplanation.isNotEmpty) {
+        explanation = Future<String?>.value(report.aiExplanation);
+      } else {
+        try {
+          explanation = ref.read(crashExplanationServiceProvider).explain(report);
+        } catch (_) {
+          // 测试/异常装配下没有 LLM 配置：不展示 AI 区，不影响崩溃提示。
+          explanation = Future<String?>.value();
+        }
+      }
+
       final choice = await prism.showFloatingDialog<CrashPromptChoice>(
         context: context,
         dismissible: false,
-        child: CrashReportDialog(report: report),
+        child: CrashReportDialog(report: report, explanation: explanation),
       );
+      EchoLog.info('诊断', '崩溃提示用户选择：${choice?.name ?? '关闭'}（$reportId）');
 
       // 无论用户点哪个按钮（甚至弹窗被系统关掉），弹过就不再弹。
       try {
         await store.markDisplayed(report.id);
       } catch (error, stackTrace) {
-        echoLogError('后台错误', '标记崩溃报告已展示失败', error, stackTrace);
+        EchoLog.error('后台错误', '标记崩溃报告已展示失败', error, stackTrace);
       }
+
+      // AI 解释可能晚于弹窗返回：先 markDisplayed，再把解释读改写落盘
+      //（保留 displayed，避免覆盖成未展示）。
+      unawaited(
+        explanation
+            .then((text) async {
+              if (text == null || text.isEmpty) return;
+              await _saveExplanation(store, reportId, text);
+            })
+            .catchError((Object _) {}),
+      );
 
       if (!mounted || choice != CrashPromptChoice.report) return;
       CrashSubmissionResult result;
@@ -86,10 +115,26 @@ final class _CrashReportPromptHostState extends ConsumerState<CrashReportPromptH
         result = const CrashSubmissionResult.manual(copied: false, opened: false);
       }
       if (!mounted) return;
+      EchoLog.info('诊断', '崩溃上报结果：${result.kind.name}');
       await _showResult(result);
     } finally {
       _checking = false;
       ref.read(crashPromptActiveProvider.notifier).set(false);
+    }
+  }
+
+  Future<void> _saveExplanation(CrashReportStore store, String id, String text) async {
+    try {
+      final all = await store.loadAll();
+      for (final report in all) {
+        if (report.id != id) continue;
+        if (report.aiExplanation.isEmpty) {
+          await store.save(report.copyWith(aiExplanation: text));
+        }
+        return;
+      }
+    } catch (error, stackTrace) {
+      EchoLog.error('后台错误', '保存崩溃 AI 解释失败', error, stackTrace);
     }
   }
 
@@ -161,9 +206,12 @@ final class _CrashReportPromptHostState extends ConsumerState<CrashReportPromptH
 
 /// 崩溃提示本体：时间、版本、错误摘要，详情可展开。
 final class CrashReportDialog extends StatefulWidget {
-  const CrashReportDialog({super.key, required this.report});
+  const CrashReportDialog({super.key, required this.report, this.explanation});
 
   final CrashReport report;
+
+  /// AI 大白话原因（null = 不展示 AI 区）；加载中显示 loading。
+  final Future<String?>? explanation;
 
   @override
   State<CrashReportDialog> createState() => _CrashReportDialogState();
@@ -219,6 +267,8 @@ final class _CrashReportDialogState extends State<CrashReportDialog> {
           row(l10n.crashDialogTime, _formatDateTime(report.occurredAt)),
           row(l10n.crashDialogVersion, report.displayVersion),
           row(l10n.crashDialogError, report.summary),
+          if (widget.explanation != null)
+            _AiExplanation(explanation: widget.explanation!, captionStyle: caption),
           if (_expanded) ...[
             const SizedBox(height: 10),
             Text(
@@ -246,6 +296,55 @@ final class _CrashReportDialogState extends State<CrashReportDialog> {
           ),
         ],
       ),
+    );
+  }
+}
+
+/// 崩溃弹窗里的 AI 原因区：加载态 → 四段文本 + 隐私说明；失败/空不占位。
+final class _AiExplanation extends StatelessWidget {
+  const _AiExplanation({required this.explanation, required this.captionStyle});
+
+  final Future<String?> explanation;
+  final TextStyle captionStyle;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context)!;
+    return FutureBuilder<String?>(
+      future: explanation,
+      builder: (context, snapshot) {
+        if (snapshot.connectionState != ConnectionState.done) {
+          return Padding(
+            padding: const EdgeInsets.only(top: 10),
+            child: Row(
+              children: [
+                prism.ActivityIndicator(size: 14, semanticLabel: l10n.crashAiLoading),
+                const SizedBox(width: 8),
+                Expanded(child: Text(l10n.crashAiLoading, style: captionStyle)),
+              ],
+            ),
+          );
+        }
+        final text = snapshot.data;
+        if (text == null || text.isEmpty) return const SizedBox.shrink();
+        return Padding(
+          padding: const EdgeInsets.only(top: 10),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(l10n.crashAiTitle, style: captionStyle.copyWith(fontWeight: FontWeight.w600)),
+              const SizedBox(height: 4),
+              ConstrainedBox(
+                constraints: const BoxConstraints(maxHeight: 200),
+                child: SingleChildScrollView(child: Text(text, style: captionStyle)),
+              ),
+              const SizedBox(height: 4),
+              Text(l10n.crashAiPrivacy, style: captionStyle),
+            ],
+          ),
+        );
+      },
     );
   }
 }

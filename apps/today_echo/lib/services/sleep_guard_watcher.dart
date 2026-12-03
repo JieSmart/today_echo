@@ -25,19 +25,22 @@ final class SleepGuardWatcher {
   Future<void> observe(RecorderStatus status) async {
     final wanted = shouldHoldSleepAssertion(status);
     if (wanted == _holding) {
+      EchoLog.verbose(EchoTag.platform, '休眠断言无需变化（相位 ${status.phase.name}、持有=$_holding）');
       return;
     }
+    EchoLog.debug(EchoTag.platform, '休眠断言 ${_holding ? '释放' : '申请'}：相位 ${status.phase.name}');
     try {
       if (wanted) {
         await _guard.acquire('今日回响正在录音');
         _holding = true;
-        echoLog('平台', '已阻止系统空闲休眠（录音中）');
+        EchoLog.info(EchoTag.platform, '已阻止系统空闲休眠（录音中）');
       } else {
         await _guard.release();
         _holding = false;
-        echoLog('平台', '已释放休眠阻断');
+        EchoLog.info(EchoTag.platform, '已释放休眠阻断');
       }
     } catch (error, stackTrace) {
+      EchoLog.error(EchoTag.platform, '休眠断言${wanted ? '申请' : '释放'}失败', error, stackTrace);
       onError?.call(error, stackTrace);
     }
   }

@@ -31,7 +31,17 @@ String buildCrashIssueBody(CrashReport report, {required DateTime reportedAt}) {
     ..writeln('- 运行平台：${safe.platform}')
     ..writeln('- 系统版本：${safe.osVersion}')
     ..writeln('- 错误摘要：${safe.summary}')
-    ..writeln()
+    ..writeln();
+
+  if (safe.aiExplanation.isNotEmpty) {
+    buffer
+      ..writeln('## AI 推测的原因（仅供参考）')
+      ..writeln()
+      ..writeln(safe.aiExplanation)
+      ..writeln();
+  }
+
+  buffer
     ..writeln('## 技术附录')
     ..writeln()
     ..writeln('### 错误类型')

@@ -39,19 +39,33 @@ base class LlmConfigRepository {
     String text;
     try {
       text = await file.readAsString();
-    } on Exception {
+    } on Exception catch (error) {
       // 文件不存在（常规）、读不了、或字节不是合法 UTF-8（读文件按 UTF-8
       // 解码，坏字节抛 FileSystemException 之外的异常）：空配置。
+      if (file.existsSync()) {
+        EchoLog.warning('配置', 'LLM 配置文件读取失败，回退空配置（${error.runtimeType}）');
+      } else {
+        EchoLog.debug('配置', 'LLM 配置文件不存在，使用空配置');
+      }
       return _remember(const LlmConfigFile.empty());
     }
     try {
       final decoded = jsonDecode(text);
       if (decoded is! Map<String, Object?>) {
+        EchoLog.warning('配置', 'LLM 配置不是 JSON 对象，回退空配置');
         return _remember(const LlmConfigFile.empty());
       }
-      return _remember(LlmConfigFile.fromJson(decoded));
+      final config = LlmConfigFile.fromJson(decoded);
+      EchoLog.debug(
+        '配置',
+        'LLM 配置已加载：${config.providers.length} 个供应商域，'
+            '总结指派 ${config.assignments.summaryProviderId.isEmpty ? '无' : config.assignments.summaryProviderId}，'
+            '判定指派 ${config.assignments.judgeProviderId.isEmpty ? '无' : config.assignments.judgeProviderId}',
+      );
+      return _remember(config);
     } on Exception {
       // JSON 损坏（FormatException）等解析异常：空配置，绝不让坏文件挡住启动。
+      EchoLog.warning('配置', 'LLM 配置 JSON 损坏，回退空配置');
       return _remember(const LlmConfigFile.empty());
     }
   }
@@ -60,24 +74,39 @@ base class LlmConfigRepository {
   /// 截断的正文件），成功后向 [watch] 监听者广播新值。
   Future<void> save(LlmConfigFile config) async {
     final file = _paths.llmConfigFile;
-    await file.parent.create(recursive: true);
-    const encoder = JsonEncoder.withIndent('  ');
-    final tmp = File('${file.path}.tmp');
-    await tmp.writeAsString(encoder.convert(config.toJson()));
-    await tmp.rename(file.path);
-    _remember(config);
-    _controller.add(config);
+    try {
+      await file.parent.create(recursive: true);
+      const encoder = JsonEncoder.withIndent('  ');
+      final tmp = File('${file.path}.tmp');
+      await tmp.writeAsString(encoder.convert(config.toJson()));
+      await tmp.rename(file.path);
+      _remember(config);
+      _controller.add(config);
+      EchoLog.debug(
+        '配置',
+        'LLM 配置已保存：${config.providers.length} 个供应商域，'
+            '总结指派 ${config.assignments.summaryProviderId.isEmpty ? '无' : config.assignments.summaryProviderId}',
+      );
+    } catch (error, stackTrace) {
+      // 只记异常类型：文件 IO 异常的 message 含完整本地路径，不进日志。
+      EchoLog.error('配置', 'LLM 配置保存失败（${error.runtimeType}）', null, stackTrace);
+      rethrow;
+    }
   }
 
   /// 监听配置变化：先推当前值（内存缓存优先，否则即时 load），此后每次
   /// [save] 推送新值。语义与 `DriftSettingsRepository.watch` 对齐。
   Stream<LlmConfigFile> watch() async* {
+    EchoLog.debug('配置', '开始监听 LLM 配置变化');
     yield _latest ?? await load();
     yield* _controller.stream;
   }
 
   /// 释放广播流（测试收尾或宿主销毁时调用；之后 [save] 不再广播）。
-  Future<void> dispose() => _controller.close();
+  Future<void> dispose() async {
+    EchoLog.debug('配置', '释放 LLM 配置监听');
+    await _controller.close();
+  }
 
   LlmConfigFile _remember(LlmConfigFile config) {
     _latest = config;

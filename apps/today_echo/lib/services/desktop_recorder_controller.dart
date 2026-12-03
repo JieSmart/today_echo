@@ -97,12 +97,18 @@ final class DesktopRecorderController implements RecorderController {
 
   @override
   Future<void> startListening() {
+    EchoLog.verbose(
+      EchoTag.recorder,
+      '桌面开始监听请求（当前 ${_current.phase.name}、引擎=${_engine != null ? '有' : '无'}、'
+      '重建中=$_rebuilding）',
+    );
     _wantEngine = true;
     _interruptStrikes = 0;
     _nextInterruptRetryAt = null;
     if (_engine != null) {
       // 已在监听；暂停态（如磁盘不足恢复后）重试时重建引擎以重新检查。
       if (_current.phase == RecorderPhase.paused && !_rebuilding) {
+        EchoLog.debug(EchoTag.recorder, '暂停态下重新开始监听，重建引擎');
         return rebuildEngine();
       }
       final reason = _engine!.recorder.stopReason;
@@ -111,11 +117,14 @@ final class DesktopRecorderController implements RecorderController {
           reason != RecorderStopReason.user &&
           !_rebuilding) {
         // 异常停止后的退避窗口里用户主动点了开始：不用等看门狗，立刻重建。
+        EchoLog.debug(EchoTag.recorder, '异常停止（${reason.name}）后用户重新开始，立即重建引擎');
         return rebuildEngine();
       }
+      EchoLog.verbose(EchoTag.recorder, '已有引擎，开始监听请求为空操作');
       return Future<void>.value();
     }
     if (_rebuilding) {
+      EchoLog.verbose(EchoTag.recorder, '引擎重建中，忽略重复的开始监听请求');
       return Future<void>.value();
     }
     final inFlight = _starting;
@@ -134,12 +143,14 @@ final class DesktopRecorderController implements RecorderController {
 
   @override
   Future<void> stopListening() async {
+    EchoLog.info(EchoTag.recorder, '桌面停止监听（当前 ${_current.phase.name}）');
     _wantEngine = false;
     _generation++;
     _interruptStrikes = 0;
     _nextInterruptRetryAt = null;
     final inFlight = _starting;
     if (inFlight != null) {
+      EchoLog.debug(EchoTag.recorder, '停止时仍有在途启动，先让引擎作废并等待收尾');
       // 已装配但还在启动中的引擎：立刻让引擎侧作废在途启动（AutoRecorder
       // 的启动代次），别等 source.start() 返回后才关麦克风。
       final pendingEngine = _engine;
@@ -147,6 +158,7 @@ final class DesktopRecorderController implements RecorderController {
         try {
           await pendingEngine.recorder.stopListening();
         } catch (error, stackTrace) {
+          EchoLog.error(EchoTag.recorder, '作废在途启动时停止引擎失败', error, stackTrace);
           _onError?.call(error, stackTrace);
         }
       }
@@ -155,6 +167,7 @@ final class DesktopRecorderController implements RecorderController {
       try {
         await inFlight;
       } catch (error, stackTrace) {
+        EchoLog.error(EchoTag.recorder, '等待在途启动收尾失败', error, stackTrace);
         _onError?.call(error, stackTrace);
       }
     }
@@ -165,6 +178,7 @@ final class DesktopRecorderController implements RecorderController {
 
   @override
   Future<void> finishSegment() async {
+    EchoLog.verbose(EchoTag.recorder, '请求结束当前片段（引擎=${_engine == null ? '无' : '有'}）');
     // 无引擎（停止/暂停）时引擎侧本就是空操作，直接短路。
     await _engine?.recorder.finishSegment();
   }
@@ -172,15 +186,23 @@ final class DesktopRecorderController implements RecorderController {
   /// 设置变化后重建引擎（监听中会先收尾当前片段再以新配置启动）。
   Future<void> rebuildEngine() async {
     if (_engine == null || _rebuilding) {
+      EchoLog.verbose(
+        EchoTag.recorder,
+        '忽略引擎重建（引擎=${_engine == null ? '无' : '有'}、重建中=$_rebuilding）',
+      );
       return;
     }
+    EchoLog.info(EchoTag.recorder, '重建录音引擎：先收尾当前片段');
+    final watch = Stopwatch()..start();
     _rebuilding = true;
     try {
       await _teardownEngine();
       if (!_wantEngine) {
+        EchoLog.debug(EchoTag.recorder, '重建期间用户已停止，不再启动新引擎');
         return;
       }
       await _startEngine();
+      EchoLog.debug(EchoTag.recorder, '录音引擎重建完成（${watch.elapsedMilliseconds}ms）');
     } finally {
       _rebuilding = false;
     }
@@ -189,8 +211,10 @@ final class DesktopRecorderController implements RecorderController {
   Future<void> _startEngine() async {
     final generation = ++_generation;
     if (!_wantEngine) {
+      EchoLog.debug(EchoTag.recorder, '跳过启动引擎（用户已停止，第 $generation 代）');
       return;
     }
+    EchoLog.info(EchoTag.recorder, '启动录音引擎（第 $generation 代）');
     final RecordingEngine engine;
     try {
       engine = await _engineFactory();
@@ -198,17 +222,33 @@ final class DesktopRecorderController implements RecorderController {
       if (generation != _generation || !_wantEngine) {
         return; // 已被 stop 作废，不要覆盖 stopped / 报暂停。
       }
+      EchoLog.error(EchoTag.recorder, '录音引擎装配失败（第 $generation 代）', error, stackTrace);
       _onError?.call(error, stackTrace);
       _current = RecorderStatus(phase: RecorderPhase.paused, pauseReason: '无法装配录音引擎：$error');
       _statusController.add(_current);
       return;
     }
     if (generation != _generation || !_wantEngine) {
+      EchoLog.debug(EchoTag.recorder, '引擎装配完成时已被停止作废，释放未启动引擎');
       _disposeUnstartedEngine(engine);
       return;
     }
     _subscription = engine.recorder.status.listen((status) {
+      final previous = _current;
       _current = status;
+      if (previous.phase != status.phase) {
+        final id = status.currentRecordingId;
+        EchoLog.debug(
+          EchoTag.recorder,
+          '录音状态 ${previous.phase.name}→${status.phase.name}'
+          '（原因 ${status.pauseReason ?? '无'}${id == null ? '' : '、片段 ${echoShortId(id)}'}）',
+        );
+      } else if (status.pauseReason != previous.pauseReason) {
+        EchoLog.debug(
+          EchoTag.recorder,
+          '录音状态 ${status.phase.name} 原因变化：${status.pauseReason ?? '无'}',
+        );
+      }
       _statusController.add(status);
     });
     _levelSubscription = engine.recorder.levels.listen((level) {
@@ -232,8 +272,10 @@ final class DesktopRecorderController implements RecorderController {
     _lastLevelAt = DateTime.now();
     _stallTimer ??= Timer.periodic(stallTickInterval, (_) => _onStallTick());
     await engine.recorder.startListening();
+    EchoLog.info(EchoTag.recorder, '录音引擎已启动（第 $generation 代，当前 ${_current.phase.name}）');
     if (generation != _generation || !_wantEngine) {
       // stop 在启动期间发生：AutoRecorder 已按代次取消，这里再收掉引擎。
+      EchoLog.debug(EchoTag.recorder, '启动期间被停止，收掉刚启动的引擎（第 $generation 代）');
       await _teardownEngine();
     }
   }
@@ -243,6 +285,7 @@ final class DesktopRecorderController implements RecorderController {
       engine.vad.dispose();
       engine.live?.dispose();
     } catch (error, stackTrace) {
+      EchoLog.error(EchoTag.recorder, '释放未启动引擎失败', error, stackTrace);
       _onError?.call(error, stackTrace);
     }
   }
@@ -252,8 +295,10 @@ final class DesktopRecorderController implements RecorderController {
     _stallTimer = null;
     final engine = _engine;
     if (engine == null) {
+      EchoLog.verbose(EchoTag.recorder, '引擎收尾为空操作（无引擎）');
       return;
     }
+    EchoLog.debug(EchoTag.recorder, '收尾录音引擎（当前 ${_current.phase.name}）');
     _engine = null;
     final subscription = _subscription;
     _subscription = null;
@@ -314,10 +359,10 @@ final class DesktopRecorderController implements RecorderController {
       return;
     }
     _stallStrikes++;
-    echoLog(
-      '录音',
-      '音源停滞 ${(sinceLast.inSeconds)} 秒无帧，重建引擎（第 $_stallStrikes 次，'
-          '下次最快 $required 后）',
+    EchoLog.warning(
+      EchoTag.recorder,
+      '音源停滞 ${sinceLast.inSeconds} 秒无帧，重建引擎（第 $_stallStrikes 次，'
+      '当前相位 ${_current.phase.name}）',
     );
     unawaited(rebuildEngine());
   }
@@ -340,16 +385,13 @@ final class DesktopRecorderController implements RecorderController {
     }
     _interruptStrikes++;
     _nextInterruptRetryAt = null;
-    echoLog(
-      '录音',
-      '音频输入异常停止（$reason），按退避重建引擎'
-          '（第 $_interruptStrikes 次）',
-    );
+    EchoLog.warning(EchoTag.recorder, '音频输入异常停止（$reason），按退避重建引擎（第 $_interruptStrikes 次）');
     unawaited(rebuildEngine());
   }
 
   /// 释放资源（测试用）。
   Future<void> dispose() async {
+    EchoLog.info(EchoTag.recorder, '释放桌面录音控制器');
     _wantEngine = false;
     await _teardownEngine();
     await _statusController.close();

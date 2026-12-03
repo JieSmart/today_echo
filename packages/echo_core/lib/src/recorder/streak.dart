@@ -8,6 +8,8 @@
 /// [computeRecordingStreak] 按月取集合并批，供首页显示与当晚提醒共用。
 library;
 
+import 'package:echo_logging/echo_logging.dart';
+
 import '../contracts/storage.dart';
 
 /// 从「今天」往前数连续有记录的天数。
@@ -68,6 +70,7 @@ DateTime nextStreakCheckAfter(DateTime now, int hour, int minute) {
 /// 自己会从昨天起算）。循环直到「链最早日不是已取最早月的 1 号」（断档
 /// 落在已取范围内）或取满 24 个月防呆上限。
 Future<int> computeRecordingStreak(RecordingRepository recordings, DateTime today) async {
+  final watch = Stopwatch()..start();
   final date = DateTime(today.year, today.month, today.day);
   final days = <DateTime>{};
   // 链起点是今天（有录）或昨天（没录）；月初没录时链起点落在上个月，
@@ -77,8 +80,10 @@ Future<int> computeRecordingStreak(RecordingRepository recordings, DateTime toda
   // 昨天所在月 ≤ 今天所在月；月初当天两者不同，起始月即上月。
   final startMonth = DateTime(yesterday.year, yesterday.month);
   var month = DateTime(date.year, date.month);
+  var monthsFetched = 0;
   for (var i = 0; i < 24; i++) {
     days.addAll(await recordings.recordedDaysOfMonth(month.year, month.month));
+    monthsFetched++;
     if (month.isAfter(startMonth)) {
       // 起始月还没取到（只可能是月初没录的跨月情形），继续往前取。
       month = DateTime(month.year, month.month - 1);
@@ -86,11 +91,22 @@ Future<int> computeRecordingStreak(RecordingRepository recordings, DateTime toda
     }
     final streak = recordingStreakDays(days, date);
     if (streak == 0 || !_chainTouchesMonthStart(days, date, month)) {
+      EchoLog.verbose(
+        EchoTag.recorder,
+        '连续记录天数计算完成（$streak 天，取 $monthsFetched 个月、${days.length} 个记录日，'
+        '耗时 ${watch.elapsedMilliseconds}ms）',
+      );
       return streak;
     }
     month = DateTime(month.year, month.month - 1);
   }
-  return recordingStreakDays(days, date);
+  final streak = recordingStreakDays(days, date);
+  EchoLog.verbose(
+    EchoTag.recorder,
+    '连续记录天数计算完成（$streak 天，触及 24 个月防呆上限，${days.length} 个记录日，'
+    '耗时 ${watch.elapsedMilliseconds}ms）',
+  );
+  return streak;
 }
 
 /// 链的最早一天是否正好顶到 [earliestMonth] 的 1 号（顶到了就还得往前取月）。

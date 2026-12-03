@@ -33,17 +33,22 @@ class FeishuSummaryPublisher implements SummaryPublisher {
 
   @override
   Future<String> publish({required String title, required String markdown}) async {
+    final watch = Stopwatch()..start();
+    EchoLog.debug('飞书', '飞书发布开始：标题 ${title.length} 字，正文 ${markdown.length} 字');
     // 空总结/只有标题不创建云文档：否则飞书里会留下一个空白文档，接收人点开
     // 只看到标题，既浪费一次 API 调用，也让「总结已推送」变成误导。
     if (markdown.trim().isEmpty) {
+      EchoLog.warning('飞书', '总结内容为空，未创建飞书文档');
       throw const FeishuPublishException(step: '转换 Markdown', message: '总结内容为空，未创建飞书文档');
     }
 
     final feishu = _ensureClient();
     final blocks = _wrapSyncStep('转换 Markdown', () => converter.convert(markdown));
     if (!blocks.any(_hasBody)) {
+      EchoLog.warning('飞书', '总结只有标题、没有正文，未创建飞书文档');
       throw const FeishuPublishException(step: '转换 Markdown', message: '总结只有标题、没有正文，未创建飞书文档');
     }
+    EchoLog.debug('飞书', 'Markdown 转换完成：${blocks.length} 个 block');
 
     final documentId = await _wrapStep('创建云文档', () => feishu.createDocument(title: title));
 
@@ -76,6 +81,11 @@ class FeishuSummaryPublisher implements SummaryPublisher {
         overview: overview,
         documentUrl: documentUrl,
       ),
+    );
+    EchoLog.info(
+      '飞书',
+      '飞书总结发布完成：文档 $documentId，${blocks.length} 块，'
+          '总耗时 ${watch.elapsedMilliseconds}ms',
     );
     return documentUrl;
   }
@@ -126,11 +136,16 @@ class FeishuSummaryPublisher implements SummaryPublisher {
 
   /// 包裹一步异步操作：失败时抛出带步骤信息的异常（保留原因）。
   Future<T> _wrapStep<T>(String step, Future<T> Function() action) async {
+    final watch = Stopwatch()..start();
     try {
-      return await action();
+      final result = await action();
+      EchoLog.debug('飞书', '$step完成（${watch.elapsedMilliseconds}ms）');
+      return result;
     } on FeishuPublishException {
-      rethrow; // 已带步骤信息（如 client 内部的分批描述）。
+      // 已带步骤信息（如 client 内部的分批描述，失败处已记 error），不重复记。
+      rethrow;
     } on Object catch (error) {
+      EchoLog.error('飞书', '飞书发布步骤失败：$step', error);
       throw FeishuPublishException(
         step: step,
         message: error is SummaryException ? error.message : '未知错误',
@@ -143,6 +158,7 @@ class FeishuSummaryPublisher implements SummaryPublisher {
     try {
       return action();
     } on Object catch (error) {
+      EchoLog.error('飞书', '飞书发布步骤失败：$step', error);
       throw FeishuPublishException(step: step, message: '未知错误', cause: error);
     }
   }

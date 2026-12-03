@@ -78,6 +78,23 @@ void main() {
     expect(find.text('上次使用中出错了'), findsNothing);
   });
 
+  testWidgets('报告已带 aiExplanation 时弹窗直接展示 AI 原因与隐私说明', (tester) async {
+    final store = DemoCrashReportStore();
+    await store.save(_report().copyWith(aiExplanation: '结论：测试原因\n依据：日志正常\n影响：不影响数据\n你可以：重启试试'));
+    final submitter = _FakeSubmitter();
+
+    setWindowSize(tester, const Size(700, 900));
+    await pumpPage(
+      tester,
+      const CrashReportPromptHost(child: SizedBox()),
+      _overrides(store, submitter),
+    );
+
+    expect(find.text('AI 推测的原因'), findsOneWidget);
+    expect(find.textContaining('结论：测试原因'), findsOneWidget);
+    expect(find.textContaining('脱敏后的错误与最近日志'), findsOneWidget);
+  });
+
   testWidgets('两个动作按钮高度一致，统一为 48', (tester) async {
     final store = DemoCrashReportStore();
     await store.save(_report());

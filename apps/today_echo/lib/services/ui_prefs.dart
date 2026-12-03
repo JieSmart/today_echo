@@ -10,6 +10,7 @@ library;
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:echo_core/echo_core.dart' show EchoLog, EchoTag;
 import 'package:echo_data/echo_data.dart' show EchoPaths;
 
 /// 玻璃档位（UI.md §2.1：三档，双端默认 [standard]；[off] 时
@@ -72,14 +73,22 @@ base class UiPrefsService {
   /// provider 首次 build 时同步读取，保证 PrismApp 装配前拿到初值
   ///（零配置默认 standard / null，TECH §2.6）。
   UiPrefs loadSync() {
+    EchoLog.verbose(EchoTag.config, '读取外观偏好（config/ui_prefs.json）');
     try {
       final decoded = jsonDecode(_file.readAsStringSync());
       if (decoded is Map<String, Object?>) {
-        return UiPrefs.fromJson(decoded);
+        final prefs = UiPrefs.fromJson(decoded);
+        EchoLog.verbose(
+          EchoTag.config,
+          '外观偏好：玻璃 ${prefs.glassMode.name}、文字缩放 ${prefs.textScale ?? '跟随系统'}',
+        );
+        return prefs;
       }
+      EchoLog.warning(EchoTag.config, '外观偏好结构异常，回落默认值');
       return const UiPrefs.defaults();
-    } on Exception {
+    } on Exception catch (error) {
       // 文件不存在（常规）、读不了、JSON 损坏（FormatException）等。
+      EchoLog.debug(EchoTag.config, '外观偏好不可读，回落默认值（${error.runtimeType}）');
       return const UiPrefs.defaults();
     }
   }
@@ -91,6 +100,10 @@ base class UiPrefsService {
   /// 最后一次落盘的一定是内存最新快照（旧快照不会覆盖新字段）。单个写
   /// 失败随返回的 Future 抛给本次调用方（调试可见），但不打断后续排队写。
   Future<void> save(UiPrefs prefs) {
+    EchoLog.verbose(
+      EchoTag.config,
+      '保存外观偏好：玻璃 ${prefs.glassMode.name}、文字缩放 ${prefs.textScale ?? '跟随系统'}',
+    );
     final write = (_writeQueue ?? Future<void>.value()).then((_) => _doSave(prefs));
     // 链尾吞掉单次失败（否则失败会中断链上后续写）；错误仍由 write 抛给
     // 本次调用的调用方处理。
@@ -100,11 +113,22 @@ base class UiPrefsService {
 
   /// 单次原子写：先写 `ui_prefs.json.tmp` 再 rename 替换，断电不留截断正文件。
   Future<void> _doSave(UiPrefs prefs) async {
+    final watch = Stopwatch()..start();
     final file = _file;
-    await file.parent.create(recursive: true);
-    const encoder = JsonEncoder.withIndent('  ');
-    final tmp = File('${file.path}.tmp');
-    await tmp.writeAsString(encoder.convert(prefs.toJson()));
-    await tmp.rename(file.path);
+    try {
+      await file.parent.create(recursive: true);
+      const encoder = JsonEncoder.withIndent('  ');
+      final payload = encoder.convert(prefs.toJson());
+      final tmp = File('${file.path}.tmp');
+      await tmp.writeAsString(payload);
+      await tmp.rename(file.path);
+      EchoLog.debug(EchoTag.config, '外观偏好已落盘（${payload.length} 字，${watch.elapsedMilliseconds}ms）');
+    } catch (error, stackTrace) {
+      final detail = error is FileSystemException
+          ? (error.osError?.message ?? '文件系统错误')
+          : error.runtimeType.toString();
+      EchoLog.error(EchoTag.config, '保存外观偏好失败（$detail）', null, stackTrace);
+      rethrow;
+    }
   }
 }

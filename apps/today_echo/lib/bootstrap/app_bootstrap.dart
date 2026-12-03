@@ -22,6 +22,7 @@ import 'package:echo_platform/echo_platform.dart';
 import 'package:echo_speech/echo_speech.dart';
 import 'package:echo_summary/echo_summary.dart';
 import 'package:echo_update/echo_update.dart';
+import 'package:flutter/foundation.dart' show kDebugMode;
 import 'package:flutter/widgets.dart' show AppLifecycleListener;
 import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
@@ -38,6 +39,7 @@ import '../platform/permissions/real_permission_gateway.dart';
 import '../platform/update_installer.dart';
 import '../services/android/android_recorder_proxy.dart';
 import '../services/app_local_state.dart';
+import '../services/app_logging.dart';
 import '../services/app_version.dart';
 import '../services/config_migration.dart';
 import '../services/crash_report/crash_archive.dart';
@@ -50,7 +52,8 @@ import '../services/crash_report/run_marker.dart';
 import '../services/desktop_recorder_controller.dart';
 import '../services/io_text_file_writer.dart';
 import '../services/launch_at_login.dart';
-import '../services/native_log_sink.dart';
+import '../services/logging_settings.dart';
+import '../services/native_log_bridge.dart';
 import '../services/pipeline_orchestrator.dart';
 import '../services/recording_engine.dart';
 import '../services/retention_runner.dart';
@@ -64,6 +67,7 @@ import '../services/triage_service.dart';
 import '../services/ui_prefs.dart';
 import '../ui/hud/hud_window_keeper.dart';
 import '../ui/playback/just_audio_playback.dart';
+import '../ui/providers/logging_settings_provider.dart';
 import '../ui/providers/providers.dart';
 import '../ui/providers/ui_prefs_provider.dart';
 
@@ -182,6 +186,24 @@ final class AppBootstrap {
   Future<AppAssembly> assemble() async {
     final watch = Stopwatch()..start();
     final isAndroid = Platform.isAndroid;
+    final stageWatch = Stopwatch();
+    String? stageName;
+
+    void enterStage(String name) {
+      stageName = name;
+      stageWatch
+        ..reset()
+        ..start();
+      EchoLog.info(EchoTag.startup, '装配阶段：$name…');
+    }
+
+    void exitStage([String? extra]) {
+      final name = stageName;
+      if (name == null) return;
+      final suffix = extra == null ? '' : '，$extra';
+      EchoLog.info(EchoTag.startup, '装配阶段完成：$name（${stageWatch.elapsedMilliseconds}ms$suffix）');
+      stageName = null;
+    }
 
     // ------------------------------------------------------------------
     // 数据目录与数据库（drift 只在主 isolate 使用）
@@ -191,26 +213,43 @@ final class AppBootstrap {
     // bookmark 恢复对该目录的访问权，失败降级为路径直读（Debug 非沙盒
     // 下本就无需授权）。
     // ------------------------------------------------------------------
+    enterStage('数据根与日志');
     final dataRootPointer = _dataRootPointer ?? await DataRootPointer.locate();
     final pointerEntry = await dataRootPointer.read();
+    EchoLog.debug(
+      EchoTag.startup,
+      '数据根解析：注入=${_dataRootOverride != null ? '有' : '无'}、'
+      '指针=${pointerEntry == null ? '无' : '有'}',
+    );
     final paths = await _resolveDataRoot(pointerEntry);
     await paths.ensure();
-    // 全部 Flutter 行交给原生层：原生 `NativeLog` 统一落 `logs/native.log`
-    // 并写 unified logging，崩溃诊断包才能带上崩溃前现场。
-    await NativeLogSink.setLogFile(paths.nativeLogFile.path);
+    // 数据根就绪：Talker 的文件 sink 指到 logs/app.log；原生桥同时拿到
+    // 崩溃目录。日志不再经过原生落盘。
+    appLogging.attachFile(paths.appLogFile);
+    // 日志设置（等级/控制台/AI 解释）在数据库打开前就读：早于所有服务日志。
+    final loggingSettingsService = LoggingSettingsService(paths);
+    final initialLogging = loggingSettingsService.loadSync(debug: kDebugMode);
+    appLogging.setLevel(initialLogging.level);
+    appLogging.setConsole(initialLogging.console);
+    EchoLog.debug(
+      EchoTag.startup,
+      '初始日志设置：等级 ${initialLogging.level.name}、控制台 ${initialLogging.console}',
+    );
     // 原生信号处理器的落盘目录对齐到 Dart 数据根（默认根两者本来就一致，
     // 自定义数据根时也必须一致，否则 NativeCrashScanner 扫不到）。
-    await NativeLogSink.setCrashDirectory(paths.nativeCrashes.path);
-    // 只装原生 sink：Dart 不再直接写 app.log / stdout，后续启动日志与
-    // 崩溃现场都由原生层落到数据根并入 unified logging。
-    setEchoLogSink(NativeLogSink.write);
-    echoLog('启动', '数据目录就绪：${paths.root.path}');
+    await NativeLogBridge.setCrashDirectory(paths.nativeCrashes.path);
+    EchoLog.info(EchoTag.startup, '数据目录就绪（日志写入 logs/app.log）');
+    exitStage();
     // 版本与通知初始化放在常驻服务之前：它们失败时装配直接抛给启动兜底页，
     // 不会出现「后台已起、首帧却没出来」的半启动状态。
+    enterStage('版本与数据库');
     final pkgInfo = await (_packageInfoLoader ?? PackageInfo.fromPlatform)();
+    EchoLog.debug(EchoTag.startup, '应用版本：${pkgInfo.version}（${pkgInfo.buildNumber}）');
     final notifier =
         await (_notifierLoader ?? FlutterLocalNotifier.create)() ?? const _NoopNotifier();
+    EchoLog.debug(EchoTag.startup, '通知实现：${notifier.runtimeType}');
     final db = EchoDatabase.open(directory: paths.db);
+    EchoLog.debug(EchoTag.startup, '数据库已打开（db/）');
     final configStore = DriftConfigStore(db);
     final recordings = DriftRecordingRepository(db);
     final transcripts = DriftTranscriptRepository(db);
@@ -229,15 +268,19 @@ final class AppBootstrap {
             appBuild: pkgInfo.buildNumber,
           )
         : null;
+    EchoLog.debug(EchoTag.startup, '仓库与服务对象已创建（异常退出标记=${runMarker == null ? '无' : '有'}）');
     // UI 外观偏好（玻璃档位 / 文字大小）：落 `config/ui_prefs.json`，
     // provider 首次 build 同步读文件（TECH §2.6）。
     final uiPrefsService = UiPrefsService(paths);
+    exitStage();
 
     // ------------------------------------------------------------------
     // 旧版配置一次性迁移：系统钥匙串与数据目录小文件 → SQLite
     // ------------------------------------------------------------------
+    enterStage('旧配置迁移');
     final migration = _legacyMigration;
     if (migration != null) {
+      EchoLog.debug(EchoTag.startup, '使用注入的旧配置迁移');
       await migration();
     } else {
       await LegacyConfigImporter(
@@ -252,28 +295,32 @@ final class AppBootstrap {
         onError: _logError,
       ).run();
     }
+    exitStage();
 
     // ------------------------------------------------------------------
     // 库内路径对齐：数据根迁移/切换「重启生效」后，把 recordings 与
     // summaries 里仍指向旧数据根的绝对路径改写到当前根。幂等：已在当前
     // 根下的跳过，目标文件缺失的保持原值（交由读侧人话报错）。
     // ------------------------------------------------------------------
+    enterStage('库内路径对齐');
     await StoragePathRealigner(
       recordings: recordings,
       summaries: summaries,
       currentRoot: paths.root.path,
       fileExists: (path) => File(path).existsSync(),
     ).run();
+    exitStage();
 
     // ------------------------------------------------------------------
     // 设置：首次启动默认值（含测试注入的初始设置）
     // ------------------------------------------------------------------
+    enterStage('设置加载');
     var settings = await settingsRepo.load();
     final injected = _initialSettings;
     if (injected != null && settings == const AppSettings()) {
       settings = injected;
       await settingsRepo.save(settings);
-      echoLog('启动', '设置加载完成（注入初始设置）');
+      EchoLog.info(EchoTag.startup, '设置加载完成（注入初始设置）');
     } else if (!await localState.readFirstLaunchDone()) {
       final withDefaults = firstLaunchSettings(isAndroid: isAndroid, base: settings);
       if (withDefaults != settings) {
@@ -281,14 +328,21 @@ final class AppBootstrap {
       }
       settings = withDefaults;
       await localState.writeFirstLaunchDone(true);
-      echoLog('启动', '设置加载完成（首次启动，写入平台默认值）');
+      EchoLog.info(EchoTag.startup, '设置加载完成（首次启动，写入平台默认值）');
     } else {
-      echoLog('启动', '设置加载完成');
+      EchoLog.info(EchoTag.startup, '设置加载完成');
     }
+    EchoLog.debug(
+      EchoTag.startup,
+      '设置摘要：引导完成=${settings.onboardingDone}、静音超时 ${settings.silenceTimeoutMinutes}min、'
+      '仅充电处理=${settings.processOnlyWhenCharging}',
+    );
+    exitStage();
 
     // ------------------------------------------------------------------
     // 密钥、通知、磁盘、电源
     // ------------------------------------------------------------------
+    enterStage('密钥与平台服务');
     // 密钥已统一存 SQLite（secret.* 键），不再走系统钥匙串。
     final secrets = SqliteSecretStore(configStore);
     final DiskSpace diskSpace;
@@ -299,6 +353,8 @@ final class AppBootstrap {
     }
     // 桌面常供电，永远满足「仅充电时处理」；Android 走 battery_plus。
     final powerState = isAndroid ? BatteryPowerState() : const AlwaysChargingPowerState();
+    EchoLog.debug(EchoTag.startup, '平台服务：磁盘=${diskSpace.runtimeType}、电源=${powerState.runtimeType}');
+    exitStage();
 
     // ------------------------------------------------------------------
     // 密钥迁移第二段：SQLite 中转表（migrated_secrets）→ config/llm.json。
@@ -307,15 +363,18 @@ final class AppBootstrap {
     // 配置（旧 llmApiKey 进一个「已有配置」迁移供应商，asr/飞书密钥进根
     // 字段），落盘后清空中转表。中转表为空（新装/已迁移完）时不动文件。
     // ------------------------------------------------------------------
+    enterStage('旧密钥中转到 llm.json');
     await carryOverSecrets(
       carryover: SecretCarryover(db),
       llmConfig: llmConfigRepo,
       settings: settings,
     );
+    exitStage();
 
     // ------------------------------------------------------------------
     // 每日总结：服务 + 调度（跑在常驻的主 isolate，理由见汇报）
     // ------------------------------------------------------------------
+    enterStage('总结服务');
     final settingsLoader = settingsRepo.load;
     final summaryService = DailySummaryService(
       recordings: recordings,
@@ -345,12 +404,14 @@ final class AppBootstrap {
       loadSettings: settingsLoader,
       onError: _logError,
     );
+    exitStage();
 
     // ------------------------------------------------------------------
     // 当晚无录音温和提醒（21:30 检查一次，可关）：本地通知，不出文字。
     // 通知文案走 l10n：装配层没有 BuildContext，按设置解析 locale 后
     // 直接 lookupAppLocalizations（与 App.materialApp 的 locale 口径一致）。
     // ------------------------------------------------------------------
+    enterStage('当晚提醒');
     Locale locale() => settings.followSystemLocale
         ? PlatformDispatcher.instance.locale
         : Locale(settings.languageTag);
@@ -364,13 +425,16 @@ final class AppBootstrap {
       onError: _logError,
     );
     unawaited(streakReminder.start());
+    exitStage();
 
     // ------------------------------------------------------------------
     // 模型与后处理（sherpa 各实现内部用 Isolate.run，不阻塞主 isolate）
     // ------------------------------------------------------------------
+    enterStage('模型与后处理');
+    final deviceProbe = PlatformDeviceProbe(diskSpace: diskSpace);
     final modelManager = SherpaModelManager(
       modelsRoot: paths.models.path,
-      device: PlatformDeviceProbe(diskSpace: diskSpace),
+      device: deviceProbe,
       config: configStore,
     );
     // 老用户迁移：已完成引导、已装档位且从未手动选过实时字幕型号时，补一次
@@ -378,7 +442,9 @@ final class AppBootstrap {
     if (settings.onboardingDone) {
       try {
         await modelManager.ensureLiveAsrDefault();
+        EchoLog.debug(EchoTag.startup, '实时字幕默认型号检查完成');
       } catch (error, stackTrace) {
+        EchoLog.warning(EchoTag.startup, '补写实时字幕默认型号失败，继续启动（${error.runtimeType}）');
         _logError(error, stackTrace);
       }
     }
@@ -388,6 +454,7 @@ final class AppBootstrap {
       loadSettings: settingsLoader,
       loadSecret: secrets.read,
       loadLlmConfig: llmConfigRepo.load,
+      loadAvailableMemory: deviceProbe.availableMemoryBytes,
     );
     final processor = PostProcessor(
       recordings: recordings,
@@ -400,10 +467,12 @@ final class AppBootstrap {
       powerState: powerState,
       onError: _logError,
     );
+    exitStage();
 
     // ------------------------------------------------------------------
     // 录音控制器（分平台）
     // ------------------------------------------------------------------
+    enterStage('录音控制器');
     final vadModelPath = speech.vadModelPath;
     // 实时字幕模型根目录：引擎装配时检查四个文件是否齐全，齐全才启用实时字幕。
     // 实时字幕模型根目录：引擎装配时按选用型号检查文件是否齐全，齐全才启用
@@ -423,14 +492,17 @@ final class AppBootstrap {
       liveAsrGlossary: settings.glossary,
       inputDeviceId: settings.inputDeviceId,
       inputDeviceLabel: settings.inputDeviceLabel,
+      logLevel: EchoLog.level,
       silenceTimeoutMinutes: settings.silenceTimeoutMinutes,
       minFreeBytes: settings.minFreeSpaceMb * 1024 * 1024,
     );
 
     final RecorderController recorder;
     if (isAndroid) {
+      EchoLog.info(EchoTag.startup, '录音控制器：Android 前台服务代理（服务 isolate 录音）');
       recorder = AndroidForegroundRecorderProxy(configProvider: androidConfigOf)..init();
     } else {
+      EchoLog.info(EchoTag.startup, '录音控制器：桌面主 isolate 直跑录音引擎');
       recorder = DesktopRecorderController(
         engineFactory: () async => buildRecordingEngine(
           dataRoot: paths.root.path,
@@ -453,12 +525,14 @@ final class AppBootstrap {
         onError: _logError,
       );
     }
+    exitStage();
 
     // ------------------------------------------------------------------
     // 数据存储位置：设置页可改数据根（校验 / 迁移 / 写指针）。
     // 迁移不关库（drift close 在流监听暂停时会活锁，见服务头注释）：
     // 先停录音，再用 VACUUM INTO 对打开中的库做一致性快照到新位置。
     // ------------------------------------------------------------------
+    enterStage('存储位置服务');
     final storageLocationService = StorageLocationService(
       currentRoot: paths.root,
       pointer: dataRootPointer,
@@ -466,10 +540,12 @@ final class AppBootstrap {
       snapshotDatabase: (targetDbPath) => db.customStatement('VACUUM INTO ?', [targetDbPath]),
       createBookmark: SecurityBookmarks.save,
     );
+    exitStage();
 
     // ------------------------------------------------------------------
     // 任务意义三分类：判定环节 + 用户动作 + 到期清理
     // ------------------------------------------------------------------
+    enterStage('任务意义三分类');
     // 判定器与总结共用同一条线：每次判定时按当前供应商域配置现组装
     // （按 judge 指派找供应商与模型，再按协议分派 Claude / OpenAI 兼容）。
     Future<TriageDecision> judgeSegments({
@@ -504,10 +580,13 @@ final class AppBootstrap {
       onError: _logError,
     );
     final trashPurge = TrashPurgeRunner(recordings: recordings, onError: _logError);
+    EchoLog.debug(EchoTag.startup, '判定与最近删除服务已装配（保留 ${settings.trashRetentionDays} 天）');
+    exitStage();
 
     // ------------------------------------------------------------------
     // 触发编排、保留策略、启动修复
     // ------------------------------------------------------------------
+    enterStage('触发编排与保留策略');
     // 磁盘不足触发过暂停：空间恢复后自动继续监听（桌面端引擎自己会暂停，
     // Android 由主 isolate 停止，两者都用这个标记判断「值得恢复」）。
     var pausedForDisk = false;
@@ -524,7 +603,10 @@ final class AppBootstrap {
         minFreeBytes: () async => (await settingsLoader()).minFreeSpaceMb * 1024 * 1024,
         onBelowThreshold: (freeBytes) async {
           pausedForDisk = true;
-          echoLog('录音', '磁盘剩余空间不足（${(freeBytes / 1024 / 1024).round()} MB），暂停监听');
+          EchoLog.warning(
+            EchoTag.recorder,
+            '磁盘剩余空间不足（${(freeBytes / 1024 / 1024).round()} MB），暂停监听',
+          );
           if (isAndroid) {
             await recorder.stopListening();
           }
@@ -540,7 +622,7 @@ final class AppBootstrap {
             return;
           }
           pausedForDisk = false;
-          echoLog('录音', '磁盘空间已恢复，自动继续监听');
+          EchoLog.info(EchoTag.recorder, '磁盘空间已恢复，自动继续监听');
           await recorder.startListening();
         },
       ),
@@ -556,19 +638,21 @@ final class AppBootstrap {
       onError: _logError,
     );
     unawaited(retention.start());
+    exitStage();
 
     // 启动修复：修 raw/ 遗留 WAV 并补录缺记录的片段，随后触发一轮后处理。
     // Android 前台服务可能正在写盘：跳过最近 2 秒内仍有写入的文件。
+    enterStage('启动修复与恢复监听');
     final repairer = StartupRepairer(
       recordings: recordings,
       rawDir: paths.raw,
-      onInfo: (message) => echoLog('启动', message),
+      onInfo: (message) => EchoLog.info(EchoTag.startup, message),
       minAge: isAndroid ? const Duration(seconds: 2) : Duration.zero,
     );
     unawaited(
       repairer.repair().then<void>((repaired) async {
         if (repaired > 0) {
-          echoLog('启动', '启动修复完成：补录 $repaired 条遗留片段');
+          EchoLog.info(EchoTag.startup, '启动修复完成：补录 $repaired 条遗留片段');
         }
         await processor.processPending();
       }),
@@ -588,10 +672,10 @@ final class AppBootstrap {
     final restoreListening = settings.onboardingDone && await localState.readListeningFlag();
     Future<void>? restoreListeningFuture;
     if (restoreListening) {
-      echoLog('启动', '恢复监听（上次退出时在监听）');
+      EchoLog.info(EchoTag.startup, '恢复监听（上次退出时在监听）');
       restoreListeningFuture = recorder.startListening();
     } else {
-      echoLog('启动', '不恢复监听（${settings.onboardingDone ? '上次主动停止' : '引导未完成'}）');
+      EchoLog.info(EchoTag.startup, '不恢复监听（${settings.onboardingDone ? '上次主动停止' : '引导未完成'}）');
     }
 
     // Android 运行期对账：服务 isolate 只写 WAV、不落库；主 isolate 在每次
@@ -601,10 +685,11 @@ final class AppBootstrap {
       if (!isAndroid) {
         return;
       }
+      EchoLog.verbose(EchoTag.startup, 'Android 运行期对账：补录遗留片段');
       unawaited(
         repairer.repair().then<void>((repaired) async {
           if (repaired > 0) {
-            echoLog('启动', 'Android 对账补录 $repaired 条片段');
+            EchoLog.info(EchoTag.startup, 'Android 对账补录 $repaired 条片段');
             await processor.processPending();
           }
         }),
@@ -625,8 +710,10 @@ final class AppBootstrap {
     final sleepGuard = SleepGuardWatcher(createSleepGuard(), onError: _logError);
     unawaited(sleepGuard.observe(recorder.current));
     recorder.status.listen((status) => unawaited(sleepGuard.observe(status)));
+    exitStage();
 
     // 设置变化：录音引擎参数变化时重建（或通知服务 isolate 重建）；登录自启同步。
+    enterStage('设置变化订阅');
     settingsRepo.watch().listen((next) {
       final engineParamsChanged =
           next.silenceTimeoutMinutes != settings.silenceTimeoutMinutes ||
@@ -635,23 +722,27 @@ final class AppBootstrap {
           next.asrBaseUrl != settings.asrBaseUrl;
       settings = next;
       if (engineParamsChanged) {
-        echoLog('配置', '录音引擎参数变化，重建录音引擎');
+        EchoLog.info(EchoTag.config, '录音引擎参数变化，重建录音引擎');
         if (isAndroid) {
           (recorder as AndroidForegroundRecorderProxy).reconfigure();
         } else {
           unawaited((recorder as DesktopRecorderController).rebuildEngine());
         }
+      } else {
+        EchoLog.verbose(EchoTag.config, '设置变化但不影响录音引擎参数');
       }
       unawaited(applyLaunchAtLogin(next));
     });
     // 登录自启不依赖 watch 的初值语义：装配完成后显式应用一次（幂等）。
     unawaited(applyLaunchAtLogin(settings));
+    exitStage();
 
     // ------------------------------------------------------------------
     // 桌面外壳（托盘 + 关窗隐藏）
     // ------------------------------------------------------------------
     TrayController? tray;
     if (_enableDesktopShell) {
+      enterStage('桌面外壳');
       // 启动恢复监听可能还在进行：等它落定后再建托盘，托盘相位基线
       // 才不会读到旧的 stopped（构造时也有一层 current 兜底）。
       final restore = restoreListeningFuture;
@@ -666,6 +757,7 @@ final class AppBootstrap {
         onOpenMainWindow: showMainWindow,
         onToggleListening: () async {
           final phase = recorder.current.phase;
+          EchoLog.info(EchoTag.window, '托盘切换监听（当前 ${phase.name}）');
           // 暂停态点菜单也应是「继续听」，而不是先停一次再点一次。
           if (phase == RecorderPhase.stopped || phase == RecorderPhase.paused) {
             await recorder.startListening();
@@ -674,11 +766,11 @@ final class AppBootstrap {
           }
         },
         onStopRecording: () async {
-          echoLog('录音', '用户点击托盘「停止录音」，结束当前片段');
+          EchoLog.info(EchoTag.recorder, '用户点击托盘「停止录音」，结束当前片段');
           await recorder.finishSegment();
         },
         onSummarizeToday: () async {
-          echoLog('总结', '用户点击托盘「总结今天」');
+          EchoLog.info(EchoTag.summary, '用户点击托盘「总结今天」');
           final now = DateTime.now();
           try {
             await summaryController.generateNow(DateTime(now.year, now.month, now.day));
@@ -687,7 +779,7 @@ final class AppBootstrap {
           }
         },
         onQuit: () async {
-          echoLog('启动', '用户从托盘菜单退出');
+          EchoLog.info(EchoTag.startup, '用户从托盘菜单退出');
           await recorder.stopListening();
           // 正常退出：先删异常退出 marker，再走 exit(0)。
           await runMarker?.clear();
@@ -706,16 +798,22 @@ final class AppBootstrap {
         onRestoreMain: showMainWindow,
       );
       await hudKeeper.init();
+      EchoLog.info(EchoTag.startup, '桌面外壳（托盘 + HUD）已启动');
+      exitStage();
+    } else {
+      EchoLog.debug(EchoTag.startup, '未启用桌面外壳（非 macOS 或显式关闭）');
     }
 
     // ------------------------------------------------------------------
     // 更新检查（版本信息 + GitHub Releases + 安装器）
     // ------------------------------------------------------------------
+    enterStage('更新与崩溃接线');
     String? androidAbi;
     if (Platform.isAndroid) {
       final androidInfo = await DeviceInfoPlugin().androidInfo;
       if (androidInfo.supportedAbis.isNotEmpty) {
         androidAbi = androidInfo.supportedAbis.first;
+        EchoLog.debug(EchoTag.update, 'Android 首选 ABI：$androidAbi');
       }
     }
     final appVersion = AppVersionInfo(
@@ -727,25 +825,37 @@ final class AppBootstrap {
     final updateChecker = GitHubReleaseChecker();
     final updateDownloader = DioUpdateDownloader();
     final updateInstaller = createUpdateInstaller();
+    // 本进程 Dart 错误的现场优先取 Talker 历史（内存里必有崩溃前最后
+    // 一条），拿不到时回落 app.log 尾部。
+    Future<List<String>> readRecentLogs() async {
+      final fromTalker = appLogging.recentLines(maxLines: 200);
+      if (fromTalker.isNotEmpty) return fromTalker;
+      return LogTailReader.readTail(paths.appLogFile, maxLines: 200);
+    }
+
     final crashCapture = CrashCapture(
       store: crashReportStore,
       appVersion: pkgInfo.version,
       appBuild: pkgInfo.buildNumber,
-      readRecentLogs: () => LogTailReader.readTail(paths.nativeLogFile, maxLines: 200),
+      readRecentLogs: readRecentLogs,
       context: CrashContext.instance,
     );
+    // 原生崩溃文件来自上一个进程，现场只能从共用的 app.log 尾部取。
     final nativeCrashScanner = NativeCrashScanner(
       paths: paths,
       store: crashReportStore,
       appVersion: pkgInfo.version,
       appBuild: pkgInfo.buildNumber,
       context: CrashContext.instance,
-      readRecentLogs: () => LogTailReader.readTail(paths.nativeLogFile, maxLines: 200),
+      readRecentLogs: () => LogTailReader.readTail(paths.appLogFile, maxLines: 200),
     );
+    EchoLog.debug(EchoTag.startup, '更新检查与崩溃接线对象已创建');
+    exitStage();
 
     // ------------------------------------------------------------------
     // Provider overrides
     // ------------------------------------------------------------------
+    enterStage('Provider overrides');
     final overrides = <Override>[
       recorderControllerProvider.overrideWithValue(recorder),
       pipelineControllerProvider.overrideWithValue(processor),
@@ -766,6 +876,13 @@ final class AppBootstrap {
       retranscribeProvider.overrideWithValue(processor.retranscribe),
       storageLocationServiceProvider.overrideWithValue(storageLocationService),
       uiPrefsServiceProvider.overrideWithValue(uiPrefsService),
+      loggingSettingsServiceProvider.overrideWithValue(loggingSettingsService),
+      androidTaskLogLevelProvider.overrideWithValue((level) {
+        final current = recorder;
+        if (current is AndroidForegroundRecorderProxy) {
+          current.setLogLevel(level);
+        }
+      }),
       appLocalStateProvider.overrideWithValue(localState),
       updateCheckerProvider.overrideWithValue(updateChecker),
       updateDownloaderProvider.overrideWithValue(updateDownloader),
@@ -783,8 +900,14 @@ final class AppBootstrap {
       crashIssueClientProvider.overrideWithValue(GitHubCrashIssueClient()),
       externalUrlOpenerProvider.overrideWithValue(const PlatformExternalUrlOpener()),
     ];
+    EchoLog.debug(EchoTag.startup, 'Provider overrides 数量：${overrides.length}');
+    exitStage();
 
-    echoLog('启动', '装配完成（总耗时 ${(watch.elapsedMilliseconds / 1000).toStringAsFixed(1)}s）');
+    EchoLog.info(
+      EchoTag.startup,
+      '装配完成（${isAndroid ? 'Android' : Platform.operatingSystem}，总耗时 '
+      '${(watch.elapsedMilliseconds / 1000).toStringAsFixed(1)}s）',
+    );
     return AppAssembly(
       overrides: overrides,
       paths: paths,
@@ -825,8 +948,14 @@ final class AppBootstrap {
   }) async {
     final carried = await carryover.readCarriedSecrets();
     if (carried.isEmpty) {
+      EchoLog.verbose(EchoTag.config, '旧密钥中转表为空，无需迁移到 llm.json');
       return;
     }
+    EchoLog.debug(
+      EchoTag.config,
+      '旧密钥中转表有内容：llm=${carried.llmApiKey.isEmpty ? '无' : '有'}、'
+      'asr=${carried.asrApiKey.isEmpty ? '无' : '有'}',
+    );
     final existing = await llmConfig.load();
     if (existing.providers.any((p) => p.id == 'migrated')) {
       // 文件里已有迁移供应商（上次落盘成功但清表失败）：只补根字段再清表。
@@ -915,9 +1044,11 @@ Future<EchoPaths> resolveDataRootForBootstrap({
   Future<String?> Function(String bookmark)? bookmarkResolver,
 }) async {
   if (dataRootOverride != null) {
+    EchoLog.debug(EchoTag.startup, '使用注入的数据根（测试/集成）');
     return EchoPaths(dataRootOverride);
   }
   if (pointerEntry == null) {
+    EchoLog.debug(EchoTag.startup, '没有数据根指针，使用默认 application support 目录');
     return EchoPaths.resolve();
   }
   var resolvedPath = pointerEntry.path;
@@ -927,12 +1058,13 @@ Future<EchoPaths> resolveDataRootForBootstrap({
       final restored = await (bookmarkResolver ?? SecurityBookmarks.resolve)(bookmark);
       if (restored != null) {
         resolvedPath = restored;
+        EchoLog.debug(EchoTag.startup, '数据根指针的 bookmark 已解析');
       }
     } catch (error, stackTrace) {
       echoLogError('启动', '解析数据根 bookmark 失败，降级为路径直读', error, stackTrace);
     }
   }
-  echoLog('启动', '使用自定义数据根：$resolvedPath');
+  EchoLog.info(EchoTag.startup, '使用自定义数据根（目录名 ${resolvedPath.split(Platform.pathSeparator).last}）');
   return EchoPaths(Directory(resolvedPath));
 }
 

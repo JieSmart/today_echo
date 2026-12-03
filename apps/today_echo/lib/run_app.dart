@@ -41,10 +41,12 @@ Future<AppAssembly?> runTodayEchoApp({
 }) async {
   void startApp(Widget app) => (runAppOverride ?? runApp)(app);
   WidgetsFlutterBinding.ensureInitialized();
+  final watch = Stopwatch()..start();
   echoLog('启动', '应用启动（${Platform.operatingSystem}、${kDebugMode ? 'debug' : 'release'}）');
   if (Platform.isAndroid) {
     // 前台服务与主 isolate 的通信端口必须在 runApp 前初始化。
     FlutterForegroundTask.initCommunicationPort();
+    EchoLog.debug(EchoTag.startup, 'Android 前台服务通信端口已初始化');
   }
   AppAssembly? assembly;
   try {
@@ -56,16 +58,30 @@ Future<AppAssembly?> runTodayEchoApp({
           frameSourceFactory: frameSourceFactory,
           enableDesktopShell: enableDesktopShell,
         );
+    EchoLog.info(
+      EchoTag.startup,
+      '开始装配（数据根注入=${dataRootOverride != null ? '有' : '无'}、'
+      '桌面外壳=$enableDesktopShell）',
+    );
+    final assembleWatch = Stopwatch()..start();
     final assembled = await bootstrap.assemble();
+    EchoLog.info(EchoTag.startup, '装配返回（${assembleWatch.elapsedMilliseconds}ms）');
     assembly = assembled;
     // 先把上次启动留下的原生崩溃导入现有报告存储，再挂 Dart 捕获：
     // 崩溃提示只读 store，导入必须发生在它之前（导入成功才删原生文件）。
+    final nativeScanWatch = Stopwatch()..start();
     final importedNativeCrashes = await assembled.nativeCrashScanner?.scan() ?? 0;
+    EchoLog.debug(
+      EchoTag.startup,
+      '原生崩溃扫描完成（导入 $importedNativeCrashes 条，'
+      '${nativeScanWatch.elapsedMilliseconds}ms）',
+    );
     // 原生崩溃扫描之后处理异常退出 marker：本轮导入过 native 崩溃（原文件
     // 已删）或目录里仍有待导入文件时，都让 scanner 的报告优先，避免同一次
     // 崩溃生成两条；旧 marker 处理完再写当前进程。
     try {
       await assembled.runMarker?.recoverAndMark(nativeCrashImported: importedNativeCrashes > 0);
+      EchoLog.debug(EchoTag.startup, '异常退出标记处理完成');
     } catch (error, stackTrace) {
       // marker 只是启动提示的增强，失败不阻断启动，保留文件下次重试。
       echoLogError('启动', '异常退出标记处理失败，继续启动', error, stackTrace);
@@ -74,15 +90,18 @@ Future<AppAssembly?> runTodayEchoApp({
     assembled.crashCapture?.install();
     // intl 日期符号数据显式初始化（环 13 起无 GlobalMaterialLocalizations
     // 隐式来源）：符号表构建开销放在首帧之前；format.dart 内还有同步兜底。
+    final formatsWatch = Stopwatch()..start();
     await initDateFormats();
+    EchoLog.debug(EchoTag.startup, '日期格式符号初始化完成（${formatsWatch.elapsedMilliseconds}ms）');
   } catch (error, stackTrace) {
     // 装配失败必须给用户一个明确错误页，不能只把异常丢进 zone 后静默停在
     // 首帧前（用户会以为 App 闪退）。录音与文字稿都还在本机，不删数据。
     // 若失败发生在 marker 写入之后，先清掉，错误页退出不算异常退出。
     try {
       await assembly?.runMarker?.clear();
-    } catch (_) {
+    } catch (clearError) {
       // 清理失败不掩盖原始装配错误。
+      EchoLog.warning(EchoTag.startup, '启动失败后清理运行标记失败（${clearError.runtimeType}）');
     }
     echoLogError('启动', '启动装配失败，显示错误页', error, stackTrace);
     startApp(StartupFailureApp(error: error));
@@ -90,6 +109,7 @@ Future<AppAssembly?> runTodayEchoApp({
   }
   final ready = assembly;
   startApp(riverpod.ProviderScope(overrides: ready.overrides, child: const TodayEchoApp()));
+  EchoLog.info(EchoTag.startup, '首帧已提交（启动总耗时 ${watch.elapsedMilliseconds}ms）');
   return ready;
 }
 
@@ -99,16 +119,19 @@ Future<AppAssembly?> runTodayEchoApp({
 /// Future 也接住，否则启动失败会变成未处理异步错误（main 里旧写法就是
 /// 这个漏洞）。
 void runGuardedApp(Future<void> Function() app, {void Function(Object, StackTrace)? onError}) {
+  EchoLog.debug(EchoTag.startup, '在受保护 zone 内启动 App');
   runZonedGuarded(
     () {
       unawaited(
         Future<void>.sync(app).catchError((Object error, StackTrace stackTrace) {
+          EchoLog.error(EchoTag.backgroundError, '受保护启动 Future 失败', error, stackTrace);
           CrashCapture.reportZoneError(error, stackTrace);
           onError?.call(error, stackTrace);
         }),
       );
     },
     (error, stackTrace) {
+      EchoLog.error(EchoTag.backgroundError, 'zone 未捕获异常', error, stackTrace);
       CrashCapture.reportZoneError(error, stackTrace);
       onError?.call(error, stackTrace);
     },

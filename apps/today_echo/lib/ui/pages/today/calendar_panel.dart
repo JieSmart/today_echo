@@ -9,6 +9,7 @@
 /// M11 提前闭环）。数字统一 tabular figures。
 library;
 
+import 'package:echo_core/echo_core.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/date_symbol_data_local.dart' show initializeDateFormatting;
@@ -52,6 +53,18 @@ final class _EchoCalendarPanelState extends ConsumerState<EchoCalendarPanel> {
   late DateTime _month = DateTime(widget.selectedDay.year, widget.selectedDay.month);
 
   @override
+  void initState() {
+    super.initState();
+    EchoLog.debug('页面', '打开日期选择面板（选中 ${widget.selectedDay.month}月${widget.selectedDay.day}日）');
+  }
+
+  @override
+  void dispose() {
+    EchoLog.debug('页面', '关闭日期选择面板');
+    super.dispose();
+  }
+
+  @override
   void didChangeDependencies() {
     super.didChangeDependencies();
     final locale = Localizations.localeOf(context).toString();
@@ -67,8 +80,11 @@ final class _EchoCalendarPanelState extends ConsumerState<EchoCalendarPanel> {
     }
   }
 
-  void _shiftMonth(int months) =>
-      setState(() => _month = DateTime(_month.year, _month.month + months));
+  void _shiftMonth(int months) {
+    final next = DateTime(_month.year, _month.month + months);
+    EchoLog.debug('界面', '日历翻月：${next.year}年${next.month}月');
+    setState(() => _month = next);
+  }
 
   /// 网格里的一格：null 是对齐用的空格，否则构造当月该天的日期格。
   Widget _buildCell(
@@ -276,7 +292,12 @@ final class _DayCell extends StatelessWidget {
       shape: prism.AppShape.circle,
       side: isToday ? BorderSide(color: accent, width: 1.5) : BorderSide.none,
       look: prism.PressLook.tint,
-      onPressed: disabled ? null : () => Navigator.of(context).pop(day),
+      onPressed: disabled
+          ? null
+          : () {
+              EchoLog.info('界面', '日历选择日期：${day.year}年${day.month}月${day.day}日');
+              Navigator.of(context).pop(day);
+            },
       child: SizedBox(
         width: 36,
         height: 36,

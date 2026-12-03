@@ -31,37 +31,48 @@ import java.io.File
 class MainActivity : FlutterActivity() {
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
-        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, NATIVE_LOG_CHANNEL)
-            .setMethodCallHandler { call, result ->
-                when (call.method) {
-                    "write" -> {
-                        call.argument<String>("line")?.let(NativeLog::write)
-                        result.success(null)
-                    }
-                    "setLogFile" -> {
-                        val path = call.argument<String>("path")
-                        if (path.isNullOrBlank()) {
-                            result.error("bad_args", "缺少日志路径", null)
-                        } else {
-                            NativeLog.setLogFile(path)
-                            result.success(null)
-                        }
-                    }
-                    else -> result.notImplemented()
+        NativeLogBridge.write(2, "原生", "MainActivity.configureFlutterEngine")
+        val nativeLogChannel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, NATIVE_LOG_CHANNEL)
+        nativeLogChannel.setMethodCallHandler { call, result ->
+            when (call.method) {
+                "attach" -> {
+                    val level = call.argument<Int>("level") ?: 2
+                    NativeLogBridge.setMinLevel(level)
+                    NativeLogBridge.attach(nativeLogChannel)
+                    NativeLogBridge.write(1, "原生", "native_log attach (level=$level)")
+                    result.success(null)
+                }
+                "setLogLevel" -> {
+                    val level = call.argument<Int>("level") ?: 2
+                    NativeLogBridge.setMinLevel(level)
+                    NativeLogBridge.write(1, "原生", "native_log level=$level")
+                    result.success(null)
+                }
+                else -> {
+                    NativeLogBridge.write(3, "原生", "native_log unimplemented: ${call.method}")
+                    result.notImplemented()
                 }
             }
+        }
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, CHANNEL_NAME)
             .setMethodCallHandler { call, result ->
                 when (call.method) {
                     METHOD_FREE_DISK_SPACE -> {
                         val path = call.arguments as? String
                         if (path.isNullOrBlank()) {
+                            NativeLogBridge.write(3, "原生", "freeDiskSpace rejected: empty path")
                             result.error("bad_args", "缺少路径参数", null)
                         } else {
                             try {
                                 val stat = StatFs(File(path).absolutePath)
+                                NativeLogBridge.write(1, "原生", "freeDiskSpace=${stat.availableBytes}")
                                 result.success(stat.availableBytes)
                             } catch (e: Exception) {
+                                NativeLogBridge.write(
+                                    4,
+                                    "原生",
+                                    "freeDiskSpace failed: ${e.javaClass.simpleName}",
+                                )
                                 result.error("statfs_failed", e.message, null)
                             }
                         }
@@ -69,30 +80,41 @@ class MainActivity : FlutterActivity() {
                     METHOD_INSTALL_APK -> {
                         val path = call.argument<String>("path")
                         if (path.isNullOrBlank()) {
+                            NativeLogBridge.write(3, "原生", "installApk rejected: empty path")
                             result.error("bad_args", "缺少安装包路径", null)
                         } else {
                             installApk(path, result)
                         }
                     }
-                    METHOD_CAN_INSTALL_PACKAGES -> result.success(canInstallPackages())
+                    METHOD_CAN_INSTALL_PACKAGES -> {
+                        val allowed = canInstallPackages()
+                        NativeLogBridge.write(1, "原生", "canInstallPackages=$allowed")
+                        result.success(allowed)
+                    }
                     METHOD_OPEN_UNKNOWN_SOURCES_SETTINGS -> openUnknownSourcesSettings(result)
                     METHOD_OPEN_URL -> {
                         val url = call.argument<String>("url")
                         if (url.isNullOrBlank()) {
+                            NativeLogBridge.write(3, "原生", "openUrl rejected: empty url")
                             result.error("bad_args", "缺少链接参数", null)
                         } else {
                             openUrl(url, result)
                         }
                     }
-                    else -> result.notImplemented()
+                    else -> {
+                        NativeLogBridge.write(3, "原生", "platform channel unimplemented: ${call.method}")
+                        result.notImplemented()
+                    }
                 }
             }
     }
 
     private fun installApk(path: String, result: MethodChannel.Result) {
+        val apk = File(path)
+        NativeLogBridge.write(2, "原生", "installApk start (file=${apk.name})")
         try {
-            val apk = File(path)
             if (!apk.exists()) {
+                NativeLogBridge.write(3, "原生", "installApk missing file: ${apk.name}")
                 result.error("file_not_found", "安装包不存在：$path", null)
                 return
             }
@@ -104,8 +126,14 @@ class MainActivity : FlutterActivity() {
                 clipData = ClipData.newRawUri("", uri)
             }
             startActivity(intent)
+            NativeLogBridge.write(1, "原生", "installApk intent launched")
             result.success(null)
         } catch (e: Exception) {
+            NativeLogBridge.write(
+                4,
+                "原生",
+                "installApk failed: ${e.javaClass.simpleName}",
+            )
             result.error("install_failed", e.message, null)
         }
     }
@@ -120,6 +148,7 @@ class MainActivity : FlutterActivity() {
     }
 
     private fun openUnknownSourcesSettings(result: MethodChannel.Result) {
+        NativeLogBridge.write(2, "原生", "openUnknownSourcesSettings")
         try {
             val intent = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                 Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES).apply {
@@ -130,20 +159,35 @@ class MainActivity : FlutterActivity() {
             }
             intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             startActivity(intent)
+            NativeLogBridge.write(1, "原生", "unknown sources settings opened")
             result.success(null)
         } catch (e: Exception) {
+            NativeLogBridge.write(
+                4,
+                "原生",
+                "openUnknownSourcesSettings failed: ${e.javaClass.simpleName}",
+            )
             result.error("settings_failed", e.message, null)
         }
     }
 
     private fun openUrl(url: String, result: MethodChannel.Result) {
+        // 隐私：只记 host，不打印完整链接（可能是带 token 的地址）。
+        val host = Uri.parse(url).host ?: "unknown"
+        NativeLogBridge.write(2, "原生", "openUrl host=$host")
         try {
             val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url)).apply {
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             }
             startActivity(intent)
+            NativeLogBridge.write(1, "原生", "openUrl launched host=$host")
             result.success(null)
         } catch (e: Exception) {
+            NativeLogBridge.write(
+                4,
+                "原生",
+                "openUrl failed host=$host: ${e.javaClass.simpleName}",
+            )
             result.error("open_url_failed", e.message, null)
         }
     }

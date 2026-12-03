@@ -27,11 +27,18 @@ LlmConfig resolveLlmConfig({
   required String modelId,
   required String missingMessage,
 }) {
+  EchoLog.verbose(
+    EchoTag.summary,
+    '解析大模型配置（供应商 ${providerId.isEmpty ? '未指派' : providerId}、'
+    '模型 ${modelId.isEmpty ? '未指派' : modelId}）',
+  );
   if (providerId.isEmpty || modelId.isEmpty) {
+    EchoLog.warning(EchoTag.summary, '大模型配置不可用：供应商或模型未指派');
     throw SummaryException(missingMessage);
   }
   final provider = config.providerById(providerId);
   if (provider == null || !provider.enabled) {
+    EchoLog.warning(EchoTag.summary, '大模型配置不可用：供应商 $providerId${provider == null ? '不存在' : '已停用'}');
     throw SummaryException(missingMessage);
   }
   LlmModelEntry? model;
@@ -42,8 +49,14 @@ LlmConfig resolveLlmConfig({
     }
   }
   if (model == null) {
+    EchoLog.warning(EchoTag.summary, '大模型配置不可用：供应商 $providerId 下没有模型 $modelId');
     throw SummaryException(missingMessage);
   }
+  EchoLog.debug(
+    EchoTag.summary,
+    '大模型配置解析完成：${provider.protocol.name} · ${echoLogOrigin(provider.baseUrl)} · '
+    '模型 $model.id',
+  );
   return LlmConfig(baseUrl: provider.baseUrl, model: model.id, apiKey: provider.apiKey);
 }
 
@@ -56,10 +69,13 @@ FeishuConfig buildFeishuConfig(AppSettings settings, String appSecret) => Feishu
 );
 
 /// 按协议分派总结生成器（Claude / OpenAI 兼容）。
-SummaryGenerator generatorFor(LlmConfig config, LlmProtocol protocol) => switch (protocol) {
-  LlmProtocol.anthropic => ClaudeSummaryGenerator(config: config),
-  LlmProtocol.openaiCompatible => OpenAiCompatibleGenerator(config: config),
-};
+SummaryGenerator generatorFor(LlmConfig config, LlmProtocol protocol) {
+  EchoLog.verbose(EchoTag.summary, '按协议 ${protocol.name} 分派总结生成器');
+  return switch (protocol) {
+    LlmProtocol.anthropic => ClaudeSummaryGenerator(config: config),
+    LlmProtocol.openaiCompatible => OpenAiCompatibleGenerator(config: config),
+  };
+}
 
 /// 按协议分派任务意义判定器（Claude / OpenAI 兼容）。
 /// 按协议分派任务意义判定器（Claude / OpenAI 兼容），返回判定闭包。
@@ -67,6 +83,7 @@ Future<TriageDecision> Function({required List<String> lines, List<String> gloss
   LlmConfig config,
   LlmProtocol protocol,
 ) {
+  EchoLog.verbose(EchoTag.triage, '按协议 ${protocol.name} 分派任务意义判定器');
   // 两个判定器类没有公共接口（契约未收敛），闭包统一签名。
   return switch (protocol) {
     LlmProtocol.anthropic => ClaudeTriageJudge(config: config).judge,
@@ -88,15 +105,26 @@ final class DynamicSummaryGenerator implements SummaryGenerator {
     required List<SummaryInputSegment> segments,
     List<String> glossary = const [],
   }) async {
-    final file = await llmConfig.load();
-    final llm = resolveLlmConfig(
-      config: file,
-      providerId: file.assignments.summaryProviderId,
-      modelId: file.assignments.summaryModelId,
-      missingMessage: '未指派总结模型，请先在设置中选择大模型供应商与模型',
+    return EchoLog.trace(
+      EchoTag.summary,
+      '生成每日总结',
+      () async {
+        final file = await llmConfig.load();
+        final llm = resolveLlmConfig(
+          config: file,
+          providerId: file.assignments.summaryProviderId,
+          modelId: file.assignments.summaryModelId,
+          missingMessage: '未指派总结模型，请先在设置中选择大模型供应商与模型',
+        );
+        final generator = generatorFor(llm, _protocolOf(file, file.assignments.summaryProviderId));
+        final text = await generator.generate(day: day, segments: segments, glossary: glossary);
+        EchoLog.debug(EchoTag.summary, '每日总结生成完成（正文 ${text.length} 字）');
+        return text;
+      },
+      details: () =>
+          '日期 ${day.year}-${day.month}-${day.day}、输入 ${segments.length} 段、'
+          '术语 ${glossary.length} 条',
     );
-    final generator = generatorFor(llm, _protocolOf(file, file.assignments.summaryProviderId));
-    return generator.generate(day: day, segments: segments, glossary: glossary);
   }
 }
 
@@ -112,14 +140,19 @@ final class DynamicSummaryPublisher implements SummaryPublisher {
 
   @override
   Future<String> publish({required String title, required String markdown}) async {
-    final settings = await loadSettings();
-    final file = await llmConfig.load();
-    final appSecret = file.feishuAppSecret;
-    if (appSecret.isEmpty) {
-      throw const SummaryException('飞书已启用但未配置 App Secret');
-    }
-    final publisher = FeishuSummaryPublisher(config: buildFeishuConfig(settings, appSecret));
-    return publisher.publish(title: title, markdown: markdown);
+    return EchoLog.trace(EchoTag.summary, '推送总结到飞书', () async {
+      final settings = await loadSettings();
+      final file = await llmConfig.load();
+      final appSecret = file.feishuAppSecret;
+      if (appSecret.isEmpty) {
+        EchoLog.warning(EchoTag.summary, '飞书推送不可用：已启用但未配置 App Secret');
+        throw const SummaryException('飞书已启用但未配置 App Secret');
+      }
+      final publisher = FeishuSummaryPublisher(config: buildFeishuConfig(settings, appSecret));
+      final result = await publisher.publish(title: title, markdown: markdown);
+      EchoLog.debug(EchoTag.summary, '飞书推送完成（返回 ${result.length} 字）');
+      return result;
+    }, details: () => '正文 ${markdown.length} 字');
   }
 }
 
@@ -138,15 +171,21 @@ final class NotifyingSummaryController implements SummaryController {
 
   @override
   Future<DailySummary> generateNow(DateTime day) async {
+    final watch = Stopwatch()..start();
+    EchoLog.info(EchoTag.summary, '用户触发每日总结（${day.year}-${day.month}-${day.day}）');
     try {
-      return await inner.generateNow(day);
-    } on Object catch (error) {
+      final summary = await inner.generateNow(day);
+      EchoLog.info(EchoTag.summary, '每日总结完成（${watch.elapsedMilliseconds}ms）');
+      return summary;
+    } on Object catch (error, stackTrace) {
+      EchoLog.error(EchoTag.summary, '每日总结失败（${watch.elapsedMilliseconds}ms）', error, stackTrace);
       // 通知只是提醒，失败不能掩盖原始错误；文案与错误页走同一净化
       //（504 网关 HTML 等技术垃圾不进通知，BACKLOG 2026-10-21）。
       try {
         await notifier.show(title: '今日回响 · 总结失败', body: sanitizeSummaryError('$error'));
-      } catch (_) {
+      } catch (notifyError) {
         // 忽略通知失败。
+        EchoLog.warning(EchoTag.summary, '总结失败通知发送失败（${notifyError.runtimeType}）');
       }
       rethrow;
     }

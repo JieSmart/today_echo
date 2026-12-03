@@ -1,0 +1,14 @@
+name: echo_logging
+description: "今日回响日志层：Talker 封装（等级、标签、历史、文件、控制台）与日志尾部读取。"
+version: 0.1.0
+publish_to: none
+resolution: workspace
+
+environment:
+  sdk: ^3.13.5
+
+dependencies:
+  talker: ^5.3.0
+
+dev_dependencies:
+  test: ^1.25.6

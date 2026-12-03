@@ -29,6 +29,7 @@ final class HudWindowBridge {
   RecorderStatus _current = RecorderStatus.stopped;
 
   RecorderController? _remoteController;
+  WindowController? _cachedMain;
 
   /// 契约形态的桥接录音控制器（喂 recorderControllerProvider）。
   RecorderController get remoteController =>
@@ -54,6 +55,9 @@ final class HudWindowBridge {
         case HudWindowMethod.theme:
           _variant = AppThemeVariant.fromName(call.arguments as String?);
           _variants.add(_variant);
+          EchoLog.info(EchoTag.hud, 'HUD 收到主题变体：${_variant.name}');
+        default:
+          EchoLog.warning(EchoTag.hud, 'HUD 收到未知推送：${call.method}');
       }
       return null;
     });
@@ -61,39 +65,78 @@ final class HudWindowBridge {
     // create 返回后主窗立刻推的那次快照可能赶在本 handler 建立之前
     // 被丢，握手兜底保证 HUD 不空等。
     final main = await _findMainWindow();
-    await main?.invokeMethod<dynamic>(HudWindowMethod.ready);
+    if (main == null) {
+      EchoLog.warning(EchoTag.hud, 'HUD 就绪握手失败：找不到主窗');
+      return;
+    }
+    await main.invokeMethod<dynamic>(HudWindowMethod.ready);
+    EchoLog.info(EchoTag.hud, 'HUD 已发起就绪握手');
   }
 
   /// 拖动起手：HUD 窗私有原生通道（MainFlutterWindow.swift 的 startDrag
   /// handler，主线程取 currentEvent 执行 performWindowDrag——window_manager
   /// startDragging 同款手法）。
-  Future<void> startDrag() => _dragChannel.invokeMethod<void>('startDrag');
+  Future<void> startDrag() {
+    EchoLog.debug(EchoTag.hud, 'HUD 请求拖动窗口');
+    return _dragChannel.invokeMethod<void>('startDrag');
+  }
 
   /// 置顶开关：走同一私有原生通道（MainFlutterWindow.swift 的
   /// setAlwaysOnTop handler 改 NSWindow.level），默认 true = 浮在普通窗
   /// 之上（现状行为）；false = 普通层。
-  Future<void> setAlwaysOnTop(bool pinned) =>
-      _dragChannel.invokeMethod<void>(HudWindowMethod.setAlwaysOnTop, pinned);
+  Future<void> setAlwaysOnTop(bool pinned) {
+    EchoLog.info(EchoTag.hud, 'HUD 置顶切换：${pinned ? '置顶' : '普通层'}');
+    return _dragChannel.invokeMethod<void>(HudWindowMethod.setAlwaysOnTop, pinned);
+  }
 
   static const MethodChannel _dragChannel = MethodChannel('today_echo/hud_window');
 
   /// 主窗 controller：窗口参数非 hud 前缀的那一个（主窗参数为空）。
   Future<WindowController?> _findMainWindow() async {
+    final cached = _cachedMain;
+    if (cached != null) return cached;
     for (final window in await WindowController.getAll()) {
       if (!isHudWindowArgument(window.arguments)) {
+        _cachedMain = window;
         return window;
       }
     }
     return null;
   }
 
+  /// 把 HUD engine 的日志记录转给主窗 Talker（HUD 自己不写文件）。
+  Future<void> forwardLog(Map<String, Object?> record) async {
+    final main = await _findMainWindow();
+    if (main == null) return;
+    try {
+      await main.invokeMethod<dynamic>(HudWindowMethod.log, record);
+    } catch (_) {
+      // 主窗未就绪：日志尽力而为，不拖累 HUD。
+    }
+  }
+
+  /// 把 HUD engine 的未捕获异常转给主窗 CrashCapture。
+  Future<void> forwardError(Object error, StackTrace stack) async {
+    final main = await _findMainWindow();
+    if (main == null) return;
+    try {
+      await main.invokeMethod<dynamic>(HudWindowMethod.error, {
+        'error': '$error',
+        'stack': '$stack',
+        'type': error.runtimeType.toString(),
+      });
+    } catch (_) {}
+  }
+
   Future<void> _finishSegment() async {
+    EchoLog.info(EchoTag.hud, 'HUD 请求结束本段');
     final main = await _findMainWindow();
     await main?.invokeMethod<dynamic>(HudWindowMethod.finishSegment);
   }
 
   /// 「打开主窗口」：HUD 命令回传主窗（主窗侧走 windowManager.show）。
   Future<void> restoreMainCommand() async {
+    EchoLog.info(EchoTag.hud, 'HUD 请求打开主窗口');
     final main = await _findMainWindow();
     await main?.invokeMethod<dynamic>(HudWindowMethod.restoreMain);
   }

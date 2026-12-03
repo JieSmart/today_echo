@@ -9,6 +9,7 @@ library;
 
 import 'dart:io';
 
+import 'package:echo_core/echo_core.dart';
 import 'package:flutter/services.dart';
 import 'package:path_provider/path_provider.dart';
 
@@ -25,16 +26,20 @@ Future<ProcessResult> _runUpdateProcess(String executable, List<String> argument
 Future<void> _ensureInstallerFile(String filePath) async {
   final type = await FileSystemEntity.type(filePath);
   if (type == FileSystemEntityType.notFound) {
+    EchoLog.warning(EchoTag.update, '安装包不存在（${filePath.split('/').last}）');
     throw StateError('安装包不存在：$filePath');
   }
   if (type != FileSystemEntityType.file) {
+    EchoLog.warning(EchoTag.update, '安装包不是普通文件（${filePath.split('/').last}）');
     throw StateError('安装包不是普通文件：$filePath');
   }
   try {
     final handle = await File(filePath).open();
     await handle.close();
   } on FileSystemException catch (e) {
-    throw StateError('安装包不可读（${e.osError?.message ?? e.message}）：$filePath');
+    final detail = e.osError?.message ?? e.message;
+    EchoLog.warning(EchoTag.update, '安装包不可读（$detail）');
+    throw StateError('安装包不可读（$detail）：$filePath');
   }
 }
 
@@ -55,6 +60,7 @@ abstract interface class UpdateInstaller {
 
 /// 按当前平台创建安装器。
 UpdateInstaller createUpdateInstaller() {
+  EchoLog.debug(EchoTag.update, '创建更新安装器（${Platform.operatingSystem}）');
   if (Platform.isAndroid) return const AndroidUpdateInstaller();
   return const MacosUpdateInstaller();
 }
@@ -74,22 +80,35 @@ final class AndroidUpdateInstaller implements UpdateInstaller {
     final base = await getTemporaryDirectory();
     final dir = Directory('${base.path}/updates');
     await dir.create(recursive: true);
+    EchoLog.debug(EchoTag.update, 'Android 更新包下载目录已就绪（cache/updates）');
     return dir;
   }
 
   @override
   Future<void> install(String filePath) async {
-    await _ensureInstallerFile(filePath);
-    await _channel.invokeMethod<void>('installApk', <String, Object?>{'path': filePath});
+    EchoLog.info(EchoTag.update, 'Android 触发系统安装器（${filePath.split('/').last}）');
+    try {
+      await _ensureInstallerFile(filePath);
+      await _channel.invokeMethod<void>('installApk', <String, Object?>{'path': filePath});
+      EchoLog.debug(EchoTag.update, '已把安装包交给系统安装器');
+    } catch (error) {
+      EchoLog.error(EchoTag.update, 'Android 打开安装包失败（${error.runtimeType}）');
+      rethrow;
+    }
   }
 
   @override
-  Future<bool> canInstall() async =>
-      await _channel.invokeMethod<bool>('canInstallPackages') ?? true;
+  Future<bool> canInstall() async {
+    final allowed = await _channel.invokeMethod<bool>('canInstallPackages') ?? true;
+    EchoLog.verbose(EchoTag.update, '是否允许安装未知来源应用：$allowed');
+    return allowed;
+  }
 
   @override
-  Future<void> openInstallPermissionSettings() =>
-      _channel.invokeMethod<void>('openUnknownSourcesSettings');
+  Future<void> openInstallPermissionSettings() {
+    EchoLog.info(EchoTag.update, '跳转 Android「安装未知来源应用」设置');
+    return _channel.invokeMethod<void>('openUnknownSourcesSettings');
+  }
 }
 
 /// macOS：安装包落应用支持目录（沙盒容器内），用系统默认方式打开 dmg。
@@ -104,32 +123,42 @@ final class MacosUpdateInstaller implements UpdateInstaller {
     final base = await getApplicationSupportDirectory();
     final dir = Directory('${base.path}/updates');
     await dir.create(recursive: true);
+    EchoLog.debug(EchoTag.update, 'macOS 更新包下载目录已就绪（Application Support/updates）');
     return dir;
   }
 
   @override
   Future<void> install(String filePath) async {
+    EchoLog.info(EchoTag.update, 'macOS 打开 dmg（${filePath.split('/').last}）');
     await _ensureInstallerFile(filePath);
     // `open` 返回 0 只代表 LaunchServices 接受（挂载 dmg），不是安装完成；
     // 用户仍需把 app 拖入「应用程序」。
     final ProcessResult result;
     try {
       result = await _runProcess('/usr/bin/open', <String>[filePath]);
-    } catch (e) {
-      throw StateError('无法启动 open 打开安装包：$e');
+    } catch (error, stackTrace) {
+      EchoLog.error(EchoTag.update, '启动 open 打开安装包失败', error, stackTrace);
+      throw StateError('无法启动 open 打开安装包：$error');
     }
     if (result.exitCode != 0) {
       final detail = '${result.stderr}'.trim();
+      EchoLog.warning(EchoTag.update, 'open 打开安装包失败（exit ${result.exitCode}）');
       throw StateError(
         '无法打开安装包（open exit ${result.exitCode}'
         '${detail.isEmpty ? '' : '：$detail'}）',
       );
     }
+    EchoLog.debug(EchoTag.update, '已请求系统打开 dmg（open exit 0）');
   }
 
   @override
-  Future<bool> canInstall() async => true;
+  Future<bool> canInstall() async {
+    EchoLog.verbose(EchoTag.update, 'macOS 无未知来源限制，视为可安装');
+    return true;
+  }
 
   @override
-  Future<void> openInstallPermissionSettings() async {}
+  Future<void> openInstallPermissionSettings() async {
+    EchoLog.verbose(EchoTag.update, 'macOS 无需安装权限设置页');
+  }
 }

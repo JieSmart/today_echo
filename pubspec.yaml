@@ -9,6 +9,7 @@ environment:
 workspace:
   - apps/today_echo
   - packages/echo_core
+  - packages/echo_logging
   - packages/echo_speech
   - packages/echo_audio
   - packages/echo_data

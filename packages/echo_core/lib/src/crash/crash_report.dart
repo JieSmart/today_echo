@@ -25,6 +25,7 @@ class CrashReport {
     this.recentLogs = const [],
     this.lastAction = '',
     this.recentPage = '',
+    this.aiExplanation = '',
     this.displayed = false,
   });
 
@@ -62,6 +63,9 @@ class CrashReport {
   /// 最近一次页面线索（能拿到才写，拿不到为空）。
   final String recentPage;
 
+  /// AI 生成的大白话原因（空 = 未生成/无 AI 配置）；四段式，最长约 300 字。
+  final String aiExplanation;
+
   /// 是否已经在启动提示里展示过；展示过就不再弹。
   final bool displayed;
 
@@ -87,6 +91,7 @@ class CrashReport {
     recentLogs: sanitizeCrashLogs(recentLogs),
     lastAction: sanitizeCrashText(lastAction),
     recentPage: sanitizeCrashText(recentPage),
+    aiExplanation: sanitizeCrashText(aiExplanation),
   );
 
   CrashReport copyWith({
@@ -102,6 +107,7 @@ class CrashReport {
     List<String>? recentLogs,
     String? lastAction,
     String? recentPage,
+    String? aiExplanation,
     bool? displayed,
   }) => CrashReport(
     id: id ?? this.id,
@@ -116,6 +122,7 @@ class CrashReport {
     recentLogs: recentLogs ?? this.recentLogs,
     lastAction: lastAction ?? this.lastAction,
     recentPage: recentPage ?? this.recentPage,
+    aiExplanation: aiExplanation ?? this.aiExplanation,
     displayed: displayed ?? this.displayed,
   );
 
@@ -132,6 +139,7 @@ class CrashReport {
     'recentLogs': recentLogs,
     'lastAction': lastAction,
     'recentPage': recentPage,
+    'aiExplanation': aiExplanation,
     'displayed': displayed,
   };
 
@@ -154,6 +162,7 @@ class CrashReport {
       recentLogs: logs is List ? [for (final line in logs) '$line'] : const [],
       lastAction: json['lastAction'] as String? ?? '',
       recentPage: json['recentPage'] as String? ?? '',
+      aiExplanation: json['aiExplanation'] as String? ?? '',
       displayed: json['displayed'] == true,
     );
   }

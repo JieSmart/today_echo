@@ -24,7 +24,7 @@ import 'openai_sse.dart';
 const _logTag = '总结';
 
 /// [SummaryGenerator] 的 OpenAI 兼容协议实现。
-class OpenAiCompatibleGenerator implements SummaryGenerator {
+class OpenAiCompatibleGenerator implements SummaryGenerator, LlmTextCompleter {
   OpenAiCompatibleGenerator({
     required this.config,
     this.temperature = 0.3,
@@ -44,7 +44,13 @@ class OpenAiCompatibleGenerator implements SummaryGenerator {
                receiveTimeout: requestTimeout,
                validateStatus: (_) => true, // 状态码统一在本类内映射
              ),
-           );
+           ) {
+    EchoLog.debug(
+      _logTag,
+      'OpenAI 兼容生成器就绪：模型 ${config.model} @ ${echoLogOrigin(config.baseUrl)}，'
+      'maxTokens $maxTokens，重试 $maxRetries 次',
+    );
+  }
 
   /// 大模型连接配置（baseUrl、model、apiKey）。
   final LlmConfig config;
@@ -86,27 +92,62 @@ class OpenAiCompatibleGenerator implements SummaryGenerator {
     required List<SummaryInputSegment> segments,
     List<String> glossary = const [],
   }) async {
+    final watch = Stopwatch()..start();
     final plan = promptBuilder.plan(day: day, segments: segments, glossary: glossary);
+    EchoLog.debug(
+      _logTag,
+      '总结开始：${day.year}-${day.month}-${day.day}，${segments.length} 个片段，'
+      '术语 ${glossary.length} 条，提示词 ${plan.needsMapReduce ? 'map-reduce' : '单次'}',
+    );
 
     if (!plan.needsMapReduce) {
-      return _completeWithRetry(system: plan.system, user: plan.singleUser);
+      final text = await _completeWithRetry(system: plan.system, user: plan.singleUser);
+      EchoLog.debug(_logTag, '总结完成：正文 ${text.length} 字（总耗时 ${watch.elapsedMilliseconds}ms）');
+      return text;
     }
 
+    EchoLog.debug(_logTag, '总结进入 map 阶段：${plan.mapUsers.length} 块');
     final partials = <String>[];
-    for (final mapUser in plan.mapUsers) {
-      partials.add(await _completeWithRetry(system: plan.system, user: mapUser));
+    for (var i = 0; i < plan.mapUsers.length; i++) {
+      final part = await _completeWithRetry(system: plan.system, user: plan.mapUsers[i]);
+      partials.add(part);
+      EchoLog.debug(_logTag, 'map 片段 ${i + 1}/${plan.mapUsers.length} 完成（局部摘要 ${part.length} 字）');
     }
     final reduceUser = promptBuilder.buildReduceUserPrompt(day: day, partialSummaries: partials);
-    return _completeWithRetry(system: plan.system, user: reduceUser);
+    EchoLog.debug(_logTag, '总结进入 reduce 阶段（合并 ${partials.length} 份局部摘要）');
+    final text = await _completeWithRetry(system: plan.system, user: reduceUser);
+    EchoLog.debug(
+      _logTag,
+      '总结完成：正文 ${text.length} 字（map-reduce，总耗时 ${watch.elapsedMilliseconds}ms）',
+    );
+    return text;
+  }
+
+  @override
+  Future<String> complete({required String system, required String user, int? maxTokens}) {
+    EchoLog.debug(
+      _logTag,
+      '单次补全请求：system ${system.length} 字，user ${user.length} 字，'
+      '预算 ${maxTokens ?? this.maxTokens}',
+    );
+    return _completeWithRetry(system: system, user: user, budget: maxTokens);
   }
 
   /// 发起一次补全请求，带指数退避重试与错误映射。
-  Future<String> _completeWithRetry({required String system, required String user}) async {
+  Future<String> _completeWithRetry({
+    required String system,
+    required String user,
+    int? budget,
+  }) async {
     var attempt = 0;
     while (true) {
       try {
         final watch = Stopwatch()..start();
-        final text = await _completeOnceWithBudget(system: system, user: user, budget: maxTokens);
+        final text = await _completeOnceWithBudget(
+          system: system,
+          user: user,
+          budget: budget ?? maxTokens,
+        );
         echoLog(
           _logTag,
           '大模型响应（耗时 ${(watch.elapsedMilliseconds / 1000).toStringAsFixed(1)}s，'
@@ -115,8 +156,11 @@ class OpenAiCompatibleGenerator implements SummaryGenerator {
         return text;
       } on SummaryException catch (error) {
         final retriable = error is SummaryRetriableException;
-        if (!retriable || attempt >= maxRetries) rethrow;
-        echoLog(_logTag, '总结请求失败，自动重试（第 ${attempt + 1} 次）：${error.message}');
+        if (!retriable || attempt >= maxRetries) {
+          EchoLog.error(_logTag, '总结请求失败（第 ${attempt + 1} 次尝试后放弃）', error);
+          rethrow;
+        }
+        EchoLog.warning(_logTag, '总结请求失败，自动重试（第 ${attempt + 1} 次）：${error.message}');
         await _delayFn(baseRetryDelay * (1 << attempt));
         attempt++;
       }
@@ -138,7 +182,7 @@ class OpenAiCompatibleGenerator implements SummaryGenerator {
       if (!rejectedBudget) {
         rethrow;
       }
-      echoLog(_logTag, '端点拒绝 max_tokens=$budget，降级到 $fallbackMaxTokens 重试');
+      EchoLog.warning(_logTag, '端点拒绝 max_tokens=$budget，降级到 $fallbackMaxTokens 重试');
       return _completeOnce(system: system, user: user, budget: fallbackMaxTokens);
     }
   }
@@ -150,6 +194,11 @@ class OpenAiCompatibleGenerator implements SummaryGenerator {
   }) async {
     final uri = buildEndpoint(config.baseUrl, '/chat/completions');
     echoLog(_logTag, '总结请求发出：模型 ${config.model} @ ${echoLogOrigin(config.baseUrl)}');
+    EchoLog.debug(
+      _logTag,
+      '请求参数：system ${system.length} 字，user ${user.length} 字，'
+      'max_tokens $budget，temperature $temperature，流式',
+    );
     Response<String> response;
     try {
       response = await _dio.post<String>(

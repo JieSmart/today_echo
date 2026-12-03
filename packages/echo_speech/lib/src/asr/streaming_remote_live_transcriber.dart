@@ -28,7 +28,8 @@ import 'dart:io';
 import 'dart:math' as math;
 import 'dart:typed_data';
 
-import 'package:echo_core/echo_core.dart' show LiveTranscriber, LiveUtterance, echoLog;
+import 'package:echo_core/echo_core.dart'
+    show EchoLog, LiveTranscriber, LiveUtterance, echoLog, echoLogOrigin;
 import 'package:flutter/foundation.dart' show listEquals;
 
 /// 服务端流式 ASR 的 WebSocket 实时转写器。
@@ -46,6 +47,11 @@ final class RemoteLiveTranscriber implements LiveTranscriber {
     this.maxReconnectDelay = const Duration(seconds: 15),
   }) {
     _wsUrl = _webSocketUrlOf(baseUrl.trim(), lang);
+    EchoLog.debug(
+      '语音',
+      '远程实时字幕配置：${echoLogOrigin(_wsUrl.toString())}，语言 $lang，'
+          '重连 ${reconnectBaseDelay.inMilliseconds}ms 起',
+    );
   }
 
   /// 识别语言（服务端 `lang` query 参数，默认中文）。
@@ -149,7 +155,7 @@ final class RemoteLiveTranscriber implements LiveTranscriber {
       }
       _ensureConnection();
     } catch (error, stackTrace) {
-      echoLog('语音', '实时字幕推送失败（忽略）：$error\n$stackTrace');
+      EchoLog.error('语音', '实时字幕推送失败（忽略）', error, stackTrace);
     }
   }
 
@@ -161,6 +167,11 @@ final class RemoteLiveTranscriber implements LiveTranscriber {
     try {
       _reconnectTimer?.cancel();
       _reconnectTimer = null;
+      EchoLog.debug(
+        '语音',
+        '实时字幕 reset：定稿 ${_displayCommitted.length} 字 + 末尾 ${_pending.length} 字，'
+            '连接 ${_ws == null ? '无' : '有'}',
+      );
 
       // 1) 同步定稿：当前 committed+pending 全部转 final 行发出（保住尾句显示）。
       final shownText = _displayCommitted + _pending;
@@ -193,7 +204,7 @@ final class RemoteLiveTranscriber implements LiveTranscriber {
             closingWs.add(_flushCommand);
             closing.timer = Timer(_closingTimeout, () => _finishClosing(closing));
           } catch (error) {
-            echoLog('语音', '实时字幕 flush 发送失败，直接收口：$error');
+            EchoLog.warning('语音', '实时字幕 flush 发送失败，直接收口：$error');
             _finishClosing(closing);
           }
         }
@@ -211,7 +222,7 @@ final class RemoteLiveTranscriber implements LiveTranscriber {
       _sessionBytes = 0;
       _lastEmitted = const [];
     } catch (error, stackTrace) {
-      echoLog('语音', '实时字幕 reset 失败（忽略）：$error\n$stackTrace');
+      EchoLog.error('语音', '实时字幕 reset 失败（忽略）', error, stackTrace);
     }
   }
 
@@ -244,8 +255,9 @@ final class RemoteLiveTranscriber implements LiveTranscriber {
           } catch (_) {}
         });
       }
+      echoLog('语音', '远程实时字幕已释放');
     } catch (error, stackTrace) {
-      echoLog('语音', '实时字幕释放失败（忽略）：$error\n$stackTrace');
+      EchoLog.error('语音', '实时字幕释放失败（忽略）', error, stackTrace);
     }
   }
 
@@ -273,7 +285,7 @@ final class RemoteLiveTranscriber implements LiveTranscriber {
       if (_sentChunks > 0) {
         _sentChunks--; // 丢的是最旧（早已发出的）块，已发送游标同步回退。
       }
-      echoLog('语音', '实时字幕会话缓冲超 64MB，丢弃最旧 ${dropped.length} 字节');
+      EchoLog.warning('语音', '实时字幕会话缓冲超 64MB，丢弃最旧 ${dropped.length} 字节');
     }
     _sendNewChunks();
   }
@@ -304,6 +316,12 @@ final class RemoteLiveTranscriber implements LiveTranscriber {
 
   Future<void> _connect() async {
     _connecting = true;
+    final watch = Stopwatch()..start();
+    EchoLog.debug(
+      '语音',
+      '远程实时字幕连接中：${echoLogOrigin(_wsUrl.toString())}，'
+          '重发缓冲 ${_sessionChunks.length} 块',
+    );
     WebSocket ws;
     try {
       ws = await WebSocket.connect(
@@ -336,17 +354,25 @@ final class RemoteLiveTranscriber implements LiveTranscriber {
       onDone: () => _handleSocketClosed(ws, '服务端关闭连接'),
       cancelOnError: true,
     );
-    echoLog('语音', '实时字幕远程连接已建立（$_wsUrl）');
+    echoLog(
+      '语音',
+      '实时字幕远程连接已建立（${echoLogOrigin(_wsUrl.toString())}，'
+          '${watch.elapsedMilliseconds}ms）',
+    );
   }
 
   /// 断线处理：清当前连接，按退避排程重连（1s 起、[maxReconnectDelay] 封顶）。
   void _scheduleReconnect(String reason) {
-    echoLog('语音', '实时字幕远程连接断开（$reason），稍后重连');
     final delay = Duration(
       milliseconds: math.min(
         maxReconnectDelay.inMilliseconds,
         reconnectBaseDelay.inMilliseconds * (1 << math.min(_reconnectAttempts, 8)),
       ),
+    );
+    EchoLog.warning(
+      '语音',
+      '实时字幕远程连接断开（$reason），第 ${_reconnectAttempts + 1} 次重连将在 '
+          '${delay.inMilliseconds}ms 后发起',
     );
     _reconnectAttempts++;
     _reconnectTimer?.cancel();
@@ -400,6 +426,7 @@ final class RemoteLiveTranscriber implements LiveTranscriber {
       msg = jsonDecode(data) as Map<String, Object?>;
     } catch (_) {
       // 错误帧格式未定义：非约定 JSON 记日志并按断线处理。
+      EchoLog.warning('语音', '实时字幕返回非约定 JSON（${_preview(data)}），按断线处理');
       _handleSocketClosed(socket, '返回非约定 JSON：${_preview(data)}');
       return;
     }
@@ -419,6 +446,7 @@ final class RemoteLiveTranscriber implements LiveTranscriber {
     final committed = msg['committed'];
     final pending = msg['pending'];
     if (committed is! String || pending is! String || (type != 'partial' && type != 'final')) {
+      EchoLog.warning('语音', '实时字幕返回帧不合约定（${_preview(jsonEncode(msg))}），按断线处理');
       _handleSocketClosed(socket, '返回帧不合约定：${_preview(jsonEncode(msg))}');
       return;
     }
@@ -439,7 +467,7 @@ final class RemoteLiveTranscriber implements LiveTranscriber {
     if (committed.length >= _shownCommitted.length) {
       if (committed.length > _shownCommitted.length) {
         if (!committed.startsWith(_shownCommitted)) {
-          echoLog('语音', '实时字幕远端 committed 前缀变化，按字数差续接');
+          EchoLog.warning('语音', '实时字幕远端 committed 前缀变化，按字数差续接');
         }
         _displayCommitted += committed.substring(_shownCommitted.length);
       }
@@ -563,6 +591,7 @@ final class RemoteLiveTranscriber implements LiveTranscriber {
       final last = lines.last;
       lines = [...lines.sublist(0, lines.length - 1), last.copyWith(text: last.text + extra)];
     }
+    EchoLog.debug('语音', '实时字幕收口：补尾字 ${extra.length} 字，发出 ${lines.length} 行');
     if (lines.isNotEmpty) {
       _linesController.add(List.unmodifiable(lines));
     }
@@ -574,6 +603,7 @@ final class RemoteLiveTranscriber implements LiveTranscriber {
     if (closing == null) {
       return;
     }
+    EchoLog.debug('语音', '实时字幕旧片段收口被放弃（新片段已开始）');
     closing.done = true;
     closing.timer?.cancel();
     final ws = closing.socket;

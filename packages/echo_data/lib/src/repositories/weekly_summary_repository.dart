@@ -25,25 +25,37 @@ class DriftWeeklySummaryRepository implements WeeklySummaryRepository {
   }
 
   @override
-  Future<void> save(WeeklySummary summary) => _db
-      .into<$WeeklySummariesTable, WeeklySummaryRow>(_db.weeklySummaries)
-      .insertOnConflictUpdate(
-        WeeklySummariesCompanion.insert(
-          weekStart: weekStartKey(summary.weekStart),
-          markdown: summary.markdown,
-          generatedAtMs: summary.createdAt.millisecondsSinceEpoch,
-          model: summary.model,
-          localPath: Value(summary.localPath),
-          feishuDocUrl: Value(summary.feishuUrl),
-        ),
+  Future<void> save(WeeklySummary summary) async {
+    try {
+      await _db
+          .into<$WeeklySummariesTable, WeeklySummaryRow>(_db.weeklySummaries)
+          .insertOnConflictUpdate(
+            WeeklySummariesCompanion.insert(
+              weekStart: weekStartKey(summary.weekStart),
+              markdown: summary.markdown,
+              generatedAtMs: summary.createdAt.millisecondsSinceEpoch,
+              model: summary.model,
+              localPath: Value(summary.localPath),
+              feishuDocUrl: Value(summary.feishuUrl),
+            ),
+          );
+      EchoLog.debug(
+        '数据',
+        '每周总结已保存：${weekStartKey(summary.weekStart)}，正文 ${summary.markdown.length} 字',
       );
+    } catch (error, stackTrace) {
+      EchoLog.error('数据', '每周总结保存失败：${weekStartKey(summary.weekStart)}', error, stackTrace);
+      rethrow;
+    }
+  }
 
   @override
   Future<WeeklySummary?> byWeekStart(DateTime weekStart) async {
     final query = _db.select<$WeeklySummariesTable, WeeklySummaryRow>(_db.weeklySummaries)
       ..where((t) => t.weekStart.equals(weekStartKey(weekStart)));
     final row = await query.getSingleOrNull();
-    return row == null ? null : _map(row, weekStart);
+    if (row == null) return null;
+    return _map(row, weekStart);
   }
 
   @override

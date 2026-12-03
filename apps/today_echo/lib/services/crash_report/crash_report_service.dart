@@ -70,36 +70,44 @@ final class CrashReportService implements CrashReportSubmitter {
 
   @override
   Future<CrashSubmissionResult> submit(CrashReport report) async {
+    final watch = Stopwatch()..start();
     final safe = report.sanitized();
+    EchoLog.verbose(EchoTag.diagnostics, '准备上报崩溃报告 ${safe.id}（${safe.errorType}）');
     final now = _now();
     final title = buildCrashIssueTitle(safe);
     final baseBody = buildCrashIssueBody(safe, reportedAt: now);
     final config = await loadConfig();
+    EchoLog.debug(EchoTag.diagnostics, '崩溃上报配置：GitHub token=${config.hasGithubToken ? '有' : '无'}');
 
     File? zip;
     try {
-      zip = await archiveBuilder.build(safe);
+      final built = await archiveBuilder.build(safe);
+      zip = built;
+      EchoLog.debug(EchoTag.diagnostics, '崩溃诊断包生成完成（${await built.length()} 字节）');
     } catch (error, stackTrace) {
-      echoLogError('后台错误', '崩溃诊断包生成失败', error, stackTrace);
+      EchoLog.error(EchoTag.diagnostics, '崩溃诊断包生成失败', error, stackTrace);
     }
 
     if (config.hasGithubToken && zip != null) {
       try {
+        final bytes = await zip.length();
+        EchoLog.info(EchoTag.diagnostics, '上传崩溃诊断包到 GitHub（$bytes 字节）');
         final asset = await client.uploadArchive(
           token: config.githubToken,
           archive: zip,
           name: zip.uri.pathSegments.last,
         );
+        EchoLog.debug(EchoTag.diagnostics, '诊断包上传完成，创建工单');
         final issueUrl = await client.createIssue(
           token: config.githubToken,
           title: title,
           body: '$baseBody\n\n### 附件\n[崩溃诊断压缩包]($asset)',
         );
-        echoLog('启动', '崩溃报告已上传并创建工单：${issueUrl.host}');
+        EchoLog.info(EchoTag.diagnostics, '崩溃报告已上传并创建工单：${issueUrl.host}');
         return CrashSubmissionResult.issueCreated(issueUrl, assetUrl: asset, zipPath: zip.path);
       } catch (error, stackTrace) {
         // 有 token 但上传/建单失败：不重复弹崩溃框，降级到本机 zip。
-        echoLogError('后台错误', '崩溃报告上传失败，降级为本地压缩包', error, stackTrace);
+        EchoLog.error(EchoTag.diagnostics, '崩溃报告上传失败，降级为本地压缩包', error, stackTrace);
       }
     }
 
@@ -109,25 +117,31 @@ final class CrashReportService implements CrashReportSubmitter {
         await _copy(zip.path);
         copied = true;
       } catch (error, stackTrace) {
-        echoLogError('后台错误', '崩溃压缩包路径复制失败', error, stackTrace);
+        EchoLog.error(EchoTag.diagnostics, '崩溃压缩包路径复制失败', error, stackTrace);
       }
       var opened = false;
       try {
         opened = await _openArchive(zip.path);
+        EchoLog.debug(EchoTag.diagnostics, '打开崩溃压缩包所在位置：${opened ? '成功' : '不支持或失败'}');
       } catch (error, stackTrace) {
-        echoLogError('后台错误', '打开崩溃压缩包位置失败', error, stackTrace);
+        EchoLog.error(EchoTag.diagnostics, '打开崩溃压缩包位置失败', error, stackTrace);
       }
-      echoLog('启动', '崩溃报告走本地压缩包（复制=${copied ? '成功' : '失败'}，打开=${opened ? '成功' : '失败'}）');
+      EchoLog.info(
+        EchoTag.diagnostics,
+        '崩溃报告走本地压缩包（复制=${copied ? '成功' : '失败'}，打开=${opened ? '成功' : '失败'}，'
+        '${watch.elapsedMilliseconds}ms）',
+      );
       return CrashSubmissionResult.manual(zipPath: zip.path, copied: copied, opened: opened);
     }
 
     // 连压缩包都生成失败：退回旧的「复制正文 + 打开新建工单页」。
+    EchoLog.warning(EchoTag.diagnostics, '崩溃诊断包不可用，退回复制正文并打开工单页');
     var copied = false;
     try {
       await _copy(baseBody);
       copied = true;
     } catch (error, stackTrace) {
-      echoLogError('后台错误', '崩溃报告正文复制失败', error, stackTrace);
+      EchoLog.error(EchoTag.diagnostics, '崩溃报告正文复制失败', error, stackTrace);
     }
     var opened = false;
     final url = buildCrashIssueUrl(safe, reportedAt: now);
@@ -135,8 +149,13 @@ final class CrashReportService implements CrashReportSubmitter {
       await opener.open(url.toString());
       opened = true;
     } catch (error, stackTrace) {
-      echoLogError('后台错误', '打开 GitHub 新建 issue 页面失败', error, stackTrace);
+      EchoLog.error(EchoTag.diagnostics, '打开 GitHub 新建 issue 页面失败', error, stackTrace);
     }
+    EchoLog.info(
+      EchoTag.diagnostics,
+      '崩溃报告手动提交兜底（复制=${copied ? '成功' : '失败'}，打开=${opened ? '成功' : '失败'}，'
+      '${watch.elapsedMilliseconds}ms）',
+    );
     return CrashSubmissionResult.manual(manualUrl: url, copied: copied, opened: opened);
   }
 

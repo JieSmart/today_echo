@@ -31,12 +31,12 @@ import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'package:clock/clock.dart';
+import 'package:echo_logging/echo_logging.dart';
 
 import '../config/recorder_config.dart';
 import '../contracts/audio.dart';
 import '../contracts/control.dart';
 import '../contracts/storage.dart';
-import '../log/echo_log.dart';
 import '../models/recording.dart';
 import 'level_normalizer.dart';
 
@@ -98,6 +98,12 @@ final class AutoRecorder implements RecorderController {
         _liveTranscriptController.add(lines);
       }
     });
+    EchoLog.info(
+      EchoTag.recorder,
+      '自动录音器创建（帧 $_frameSize 采样，触发防抖 ${config.triggerDebounce.inMilliseconds}ms，'
+      '静音超时 ${config.silenceTimeout.inSeconds}s，单段上限 ${config.maxSegment.inMinutes}min，'
+      '自动增益 ${config.autoGain ? '开' : '关'}，实时字幕 ${liveTranscriber == null ? '关' : '开'}）',
+    );
   }
 
   final AudioFrameSource _source;
@@ -197,17 +203,21 @@ final class AutoRecorder implements RecorderController {
   @override
   Future<void> startListening() {
     if (_active) {
+      EchoLog.debug(EchoTag.recorder, 'startListening 忽略：已在监听');
       return Future<void>.value();
     }
     final inFlight = _starting;
     if (inFlight != null) {
+      EchoLog.verbose(EchoTag.recorder, 'startListening 复用在途启动');
       return inFlight;
     }
+    EchoLog.verbose(EchoTag.recorder, 'startListening 调用（开启新启动协程）');
     late final Future<void> tracked;
     tracked = _startListening().whenComplete(() {
       if (identical(_starting, tracked)) {
         _starting = null;
       }
+      EchoLog.verbose(EchoTag.recorder, 'startListening 返回（状态 ${_status.phase.name}）');
     });
     _starting = tracked;
     return tracked;
@@ -216,16 +226,17 @@ final class AutoRecorder implements RecorderController {
   Future<void> _startListening() async {
     final generation = ++_generation;
     _stopReason = null;
-    echoLog('录音', '开始监听');
+    EchoLog.info(EchoTag.recorder, '开始监听（第 $generation 代启动）');
     final free = await _freeBytes();
     if (generation != _generation) {
+      EchoLog.verbose(EchoTag.recorder, '启动已作废（第 $generation 代），不再继续');
       return; // 启动已被 stop 作废：不要用暂停 / 监听覆盖 stopped。
     }
     if (free != null && free < minFreeBytes) {
-      echoLog(
-        '录音',
+      EchoLog.warning(
+        EchoTag.recorder,
         '磁盘剩余空间不足，暂停监听'
-            '（剩余 ${(free / 1024 / 1024).round()} MB，阈值 ${(minFreeBytes / 1024 / 1024).round()} MB）',
+        '（剩余 ${(free / 1024 / 1024).round()} MB，阈值 ${(minFreeBytes / 1024 / 1024).round()} MB）',
       );
       _setStatus(
         RecorderStatus(
@@ -235,16 +246,21 @@ final class AutoRecorder implements RecorderController {
       );
       return;
     }
+    EchoLog.verbose(
+      EchoTag.recorder,
+      '磁盘检查通过（剩余 ${free == null ? '未知' : '${(free / 1024 / 1024).round()} MB'}）',
+    );
     _resetSession();
     final Stream<Float32List> stream;
     try {
       stream = await _source.start();
     } catch (error, stackTrace) {
       if (generation != _generation) {
+        EchoLog.verbose(EchoTag.recorder, '启动失败但已被 stop 接管，保持 stopped');
         return; // stop 已接管，启动失败不再把状态改成暂停。
       }
       _reportError(error, stackTrace);
-      echoLog('录音', '音频源启动失败：$error');
+      EchoLog.error(EchoTag.recorder, '音频源启动失败', error, stackTrace);
       // 启动失败也要走统一收尾：设备可能已被部分打开，stop 尽力释放；
       // 之后允许用户 / 看门狗再次 start。
       await _detachSource();
@@ -256,13 +272,15 @@ final class AutoRecorder implements RecorderController {
       );
       return;
     }
+    EchoLog.verbose(EchoTag.recorder, '音频源已启动（采样率 ${_source.sampleRate} Hz）');
     if (generation != _generation) {
       // 源已启动但用户已经 stop：把刚打开的源关掉，不进入 listening。
-      echoLog('录音', '启动已取消，关闭刚打开的音频源');
+      EchoLog.info(EchoTag.recorder, '启动已取消，关闭刚打开的音频源');
       try {
         await _source.stop();
       } catch (error, stackTrace) {
         _reportError(error, stackTrace);
+        EchoLog.error(EchoTag.recorder, '取消启动时关闭音频源失败', error, stackTrace);
       }
       return;
     }
@@ -283,6 +301,11 @@ final class AutoRecorder implements RecorderController {
 
   @override
   Future<void> stopListening() async {
+    final watch = Stopwatch()..start();
+    EchoLog.verbose(
+      EchoTag.recorder,
+      'stopListening 开始（active=$_active，recording=$_recording，片段=${_segmentId == null ? '-' : echoShortId(_segmentId!)}）',
+    );
     // 先作废在途启动，并等它收尾（若源已经打开，由启动协程负责关掉）。
     _generation++;
     final inFlight = _starting;
@@ -291,14 +314,16 @@ final class AutoRecorder implements RecorderController {
         await inFlight;
       } catch (error, stackTrace) {
         _reportError(error, stackTrace);
+        EchoLog.error(EchoTag.recorder, '等待在途启动收尾时失败', error, stackTrace);
       }
     }
     _stopReason = RecorderStopReason.user;
     if (!_active) {
+      EchoLog.debug(EchoTag.recorder, 'stopListening：未在监听，直接置 stopped');
       _setStatus(RecorderStatus.stopped);
       return;
     }
-    echoLog('录音', '主动停止监听');
+    EchoLog.info(EchoTag.recorder, '主动停止监听');
     _active = false;
     await _detachSource();
     await _chain;
@@ -307,21 +332,26 @@ final class AutoRecorder implements RecorderController {
     }
     _emitZeroLevel();
     _setStatus(RecorderStatus.stopped);
+    EchoLog.verbose(EchoTag.recorder, 'stopListening 完成（耗时 ${watch.elapsedMilliseconds}ms）');
   }
 
   @override
   Future<void> finishSegment() async {
+    EchoLog.verbose(EchoTag.recorder, 'finishSegment 调用（active=$_active，recording=$_recording）');
     if (!_active || !_recording) {
+      EchoLog.debug(EchoTag.recorder, 'finishSegment 忽略：当前没有进行中的片段');
       return;
     }
     // 先等在途帧处理完（与 stopListening 同样的排队语义）：期间片段可能
     // 已因静音超时 / 写盘失败自行结束，复查 _recording 再收尾。
     await _chain;
     if (!_active || !_recording) {
+      EchoLog.debug(EchoTag.recorder, 'finishSegment 复查：片段已自行结束，无需手动收尾');
       return;
     }
-    echoLog('录音', '手动结束当前片段 ${echoShortId(_segmentId!)}');
+    EchoLog.info(EchoTag.recorder, '手动结束当前片段 ${echoShortId(_segmentId!)}');
     await _endSegment();
+    EchoLog.verbose(EchoTag.recorder, 'finishSegment 返回（状态 ${_status.phase.name}）');
   }
 
   // ---------------------------------------------------------------------------
@@ -362,7 +392,7 @@ final class AutoRecorder implements RecorderController {
     _chain = next.catchError((Object error, StackTrace stackTrace) {
       // 帧处理异常不是高频日志（正常路径不打）；落日志便于服务 isolate 里
       // 没有 onError 落盘通道时也能在 app.log 看到现场。
-      echoLogError('录音', '音频帧处理失败', error, stackTrace);
+      EchoLog.error(EchoTag.recorder, '音频帧处理失败（${chunk.length} 采样）', error, stackTrace);
       _reportError(error, stackTrace);
     });
   }
@@ -458,6 +488,7 @@ final class AutoRecorder implements RecorderController {
       path = await _writer.open(id);
     } catch (error, stackTrace) {
       _reportError(error, stackTrace);
+      EchoLog.error(EchoTag.recorder, '打开录音文件失败（片段 ${echoShortId(id)}）', error, stackTrace);
       _discardPreRoll();
       _consecutiveSpeechSamples = 0;
       return;
@@ -480,8 +511,8 @@ final class AutoRecorder implements RecorderController {
     _gainNormalizer.resetSegment();
     liveTranscriber?.reset();
     _setStatus(_recordingStatus);
-    echoLog(
-      '录音',
+    EchoLog.info(
+      EchoTag.recorder,
       '人声触发，开始片段 ${echoShortId(id)}（含预录 ${preRollSamples * Duration.millisecondsPerSecond ~/ config.sampleRate}ms）',
     );
     for (final frame in preRollFrames) {
@@ -489,18 +520,27 @@ final class AutoRecorder implements RecorderController {
         return; // 写盘失败已在 _write 内收尾。
       }
     }
+    EchoLog.debug(
+      EchoTag.recorder,
+      '片段 ${echoShortId(id)} 预录写入完成（${preRollFrames.length} 帧、$preRollSamples 采样）',
+    );
   }
 
   Future<void> _endSegment() async {
+    EchoLog.debug(
+      EchoTag.recorder,
+      '结束片段 ${_segmentId == null ? '-' : echoShortId(_segmentId!)}（静音超时或手动结束）',
+    );
     await _closeSegment(keepSamples: _keepSamplesFor());
     _setStatus(_listeningStatus);
   }
 
   /// 达到单段最长时间：结束当前片段（带尾部裁剪），立即无缝开新片段。
   Future<void> _rollOver() async {
-    echoLog('录音', '单段超时，切段 ${echoShortId(_segmentId!)}');
+    EchoLog.info(EchoTag.recorder, '单段超时，切段 ${echoShortId(_segmentId!)}');
     await _closeSegment(keepSamples: _keepSamplesFor());
     if (!_active) {
+      EchoLog.debug(EchoTag.recorder, '切段后已不在监听，不再开新片段');
       return;
     }
     if (!await _ensureDiskForNewSegment()) {
@@ -512,6 +552,7 @@ final class AutoRecorder implements RecorderController {
       path = await _writer.open(id);
     } catch (error, stackTrace) {
       _reportError(error, stackTrace);
+      EchoLog.error(EchoTag.recorder, '切段时打开新录音文件失败（片段 ${echoShortId(id)}）', error, stackTrace);
       _setStatus(_listeningStatus);
       return;
     }
@@ -524,6 +565,7 @@ final class AutoRecorder implements RecorderController {
     _vad.reset();
     liveTranscriber?.reset();
     _setStatus(_recordingStatus);
+    EchoLog.debug(EchoTag.recorder, '切段完成，新片段 ${echoShortId(id)} 从采样 $_segmentStartAbs 继续');
   }
 
   /// 结束当前片段：截断尾部静音到 [keepSamples]，片段落库（keep 为 0 表示整段无有效人声，丢弃）。
@@ -550,14 +592,26 @@ final class AutoRecorder implements RecorderController {
     }
 
     final keep = math.max(0, math.min(keepSamples, samples));
+    final closeWatch = Stopwatch()..start();
     try {
       await _writer.closeAndTruncate(keep);
     } catch (closeError, stackTrace) {
       _reportError(closeError, stackTrace);
+      EchoLog.error(
+        EchoTag.recorder,
+        '关闭写盘失败（片段 ${echoShortId(id)}，已写 $samples 采样）',
+        closeError,
+        stackTrace,
+      );
       error = error == null ? '关闭写盘失败：$closeError' : '$error；关闭写盘失败：$closeError';
     }
+    EchoLog.debug(
+      EchoTag.recorder,
+      '片段 ${echoShortId(id)} 文件收尾（保留 $keep/$samples 采样，'
+      '裁剪 ${samples - keep} 采样，耗时 ${closeWatch.elapsedMilliseconds}ms）',
+    );
     if (keep <= 0) {
-      echoLog('录音', '片段 ${echoShortId(id)} 结束：无有效人声，整段丢弃');
+      EchoLog.info(EchoTag.recorder, '片段 ${echoShortId(id)} 结束：无有效人声，整段丢弃');
       return;
     }
     final recording = Recording(
@@ -572,14 +626,18 @@ final class AutoRecorder implements RecorderController {
       await _recordings.upsert(recording);
     } catch (upsertError, stackTrace) {
       _reportError(upsertError, stackTrace);
+      EchoLog.error(EchoTag.recorder, '片段落库失败（${echoShortId(id)}）', upsertError, stackTrace);
     }
     final statusLabel = status == ProcessingStatus.failed
         ? 'failed；原因：${error ?? '未知'}'
         : 'recorded';
-    echoLog(
-      '录音',
+    if (status == ProcessingStatus.failed) {
+      EchoLog.warning(EchoTag.recorder, '片段 ${echoShortId(id)} 以 failed 收尾：${error ?? '未知原因'}');
+    }
+    EchoLog.info(
+      EchoTag.recorder,
       '片段 ${echoShortId(id)} 结束：保留 '
-          '${(keep / config.sampleRate).toStringAsFixed(1)}s（状态 $statusLabel）',
+      '${(keep / config.sampleRate).toStringAsFixed(1)}s（状态 $statusLabel）',
     );
   }
 
@@ -601,6 +659,13 @@ final class AutoRecorder implements RecorderController {
       await _writer.write(frame);
     } catch (error, stackTrace) {
       _reportError(error, stackTrace);
+      EchoLog.error(
+        EchoTag.recorder,
+        '写盘失败（片段 ${_segmentId == null ? '-' : echoShortId(_segmentId!)}，'
+        '已累计 $_segmentSamples 采样）',
+        error,
+        stackTrace,
+      );
       await _closeSegment(
         keepSamples: _segmentSamples,
         status: ProcessingStatus.failed,
@@ -615,7 +680,7 @@ final class AutoRecorder implements RecorderController {
       liveTranscriber?.push(frame);
     } catch (error, stackTrace) {
       // 只在失败时落一条日志；推送成功路径保持静默（帧率高）。
-      echoLogError('录音', '实时字幕推送失败', error, stackTrace);
+      EchoLog.error(EchoTag.recorder, '实时字幕推送失败', error, stackTrace);
       _reportError(error, stackTrace);
     }
     return true;
@@ -629,8 +694,17 @@ final class AutoRecorder implements RecorderController {
   Future<bool> _ensureDiskForNewSegment() async {
     final free = await _freeBytes();
     if (free == null || free >= minFreeBytes) {
+      EchoLog.verbose(
+        EchoTag.recorder,
+        '开片段前磁盘检查通过（剩余 ${free == null ? '未知' : '${(free / 1024 / 1024).round()} MB'}）',
+      );
       return true;
     }
+    EchoLog.warning(
+      EchoTag.recorder,
+      '开片段前磁盘不足（剩余 ${(free / 1024 / 1024).round()} MB，'
+      '阈值 ${(minFreeBytes / 1024 / 1024).round()} MB），收尾当前片段并暂停',
+    );
     if (_recording) {
       await _closeSegment(keepSamples: _keepSamplesFor());
     }
@@ -640,16 +714,28 @@ final class AutoRecorder implements RecorderController {
 
   /// 返回数据目录所在卷的剩余字节数；查询失败时返回 null（不阻塞录音）。
   Future<int?> _freeBytes() async {
+    final watch = Stopwatch()..start();
     try {
-      return await _diskSpace.freeBytes(_dataDir);
+      final free = await _diskSpace.freeBytes(_dataDir);
+      EchoLog.verbose(
+        EchoTag.recorder,
+        '磁盘剩余空间查询成功（${(free / 1024 / 1024).round()} MB，耗时 ${watch.elapsedMilliseconds}ms）',
+      );
+      return free;
     } catch (error, stackTrace) {
       _reportError(error, stackTrace);
+      EchoLog.error(
+        EchoTag.recorder,
+        '磁盘剩余空间查询失败（${watch.elapsedMilliseconds}ms），本轮不限制录音',
+        error,
+        stackTrace,
+      );
       return null;
     }
   }
 
   Future<void> _pauseListening(String reason) async {
-    echoLog('录音', '暂停监听：$reason');
+    EchoLog.warning(EchoTag.recorder, '暂停监听：$reason');
     _active = false;
     await _detachSource();
     _emitZeroLevel();
@@ -659,18 +745,22 @@ final class AutoRecorder implements RecorderController {
   /// 释放音频源：先摘掉订阅（不再收帧 / 不再触发 done、error），再尽力关闭
   /// 底层源。任一步失败只上报，不阻断收尾（否则状态机会卡在旧音源上）。
   Future<void> _detachSource() async {
+    EchoLog.verbose(EchoTag.recorder, '释放音频源（有订阅=${_subscription != null}）');
     final subscription = _subscription;
     _subscription = null;
     try {
       await subscription?.cancel();
     } catch (error, stackTrace) {
       _reportError(error, stackTrace);
+      EchoLog.error(EchoTag.recorder, '取消音频订阅失败', error, stackTrace);
     }
     try {
       await _source.stop();
     } catch (error, stackTrace) {
       _reportError(error, stackTrace);
+      EchoLog.error(EchoTag.recorder, '停止音频源失败', error, stackTrace);
     }
+    EchoLog.verbose(EchoTag.recorder, '音频源释放完成');
   }
 
   // ---------------------------------------------------------------------------
@@ -684,11 +774,12 @@ final class AutoRecorder implements RecorderController {
   /// 改写成 paused，也不能改写 [stopReason]。
   Future<void> _onSourceDone() async {
     if (!_active) {
+      EchoLog.verbose(EchoTag.recorder, '输入结束事件被忽略：已不在监听');
       return;
     }
     _active = false;
     _stopReason = RecorderStopReason.sourceDone;
-    echoLog('录音', '音频输入结束，收尾并暂停监听');
+    EchoLog.warning(EchoTag.recorder, '音频输入结束，收尾并暂停监听');
     await _detachSource();
     if (_recording) {
       await _closeSegment(keepSamples: _keepSamplesFor());
@@ -708,11 +799,12 @@ final class AutoRecorder implements RecorderController {
   /// 占着导致下一次 start 失败。
   Future<void> _onSourceError(Object error, StackTrace stackTrace) async {
     if (!_active) {
+      EchoLog.verbose(EchoTag.recorder, '输入错误事件被忽略：已不在监听');
       return;
     }
     _active = false;
     _stopReason = RecorderStopReason.sourceError;
-    echoLog('录音', '音频输入出错，收尾并暂停监听：$error');
+    EchoLog.error(EchoTag.recorder, '音频输入出错，收尾并暂停监听', error, stackTrace);
     _reportError(error, stackTrace);
     await _detachSource();
     if (_recording) {
@@ -738,11 +830,21 @@ final class AutoRecorder implements RecorderController {
   );
 
   void _setStatus(RecorderStatus status) {
+    final previous = _status;
+    if (previous != status) {
+      EchoLog.debug(
+        EchoTag.recorder,
+        '状态 ${previous.phase.name}→${status.phase.name}'
+        '（reason=${status.pauseReason ?? '-'}，'
+        'id=${status.currentRecordingId == null ? '-' : echoShortId(status.currentRecordingId!)}）',
+      );
+    }
     _status = status;
     _statusController.add(status);
   }
 
   void _resetSession() {
+    EchoLog.debug(EchoTag.recorder, '会话状态复位（清空预录、增益与片段计数）');
     _vad.reset();
     _carryLen = 0;
     _totalAbs = 0;

@@ -43,8 +43,11 @@ final class LegacyConfigImporter {
   /// 不可用时不让每次启动都重试（重试可能反复弹系统授权框），代价是那一
   /// 次没读到的 Key 需要用户重新填一次。
   Future<void> run() async {
+    final watch = Stopwatch()..start();
+    EchoLog.info(EchoTag.config, '开始旧版配置迁移检查');
     if (await _alreadyMigrated()) {
       _log('已完成过迁移，跳过');
+      EchoLog.debug(EchoTag.config, '配置迁移检查结束（已迁移过，${watch.elapsedMilliseconds}ms）');
       return;
     }
     var ok = true;
@@ -55,6 +58,9 @@ final class LegacyConfigImporter {
     if (ok) {
       await _step('迁移完成标记', () => _config.write(ConfigKeys.configMigrated, 'true'));
       _log('迁移完成');
+      EchoLog.info(EchoTag.config, '旧版配置迁移完成（${watch.elapsedMilliseconds}ms）');
+    } else {
+      EchoLog.warning(EchoTag.config, '旧版配置迁移未全部成功，下次启动重试（${watch.elapsedMilliseconds}ms）');
     }
   }
 
@@ -63,20 +69,27 @@ final class LegacyConfigImporter {
     try {
       return await _config.read(ConfigKeys.configMigrated) == 'true';
     } catch (error, stack) {
+      EchoLog.error(EchoTag.config, '读取配置迁移标记失败，按未迁移处理', error, stack);
       _onError?.call(error, stack);
-      _log('读取迁移标记失败：$error');
       return false;
     }
   }
 
   /// 跑一步迁移；失败只记日志并返回 false（不阻断其余步骤与启动）。
   Future<bool> _step(String label, Future<void> Function() action) async {
+    final watch = Stopwatch()..start();
     try {
       await action();
+      EchoLog.debug(EchoTag.config, '配置迁移步骤「$label」完成（${watch.elapsedMilliseconds}ms）');
       return true;
     } catch (error, stack) {
+      EchoLog.error(
+        EchoTag.config,
+        '配置迁移步骤「$label」失败（${watch.elapsedMilliseconds}ms）',
+        error,
+        stack,
+      );
       _onError?.call(error, stack);
-      _log('迁移$label失败：$error');
       return false;
     }
   }
@@ -84,7 +97,10 @@ final class LegacyConfigImporter {
   /// 旧档位文件 → `model.tier`，成功写入后删文件。
   Future<void> _importTierMarker() async {
     final marker = File('${_modelsRoot.path}${Platform.pathSeparator}tier.txt');
-    if (!marker.existsSync()) return;
+    if (!marker.existsSync()) {
+      EchoLog.verbose(EchoTag.config, '旧模型档位标记不存在，跳过');
+      return;
+    }
     if (await _config.read(ConfigKeys.modelTier) != null) {
       marker.deleteSync();
       return;
@@ -104,7 +120,10 @@ final class LegacyConfigImporter {
   /// 旧 `state.json` → `state.listening`，无论解析成败都删文件。
   Future<void> _importListeningState() async {
     final stateFile = File('${_dataRoot.path}${Platform.pathSeparator}state.json');
-    if (!stateFile.existsSync()) return;
+    if (!stateFile.existsSync()) {
+      EchoLog.verbose(EchoTag.config, '旧监听状态文件不存在，跳过');
+      return;
+    }
     try {
       if (await _config.read(ConfigKeys.listening) == null) {
         final decoded = jsonDecode(stateFile.readAsStringSync());
@@ -114,8 +133,8 @@ final class LegacyConfigImporter {
         }
       }
     } catch (error, stack) {
+      EchoLog.error(EchoTag.config, '解析旧 state.json 失败', error, stack);
       _onError?.call(error, stack);
-      _log('解析旧 state.json 失败：$error');
     } finally {
       if (stateFile.existsSync()) stateFile.deleteSync();
     }
@@ -124,7 +143,10 @@ final class LegacyConfigImporter {
   /// 旧首启标记文件 → `flags.firstLaunchDone`。
   Future<void> _importFirstLaunchFlag() async {
     final marker = File('${_dataRoot.path}${Platform.pathSeparator}.first_launch_done');
-    if (!marker.existsSync()) return;
+    if (!marker.existsSync()) {
+      EchoLog.verbose(EchoTag.config, '旧首启标记不存在，跳过');
+      return;
+    }
     await _config.write(ConfigKeys.firstLaunchDone, 'true');
     marker.deleteSync();
     _log('已导入首启标记');
@@ -149,8 +171,8 @@ final class LegacyConfigImporter {
         value = await _legacySecrets.read(legacyKey);
       } catch (error, stack) {
         // 单个键读取失败不影响另一个键；钥匙串整体不可用时两个键都跳过。
+        EchoLog.error(EchoTag.config, '读取旧钥匙串条目 $legacyKey 失败', error, stack);
         _onError?.call(error, stack);
-        _log('读取旧钥匙串条目 $legacyKey 失败：$error');
         continue;
       }
       if (value == null || value.isEmpty) continue;
@@ -165,8 +187,8 @@ final class LegacyConfigImporter {
       await _legacySecrets.write(key, null);
     } catch (error, stack) {
       // 删不掉钥匙串条目不影响新库已可读；下次迁移已完成不会再尝试。
+      EchoLog.error(EchoTag.config, '删除旧钥匙串条目 $key 失败', error, stack);
       _onError?.call(error, stack);
-      _log('删除旧钥匙串条目 $key 失败：$error');
     }
   }
 

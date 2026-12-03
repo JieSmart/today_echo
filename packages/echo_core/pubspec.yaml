@@ -9,6 +9,7 @@ environment:
 
 dependencies:
   clock: ^1.1.3
+  echo_logging: any
   meta: ^1.17.0
 
 dev_dependencies:

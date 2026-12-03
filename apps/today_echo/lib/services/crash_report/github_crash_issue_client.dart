@@ -71,6 +71,8 @@ final class GitHubCrashIssueClient implements CrashIssueClient {
     required String title,
     required String body,
   }) async {
+    final watch = Stopwatch()..start();
+    EchoLog.verbose(EchoTag.diagnostics, '创建 GitHub 崩溃工单（仓库 ${AppIdentity.githubRepository}）');
     try {
       final response = await _dio.postUri<Object?>(
         _api('/repos/${AppIdentity.githubRepository}/issues'),
@@ -85,8 +87,10 @@ final class GitHubCrashIssueClient implements CrashIssueClient {
       if (htmlUrl is! String || htmlUrl.isEmpty) {
         throw const CrashIssueException('GitHub 未返回 issue 链接');
       }
+      EchoLog.debug(EchoTag.diagnostics, 'GitHub 工单创建成功（HTTP 201，${watch.elapsedMilliseconds}ms）');
       return Uri.parse(htmlUrl);
     } on DioException catch (e) {
+      EchoLog.warning(EchoTag.diagnostics, '创建 GitHub 工单网络失败（${e.type.name}）');
       throw _mapDioException(e);
     }
   }
@@ -97,8 +101,10 @@ final class GitHubCrashIssueClient implements CrashIssueClient {
     required File archive,
     required String name,
   }) async {
+    final watch = Stopwatch()..start();
     final releaseId = await _ensureCrashRelease(token);
     final bytes = await archive.readAsBytes();
+    EchoLog.info(EchoTag.diagnostics, '上传崩溃诊断包到 GitHub release（$name，${bytes.length} 字节）');
     try {
       final response = await _dio.postUri<Object?>(
         uploadBase.replace(
@@ -122,8 +128,13 @@ final class GitHubCrashIssueClient implements CrashIssueClient {
       if (url is! String || url.isEmpty) {
         throw const CrashIssueException('GitHub 未返回附件下载地址');
       }
+      EchoLog.debug(
+        EchoTag.diagnostics,
+        '诊断包上传成功（${bytes.length} 字节，${watch.elapsedMilliseconds}ms）',
+      );
       return Uri.parse(url);
     } on DioException catch (e) {
+      EchoLog.warning(EchoTag.diagnostics, '上传崩溃诊断包网络失败（${e.type.name}，已传 ${bytes.length} 字节）');
       throw _mapDioException(e);
     }
   }
@@ -136,10 +147,14 @@ final class GitHubCrashIssueClient implements CrashIssueClient {
     );
     if (existing.statusCode == 200) {
       final data = existing.data;
-      if (data is Map && data['id'] is int) return data['id'] as int;
+      if (data is Map && data['id'] is int) {
+        EchoLog.debug(EchoTag.diagnostics, '复用已有的崩溃附件 release');
+        return data['id'] as int;
+      }
       throw const CrashIssueException('GitHub 附件 release 响应异常');
     }
     if (existing.statusCode != 404) throw _httpError(existing);
+    EchoLog.debug(EchoTag.diagnostics, '创建崩溃附件 release');
     final created = await _dio.postUri<Object?>(
       _api('/repos/${AppIdentity.githubRepository}/releases'),
       data: {
@@ -156,11 +171,13 @@ final class GitHubCrashIssueClient implements CrashIssueClient {
     if (data is! Map || data['id'] is! int) {
       throw const CrashIssueException('GitHub 创建附件 release 失败');
     }
+    EchoLog.debug(EchoTag.diagnostics, '崩溃附件 release 已创建');
     return data['id'] as int;
   }
 
   CrashIssueException _httpError(Response<Object?> response) {
     final code = response.statusCode ?? 0;
+    EchoLog.warning(EchoTag.diagnostics, 'GitHub 返回 HTTP $code');
     switch (code) {
       case 401:
         return const CrashIssueException('GitHub token 无效或已过期', statusCode: 401);

@@ -81,6 +81,12 @@ RecordingEngine buildRecordingEngine({
   SegmentWriter? writerOverride,
   void Function(Object error, StackTrace stackTrace)? onError,
 }) {
+  final watch = Stopwatch()..start();
+  EchoLog.verbose(
+    EchoTag.recorder,
+    '装配录音引擎：静音超时 ${silenceTimeoutMinutes}min、磁盘阈值 $minFreeBytes 字节、'
+    '实时字幕来源 $liveAsrSource${inputDevice == null ? '' : '、指定输入设备'}',
+  );
   final source =
       sourceOverride ?? sourceFactory?.call(inputDevice) ?? MicFrameSource(device: inputDevice);
   final vad = vadOverride ?? SileroVoiceDetector(modelPath: vadModelPath);
@@ -107,6 +113,10 @@ RecordingEngine buildRecordingEngine({
     liveTranscriber: live,
     onError: onError,
   );
+  EchoLog.verbose(
+    EchoTag.recorder,
+    '录音引擎装配完成（${watch.elapsedMilliseconds}ms，实时字幕=${live == null ? '关' : '开'}）',
+  );
   return RecordingEngine(recorder: recorder, source: source, vad: vad, live: live);
 }
 
@@ -125,17 +135,17 @@ LiveTranscriber? _liveTranscriberOf({
   if (liveAsrSource == 'remote' && remoteUrl.isNotEmpty) {
     try {
       final live = RemoteLiveTranscriber(baseUrl: remoteUrl);
-      echoLog('语音', '实时字幕使用远程流式识别（$remoteUrl）');
+      EchoLog.debug(EchoTag.speech, '实时字幕使用远程流式识别（${echoLogOrigin(remoteUrl)}）');
       return live;
     } catch (error, stackTrace) {
       // 装配失败（地址非法等）：降级纯录制，不让录音不可用。
       onError?.call(error, stackTrace);
-      echoLog('语音', '远程实时字幕装配失败，降级纯录制：$error');
+      EchoLog.error(EchoTag.speech, '远程实时字幕装配失败，降级纯录制', error, stackTrace);
       return null;
     }
   }
   if (liveAsrSource == 'remote') {
-    echoLog('语音', '实时字幕为远程档但未配置服务地址，回落本机模型');
+    EchoLog.warning(EchoTag.speech, '实时字幕为远程档但未配置服务地址，回落本机模型');
   }
   return resolveLiveTranscriber(
     modelRoot: liveAsrModelRoot,
@@ -167,26 +177,32 @@ LiveTranscriber? resolveLiveTranscriber({
   void Function(Object error, StackTrace stackTrace)? onError,
 }) {
   if (modelRoot == null || optionId == null) {
+    EchoLog.verbose(EchoTag.speech, '未选实时字幕型号或模型根缺失，本次装配为纯录制');
     return null;
   }
+  EchoLog.verbose(
+    EchoTag.speech,
+    '解析实时字幕型号：$optionId（档位 ${installedTier?.name ?? '未装'}、'
+    '术语 ${glossary.length} 条）',
+  );
   final option = liveAsrOptionById(optionId);
   if (option == null) {
-    echoLog('语音', '实时字幕型号未知（$optionId），本次装配为纯录制');
+    EchoLog.warning(EchoTag.speech, '实时字幕型号未知（$optionId），本次装配为纯录制');
     return null;
   }
   if (!liveAsrFilesPresent(modelRoot, option)) {
-    echoLog('语音', '实时字幕模型（${option.id}）未齐全，本次装配为纯录制');
+    EchoLog.warning(EchoTag.speech, '实时字幕模型（${option.id}）未齐全，本次装配为纯录制');
     return null;
   }
   try {
     if (option.engine == LiveAsrEngine.pseudo) {
       final tier = installedTier;
       if (tier == null) {
-        echoLog('语音', '伪流式实时字幕需要已安装的识别档位，本次装配为纯录制');
+        EchoLog.warning(EchoTag.speech, '伪流式实时字幕需要已安装的识别档位，本次装配为纯录制');
         return null;
       }
       final paths = SpeechModelPaths(modelRoot, tier);
-      echoLog('语音', '实时字幕使用伪流式识别（复用 ${tier.name} 档离线识别模型）');
+      EchoLog.debug(EchoTag.speech, '实时字幕使用伪流式识别（复用 ${tier.name} 档离线识别模型）');
       final build =
           buildPseudo ??
           (SpeechModelPaths p, List<String> g) => PseudoLiveTranscriber(paths: p, glossary: g);
@@ -196,11 +212,13 @@ LiveTranscriber? resolveLiveTranscriber({
     final build =
         buildSherpa ??
         (LiveAsrOptionDef o, String d) => SherpaLiveTranscriber.forOption(option: o, dir: d);
-    return build(option, dir);
+    final live = build(option, dir);
+    EchoLog.debug(EchoTag.speech, '实时字幕使用流式型号 ${option.id}');
+    return live;
   } catch (error, stackTrace) {
     // 模型存在但加载失败（损坏 / 版本不符）：降级为纯录制，不让录音不可用。
     onError?.call(error, stackTrace);
-    echoLog('语音', '实时字幕引擎初始化失败，降级纯录制：$error');
+    EchoLog.error(EchoTag.speech, '实时字幕引擎初始化失败，降级纯录制', error, stackTrace);
     return null;
   }
 }
@@ -212,6 +230,7 @@ ModelTier? tierFromName(String? name) {
   for (final t in ModelTier.values) {
     if (t.name == name) return t;
   }
+  EchoLog.warning(EchoTag.recorder, '未知的识别档位名（$name），按未装处理');
   return null;
 }
 
@@ -225,6 +244,7 @@ final class UnavailableDiskSpace implements DiskSpace {
 
   @override
   Future<int> freeBytes(String path) async {
+    EchoLog.verbose(EchoTag.recorder, '服务 isolate 磁盘查询不可用（预期，由主 isolate 兜底）');
     throw UnsupportedError('服务 isolate 内无法查询磁盘空间，请使用主 isolate 的 DiskWatchdog');
   }
 }

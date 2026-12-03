@@ -96,11 +96,18 @@ final class _AdaptiveScaffoldState extends ConsumerState<AdaptiveScaffold> {
   @override
   void initState() {
     super.initState();
+    EchoLog.debug('页面', '主壳初始化');
     // 启动静默检查更新（首帧后触发，不阻塞启动；失败不打扰）。
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       ref.read(updateControllerProvider.notifier).check(silent: true);
     });
+  }
+
+  @override
+  void dispose() {
+    EchoLog.debug('页面', '主壳销毁');
+    super.dispose();
   }
 
   @override
@@ -126,6 +133,7 @@ final class _AdaptiveScaffoldState extends ConsumerState<AdaptiveScaffold> {
         prism.BannerHost.maybeOf(context)?.show(
           l10n.aboutBannerUpdate(version),
           onTap: () {
+            EchoLog.info('界面', '更新 Banner 点击（$version）');
             if (isMobile) {
               ref.read(currentTabIndexProvider.notifier).set(4);
             } else {
@@ -151,6 +159,8 @@ final class _AdaptiveScaffoldState extends ConsumerState<AdaptiveScaffold> {
     // Tab（BranchIndex 0–3 / 0–4）；设置弹窗只走侧栏左下角按钮直开
     // （见 _desktopShell），selectTab 一律写导航 provider。
     void selectTab(int selected) {
+      if (selected == index) return;
+      EchoLog.info('界面', '切换页面：$index → $selected（${isMobile ? '窄屏' : '桌面'}）');
       CrashContext.instance.recordAction('切换页面');
       ref.read(currentTabIndexProvider.notifier).set(selected);
     }
@@ -226,7 +236,10 @@ final class _AdaptiveScaffoldState extends ConsumerState<AdaptiveScaffold> {
                             selectedIndex: index,
                             expanded: expanded,
                             onSelected: onSelected,
-                            onToggle: () => setState(() => _sidebarExpanded = !_sidebarExpanded),
+                            onToggle: () {
+                              EchoLog.debug('界面', '侧栏${_sidebarExpanded ? '收起' : '展开'}');
+                              setState(() => _sidebarExpanded = !_sidebarExpanded);
+                            },
                             windowControls: windowControls,
                           ),
                         ),
@@ -247,6 +260,7 @@ final class _AdaptiveScaffoldState extends ConsumerState<AdaptiveScaffold> {
                   _SidebarSettingsButton(
                     expanded: expanded,
                     onPressed: () {
+                      EchoLog.info('界面', '侧栏打开设置');
                       CrashContext.instance
                         ..recordPage(l10n.tabSettings)
                         ..recordAction('打开设置');

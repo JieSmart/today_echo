@@ -344,6 +344,72 @@ class AppLocalizationsZh extends AppLocalizations {
   String get sectionPrivacy => '隐私';
 
   @override
+  String get sectionLogging => '日志';
+
+  @override
+  String get loggingDesc => '日志只存本机。等级越低记录越多；出现问题时临时调到「详细」再复现。';
+
+  @override
+  String get logLevelTitle => '日志等级';
+
+  @override
+  String get logLevelDesc => '详细/调试会记录函数进出与耗时，平时用信息即可';
+
+  @override
+  String get logLevelVerbose => '详细';
+
+  @override
+  String get logLevelDebug => '调试';
+
+  @override
+  String get logLevelInfo => '信息';
+
+  @override
+  String get logLevelWarning => '警告';
+
+  @override
+  String get logLevelError => '错误';
+
+  @override
+  String get logLevelOff => '关闭';
+
+  @override
+  String get logConsoleTitle => '打印到控制台';
+
+  @override
+  String get logConsoleDesc => '从终端启动 macOS 版时可直接看到日志；release 默认关闭';
+
+  @override
+  String get logAiExplainTitle => '崩溃后用我的 AI 解释原因';
+
+  @override
+  String get logAiExplainDesc => '下次启动发现崩溃时，把脱敏后的错误与最近日志发给你配置的大模型，生成一段大白话说明';
+
+  @override
+  String get logRecentTitle => '最近日志';
+
+  @override
+  String get logRecentDesc => '查看本进程最近 1000 条日志，可复制';
+
+  @override
+  String get logRecentCountUnit => '条';
+
+  @override
+  String get logOpenDirTitle => '打开日志文件夹';
+
+  @override
+  String get logViewerTitle => '最近日志';
+
+  @override
+  String get logViewerEmpty => '还没有日志';
+
+  @override
+  String get logCopyAll => '复制全部';
+
+  @override
+  String get logPathCopied => '日志路径已复制';
+
+  @override
   String get inputDevice => '麦克风';
 
   @override
@@ -1481,6 +1547,15 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get crashDialogNoStack => '（没有堆栈信息）';
+
+  @override
+  String get crashAiTitle => 'AI 推测的原因';
+
+  @override
+  String get crashAiLoading => '正在用你的 AI 分析原因…';
+
+  @override
+  String get crashAiPrivacy => '这段解释由你配置的大模型生成，仅作参考；发送的是脱敏后的错误与最近日志。';
 
   @override
   String get crashDialogDismiss => '不用了';

@@ -55,6 +55,8 @@ final class LlmModelCatalog implements ModelListFetcher, ConnectionTester {
   }) async {
     final uri = buildEndpoint(baseUrl, '/models');
     echoLog(_logTag, '拉取模型列表 @ ${echoLogOrigin(baseUrl)}');
+    EchoLog.debug(_logTag, '模型列表请求：协议 ${protocol.name}');
+    final watch = Stopwatch()..start();
     Response<String> response;
     try {
       response = await _dio.get<String>(
@@ -62,6 +64,7 @@ final class LlmModelCatalog implements ModelListFetcher, ConnectionTester {
         options: Options(headers: _authHeaders(protocol, apiKey), responseType: ResponseType.plain),
       );
     } on DioException catch (error) {
+      EchoLog.error(_logTag, '拉取模型列表请求失败（${error.type.name}）', error);
       throw _mapDioException(error, '拉取模型列表失败');
     }
     final body = response.data ?? '';
@@ -69,7 +72,9 @@ final class LlmModelCatalog implements ModelListFetcher, ConnectionTester {
     if (status < 200 || status >= 300) {
       throw _errorFor(status, body, '拉取模型列表失败');
     }
-    return _parseModelList(body);
+    final models = _parseModelList(body);
+    EchoLog.debug(_logTag, '模型列表获取成功：${models.length} 个模型（${watch.elapsedMilliseconds}ms）');
+    return models;
   }
 
   /// 解析 `{"data": [{"id": ...}]}` 为模型条目（displayName 填 id，
@@ -77,6 +82,7 @@ final class LlmModelCatalog implements ModelListFetcher, ConnectionTester {
   List<LlmModelEntry> _parseModelList(String body) {
     final dynamic decoded = _decodeJson(body, '拉取模型列表失败');
     if (decoded is! Map<String, dynamic> || decoded['data'] is! List) {
+      EchoLog.error(_logTag, '模型列表响应缺少 data 数组');
       throw const LlmConnectionException('模型列表响应缺少 data 数组');
     }
     return [
@@ -94,6 +100,7 @@ final class LlmModelCatalog implements ModelListFetcher, ConnectionTester {
     required String modelId,
   }) async {
     echoLog(_logTag, '连接测试 @ ${echoLogOrigin(baseUrl)}（$modelId）');
+    final watch = Stopwatch()..start();
     final uri = buildEndpoint(
       baseUrl,
       protocol == LlmProtocol.anthropic ? '/messages' : '/chat/completions',
@@ -114,12 +121,14 @@ final class LlmModelCatalog implements ModelListFetcher, ConnectionTester {
         options: Options(headers: _authHeaders(protocol, apiKey), responseType: ResponseType.plain),
       );
     } on DioException catch (error) {
+      EchoLog.error(_logTag, '连接测试请求失败（${error.type.name}）', error);
       throw _mapDioException(error, '连接测试失败');
     }
     final status = response.statusCode ?? 0;
     if (status < 200 || status >= 300) {
       throw _errorFor(status, response.data ?? '', '连接测试失败');
     }
+    EchoLog.debug(_logTag, '连接测试成功（${watch.elapsedMilliseconds}ms）');
   }
 
   /// 协议对应的鉴权头（Anthropic 用 x-api-key + anthropic-version；
@@ -148,6 +157,7 @@ final class LlmModelCatalog implements ModelListFetcher, ConnectionTester {
     } else if (body.trim().isNotEmpty) {
       detail = body.trim().length > 200 ? '${body.trim().substring(0, 200)}…' : body.trim();
     }
+    EchoLog.error(_logTag, '$action（HTTP $status）');
     return LlmConnectionException(
       '$action（HTTP $status）：${maskKeyLike(detail)}',
       statusCode: status,

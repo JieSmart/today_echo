@@ -43,7 +43,13 @@ class OpenAiCompatibleTriageJudge {
                receiveTimeout: requestTimeout,
                validateStatus: (_) => true,
              ),
-           );
+           ) {
+    EchoLog.debug(
+      _logTag,
+      'OpenAI 兼容判定器就绪：模型 ${config.model} @ ${echoLogOrigin(config.baseUrl)}，'
+      'maxTokens $maxTokens',
+    );
+  }
 
   /// 大模型连接配置（baseUrl、model、apiKey）。
   final LlmConfig config;
@@ -73,6 +79,11 @@ class OpenAiCompatibleTriageJudge {
     List<String> glossary = const [],
   }) async {
     final user = _buildUserPrompt(lines: lines, glossary: glossary);
+    EchoLog.debug(
+      _logTag,
+      '判定开始：${lines.length} 行，术语 ${glossary.length} 条，'
+      '提示词 ${user.length} 字',
+    );
     var attempt = 0;
     while (true) {
       try {
@@ -84,11 +95,17 @@ class OpenAiCompatibleTriageJudge {
           '判定响应（耗时 ${(watch.elapsedMilliseconds / 1000).toStringAsFixed(1)}s，'
           '结论 ${decision.verdict.name}）',
         );
+        if (decision.verdict == TriageVerdict.unknown) {
+          EchoLog.warning(_logTag, '判定输出不符合约定格式，按「未定论」处理（${text.length} 字）');
+        }
         return decision;
       } on SummaryException catch (error) {
         final retriable = error is SummaryRetriableException;
-        if (!retriable || attempt >= maxRetries) rethrow;
-        echoLog(_logTag, '判定请求失败，自动重试（第 ${attempt + 1} 次）：${error.message}');
+        if (!retriable || attempt >= maxRetries) {
+          EchoLog.error(_logTag, '判定请求失败（第 ${attempt + 1} 次尝试后放弃）', error);
+          rethrow;
+        }
+        EchoLog.warning(_logTag, '判定请求失败，自动重试（第 ${attempt + 1} 次）：${error.message}');
         await _delayFn(baseRetryDelay * (1 << attempt));
         attempt++;
       }
@@ -105,6 +122,9 @@ class OpenAiCompatibleTriageJudge {
     buffer.writeln();
     // 截断保护：超长文字稿只取前 6000 行字符，判定不需要全文。
     final joined = lines.join('\n');
+    if (joined.length > 6000) {
+      EchoLog.warning(_logTag, '判定文字稿超长（${joined.length} 字），截断到 6000 字');
+    }
     buffer.write(joined.length > 6000 ? '${joined.substring(0, 6000)}\n……（超长截断）' : joined);
     return buffer.toString();
   }
@@ -112,6 +132,7 @@ class OpenAiCompatibleTriageJudge {
   Future<String> _completeOnce({required String user}) async {
     final uri = buildEndpoint(config.baseUrl, '/chat/completions');
     echoLog(_logTag, '判定请求发出：模型 ${config.model} @ ${echoLogOrigin(config.baseUrl)}');
+    EchoLog.debug(_logTag, '判定请求参数：user ${user.length} 字，max_tokens $maxTokens，流式');
     Response<String> response;
     try {
       response = await _dio.post<String>(

@@ -29,6 +29,7 @@ final class AndroidRecorderConfig {
     this.liveAsrGlossary = const [],
     this.inputDeviceId = '',
     this.inputDeviceLabel = '',
+    this.logLevel = EchoLogLevel.info,
     required this.silenceTimeoutMinutes,
     required this.minFreeBytes,
   });
@@ -57,6 +58,9 @@ final class AndroidRecorderConfig {
   /// record 的 InputDevice，设备失效时由 MicFrameSource 回退默认。
   final String inputDeviceId;
   final String inputDeviceLabel;
+
+  /// 服务 isolate 的日志等级（随命令下发，运行中可改）。
+  final EchoLogLevel logLevel;
   final int silenceTimeoutMinutes;
   final int minFreeBytes;
 
@@ -72,6 +76,7 @@ final class AndroidRecorderConfig {
     'liveAsrGlossary': liveAsrGlossary,
     'inputDeviceId': inputDeviceId,
     'inputDeviceLabel': inputDeviceLabel,
+    'logLevel': logLevel.name,
     'silenceTimeoutMinutes': silenceTimeoutMinutes,
     'minFreeBytes': minFreeBytes,
   };
@@ -111,6 +116,7 @@ final class AndroidForegroundRecorderProxy implements RecorderController {
 
   /// 初始化通信端口与插件配置（App 启动时调用一次），并注册数据回调。
   void init() {
+    EchoLog.info(EchoTag.recorder, 'Android 录音代理初始化通信端口与前台服务配置');
     FlutterForegroundTask.initCommunicationPort();
     FlutterForegroundTask.addTaskDataCallback(_onTaskData);
     FlutterForegroundTask.init(
@@ -133,10 +139,16 @@ final class AndroidForegroundRecorderProxy implements RecorderController {
 
   @override
   Future<void> startListening() async {
+    EchoLog.verbose(
+      EchoTag.recorder,
+      'Android 开始监听请求（当前 ${_current.phase.name}、已请求=$_listenRequested、'
+      '服务就绪=$_serviceReady）',
+    );
     if (_listenRequested) {
       // 暂停态（服务被杀 / 引擎装配失败）再点「开始」：让服务重建引擎，
       // 而不是直接返回导致用户要点两次。
       if (_current.phase == RecorderPhase.paused) {
+        EchoLog.debug(EchoTag.recorder, '暂停态下重新开始监听，通知服务重建引擎');
         _sendData(const {'cmd': 'retryListening'});
       }
       return;
@@ -144,25 +156,30 @@ final class AndroidForegroundRecorderProxy implements RecorderController {
     _listenRequested = true;
     // 服务 isolate 内的 record 无法弹系统授权框，先在主 isolate 确保麦克风权限。
     if (!await AudioRecorder().hasPermission(request: true)) {
+      EchoLog.warning(EchoTag.recorder, '未授予麦克风权限，Android 监听未启动');
       _listenRequested = false;
       _emit(const RecorderStatus(phase: RecorderPhase.paused, pauseReason: '未授予麦克风权限'));
       return;
     }
     try {
       await _ensureService();
-    } catch (error) {
+    } catch (error, stackTrace) {
+      EchoLog.error(EchoTag.recorder, '启动 Android 前台服务失败', error, stackTrace);
       _listenRequested = false;
       _emit(RecorderStatus(phase: RecorderPhase.paused, pauseReason: '无法启动前台服务：$error'));
       return;
     }
     if (_serviceReady) {
       _sendStart();
+    } else {
+      EchoLog.debug(EchoTag.recorder, '前台服务尚未就绪，等待 ready 握手后启动引擎');
     }
     // 服务尚未 ready 的情况由 _onTaskData 的 ready 握手接手。
   }
 
   @override
   Future<void> stopListening() async {
+    EchoLog.info(EchoTag.recorder, 'Android 停止监听（当前 ${_current.phase.name}）');
     if (!_listenRequested) {
       _emit(RecorderStatus.stopped);
       return;
@@ -176,6 +193,7 @@ final class AndroidForegroundRecorderProxy implements RecorderController {
 
   @override
   Future<void> finishSegment() async {
+    EchoLog.verbose(EchoTag.recorder, 'Android 请求结束当前片段');
     // 不改 _listenRequested / 服务状态：只收尾当前片段，监听继续。
     // 状态回 listening 由服务 isolate 的状态流回传。
     _sendData(const {'cmd': 'finishSegment'});
@@ -184,21 +202,31 @@ final class AndroidForegroundRecorderProxy implements RecorderController {
   /// 设置变化后重建服务 isolate 内的引擎（监听中会收尾当前片段并重启）。
   void reconfigure() {
     if (!_listenRequested) {
+      EchoLog.verbose(EchoTag.recorder, '未在监听，忽略 Android 引擎重配置');
       return;
     }
+    EchoLog.info(EchoTag.recorder, 'Android 通知服务 isolate 重建录音引擎');
     unawaited(_sendConfig('reinit'));
   }
 
   /// 组装配置并发送；配置组装可能要读 SQLite（实时字幕选用型号）。
   Future<void> _sendConfig(String cmd) async {
-    _sendData((await _configProvider()).buildCommand(cmd));
+    final config = await _configProvider();
+    EchoLog.debug(
+      EchoTag.recorder,
+      '向 Android 服务下发配置（$cmd，实时字幕来源 ${config.liveAsrSource}、'
+      '日志等级 ${config.logLevel.name}）',
+    );
+    _sendData(config.buildCommand(cmd));
   }
 
   Future<void> _ensureService() async {
     if (await FlutterForegroundTask.isRunningService) {
+      EchoLog.debug(EchoTag.recorder, 'Android 前台服务已在运行，直接置就绪');
       _serviceReady = true;
       return;
     }
+    EchoLog.debug(EchoTag.recorder, '启动 Android 前台服务（microphone 类型）');
     final result = await FlutterForegroundTask.startService(
       serviceId: 100,
       notificationTitle: '今日回响',
@@ -209,13 +237,17 @@ final class AndroidForegroundRecorderProxy implements RecorderController {
     if (result is ServiceRequestFailure) {
       throw result.error;
     }
+    EchoLog.debug(EchoTag.recorder, 'Android 前台服务启动请求已受理（${result.runtimeType}）');
   }
 
   Future<void> _stopService() => _stopServiceImpl();
 
   static Future<void> _stopServiceIfRunning() async {
     if (await FlutterForegroundTask.isRunningService) {
+      EchoLog.debug(EchoTag.recorder, '停止 Android 前台服务');
       await FlutterForegroundTask.stopService();
+    } else {
+      EchoLog.verbose(EchoTag.recorder, 'Android 前台服务未运行，无需停止');
     }
   }
 
@@ -226,8 +258,20 @@ final class AndroidForegroundRecorderProxy implements RecorderController {
   void _sendData(Object data) {
     try {
       FlutterForegroundTask.sendDataToTask(data);
-    } catch (_) {
+    } catch (error) {
       // 通道未就绪时忽略（服务重建后会重新握手）。
+      EchoLog.warning(EchoTag.recorder, '向 Android 服务发送数据失败（通道可能未就绪）$error');
+    }
+  }
+
+  /// 运行中把新等级下发给服务 isolate。
+  void setLogLevel(EchoLogLevel level) {
+    EchoLog.debug(EchoTag.config, '向 Android 服务下发日志等级 ${level.name}');
+    try {
+      FlutterForegroundTask.sendDataToTask({'cmd': 'setLogLevel', 'level': level.name});
+    } catch (_) {
+      // 服务未启动：下次 startListening 的配置里会带上新等级。
+      EchoLog.verbose(EchoTag.config, 'Android 服务未启动，日志等级将在下次启动时携带');
     }
   }
 
@@ -236,7 +280,13 @@ final class AndroidForegroundRecorderProxy implements RecorderController {
   void handleTaskData(Object data) => _onTaskData(data);
 
   void _onTaskData(Object data) {
+    if (data is Map && data['evt'] == 'log') {
+      // 服务 isolate 的 Talker 记录：转发进主 Talker（历史/查看器/文件）。
+      EchoLog.recordExternalMap(Map<String, Object?>.from(data)..remove('evt'));
+      return;
+    }
     if (data is Map && data['evt'] == 'ready') {
+      EchoLog.info(EchoTag.recorder, 'Android 服务通道就绪（ready）');
       _serviceReady = true;
       if (_listenRequested) {
         _sendStart();
@@ -244,7 +294,7 @@ final class AndroidForegroundRecorderProxy implements RecorderController {
       return;
     }
     if (data is Map && data['evt'] == 'engineError') {
-      // 引擎内部错误已由状态流体现（paused/failed），这里仅留观测点。
+      EchoLog.error(EchoTag.recorder, 'Android 服务引擎错误：${data['message'] ?? '未知错误'}');
       return;
     }
     if (data is Map && data['evt'] == 'live') {
@@ -283,12 +333,22 @@ final class AndroidForegroundRecorderProxy implements RecorderController {
   void debugSetListenRequested(bool value) => _listenRequested = value;
 
   void _emit(RecorderStatus status) {
+    final previous = _current;
     _current = status;
+    if (previous.phase != status.phase) {
+      final id = status.currentRecordingId;
+      EchoLog.debug(
+        EchoTag.recorder,
+        'Android 录音状态 ${previous.phase.name}→${status.phase.name}'
+        '（原因 ${status.pauseReason ?? '无'}${id == null ? '' : '、片段 ${echoShortId(id)}'}）',
+      );
+    }
     _statusController.add(status);
   }
 
   /// 释放资源（测试用）。
   void dispose() {
+    EchoLog.info(EchoTag.recorder, '释放 Android 录音代理');
     FlutterForegroundTask.removeTaskDataCallback(_onTaskData);
     _statusController.close();
     _levelController.close();

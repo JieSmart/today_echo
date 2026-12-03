@@ -18,6 +18,7 @@ import 'dart:io';
 import 'package:desktop_multi_window/desktop_multi_window.dart';
 import 'package:echo_core/echo_core.dart';
 
+import '../../services/crash_report/crash_capture.dart';
 import 'hud_window_protocol.dart';
 import 'hud_window_transition.dart';
 
@@ -42,10 +43,14 @@ final class HudWindowKeeper {
        _mainWindowProvider = mainWindowProvider ?? WindowController.fromCurrentEngine,
        _isMacOS = isMacOS ?? Platform.isMacOS {
     _settingsSub = settingsStream.listen((next) {
+      final changed = next.themeVariant != _themeVariant;
       _themeVariant = next.themeVariant;
       // 主色调变化即时推给存活的 HUD（隐藏中的窗口收了也不亏，show 时
       // 还会再推一次快照兜底）。
       unawaited(_tryPush(HudWindowMethod.theme, _themeVariant.name));
+      if (changed) {
+        EchoLog.debug(EchoTag.hud, 'HUD 主题变体更新：${_themeVariant.name}');
+      }
     });
   }
 
@@ -74,18 +79,46 @@ final class HudWindowKeeper {
   /// 窗口」语义吞掉，HUD 永不出现（windowing 轨道真机踩过的坑）。
   Future<void> init() async {
     if (!_isMacOS) {
+      EchoLog.debug(EchoTag.window, '非 macOS，不启动 HUD 守护');
       return;
     }
+    EchoLog.info(EchoTag.window, 'HUD 守护初始化（相位基线=${recorder.current.phase.name}）');
     // 命令 handler 只能设在自己的窗口上（主窗 engine = 主窗 controller）。
     final main = await _mainWindowProvider();
     await main.setWindowMethodHandler((call) async {
       switch (call.method) {
         case HudWindowMethod.ready:
+          EchoLog.info(EchoTag.hud, 'HUD engine 就绪握手，补推全量快照');
           await _pushSnapshot();
         case HudWindowMethod.finishSegment:
+          EchoLog.info(EchoTag.hud, 'HUD 命令：结束本段');
           await recorder.finishSegment();
         case HudWindowMethod.restoreMain:
+          EchoLog.info(EchoTag.hud, 'HUD 命令：打开主窗口');
           await onRestoreMain();
+        case HudWindowMethod.log:
+          if (call.arguments is Map) {
+            EchoLog.recordExternalMap(Map<String, Object?>.from(call.arguments as Map));
+          }
+        case HudWindowMethod.error:
+          final data = (call.arguments as Map?)?.cast<String, Object?>() ?? const {};
+          final error = data['error']?.toString() ?? 'HUD 未捕获异常';
+          EchoLog.error(
+            EchoTag.hud,
+            'HUD engine 未捕获异常',
+            error,
+            StackTrace.fromString(data['stack']?.toString() ?? ''),
+          );
+          unawaited(
+            CrashCapture.current?.capture(
+                  error,
+                  StackTrace.fromString(data['stack']?.toString() ?? ''),
+                  errorType: data['type']?.toString() ?? 'HudError',
+                ) ??
+                Future<void>.value(),
+          );
+        default:
+          EchoLog.warning(EchoTag.hud, 'HUD 未识别命令：${call.method}');
       }
       return null;
     });
@@ -107,6 +140,7 @@ final class HudWindowKeeper {
     _transcriptSub = recorder.liveTranscript.listen((utterances) {
       unawaited(_tryPush(HudWindowMethod.transcript, encodeLiveUtterances(utterances)));
     });
+    EchoLog.debug(EchoTag.window, 'HUD 守护接线完成');
   }
 
   /// 尽力而为推送：create 返回 ≠ 子窗 engine 通道就绪（早期推送会抛
@@ -120,12 +154,20 @@ final class HudWindowKeeper {
     try {
       await hud.invokeMethod<dynamic>(method, payload);
     } on Exception catch (error) {
-      echoLog('窗口', 'HUD 推送 $method 失败（子窗未就绪，握手后补推）：$error');
+      // 电平（约 10Hz）/ 字幕推送失败不逐次打日志，避免刷屏；
+      // 其余低频推送失败留一条（握手后会补推全量快照）。
+      if (method != HudWindowMethod.level && method != HudWindowMethod.transcript) {
+        EchoLog.warning(EchoTag.window, 'HUD 推送 $method 失败（子窗未就绪，握手后补推）：$error');
+      }
     }
   }
 
   Future<void> _onStatus(RecorderStatus status) async {
     final transition = hudWindowTransitionFor(_lastPhase, status.phase);
+    EchoLog.debug(
+      EchoTag.hud,
+      '录音相位 ${_lastPhase?.name ?? '未知'} → ${status.phase.name}（$transition）',
+    );
     _lastPhase = status.phase;
     switch (transition) {
       case HudWindowTransition.show:
@@ -142,10 +184,12 @@ final class HudWindowKeeper {
   /// 快照 → show。此后不再创建，只复用（见类注释 #484）。
   Future<void> _show(RecorderStatus status) async {
     if (_hud != null) {
+      EchoLog.debug(EchoTag.window, 'HUD 小窗复用显示');
       await _hud!.show();
       await _tryPush(HudWindowMethod.status, encodeRecorderStatus(status));
       return;
     }
+    EchoLog.info(EchoTag.window, '创建 HUD 小窗（相位=${status.phase.name}）');
     final hud = await _createHudWindow(
       WindowConfiguration(
         arguments: '$kHudWindowArgumentPrefix${_themeVariant.name}',
@@ -157,7 +201,7 @@ final class HudWindowKeeper {
     // 快照可能赶在 HUD handler 建立前被丢——HUD 就绪握手（ready）后
     // 会再要一次全量，这里先尽力推。
     await _tryPush(HudWindowMethod.status, encodeRecorderStatus(status));
-    echoLog('窗口', 'HUD 小窗已打开');
+    EchoLog.info(EchoTag.window, 'HUD 小窗已打开');
   }
 
   Future<void> _hide() async {
@@ -166,20 +210,23 @@ final class HudWindowKeeper {
       return;
     }
     await hud.hide();
-    echoLog('窗口', 'HUD 小窗已隐藏');
+    EchoLog.info(EchoTag.window, 'HUD 小窗已隐藏');
   }
 
   /// HUD engine 就绪握手后的全量快照：状态 + 主色调。
   Future<void> _pushSnapshot() async {
     if (_hud == null) {
+      EchoLog.debug(EchoTag.hud, 'HUD 握手补推跳过：子窗尚未创建');
       return;
     }
+    EchoLog.debug(EchoTag.hud, 'HUD 握手补推快照（${recorder.current.phase.name}）');
     await _tryPush(HudWindowMethod.status, encodeRecorderStatus(recorder.current));
     await _tryPush(HudWindowMethod.theme, _themeVariant.name);
   }
 
   /// 释放订阅（子窗不销毁：随进程退出由系统回收）。
   Future<void> dispose() async {
+    EchoLog.debug(EchoTag.window, 'HUD 守护释放');
     await _statusSub?.cancel();
     await _levelSub?.cancel();
     await _transcriptSub?.cancel();

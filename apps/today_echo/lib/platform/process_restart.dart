@@ -17,10 +17,12 @@ String? macAppBundlePath(String resolvedExecutable) {
   var dir = File(resolvedExecutable).parent;
   while (true) {
     if (dir.path.endsWith('.app')) {
+      EchoLog.verbose(EchoTag.platform, '定位到 .app bundle（${dir.path.split('/').last}）');
       return dir.path;
     }
     final parent = dir.parent;
     if (parent.path == dir.path) {
+      EchoLog.verbose(EchoTag.platform, '可执行文件不在 .app bundle 内');
       return null;
     }
     dir = parent;
@@ -33,24 +35,28 @@ String? macAppBundlePath(String resolvedExecutable) {
 /// 非 macOS 一律 false。
 Future<bool> restartApp() async {
   if (!Platform.isMacOS) {
+    EchoLog.warning(EchoTag.platform, '当前平台不支持应用内重启');
     return false;
   }
   final bundle = macAppBundlePath(Platform.resolvedExecutable);
   if (bundle == null) {
+    EchoLog.warning(EchoTag.platform, '不在 .app bundle 内运行，无法自动重启，请手动重启');
     return false;
   }
+  EchoLog.info(EchoTag.platform, '尝试重启应用（open -n）');
   try {
     final process = await Process.start('/usr/bin/open', <String>['-n', bundle]);
     final exitCode = await process.exitCode;
     if (exitCode != 0) {
-      echoLog('数据', 'open -n 拉起新进程失败（exit $exitCode），请手动重启');
+      EchoLog.warning(EchoTag.platform, 'open -n 拉起新进程失败（exit $exitCode），请手动重启');
       return false;
     }
     // 正常重启不是异常退出：先删 marker，避免新进程误弹崩溃提示。
     await RunMarker.current?.clear();
+    EchoLog.info(EchoTag.platform, '新进程已拉起，退出当前进程');
     exit(0);
   } catch (error) {
-    echoLog('数据', '重启失败（$error），请手动重启');
+    EchoLog.error(EchoTag.platform, '重启应用失败（${error.runtimeType}），请手动重启', error);
     return false;
   }
 }

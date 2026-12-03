@@ -217,7 +217,7 @@ void main() {
     // 用户主动停止后 onDestroy 不再误报「被系统终止」。
     sent.clear();
     await handler.onDestroy(DateTime(2026, 12, 1), false);
-    expect(sent, isEmpty);
+    expect(sent.where((e) => e['evt'] != 'log'), isEmpty);
 
     // 监听中被系统终止：先 teardown，再回一条 paused 说明原因。
     handler.onReceiveData(_command());
@@ -226,9 +226,10 @@ void main() {
     sent.clear();
     await handler.onDestroy(DateTime(2026, 12, 1), true);
     expect(handler.debugHasEngine, isFalse);
-    expect(sent, hasLength(1));
-    expect(sent.single['phase'], 'paused');
-    expect(sent.single['pauseReason'], '前台服务被系统终止');
+    final events = sent.where((e) => e['evt'] != 'log').toList();
+    expect(events, hasLength(1));
+    expect(events.single['phase'], 'paused');
+    expect(events.single['pauseReason'], '前台服务被系统终止');
   });
 
   test('音频中断 paused：退避重建；用户 stop 取消所有重试', () async {

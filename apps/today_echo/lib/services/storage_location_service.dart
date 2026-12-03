@@ -171,7 +171,12 @@ final class StorageLocationService {
   /// 跨 isolate 发送会失败。
   Future<int> currentBytes() {
     final sourcePath = _currentRoot.path;
-    return Isolate.run(() => _treeSizeSync(Directory(sourcePath)));
+    final watch = Stopwatch()..start();
+    EchoLog.verbose(EchoTag.data, '统计当前数据根占用（后台 isolate）');
+    return runLoggedIsolate(() => _treeSizeSync(Directory(sourcePath))).then((bytes) {
+      EchoLog.verbose(EchoTag.data, '当前数据根占用 $bytes 字节（${watch.elapsedMilliseconds}ms）');
+      return bytes;
+    });
   }
 
   /// 目标路径与 [currentCanonical] 的非法关系描述；合法返回 null。
@@ -226,13 +231,39 @@ final class StorageLocationService {
   ///    （可写已验证，复制中途失败也不破坏旧数据，交由系统兜底）。
   Future<PreflightReport> preflight(String targetPath) async {
     final items = <PreflightItem>[];
+    final watch = Stopwatch()..start();
+    final targetLabel = p.basename(targetPath);
+    EchoLog.verbose(EchoTag.data, '存储位置预检开始（目标目录名 $targetLabel）');
+
+    PreflightReport finish(PreflightReport report) {
+      for (final item in report.items) {
+        EchoLog.debug(
+          EchoTag.data,
+          '预检项 ${item.name}：${item.passed ? '通过' : '未通过（${item.failure!.name}）'}',
+        );
+      }
+      if (report.allPassed) {
+        EchoLog.info(
+          EchoTag.data,
+          '存储位置预检通过（${report.items.length} 项，${watch.elapsedMilliseconds}ms）',
+        );
+      } else {
+        EchoLog.warning(
+          EchoTag.data,
+          '存储位置预检未通过：${report.firstFailure?.name ?? '未知项'}'
+          '（${report.firstFailure?.failure?.name ?? '未知原因'}，'
+          '${watch.elapsedMilliseconds}ms）',
+        );
+      }
+      return report;
+    }
 
     // 1. 路径关系（失败短路：对自嵌套目标做其余检查可能有副作用）。
     final problem = _pathRelationProblem(targetPath);
     if (problem != null) {
-      return PreflightReport([
-        PreflightItem.fail('路径关系', PreflightFailureKind.pathRelation, problem),
-      ]);
+      return finish(
+        PreflightReport([PreflightItem.fail('路径关系', PreflightFailureKind.pathRelation, problem)]),
+      );
     }
     items.add(const PreflightItem.pass('路径关系'));
 
@@ -240,16 +271,20 @@ final class StorageLocationService {
     //    目标（或被符号链接穿透的其父目录）写。
     final targetType = FileSystemEntity.typeSync(targetPath, followLinks: false);
     if (targetType == FileSystemEntityType.link) {
-      return PreflightReport([
-        ...items,
-        const PreflightItem.fail('目标形态', PreflightFailureKind.targetNotDirectory, '目标路径是符号链接'),
-      ]);
+      return finish(
+        PreflightReport([
+          ...items,
+          const PreflightItem.fail('目标形态', PreflightFailureKind.targetNotDirectory, '目标路径是符号链接'),
+        ]),
+      );
     }
     if (targetType == FileSystemEntityType.file) {
-      return PreflightReport([
-        ...items,
-        const PreflightItem.fail('目标形态', PreflightFailureKind.targetNotDirectory, '目标路径是普通文件'),
-      ]);
+      return finish(
+        PreflightReport([
+          ...items,
+          const PreflightItem.fail('目标形态', PreflightFailureKind.targetNotDirectory, '目标路径是普通文件'),
+        ]),
+      );
     }
     items.add(const PreflightItem.pass('目标形态'));
 
@@ -298,7 +333,7 @@ final class StorageLocationService {
     final sourceType = FileSystemEntity.typeSync(_currentRoot.path, followLinks: false);
     if (sourceType != FileSystemEntityType.directory) {
       items.add(PreflightItem.fail('源数据根存在', PreflightFailureKind.sourceInvalid, '源数据目录缺失或不是目录'));
-      return PreflightReport(items);
+      return finish(PreflightReport(items));
     }
     items.add(const PreflightItem.pass('源数据根存在'));
 
@@ -309,6 +344,7 @@ final class StorageLocationService {
       current = await currentBytes();
     } catch (error) {
       sourceReadable = false;
+      EchoLog.warning(EchoTag.data, '源数据根不可读（${error.runtimeType}）');
       items.add(PreflightItem.fail('源数据可读', PreflightFailureKind.sourceInvalid, '$error'));
     }
     if (sourceReadable) {
@@ -336,10 +372,11 @@ final class StorageLocationService {
     int? free;
     try {
       free = await _freeBytes(targetPath).timeout(_freeBytesTimeout);
+      EchoLog.debug(EchoTag.data, '目标卷剩余 $free 字节，现数据根占用 $current 字节');
     } catch (error) {
       // 剩余空间查不到 / 查询超时（挂死的卷上 df 永不返回）时按「不确定」
       // 通过：可写已验证，空间由系统兜底（复制中途失败也不会破坏旧数据）。
-      echoLog('数据', '查询目标卷剩余空间失败，跳过空间校验：$error');
+      EchoLog.warning(EchoTag.data, '查询目标卷剩余空间失败，跳过空间校验（${error.runtimeType}）');
       items.add(const PreflightItem.pass('目标空间'));
     }
     if (free != null) {
@@ -353,7 +390,7 @@ final class StorageLocationService {
               ),
       );
     }
-    return PreflightReport(items);
+    return finish(PreflightReport(items));
   }
 
   /// 完整迁移：预检（全过才动磁盘）→ 停录音 → 空间复核 → `VACUUM INTO`
@@ -370,8 +407,20 @@ final class StorageLocationService {
     void Function(int copiedBytes, int totalBytes)? onProgress,
     void Function(MigrationPhase phase)? onPhase,
   }) async {
+    final watch = Stopwatch()..start();
+    final targetLabel = p.basename(targetPath);
+    EchoLog.info(EchoTag.data, '开始迁移数据根（目标目录名 $targetLabel，重启后生效）');
+    MigrationPhase? currentPhase;
+    var phaseStartedAt = 0;
     void phase(MigrationPhase value) {
-      echoLog('数据', '迁移阶段：${value.name}');
+      final now = watch.elapsedMilliseconds;
+      final previous = currentPhase;
+      if (previous != null) {
+        EchoLog.debug(EchoTag.data, '迁移阶段完成：${previous.name}（${now - phaseStartedAt}ms）');
+      }
+      currentPhase = value;
+      phaseStartedAt = now;
+      EchoLog.info(EchoTag.data, '迁移阶段：${value.name}');
       onPhase?.call(value);
     }
 
@@ -379,11 +428,16 @@ final class StorageLocationService {
     phase(MigrationPhase.preflight);
     final report = await preflight(targetPath);
     if (!report.allPassed) {
+      EchoLog.error(EchoTag.data, '迁移中止：预检未通过（${report.firstFailure?.name ?? '未知项'}）');
       throw StorageMigrationException('迁移前检查未通过：$report');
     }
-    echoLog('数据', '迁移前检查全部通过（${report.items.length} 项），开始迁移数据到 $targetPath');
+    EchoLog.info(
+      EchoTag.data,
+      '迁移前检查全部通过（${report.items.length} 项，${watch.elapsedMilliseconds}ms）',
+    );
     phase(MigrationPhase.stopRecording);
     await _stopListening();
+    EchoLog.debug(EchoTag.data, '迁移前已停止录音');
     // 停录音后源数据静止；目标卷空间可能被其他进程吃掉（预检与迁移之间
     // 的时间窗），快照前复核一次。占用重算一次（源树此刻不变，重复 stat
     // 成本可忽略）。
@@ -391,10 +445,13 @@ final class StorageLocationService {
     int? free;
     try {
       free = await _freeBytes(targetPath).timeout(_freeBytesTimeout);
-    } catch (_) {
+    } catch (error) {
+      EchoLog.warning(EchoTag.data, '迁移前空间复核查询失败，跳过（${error.runtimeType}）');
       free = null;
     }
+    EchoLog.debug(EchoTag.data, '迁移空间复核：需要 $needed 字节，目标卷剩余 ${free ?? '未知'} 字节');
     if (free != null && free < needed) {
+      EchoLog.error(EchoTag.data, '迁移中止：目标卷空间不足（需要 $needed 字节，仅剩 $free 字节）');
       throw StorageMigrationException(
         '迁移前检查未通过：目标卷剩余空间不足'
         '（需要 $needed 字节，仅剩 $free 字节）',
@@ -405,22 +462,31 @@ final class StorageLocationService {
       // 先快照数据库（父目录先建好；超时按失败，库只有几十 MB 不会真超）。
       final targetDb = File(p.join(targetPath, 'db', databaseFileName));
       await targetDb.parent.create(recursive: true);
+      final snapshotWatch = Stopwatch()..start();
       await _snapshotDatabase(targetDb.path).timeout(_snapshotTimeout);
+      EchoLog.debug(EchoTag.data, '数据库快照完成（${snapshotWatch.elapsedMilliseconds}ms）');
       phase(MigrationPhase.copy);
+      final copyWatch = Stopwatch()..start();
       final total = await _copyTree(targetPath, onProgress);
+      EchoLog.info(EchoTag.data, '数据复制完成：$total 字节（${copyWatch.elapsedMilliseconds}ms）');
       phase(MigrationPhase.verify);
       await _verify(targetPath, total);
+      EchoLog.debug(EchoTag.data, '迁移校验通过：$total 字节、数据库文件头有效');
       phase(MigrationPhase.pointer);
       // 写指针也纳入 try：bookmark 通道异常 / 指针写失败 = 迁移未完成，
       // 统一包装为 StorageMigrationException（指针未写，语义不变）。
       await _writePointer(targetPath);
+      EchoLog.debug(EchoTag.data, '数据根指针已写入');
     } on StorageMigrationException {
       rethrow;
     } catch (error, stackTrace) {
-      echoLogError('数据', '迁移失败，指针未写、旧数据未动', error, stackTrace);
+      EchoLog.error(EchoTag.data, '迁移失败，指针未写、旧数据未动', error, stackTrace);
       throw StorageMigrationException('快照、复制、校验或写指针失败：$error', error);
     }
-    echoLog('数据', '迁移完成（重启应用后生效）');
+    EchoLog.info(
+      EchoTag.data,
+      '迁移完成（目标目录名 $targetLabel，总耗时 ${watch.elapsedMilliseconds}ms，重启应用后生效）',
+    );
   }
 
   /// 仅切换不迁移：只写指针（新根按空数据起跑）。
@@ -437,23 +503,30 @@ final class StorageLocationService {
   ///   其下建数据子目录，指向只读目录或 /Volumes 这类系统目录会让下次
   ///   启动直接失败，只能手动删 data-root.json。
   Future<void> switchOnly({required String targetPath}) async {
+    final targetLabel = p.basename(targetPath);
+    EchoLog.verbose(EchoTag.data, '仅切换数据根（目标目录名 $targetLabel）');
     final problem = _pathRelationProblem(targetPath);
     if (problem != null) {
+      EchoLog.error(EchoTag.data, '仅切换数据根被拒：$problem');
       throw StorageMigrationException('目标路径非法：$problem');
     }
     final targetType = FileSystemEntity.typeSync(targetPath, followLinks: false);
     if (targetType == FileSystemEntityType.link || targetType == FileSystemEntityType.file) {
       final described = targetType == FileSystemEntityType.link ? '符号链接' : '普通文件';
+      EchoLog.error(EchoTag.data, '仅切换数据根被拒：目标是$described');
       throw StorageMigrationException('目标路径非法：目标不是目录（$described）');
     }
     if (!p.isAbsolute(targetPath)) {
+      EchoLog.error(EchoTag.data, '仅切换数据根被拒：使用了相对路径');
       throw const StorageMigrationException('目标路径非法：必须使用绝对路径（相对路径重启后解析不到）');
     }
     if (!_directoryWritable(targetPath)) {
+      EchoLog.error(EchoTag.data, '仅切换数据根被拒：目标目录不可写');
       throw const StorageMigrationException('目标路径非法：目录不可写，重启后将无法在其中创建数据目录');
     }
-    echoLog('数据', '仅切换数据根到 $targetPath（不迁移，重启后生效）');
+    EchoLog.info(EchoTag.data, '仅切换数据根到目标目录（不迁移，重启后生效）');
     await _writePointer(targetPath);
+    EchoLog.info(EchoTag.data, '数据根指针已切换（目标目录名 $targetLabel）');
   }
 
   /// 目标（不存在时其最近的已存在祖先）可写：落探针并删除。
@@ -472,13 +545,15 @@ final class StorageLocationService {
       probe.writeAsStringSync('echo-probe');
       probe.deleteSync();
       return true;
-    } catch (_) {
+    } catch (error) {
+      EchoLog.warning(EchoTag.data, '目标目录可写探针失败（${error.runtimeType}）');
       return false;
     }
   }
 
   Future<void> _writePointer(String targetPath) async {
     final bookmark = Platform.isMacOS ? await _createBookmark?.call(targetPath) : null;
+    EchoLog.debug(EchoTag.data, '写入数据根指针（bookmark=${bookmark == null ? '无' : '有'}）');
     await pointer.write(DataRootPointerEntry(path: targetPath, bookmark: bookmark));
     // 写成功才记录，供同会话内后续切换的关系校验把关（见字段注释）。
     _pointerTargetCanonical = _canonicalizeSync(targetPath) ?? p.normalize(targetPath);
@@ -500,13 +575,17 @@ final class StorageLocationService {
     void Function(int copiedBytes, int totalBytes)? onProgress,
   ) async {
     final sourcePath = _currentRoot.path;
+    EchoLog.debug(EchoTag.data, '统计待复制数据量（排除根级 db）');
     final total = await _treeSizeAsync(sourcePath);
+    EchoLog.info(EchoTag.data, '开始复制数据树：$total 字节（后台 isolate）');
     final port = ReceivePort();
+    final logChannel = IsolateLogChannel();
     final isolate = await Isolate.spawn(_copyIsolateEntry, <Object?>[
       sourcePath,
       targetPath,
       port.sendPort,
       databaseDirName,
+      logChannel.sendPort,
     ]);
     var copied = 0;
     final done = Completer<void>();
@@ -523,11 +602,17 @@ final class StorageLocationService {
         subscription.cancel();
         port.close();
         isolate.kill(priority: Isolate.immediate);
+        EchoLog.error(EchoTag.data, '复制 isolate 报告失败（已复制 $copied/$total 字节）', message['error']);
         done.completeError(StorageMigrationException('复制失败：${message['error']}'));
       }
     });
-    await done.future;
-    return total;
+    try {
+      await done.future;
+      EchoLog.debug(EchoTag.data, '复制 isolate 正常结束（$copied 字节）');
+      return total;
+    } finally {
+      logChannel.close();
+    }
   }
 
   /// 在后台 isolate 求目录占用（排除根级 db）。
@@ -535,7 +620,11 @@ final class StorageLocationService {
   /// 独立方法是为了闭包上下文隔离：只捕获字符串参数，绝不与持有 UI 回调
   /// 的作用域共享上下文（详见 [_copyTree] 注释）。
   Future<int> _treeSizeAsync(String path) {
-    return Isolate.run(() => _treeSizeSync(Directory(path), excludeRootChild: databaseDirName));
+    return runLoggedIsolate(() => _treeSizeSync(Directory(path), excludeRootChild: databaseDirName))
+        .then((bytes) {
+          EchoLog.verbose(EchoTag.data, '目录占用统计完成：$bytes 字节');
+          return bytes;
+        });
   }
 
   /// 校验：目标树（排除 db）总字节数与源一致、快照出的 db 是合法 SQLite 文件。
@@ -546,15 +635,19 @@ final class StorageLocationService {
   Future<void> _verify(String targetPath, int totalBytes) async {
     final copiedTotal = await _treeSizeAsync(targetPath);
     if (copiedTotal != totalBytes) {
+      EchoLog.error(EchoTag.data, '迁移校验失败：体积不一致（源 $totalBytes → 目标 $copiedTotal 字节）');
       throw StorageMigrationException('校验失败：体积不一致（$totalBytes → $copiedTotal）');
     }
     final targetDb = File('$targetPath/db/$databaseFileName');
     if (!targetDb.existsSync()) {
+      EchoLog.error(EchoTag.data, '迁移校验失败：目标 db 缺失');
       throw StorageMigrationException('校验失败：目标 db 缺失');
     }
     if (_sqliteHeaderOf(targetDb) == null) {
+      EchoLog.error(EchoTag.data, '迁移校验失败：目标 db 不是合法 SQLite 文件');
       throw StorageMigrationException('校验失败：目标 db 不是合法 SQLite 文件');
     }
+    EchoLog.debug(EchoTag.data, '迁移校验通过（$copiedTotal 字节，db 文件头有效）');
   }
 
   /// 读文件头并校验 SQLite 魔数；合法返回文件头（供进一步判断），否则 null。
@@ -566,7 +659,8 @@ final class StorageLocationService {
       }
       final text = String.fromCharCodes(header.sublist(0, _sqliteHeader.length));
       return text == _sqliteHeader ? text : null;
-    } catch (_) {
+    } catch (error) {
+      EchoLog.verbose(EchoTag.data, '读取 SQLite 文件头失败（${error.runtimeType}）');
       return null;
     }
   }
@@ -602,6 +696,7 @@ String? _canonicalizeSync(String path) {
       if (FileSystemEntity.typeSync(current, followLinks: false) == FileSystemEntityType.notFound) {
         final parent = p.dirname(current);
         if (parent == current) {
+          EchoLog.verbose(EchoTag.data, '真实路径解析失败（直到根都不存在），降级词法路径');
           return null; // 到根仍无已存在段，异常路径，交给词法降级。
         }
         missingSuffix.add(p.basename(current));
@@ -610,6 +705,7 @@ String? _canonicalizeSync(String path) {
       }
       resolved = Directory(current).resolveSymbolicLinksSync();
     } catch (_) {
+      EchoLog.verbose(EchoTag.data, '真实路径解析失败（权限等），降级词法路径');
       return null;
     }
     if (missingSuffix.isEmpty) {
@@ -636,6 +732,9 @@ void _copyIsolateEntry(List<Object?> args) {
   final targetPath = args[1] as String;
   final sendPort = args[2] as SendPort;
   final excludeRootChild = args[3] as String?;
+  final logPort = args[4] as SendPort;
+  EchoLog.configureForwarder((record) => logPort.send(record));
+  EchoLog.info(EchoTag.data, '复制 isolate 已启动');
   try {
     _copyDirSync(
       Directory(sourcePath),
@@ -643,8 +742,10 @@ void _copyIsolateEntry(List<Object?> args) {
       sendPort,
       excludeRootChild: excludeRootChild,
     );
+    EchoLog.info(EchoTag.data, '复制 isolate 完成');
     sendPort.send(_copyDone);
-  } catch (error) {
+  } catch (error, stackTrace) {
+    EchoLog.error(EchoTag.data, '复制 isolate 失败', error, stackTrace);
     sendPort.send(<String, Object?>{'error': error.toString()});
   }
 }

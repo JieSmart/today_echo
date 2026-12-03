@@ -46,19 +46,31 @@ final class WavFileFrameSource implements AudioFrameSource {
   @override
   Future<Stream<Float32List>> start() async {
     if (_running) {
+      EchoLog.warning(EchoTag.recorder, 'WavFileFrameSource start 拒绝：已在推送中');
       throw StateError('WavFileFrameSource 已在推送中，重复 start 前须先 stop');
     }
+    final watch = Stopwatch()..start();
+    EchoLog.verbose(
+      EchoTag.recorder,
+      'WAV 文件源启动（${_fileName(path)}，块 $blockSize 采样，'
+      '实时节奏=${realtime ? '是' : '否'}）',
+    );
     final RandomAccessFile file = File(path).openSync();
     final WavReader reader;
     try {
       reader = WavReader(file);
-    } catch (_) {
+    } catch (error, stackTrace) {
       file.closeSync();
+      EchoLog.error(EchoTag.recorder, 'WAV 文件解析失败（${_fileName(path)}）', error, stackTrace);
       rethrow;
     }
     final int actualRate = reader.format.sampleRate;
     if (actualRate != expectedSampleRate) {
       reader.close();
+      EchoLog.error(
+        EchoTag.recorder,
+        'WAV 采样率不符（${_fileName(path)}：$actualRate Hz，要求 $expectedSampleRate Hz）',
+      );
       throw ArgumentError(
         'WAV 采样率为 $actualRate Hz，本模块只接受 $expectedSampleRate Hz'
         '（未实现重采样，请先离线转换）: $path',
@@ -66,17 +78,24 @@ final class WavFileFrameSource implements AudioFrameSource {
     }
     _running = true;
     _stopped = false;
+    EchoLog.info(
+      EchoTag.recorder,
+      'WAV 文件源已启动（${_fileName(path)}，采样率 $actualRate Hz，'
+      '耗时 ${watch.elapsedMilliseconds}ms）',
+    );
     return _pump(reader);
   }
 
   /// 停止推送：采样流在当前块之后尽快结束（realtime 模式下最多再等一个块）。
   @override
   Future<void> stop() async {
+    EchoLog.verbose(EchoTag.recorder, 'WAV 文件源请求停止（${_fileName(path)}）');
     _stopped = true;
   }
 
   Stream<Float32List> _pump(WavReader reader) async* {
     final Stopwatch? clock = realtime ? (Stopwatch()..start()) : null;
+    final Stopwatch total = Stopwatch()..start();
     int pushedSamples = 0;
     try {
       while (!_stopped) {
@@ -100,6 +119,18 @@ final class WavFileFrameSource implements AudioFrameSource {
     } finally {
       reader.close();
       _running = false;
+      EchoLog.info(
+        EchoTag.recorder,
+        'WAV 文件源推送结束（${_fileName(path)}，共 $pushedSamples 采样，'
+        '耗时 ${total.elapsedMilliseconds}ms，'
+        '原因=${_stopped ? '主动停止' : '文件读完'}）',
+      );
     }
   }
+}
+
+/// 路径的文件名部分（日志不落完整本地路径）。
+String _fileName(String path) {
+  final int index = path.lastIndexOf(RegExp(r'[/\\]'));
+  return index < 0 ? path : path.substring(index + 1);
 }

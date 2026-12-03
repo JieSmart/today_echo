@@ -74,6 +74,11 @@ final class UpdateController extends Notifier<UpdateState> {
   /// 检查更新；[silent] 时失败不改变状态（启动静默检查用）。
   Future<void> check({bool silent = false}) async {
     if (state is UpdateChecking || state is UpdateDownloading) return;
+    final watch = Stopwatch()..start();
+    EchoLog.info(
+      EchoTag.update,
+      '检查更新${silent ? '（静默）' : ''}：当前 ${ref.read(appVersionProvider).display}',
+    );
     state = const UpdateChecking();
     try {
       final info = ref.read(appVersionProvider);
@@ -88,9 +93,24 @@ final class UpdateController extends Notifier<UpdateState> {
         UpdateAvailability.upToDate => const UpdateUpToDate(),
         UpdateAvailability.available => UpdateAvailable(result),
       };
+      switch (result.availability) {
+        case UpdateAvailability.upToDate:
+          EchoLog.debug(EchoTag.update, '已是最新版本（${watch.elapsedMilliseconds}ms）');
+        case UpdateAvailability.available:
+          EchoLog.info(
+            EchoTag.update,
+            '发现新版本 ${result.latest?.version ?? '未知'}（${watch.elapsedMilliseconds}ms）',
+          );
+      }
     } on UpdateException catch (e) {
+      if (silent) {
+        EchoLog.warning(EchoTag.update, '静默检查更新失败：${e.message}');
+      } else {
+        EchoLog.error(EchoTag.update, '检查更新失败：${e.message}', e);
+      }
       state = silent ? const UpdateIdle() : UpdateFailed(e.message);
-    } catch (e) {
+    } catch (e, stackTrace) {
+      EchoLog.error(EchoTag.update, '检查更新异常（${e.runtimeType}）', e, stackTrace);
       state = silent ? const UpdateIdle() : UpdateFailed('检查更新失败：$e');
     }
   }
@@ -102,9 +122,11 @@ final class UpdateController extends Notifier<UpdateState> {
     final result = current.result;
     final asset = result.asset;
     if (asset == null) return;
+    final watch = Stopwatch()..start();
+    final fileName = asset.name.split('/').last;
+    EchoLog.info(EchoTag.update, '开始下载安装包（${asset.name}，${asset.size} 字节）');
     try {
       final dir = await ref.read(updateInstallerProvider).downloadDirectory();
-      final fileName = asset.name.split('/').last;
       final savePath = '${dir.path}/$fileName';
       state = UpdateDownloading(result, received: 0, total: asset.size);
       await for (final received
@@ -118,35 +140,57 @@ final class UpdateController extends Notifier<UpdateState> {
       // 流正常结束不代表文件完整，必须按实际落盘大小再核一次。
       final actualSize = await File(savePath).length();
       if (asset.size > 0 && actualSize != asset.size) {
+        EchoLog.warning(EchoTag.update, '安装包大小不符：应为 ${asset.size} 字节，实际 $actualSize 字节，丢弃并允许重试');
         await _discardBadPackage(savePath);
         state = UpdateFailed('下载的安装包大小不符（应为 ${asset.size} 字节，实际 $actualSize 字节），请重试');
         return;
       }
+      EchoLog.info(EchoTag.update, '安装包下载完成（$actualSize 字节，${watch.elapsedMilliseconds}ms）');
       state = UpdateReady(result, savePath);
     } on UpdateDownloadCancelled {
+      EchoLog.warning(EchoTag.update, '安装包下载已取消（${watch.elapsedMilliseconds}ms）');
       state = UpdateAvailable(result);
-    } catch (e) {
-      state = UpdateFailed('下载安装包失败：$e');
+    } catch (error, stackTrace) {
+      final detail = error is FileSystemException
+          ? (error.osError?.message ?? '文件系统错误')
+          : error.runtimeType.toString();
+      EchoLog.error(
+        EchoTag.update,
+        '下载安装包失败（$detail，${watch.elapsedMilliseconds}ms）',
+        null,
+        stackTrace,
+      );
+      state = UpdateFailed('下载安装包失败：$error');
     }
   }
 
   /// 取消下载（已下载部分保留，可续传）。
-  void cancelDownload() => ref.read(updateDownloaderProvider).cancel();
+  void cancelDownload() {
+    EchoLog.info(EchoTag.update, '用户取消下载更新包');
+    ref.read(updateDownloaderProvider).cancel();
+  }
 
   /// 打开已下载的安装包（Android 系统安装器 / macOS 打开 dmg）。
   Future<void> install() async {
     final current = state;
     if (current is! UpdateReady) return;
+    EchoLog.info(EchoTag.update, '打开下载好的安装包');
     try {
       await ref.read(updateInstallerProvider).install(current.filePath);
-    } catch (e) {
-      state = UpdateFailed('打开安装包失败：$e');
+      EchoLog.info(EchoTag.update, '已请求系统打开安装包');
+    } catch (error, stackTrace) {
+      final detail = error is FileSystemException
+          ? (error.osError?.message ?? '文件系统错误')
+          : error.runtimeType.toString();
+      EchoLog.error(EchoTag.update, '打开安装包失败（$detail）', null, stackTrace);
+      state = UpdateFailed('打开安装包失败：$error');
     }
   }
 
   /// 下载/安装失败后回到可重试状态。
   void reset() {
     if (state is UpdateFailed || state is UpdateReady) {
+      EchoLog.debug(EchoTag.update, '更新流程状态重置为未检查');
       state = const UpdateIdle();
     }
   }
@@ -157,8 +201,10 @@ Future<void> _discardBadPackage(String filePath) async {
   try {
     final file = File(filePath);
     if (await file.exists()) await file.delete();
-  } on FileSystemException {
+    EchoLog.debug(EchoTag.update, '已删除大小不符的安装包');
+  } on FileSystemException catch (error) {
     // 保留坏包不影响重试：下次下载会覆盖（或按 Range 续传后再次校验）。
+    EchoLog.warning(EchoTag.update, '删除坏安装包失败（${error.osError?.message ?? '未知原因'}）');
   }
 }
 

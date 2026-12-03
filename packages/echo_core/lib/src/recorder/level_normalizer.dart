@@ -19,6 +19,8 @@ library;
 import 'dart:math' as math;
 import 'dart:typed_data';
 
+import 'package:echo_logging/echo_logging.dart';
+
 /// 一帧的处理结果：条件化后的采样、最终人声判定与当前增益。
 final class LevelFrame {
   const LevelFrame({required this.samples, required this.isSpeech, required this.gain});
@@ -145,16 +147,41 @@ final class AdaptiveLevelNormalizer {
   bool get energySpeech => _lastEnergySpeech;
   var _lastEnergySpeech = false;
 
+  /// 片段级聚合（只在 resetSegment 收尾时打一条，不逐帧）：
+  /// 本段处理帧数、最大线性增益、能量回退命中帧数。
+  var _segmentFrames = 0;
+  var _segmentMaxGain = 1.0;
+  var _segmentEnergySpeechFrames = 0;
+
   static double _dbToRms(double db) => math.pow(10.0, db / 20.0).toDouble();
+
+  /// 线性 RMS 转 dBFS（底噪为 0 时返回 -999）。
+  static double _rmsToDb(double rms) => rms <= 0 ? -999 : 20 * (math.log(rms) / math.ln10);
 
   /// 新会话：底噪、增益、语音估计、稳态历史全部复位。
   void reset() {
+    EchoLog.info(
+      EchoTag.recorder,
+      '电平归一化器全量复位（底噪回到默认 ${_rmsToDb(_defaultNoiseFloorRms).toStringAsFixed(0)} dBFS）',
+    );
     _noiseFloorRms = _defaultNoiseFloorRms;
     resetSegment();
   }
 
   /// 片段关闭：复位增益与语音估计（下一段预录从 1 倍开始），保留底噪。
   void resetSegment() {
+    if (_segmentFrames > 0) {
+      EchoLog.debug(
+        EchoTag.recorder,
+        '增益片段统计：$_segmentFrames 帧，最大增益 ${_segmentMaxGain.toStringAsFixed(2)}x，'
+        '能量回退 $_segmentEnergySpeechFrames 帧，'
+        '底噪 ${_rmsToDb(_noiseFloorRms).toStringAsFixed(0)} dBFS，'
+        '稳态噪声=${_stationary ? '是' : '否'}',
+      );
+    }
+    _segmentFrames = 0;
+    _segmentMaxGain = 1.0;
+    _segmentEnergySpeechFrames = 0;
     _gain = 1.0;
     _speechRms = 0.0;
     _boostSamples = 0;
@@ -278,6 +305,14 @@ final class AdaptiveLevelNormalizer {
       }
     }
 
+    // 片段级聚合计数（不逐帧打日志，只在 resetSegment 收尾输出一条）。
+    _segmentFrames++;
+    if (_gain > _segmentMaxGain) {
+      _segmentMaxGain = _gain;
+    }
+    if (energySpeech) {
+      _segmentEnergySpeechFrames++;
+    }
     return LevelFrame(samples: _apply(frame), isSpeech: speech, gain: _gain);
   }
 

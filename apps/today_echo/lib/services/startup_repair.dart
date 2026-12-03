@@ -113,10 +113,15 @@ final class StartupRepairer {
 
   /// 执行修复，返回补录的片段数。
   Future<int> repair() async {
+    final watch = Stopwatch()..start();
     final knownIds = <String>{};
     for (final recording in await recordings.all()) {
       knownIds.add(recording.id);
     }
+    EchoLog.verbose(
+      EchoTag.startup,
+      '启动修复扫描（已有片段 ${knownIds.length} 条、跳过最近 ${minAge.inSeconds}s 内写入的文件）',
+    );
 
     final wavs = <File>[];
     if (await _rawDir.exists()) {
@@ -126,35 +131,40 @@ final class StartupRepairer {
         }
       }
     }
+    EchoLog.debug(EchoTag.startup, '启动修复发现 ${wavs.length} 个 WAV 文件');
 
     final cutoff = DateTime.now().subtract(minAge);
     var repaired = 0;
+    var skipped = 0;
     for (final file in wavs) {
+      final name = file.uri.pathSegments.last;
       try {
         // 正在写入的片段（服务 isolate 仍在录）：本轮跳过，下次对账再补。
         if ((await file.lastModified()).isAfter(cutoff)) {
+          skipped++;
           continue;
         }
         await repairWav(file.path);
       } catch (error) {
-        onInfo?.call('修复 WAV 头失败（跳过补录）：${file.path}：$error');
+        EchoLog.warning(EchoTag.startup, '修复 WAV 头失败，跳过补录（$name，${error.runtimeType}）');
+        skipped++;
         continue;
       }
-      final id = file.uri.pathSegments.last.replaceFirst(
-        RegExp(r'\.wav$', caseSensitive: false),
-        '',
-      );
+      final id = name.replaceFirst(RegExp(r'\.wav$', caseSensitive: false), '');
       if (knownIds.contains(id)) {
+        skipped++;
         continue;
       }
       final startedAt = startedAtFromId(id);
       if (startedAt == null) {
-        onInfo?.call('无法从文件名解析片段 id，跳过补录：${file.path}');
+        EchoLog.warning(EchoTag.startup, '无法从文件名解析片段 id，跳过补录（$name）');
+        skipped++;
         continue;
       }
       final dataBytes = await _readDataBytes(file);
       if (dataBytes == null) {
-        onInfo?.call('无法确定 data 块大小，跳过补录：${file.path}');
+        EchoLog.warning(EchoTag.startup, '无法确定 data 块大小，跳过补录（$name）');
+        skipped++;
         continue;
       }
       await recordings.upsert(
@@ -167,6 +177,11 @@ final class StartupRepairer {
       );
       repaired++;
     }
+    EchoLog.info(
+      EchoTag.startup,
+      '启动修复完成：扫描 ${wavs.length} 个、补录 $repaired 条、跳过 $skipped 条'
+      '（${watch.elapsedMilliseconds}ms）',
+    );
     return repaired;
   }
 

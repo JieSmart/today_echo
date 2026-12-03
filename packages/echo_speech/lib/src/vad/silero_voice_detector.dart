@@ -7,7 +7,7 @@ library;
 
 import 'dart:typed_data';
 
-import 'package:echo_core/echo_core.dart' show VoiceDetector;
+import 'package:echo_core/echo_core.dart' show EchoLog, VoiceDetector, echoLog;
 import 'package:sherpa_onnx/sherpa_onnx.dart' as sherpa;
 
 import '../native_init.dart';
@@ -40,6 +40,11 @@ final class SileroVoiceDetector implements VoiceDetector {
       ),
       // 检测到的语音段会被及时 pop 掉，缓冲只需容纳一个语音段。
       bufferSizeInSeconds: maxSpeechDuration * 2,
+    );
+    echoLog(
+      '语音',
+      'VAD 就绪（阈值 $threshold，最短静音 ${minSilenceDuration}s，'
+          '最长语音段 ${maxSpeechDuration}s）',
     );
   }
 
@@ -74,8 +79,14 @@ final class SileroVoiceDetector implements VoiceDetector {
   }
 
   @override
-  void reset() => _detector.reset();
+  void reset() {
+    _detector.reset();
+    EchoLog.debug('语音', 'VAD 状态已重置');
+  }
 
   @override
-  void dispose() => _detector.free();
+  void dispose() {
+    _detector.free();
+    EchoLog.debug('语音', 'VAD 已释放');
+  }
 }

@@ -22,13 +22,27 @@ class DfDiskSpace implements DiskSpace {
   @override
   Future<int> freeBytes(String path) async {
     if (Platform.isAndroid || Platform.isIOS) {
+      EchoLog.warning('数据', 'DfDiskSpace 不支持移动平台，需由 app 层注入实现');
       throw UnsupportedError('DfDiskSpace 仅支持桌面平台；移动端请注入平台通道或 FFI 实现');
     }
+    final watch = Stopwatch()..start();
     final result = await _runProcess('df', ['-k', path]);
     if (result.exitCode != 0) {
+      EchoLog.error('数据', 'df -k 查询失败（exit ${result.exitCode}）');
       throw StateError('df -k $path 失败（exit ${result.exitCode}）');
     }
-    return _parseDfOutput(result.stdout as String);
+    try {
+      final bytes = _parseDfOutput(result.stdout as String);
+      EchoLog.debug(
+        '数据',
+        '磁盘剩余空间：${(bytes / (1024 * 1024 * 1024)).toStringAsFixed(1)} GB'
+            '（${watch.elapsedMilliseconds}ms）',
+      );
+      return bytes;
+    } catch (error) {
+      EchoLog.error('数据', 'df 输出解析失败（$error）');
+      rethrow;
+    }
   }
 
   /// 解析 `df -k` 输出：取数据行（最后一行）第 4 列（Available，单位 KiB）。

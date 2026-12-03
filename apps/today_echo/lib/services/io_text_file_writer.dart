@@ -11,8 +11,19 @@ final class IoTextFileWriter implements TextFileWriter {
 
   @override
   Future<void> write(String path, String content) async {
+    final watch = Stopwatch()..start();
+    EchoLog.verbose(EchoTag.data, '写文本文件（${content.length} 字）');
     final file = File(path);
-    await file.parent.create(recursive: true);
-    await file.writeAsString(content);
+    try {
+      await file.parent.create(recursive: true);
+      await file.writeAsString(content);
+      EchoLog.debug(EchoTag.data, '文本文件写入完成（${content.length} 字，${watch.elapsedMilliseconds}ms）');
+    } catch (error, stackTrace) {
+      final detail = error is FileSystemException
+          ? (error.osError?.message ?? '文件系统错误')
+          : error.runtimeType.toString();
+      EchoLog.error(EchoTag.data, '写文本文件失败（$detail）', null, stackTrace);
+      rethrow;
+    }
   }
 }

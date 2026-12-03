@@ -2,6 +2,7 @@
 /// 点击日历入口见 today_page 的 _TodayHead）。
 library;
 
+import 'package:echo_core/echo_core.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
@@ -20,6 +21,8 @@ final class DateSwitcher extends ConsumerWidget {
   DateTime get _startOfDay => DateTime(day.year, day.month, day.day);
 
   Future<void> _shift(WidgetRef ref, int days) async {
+    final next = ref.read(selectedDayProvider).add(Duration(days: days));
+    EchoLog.info('界面', '总结页切换日期：${formatDayLabel(next)}');
     ref.read(selectedDayProvider.notifier).shift(days);
   }
 

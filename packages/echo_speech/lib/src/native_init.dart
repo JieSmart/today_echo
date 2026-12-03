@@ -14,7 +14,7 @@ library;
 
 import 'dart:io';
 
-import 'package:echo_core/echo_core.dart' show echoLog;
+import 'package:echo_core/echo_core.dart' show EchoLog, echoLog;
 import 'package:sherpa_onnx/sherpa_onnx.dart' as sherpa;
 
 bool _initialized = false;
@@ -24,15 +24,18 @@ void ensureSherpaBindings() {
   if (_initialized) {
     return;
   }
+  final watch = Stopwatch()..start();
   try {
     sherpa.initBindings();
     _initialized = true;
+    EchoLog.debug('语音', 'sherpa 原生绑定已初始化（${watch.elapsedMilliseconds}ms）');
     return;
   } catch (_) {
     // flutter_tester / 部分 CLI 场景：进程内查不到符号，走显式路径回退。
   }
   final path = resolveFallbackLibPath();
   if (path == null) {
+    EchoLog.error('语音', '无法定位 sherpa-onnx 原生库（自动解析与回退路径均失败）');
     throw StateError(
       '无法定位 sherpa-onnx 原生库。请设置环境变量 SHERPA_ONNX_PATH 指向 '
       'sherpa_onnx 平台包目录（如 ~/.pub-cache/hosted/pub.dev/'

@@ -61,12 +61,12 @@ class DriftSettingsRepository implements SettingsRepository {
       return const AppSettings();
     }
     if (decoded is! Map<String, Object?>) {
-      echoLog('数据', '设置 JSON 不是对象（${decoded.runtimeType}），回落默认设置');
+      EchoLog.warning('数据', '设置 JSON 不是对象（${decoded.runtimeType}），回落默认设置');
       return const AppSettings();
     }
     final badField = _firstInvalidField(decoded);
     if (badField != null) {
-      echoLog('数据', '设置字段 $badField 类型不符，回落默认设置');
+      EchoLog.warning('数据', '设置字段 $badField 类型不符，回落默认设置');
       return const AppSettings();
     }
     try {
@@ -103,15 +103,32 @@ class DriftSettingsRepository implements SettingsRepository {
     final query = _db.select<$SettingsTable, SettingsRow>(_db.settings)
       ..where((t) => t.id.equals(_singleRowId));
     final row = await query.getSingleOrNull();
-    return _parse(row);
+    final settings = _parse(row);
+    EchoLog.debug(
+      '数据',
+      '设置已加载（${row == null ? '无记录，使用默认值' : '已读取'}，'
+          '静音 ${settings.silenceTimeoutMinutes} 分钟，术语 ${settings.glossary.length} 条）',
+    );
+    return settings;
   }
 
   @override
-  Future<void> save(AppSettings settings) => _db
-      .into<$SettingsTable, SettingsRow>(_db.settings)
-      .insertOnConflictUpdate(
-        SettingsCompanion.insert(id: Value(_singleRowId), payload: jsonEncode(settings.toJson())),
-      );
+  Future<void> save(AppSettings settings) async {
+    try {
+      await _db
+          .into<$SettingsTable, SettingsRow>(_db.settings)
+          .insertOnConflictUpdate(
+            SettingsCompanion.insert(
+              id: Value(_singleRowId),
+              payload: jsonEncode(settings.toJson()),
+            ),
+          );
+      EchoLog.debug('数据', '设置已保存（术语 ${settings.glossary.length} 条）');
+    } catch (error, stackTrace) {
+      EchoLog.error('数据', '设置保存失败', error, stackTrace);
+      rethrow;
+    }
+  }
 
   @override
   Stream<AppSettings> watch() {

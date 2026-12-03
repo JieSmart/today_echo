@@ -58,15 +58,24 @@ final class PipelineOrchestrator {
   /// （补跑抛错同样不能炸掉启动：那会让 assemble 抛出、界面永不出现）。
   Future<void> start() async {
     if (isRunning) {
+      EchoLog.verbose(EchoTag.recorder, '后处理编排已在运行，忽略重复启动');
       return;
     }
+    EchoLog.info(
+      EchoTag.recorder,
+      '启动后处理编排（后续步骤 ${followUps.length} 个、电源监听=${_powerState != null}、'
+      '磁盘兜底=${diskWatchdog != null}）',
+    );
     _subscriptions.add(_recorder.status.listen(_onRecorderStatus));
     final powerState = _powerState;
     if (powerState != null) {
       _subscriptions.add(
         powerState.watchCharging().listen(
           _onChargingChanged,
-          onError: (Object error, StackTrace stackTrace) => _onError?.call(error, stackTrace),
+          onError: (Object error, StackTrace stackTrace) {
+            EchoLog.error(EchoTag.recorder, '充电状态流异常', error, stackTrace);
+            _onError?.call(error, stackTrace);
+          },
         ),
       );
     }
@@ -76,6 +85,7 @@ final class PipelineOrchestrator {
 
   /// 停止全部触发源。
   Future<void> stop() async {
+    EchoLog.info(EchoTag.recorder, '停止后处理编排');
     for (final sub in _subscriptions) {
       await sub.cancel();
     }
@@ -89,6 +99,11 @@ final class PipelineOrchestrator {
     final justFinished = _wasRecording && status.phase == RecorderPhase.listening;
     _wasRecording = isRecording;
     if (justFinished) {
+      EchoLog.debug(
+        EchoTag.recorder,
+        '片段收尾（录音→监听），触发后处理'
+        '${status.currentRecordingId == null ? '' : '（刚结束 ${echoShortId(status.currentRecordingId!)}）'}',
+      );
       _runPostProcessing();
     }
   }
@@ -98,26 +113,36 @@ final class PipelineOrchestrator {
     final justPluggedIn = charging && !_wasCharging;
     _wasCharging = charging;
     if (justPluggedIn) {
+      EchoLog.debug(EchoTag.recorder, '插上电源，触发后处理积压');
       _runPostProcessing();
     }
   }
 
   void _runPostProcessing() {
+    EchoLog.verbose(EchoTag.recorder, '请求运行后处理');
     _runAll().catchError((Object error, StackTrace stackTrace) {
+      EchoLog.error(EchoTag.recorder, '后处理编排整体失败', error, stackTrace);
       _onError?.call(error, stackTrace);
     });
   }
 
   /// 跑一次后处理，完成后再串行跑后续步骤（判定等）。
   Future<void> _runAll() async {
+    final watch = Stopwatch()..start();
+    EchoLog.debug(EchoTag.recorder, '后处理开始');
     await _pipeline();
-    for (final followUp in followUps) {
+    EchoLog.debug(EchoTag.recorder, '后处理完成（${watch.elapsedMilliseconds}ms）');
+    for (var i = 0; i < followUps.length; i++) {
+      final followWatch = Stopwatch()..start();
       try {
-        await followUp();
+        await followUps[i]();
+        EchoLog.debug(EchoTag.recorder, '后续步骤 #$i 完成（${followWatch.elapsedMilliseconds}ms）');
       } catch (error, stackTrace) {
+        EchoLog.error(EchoTag.recorder, '后续步骤 #$i 失败', error, stackTrace);
         _onError?.call(error, stackTrace);
       }
     }
+    EchoLog.verbose(EchoTag.recorder, '后处理编排一轮结束（总 ${watch.elapsedMilliseconds}ms）');
   }
 }
 
@@ -170,10 +195,21 @@ final class DiskWatchdog {
   bool get belowThreshold => _below;
 
   void start() {
-    _timer ??= Timer.periodic(interval, (_) => check());
+    if (_timer != null) {
+      EchoLog.verbose(EchoTag.recorder, '磁盘兜底检查已在运行，忽略重复启动');
+      return;
+    }
+    EchoLog.info(
+      EchoTag.recorder,
+      '启动磁盘兜底检查（每 ${interval.inSeconds} 秒，连续 $recoverStreak 次恢复才继续监听）',
+    );
+    _timer = Timer.periodic(interval, (_) => check());
   }
 
   void stop() {
+    if (_timer != null) {
+      EchoLog.info(EchoTag.recorder, '停止磁盘兜底检查');
+    }
     _timer?.cancel();
     _timer = null;
   }
@@ -187,22 +223,30 @@ final class DiskWatchdog {
     try {
       final free = await diskSpace.freeBytes(dataDir);
       final threshold = await minFreeBytes();
+      EchoLog.verbose(EchoTag.recorder, '磁盘检查：剩余 $free 字节（阈值 $threshold）');
       if (free < threshold) {
         _aboveStreak = 0;
         if (!_below) {
           _below = true;
+          EchoLog.warning(EchoTag.recorder, '磁盘剩余不足：$free 字节（阈值 $threshold），触发暂停监听');
           await onBelowThreshold(free);
         }
       } else if (_below) {
         _aboveStreak++;
+        EchoLog.debug(
+          EchoTag.recorder,
+          '磁盘空间回升（$free 字节 ≥ 阈值 $threshold），连续 $_aboveStreak/$recoverStreak 次',
+        );
         if (_aboveStreak >= recoverStreak) {
           _below = false;
           _aboveStreak = 0;
+          EchoLog.info(EchoTag.recorder, '磁盘空间已恢复（$free 字节），触发自动继续监听');
           await onRecovered?.call(free);
         }
       }
-    } catch (_) {
+    } catch (error) {
       // 查询失败不阻塞录音，等下一轮。
+      EchoLog.warning(EchoTag.recorder, '磁盘空间检查失败，等下一轮（${error.runtimeType}）');
     } finally {
       _acting = false;
     }

@@ -13,11 +13,12 @@ Future<void> applyLaunchAtLogin(AppSettings settings) async {
   if (defaultTargetPlatform != TargetPlatform.macOS) {
     return; // Android 无「登录自启」概念（14+ 禁止 mic 前台服务自启）。
   }
+  EchoLog.verbose(EchoTag.platform, '应用登录自启设置：${settings.launchAtStartup ? '开' : '关'}');
   try {
     await EchoPlatform.setLaunchAtLogin(settings.launchAtStartup);
-    echoLog('平台', '登录自启已${settings.launchAtStartup ? '开启' : '关闭'}');
+    EchoLog.info(EchoTag.platform, '登录自启已${settings.launchAtStartup ? '开启' : '关闭'}');
   } on Exception catch (error) {
     // macOS 13 以下不支持（或插件未注册）：忽略，重启后不生效。
-    echoLog('平台', '登录自启设置未生效：$error');
+    EchoLog.warning(EchoTag.platform, '登录自启设置未生效（${error.runtimeType}）');
   }
 }

@@ -96,4 +96,22 @@ void main() {
     expect(all[1].displayed, isFalse);
     expect((await store.oldestPending())!.id, '20261201-110000-bbbb');
   });
+
+  test('超过 20 条只清最旧的已展示报告，未展示全部保留', () async {
+    for (var i = 0; i < 25; i++) {
+      await store.save(
+        _report(
+          id: '20261101-0000${i.toString().padLeft(2, '0')}-aaaa',
+          occurredAt: DateTime(2026, 11, 1, 0, i),
+        ).copyWith(displayed: true),
+      );
+    }
+    await store.save(_report(id: '20261201-120000-cccc', occurredAt: DateTime(2026, 12, 1, 12)));
+    await store.save(_report(id: '20261201-130000-dddd', occurredAt: DateTime(2026, 12, 1, 13)));
+
+    final all = await store.loadAll();
+    expect(all, hasLength(FileCrashReportStore.maxStoredReports));
+    expect(all.where((report) => !report.displayed), hasLength(2));
+    expect(await store.oldestPending(), isNotNull);
+  });
 }

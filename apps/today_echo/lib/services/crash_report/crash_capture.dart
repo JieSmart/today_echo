@@ -50,10 +50,11 @@ final class CrashCapture {
     FlutterError.onError = _onFlutterError;
     _previousPlatformError = PlatformDispatcher.instance.onError;
     PlatformDispatcher.instance.onError = _onPlatformError;
-    echoLog('启动', '崩溃捕获已安装（Dart/Flutter 层）');
+    EchoLog.info(EchoTag.startup, '崩溃捕获已安装（Dart/Flutter 层）');
   }
 
   void uninstall() {
+    EchoLog.verbose(EchoTag.startup, '卸载崩溃捕获');
     if (identical(current, this)) current = null;
     if (_previousFlutterError != null) {
       FlutterError.onError = _previousFlutterError;
@@ -93,6 +94,7 @@ final class CrashCapture {
 
   /// 把一次异常整理成报告并落盘；可单测直接调用。
   Future<void> capture(Object error, StackTrace? stack, {String? errorType}) async {
+    final watch = Stopwatch()..start();
     final now = DateTime.now();
     final fingerprint = '${error.runtimeType}:$error:${stack ?? ''}';
     final lastAt = _lastFingerprintAt;
@@ -100,14 +102,17 @@ final class CrashCapture {
         lastAt != null &&
         now.difference(lastAt) < const Duration(seconds: 2)) {
       // 同一个错误经常同时经框架与平台/zone 上报，只留一份现场。
+      EchoLog.debug(EchoTag.diagnostics, '跳过 2 秒内重复的崩溃现场（${error.runtimeType}）');
       return;
     }
     _lastFingerprint = fingerprint;
     _lastFingerprintAt = now;
+    EchoLog.debug(EchoTag.diagnostics, '整理崩溃现场：${errorType ?? error.runtimeType}');
 
     List<String> logs = const [];
     try {
       logs = await readRecentLogs();
+      EchoLog.verbose(EchoTag.diagnostics, '读取崩溃现场日志 ${logs.length} 行');
     } catch (logError, logStack) {
       echoLogError('后台错误', '读取崩溃现场日志失败', logError, logStack);
     }
@@ -129,7 +134,7 @@ final class CrashCapture {
 
     try {
       await store.save(report);
-      echoLog('启动', '崩溃报告已落盘（${report.id}）');
+      EchoLog.info(EchoTag.diagnostics, '崩溃报告已落盘（${report.id}，${watch.elapsedMilliseconds}ms）');
     } catch (saveError, saveStack) {
       echoLogError('后台错误', '崩溃报告落盘失败', saveError, saveStack);
     }

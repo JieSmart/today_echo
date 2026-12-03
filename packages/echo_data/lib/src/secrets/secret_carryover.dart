@@ -56,16 +56,29 @@ final class SecretCarryover {
       return '';
     }
 
-    return CarriedSecrets(
+    final carried = CarriedSecrets(
       llmApiKey: valueFor(ConfigKeys.llmApiKey),
       asrApiKey: valueFor(ConfigKeys.asrApiKey),
       feishuAppSecret: valueFor(ConfigKeys.feishuAppSecret),
     );
+    if (carried.isEmpty) {
+      EchoLog.debug('配置', '密钥中转表为空，无需迁移');
+    } else {
+      EchoLog.info(
+        '配置',
+        '密钥中转表读取完成：'
+            'LLM key ${carried.llmApiKey.isEmpty ? '无' : '有'}，'
+            'ASR key ${carried.asrApiKey.isEmpty ? '无' : '有'}，'
+            '飞书密钥 ${carried.feishuAppSecret.isEmpty ? '无' : '有'}',
+      );
+    }
+    return carried;
   }
 
   /// 清空中转表（第二段落盘完成后调用；幂等）。
   Future<void> clear() async {
     final delete = _db.delete<$MigratedSecretsTable, MigratedSecretRow>(_db.migratedSecrets);
     await delete.go();
+    EchoLog.debug('配置', '密钥中转表已清空');
   }
 }

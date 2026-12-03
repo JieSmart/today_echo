@@ -42,7 +42,14 @@ class EchoDatabase extends _$EchoDatabase {
   ///
   /// [directory] 为数据库所在目录；省略时使用平台的 application support 目录
   /// （app 层一般传 EchoPaths 的 `db` 子目录，便于统一管理数据目录）。
-  EchoDatabase.open({Directory? directory}) : super(_openConnection(directory));
+  EchoDatabase.open({Directory? directory}) : super(_openConnection(directory)) {
+    EchoLog.debug(
+      '数据',
+      '创建数据库连接：'
+          '${directory == null ? '默认 application support 目录' : '目录 ${p.basename(directory.path)}'}'
+          '（$databaseFileName）',
+    );
+  }
 
   static DatabaseConnection _openConnection(Directory? directory) {
     return driftDatabase(
@@ -64,10 +71,18 @@ class EchoDatabase extends _$EchoDatabase {
   @override
   MigrationStrategy get migration => MigrationStrategy(
     onCreate: (m) async {
+      final watch = Stopwatch()..start();
       await m.createAll();
       await _createFts();
+      echoLog(
+        '数据',
+        '数据库首次创建完成（schema v$schemaVersion，含 FTS 索引，'
+            '耗时 ${watch.elapsedMilliseconds}ms）',
+      );
     },
     onUpgrade: (m, from, to) async {
+      final watch = Stopwatch()..start();
+      echoLog('数据', '数据库迁移开始：v$from → v$to');
       if (from == 1 && to >= 2) {
         // v2：任务意义三分类（triage / triageNote / trashedAtMs /
         // trashRetentionDays / title）。
@@ -82,16 +97,19 @@ class EchoDatabase extends _$EchoDatabase {
           'UPDATE $recordingsTableName SET triage = ${TriageStatus.pending.index} '
           'WHERE status = ${ProcessingStatus.completed.index}',
         );
+        echoLog('数据', '迁移 v2：新增任务三分类字段，已完成片段标记为待确认');
       }
       // drift 的 onUpgrade 只调用一次，from 是打开前的版本；用 `from < N`
       // 保证 v1 → vN 在一次升级里顺序走完每一步。
       if (from < 3 && to >= 3) {
         // v3：应用配置键值表（密钥、模型档位、监听/首启标记统一进 SQLite）。
         await m.createTable(appConfigEntries);
+        echoLog('数据', '迁移 v3：新建应用配置表 app_config');
       }
       if (from < 4 && to >= 4) {
         // v4：每周总结表（周总结与每日总结相互独立，week_start 主键）。
         await m.createTable(weeklySummaries);
+        echoLog('数据', '迁移 v4：新建周总结表 weekly_summaries');
       }
       if (from < 5 && to >= 5) {
         // v5：密钥迁出 SQLite（LLM 供应商域，明文落 config/llm.json）。
@@ -113,23 +131,28 @@ class EchoDatabase extends _$EchoDatabase {
           );
           await customStatement("DELETE FROM app_config WHERE key LIKE 'secret.%'");
         });
+        final moved = await customSelect('SELECT COUNT(*) AS n FROM migrated_secrets').getSingle();
+        echoLog('数据', '迁移 v5：密钥搬入中转表 ${moved.read<int>('n')} 条，等待装配层落盘');
       }
       // 全文索引只在 onCreate 建过；旧库升级路径必须补建，否则 3 字以上
       // 查询会直接撞「no such table: utterances_fts」。
+      final ftsWatch = Stopwatch()..start();
       try {
         await _createFts();
+        EchoLog.debug('数据', '迁移中补建 FTS 索引完成（${ftsWatch.elapsedMilliseconds}ms）');
       } catch (error, stackTrace) {
         // FTS5/trigram 不可用时不阻断启动：检索层会回退 LIKE，用户仍可搜索。
         echoLogError('数据', '迁移中创建 FTS 索引失败，检索将回退 LIKE', error, stackTrace);
       }
       assert(to == 5, '未知的目标 schema 版本 $to，请补充迁移逻辑');
+      echoLog('数据', '数据库迁移完成：v$from → v$to（耗时 ${watch.elapsedMilliseconds}ms）');
     },
     beforeOpen: (details) async {
       // SQLite 默认不启用外键，级联删除依赖此开关。
       await customStatement('PRAGMA foreign_keys = ON');
       // WAL 提升读写并发性能（内存库上无效果，也无副作用）。
       await customStatement('PRAGMA journal_mode = WAL');
-      echoLog('数据', '数据库打开完成（schema v$schemaVersion）');
+      echoLog('数据', '数据库打开完成（schema v$schemaVersion，当前 v${details.versionNow}）');
     },
   );
 
@@ -161,14 +184,25 @@ END''');
   }
 
   /// 全量重建全文索引（外部内容表变更但未走触发器时使用，如迁移后）。
-  Future<void> rebuildFts() => customStatement(
-    'INSERT INTO $utterancesFtsName($utterancesFtsName) '
-    "VALUES ('rebuild')",
-  );
+  Future<void> rebuildFts() async {
+    final watch = Stopwatch()..start();
+    try {
+      await customStatement(
+        'INSERT INTO $utterancesFtsName($utterancesFtsName) '
+        "VALUES ('rebuild')",
+      );
+      echoLog('数据', 'FTS 索引全量重建完成（耗时 ${watch.elapsedMilliseconds}ms）');
+    } catch (error, stackTrace) {
+      echoLogError('数据', 'FTS 索引全量重建失败', error, stackTrace);
+      rethrow;
+    }
+  }
 
   /// 当前 SQLite 版本（测试 trigram 支持与诊断用）。
   Future<String> sqliteVersion() async {
     final row = await customSelect('SELECT sqlite_version() AS v').getSingle();
-    return row.read<String>('v');
+    final version = row.read<String>('v');
+    EchoLog.debug('数据', 'SQLite 版本：$version');
+    return version;
   }
 }

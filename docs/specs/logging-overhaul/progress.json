@@ -1,0 +1,284 @@
+{
+  "updatedAt": "2026-12-03T16:46:32+08:00",
+  "overallPercent": 100,
+  "currentTask": "全部完成",
+  "tasks": [
+    {
+      "id": "W1",
+      "group": "W1 基线与看板",
+      "name": "规格、实时甘特与 worktree",
+      "startDay": 0.0,
+      "durationDays": 0.5,
+      "progress": 100,
+      "status": "完成",
+      "deps": [],
+      "note": "spec/看板/服务全部就绪"
+    },
+    {
+      "id": "W2",
+      "group": "W2 日志核心",
+      "name": "echo_logging 包（Talker 封装）",
+      "startDay": 0.5,
+      "durationDays": 1.0,
+      "progress": 100,
+      "status": "完成",
+      "deps": [
+        "W1"
+      ],
+      "note": "echo_logging 包 13 项测试全绿；echo_core 265 项测试全绿"
+    },
+    {
+      "id": "W3",
+      "group": "W3 原生桥",
+      "name": "原生转发桥 + 系统日志退役",
+      "startDay": 1.5,
+      "durationDays": 1.0,
+      "progress": 100,
+      "status": "完成",
+      "deps": [
+        "W2"
+      ],
+      "note": "原生桥/系统日志退役完成；Dart 桥测试通过"
+    },
+    {
+      "id": "W4",
+      "group": "W4 跨引擎",
+      "name": "服务 isolate / HUD / Isolate.run",
+      "startDay": 2.5,
+      "durationDays": 0.8,
+      "progress": 100,
+      "status": "完成",
+      "deps": [
+        "W2",
+        "W3"
+      ],
+      "note": "服务 isolate/HUD/Isolate.run/归档路径全部接通"
+    },
+    {
+      "id": "W5",
+      "group": "W5 设置",
+      "name": "等级/控制台/AI 开关与最近日志",
+      "startDay": 3.3,
+      "durationDays": 0.8,
+      "progress": 100,
+      "status": "完成",
+      "deps": [
+        "W2",
+        "W4"
+      ],
+      "note": "设置页日志分组/等级/控制台/AI 开关/最近日志/早期读取全部落地"
+    },
+    {
+      "id": "W6",
+      "group": "W6 崩溃 AI",
+      "name": "大白话归因与提示词",
+      "startDay": 4.1,
+      "durationDays": 1.0,
+      "progress": 100,
+      "status": "完成",
+      "deps": [
+        "W2",
+        "W5"
+      ],
+      "note": "提示词/服务/弹窗/归档 AI 段全部落地，9 项测试全绿"
+    },
+    {
+      "id": "W7.1",
+      "group": "W7 全量埋点",
+      "name": "启动/装配/平台/托盘/HUD",
+      "startDay": 5.1,
+      "durationDays": 0.5,
+      "progress": 100,
+      "status": "完成",
+      "deps": [
+        "W6"
+      ],
+      "note": "Agent C（app services/bootstrap）+ Agent D（UI 页面/托盘/HUD）"
+    },
+    {
+      "id": "W7.2",
+      "group": "W7 全量埋点",
+      "name": "录音/音频/Android 服务",
+      "startDay": 5.1,
+      "durationDays": 0.6,
+      "progress": 100,
+      "status": "完成",
+      "deps": [
+        "W6"
+      ],
+      "note": "Agent A（echo_core recorder/echo_audio）+ Agent C（Android 代理/控制器）"
+    },
+    {
+      "id": "W7.3",
+      "group": "W7 全量埋点",
+      "name": "语音/实时字幕/后处理",
+      "startDay": 5.4,
+      "durationDays": 0.7,
+      "progress": 100,
+      "status": "完成",
+      "deps": [
+        "W6"
+      ],
+      "note": "Agent A（post_processor）+ Agent B（echo_speech 全链路）"
+    },
+    {
+      "id": "W7.4",
+      "group": "W7 全量埋点",
+      "name": "数据/迁移/FTS/存储位置",
+      "startDay": 5.7,
+      "durationDays": 0.5,
+      "progress": 100,
+      "status": "完成",
+      "deps": [
+        "W6"
+      ],
+      "note": "Agent B（echo_data DB/仓储）+ Agent C（存储迁移）"
+    },
+    {
+      "id": "W7.5",
+      "group": "W7 全量埋点",
+      "name": "模型/更新",
+      "startDay": 5.9,
+      "durationDays": 0.5,
+      "progress": 100,
+      "status": "完成",
+      "deps": [
+        "W6"
+      ],
+      "note": "Agent B（模型管理/echo_update）"
+    },
+    {
+      "id": "W7.6",
+      "group": "W7 全量埋点",
+      "name": "总结/LLM/飞书/判定",
+      "startDay": 6.1,
+      "durationDays": 0.6,
+      "progress": 100,
+      "status": "完成",
+      "deps": [
+        "W6"
+      ],
+      "note": "Agent B（echo_summary/飞书）+ Agent C（判定/总结装配）"
+    },
+    {
+      "id": "W7.7",
+      "group": "W7 全量埋点",
+      "name": "UI/设置/引导/搜索/播放",
+      "startDay": 6.4,
+      "durationDays": 0.6,
+      "progress": 100,
+      "status": "完成",
+      "deps": [
+        "W6"
+      ],
+      "note": "Agent D（页面进入/CTAs/设置/搜索/播放）"
+    },
+    {
+      "id": "W7.8",
+      "group": "W7 全量埋点",
+      "name": "原生 macOS/Android 全覆盖",
+      "startDay": 6.5,
+      "durationDays": 0.7,
+      "progress": 100,
+      "status": "完成",
+      "deps": [
+        "W6"
+      ],
+      "note": "Agent D（macOS Swift / Android Kotlin 全量）"
+    },
+    {
+      "id": "W8",
+      "group": "W8 验收",
+      "name": "清理/文档/全量验证",
+      "startDay": 8.1,
+      "durationDays": 1.0,
+      "progress": 100,
+      "status": "完成",
+      "deps": [
+        "W7.1",
+        "W7.2",
+        "W7.3",
+        "W7.4",
+        "W7.5",
+        "W7.6",
+        "W7.7",
+        "W7.8"
+      ],
+      "note": "文档已改；崩溃报告保留 20 条已落；等待 W7 完成后全量验收"
+    }
+  ],
+  "events": [
+    {
+      "time": "2026-12-03T15:05:00+08:00",
+      "message": "W1 开始：创建 worktree .worktrees/wt_logging（feat/logging-overhaul）"
+    },
+    {
+      "time": "2026-12-03T15:12:00+08:00",
+      "message": "spec.md 完成：WBS、埋点覆盖矩阵、隐私与测试矩阵"
+    },
+    {
+      "time": "2026-12-03T15:20:00+08:00",
+      "message": "实时甘特看板搭建中：progress.json + gantt.html + SSE 服务"
+    },
+    {
+      "time": "2026-12-03T15:38:30+08:00",
+      "message": "W1 完成：看板 http://127.0.0.1:8765/ 实时可用"
+    },
+    {
+      "time": "2026-12-03T15:38:30+08:00",
+      "message": "W2 完成：EchoLog/Talker 封装、等级过滤、trace、文件 sink、forwarder 已落地"
+    },
+    {
+      "time": "2026-12-03T15:38:30+08:00",
+      "message": "W3 开始：原生层只保留转发桥，系统日志 API 退役"
+    },
+    {
+      "time": "2026-12-03T15:51:41+08:00",
+      "message": "W3 完成：macOS/Android 原生只做转发，os.Logger/NSLog/Log.* 与原生文件写入退役"
+    },
+    {
+      "time": "2026-12-03T15:51:41+08:00",
+      "message": "W4 完成：跨 isolate 日志可见；echo_speech 189 项、Android 任务测试全绿"
+    },
+    {
+      "time": "2026-12-03T15:51:41+08:00",
+      "message": "W5 开始：等级/控制台/AI 开关与最近日志查看器"
+    },
+    {
+      "time": "2026-12-03T16:01:57+08:00",
+      "message": "W5 完成：日志设置即时生效并持久化，Android 服务等级可下发"
+    },
+    {
+      "time": "2026-12-03T16:01:57+08:00",
+      "message": "W6 完成：崩溃 AI 大白话归因（四段式、脱敏、路径替换、防注入）"
+    },
+    {
+      "time": "2026-12-03T16:01:57+08:00",
+      "message": "W7 开始：按模块加密埋点至 600+"
+    },
+    {
+      "time": "2026-12-03T16:13:08+08:00",
+      "message": "4 个埋点 agent 并行开工：core/audio、speech/summary/update/data、app services、UI+原生；W7.1–W7.8 全部进行中"
+    },
+    {
+      "time": "2026-12-03T16:15:49+08:00",
+      "message": "Agent A 完成：echo_core/audio 196 个调用点（新增约 146），265+63 项测试全绿；W7.2/7.3/7.4/7.6 上调"
+    },
+    {
+      "time": "2026-12-03T16:24:53+08:00",
+      "message": "Agent B 完成：echo_speech/summary/update/data 新增约 267 个调用点，189+168+26+119 项测试全绿"
+    },
+    {
+      "time": "2026-12-03T16:25:52+08:00",
+      "message": "W8 部分完成：README/CONTRIBUTING/PRODUCT/AGENTS 已更新，崩溃报告保留策略 + 测试已落"
+    },
+    {
+      "time": "2026-12-03T16:27:27+08:00",
+      "message": "Agent D 完成：UI/原生新增约 290 个调用点（Dart UI 238 + Swift 20 + Kotlin 30），日志政策检查通过"
+    },
+    {
+      "time": "2026-12-03T16:46:32+08:00",
+      "message": "W7/W8 完成：全仓 1441 个日志调用点；10 个包测试全绿；macOS 真机冒烟通过；看板 100%"
+    }
+  ]
+}

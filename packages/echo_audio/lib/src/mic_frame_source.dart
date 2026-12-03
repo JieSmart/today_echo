@@ -60,21 +60,56 @@ final class MicFrameSource implements AudioFrameSource {
   }
 
   /// 枚举当前平台可用的输入设备（设置页用；失败由调用方兜底）。
-  Future<List<InputDevice>> listInputDevices() => _recorder.listInputDevices();
+  Future<List<InputDevice>> listInputDevices() async {
+    EchoLog.verbose(EchoTag.recorder, '枚举麦克风输入设备');
+    final watch = Stopwatch()..start();
+    try {
+      final devices = await _recorder.listInputDevices();
+      EchoLog.debug(
+        EchoTag.recorder,
+        '麦克风设备枚举完成（${devices.length} 个，耗时 ${watch.elapsedMilliseconds}ms）',
+      );
+      return devices;
+    } catch (error, stackTrace) {
+      EchoLog.error(EchoTag.recorder, '麦克风设备枚举失败', error, stackTrace);
+      rethrow;
+    }
+  }
 
   /// 释放底层录音器（UI 临时枚举设备时创建，用完释放）。
-  Future<void> dispose() => _recorder.dispose();
+  Future<void> dispose() async {
+    EchoLog.info(EchoTag.recorder, '释放麦克风录音器');
+    final watch = Stopwatch()..start();
+    try {
+      await _recorder.dispose();
+      EchoLog.verbose(EchoTag.recorder, '麦克风录音器已释放（耗时 ${watch.elapsedMilliseconds}ms）');
+    } catch (error, stackTrace) {
+      EchoLog.error(EchoTag.recorder, '释放麦克风录音器失败', error, stackTrace);
+      rethrow;
+    }
+  }
 
   /// 检查（并可选请求）麦克风权限。
-  Future<bool> hasPermission({bool request = true}) {
-    return _recorder.hasPermission(request: request);
+  Future<bool> hasPermission({bool request = true}) async {
+    EchoLog.verbose(EchoTag.recorder, '检查麦克风权限（请求=${request ? '是' : '否'}）');
+    try {
+      final granted = await _recorder.hasPermission(request: request);
+      EchoLog.debug(EchoTag.recorder, '麦克风权限检查结果：${granted ? '已授权' : '未授权'}');
+      return granted;
+    } catch (error, stackTrace) {
+      EchoLog.error(EchoTag.recorder, '麦克风权限检查失败', error, stackTrace);
+      rethrow;
+    }
   }
 
   @override
   Future<Stream<Float32List>> start() async {
     if (_running) {
+      EchoLog.warning(EchoTag.recorder, 'MicFrameSource start 拒绝：已在采集中');
       throw StateError('MicFrameSource 已在采集中，重复 start 前须先 stop');
     }
+    final watch = Stopwatch()..start();
+    EchoLog.verbose(EchoTag.recorder, '麦克风采集启动（$sampleRate Hz，设备=${device?.label ?? '系统默认'}）');
     _stopFuture = null;
     _running = true;
     _decoder.reset();
@@ -83,7 +118,8 @@ final class MicFrameSource implements AudioFrameSource {
     final Stream<Uint8List> raw;
     try {
       raw = await _startWithFallback();
-    } catch (error) {
+    } catch (error, stackTrace) {
+      EchoLog.error(EchoTag.recorder, '麦克风采集启动失败（已回滚状态）', error, stackTrace);
       // 启动失败要回滚状态：否则同一引擎再点「开始监听」会抛
       // 「已在采集中」，用户以为按钮坏了。与 stop 共用同一套状态收尾。
       _releaseCaptureState();
@@ -98,6 +134,7 @@ final class MicFrameSource implements AudioFrameSource {
       },
       onError: controller.addError,
       onDone: () {
+        EchoLog.debug(EchoTag.recorder, '麦克风原始流结束（等待显式 stop 释放底层录音器）');
         // 只复位 running；保留 controller/subscription 引用，让随后显式
         // stop() 仍能调用一次 recorder.stop() 释放底层录音器。
         _running = false;
@@ -105,6 +142,11 @@ final class MicFrameSource implements AudioFrameSource {
           unawaited(controller.close());
         }
       },
+    );
+    EchoLog.info(
+      EchoTag.recorder,
+      '麦克风采集已启动（$sampleRate Hz，设备=${device?.label ?? '系统默认'}，'
+      '耗时 ${watch.elapsedMilliseconds}ms）',
     );
     return controller.stream;
   }
@@ -114,13 +156,21 @@ final class MicFrameSource implements AudioFrameSource {
   Future<Stream<Uint8List>> _startWithFallback() async {
     final selected = device;
     if (selected == null) {
+      EchoLog.verbose(EchoTag.recorder, '使用系统默认麦克风启动');
       return _recorder.startStream(buildConfig(sampleRate: sampleRate));
     }
     try {
       return await _recorder.startStream(buildConfig(sampleRate: sampleRate, device: selected));
-    } catch (error) {
-      echoLog('录音', '所选麦克风不可用（${selected.label} / ${selected.id}），回退系统默认：$error');
-      return _recorder.startStream(buildConfig(sampleRate: sampleRate));
+    } catch (error, stackTrace) {
+      EchoLog.error(
+        EchoTag.recorder,
+        '所选麦克风不可用（${selected.label} / ${selected.id}），回退系统默认',
+        error,
+        stackTrace,
+      );
+      final stream = await _recorder.startStream(buildConfig(sampleRate: sampleRate));
+      EchoLog.info(EchoTag.recorder, '已回退系统默认麦克风启动');
+      return stream;
     }
   }
 
@@ -128,10 +178,12 @@ final class MicFrameSource implements AudioFrameSource {
   Future<void> stop() {
     final inFlight = _stopFuture;
     if (inFlight != null) {
+      EchoLog.verbose(EchoTag.recorder, '麦克风停止复用在途 stop');
       return inFlight;
     }
     // 已经停过 / 从未启动：幂等返回，不重复调用 recorder.stop()。
     if (!_running && _subscription == null && _controller == null) {
+      EchoLog.verbose(EchoTag.recorder, '麦克风停止忽略：未在采集');
       return Future<void>.value();
     }
     late final Future<void> tracked;
@@ -145,22 +197,29 @@ final class MicFrameSource implements AudioFrameSource {
   }
 
   Future<void> _stopInternal() async {
+    final watch = Stopwatch()..start();
+    EchoLog.verbose(EchoTag.recorder, '麦克风采集停止开始');
     final StreamSubscription<Uint8List>? subscription = _subscription;
     _subscription = null;
     try {
       await subscription?.cancel();
       await _recorder.stop();
+    } catch (error, stackTrace) {
+      EchoLog.error(EchoTag.recorder, '麦克风采集停止失败（状态仍会复位）', error, stackTrace);
+      rethrow;
     } finally {
       // 无论 cancel / recorder.stop 是否抛错，都必须复位 running、置空并
       // 关闭 controller；否则下一次 start 会撞「已在采集中」永久锁死。
       // 异常在 finally 之后照常 rethrow，保持调用方看到的失败语义。
       _releaseCaptureState();
+      EchoLog.info(EchoTag.recorder, '麦克风采集已停止（耗时 ${watch.elapsedMilliseconds}ms）');
     }
   }
 
   /// 复位一次采集的所有状态；controller 的 close 不 await（消费方尚未
   /// 监听时 close() 的 future 永不完成）。
   void _releaseCaptureState() {
+    EchoLog.debug(EchoTag.recorder, '麦克风采集状态复位（running=$_running，有订阅=${_subscription != null}）');
     _running = false;
     _subscription = null;
     final StreamController<Float32List>? controller = _controller;

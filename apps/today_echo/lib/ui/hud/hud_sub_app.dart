@@ -25,6 +25,7 @@ library;
 import 'dart:async';
 
 import 'package:desktop_multi_window/desktop_multi_window.dart';
+import 'package:echo_core/echo_core.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -41,6 +42,9 @@ import 'live_hud.dart';
 Future<void> runHudSubApp(WindowController controller) async {
   final bridge = HudWindowBridge(controller);
   await bridge.start();
+  // HUD engine 的日志经主窗写 app.log；HUD 自己不落文件。
+  EchoLog.configureForwarder((record) => unawaited(bridge.forwardLog(record)));
+  EchoLog.info(EchoTag.hud, 'HUD engine 启动（参数=${controller.arguments}）');
   runApp(
     ProviderScope(
       overrides: [

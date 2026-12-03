@@ -18,12 +18,12 @@ library;
 import 'dart:async';
 
 import 'package:clock/clock.dart';
+import 'package:echo_logging/echo_logging.dart';
 
 import '../contracts/control.dart';
 import '../contracts/platform.dart';
 import '../contracts/speech.dart';
 import '../contracts/storage.dart';
-import '../log/echo_log.dart';
 import '../models/app_settings.dart';
 import '../models/recording.dart';
 import '../models/transcript.dart';
@@ -82,44 +82,64 @@ final class PostProcessor implements PipelineController {
 
   Future<void> _run({required bool manual}) async {
     if (_busy) {
+      EchoLog.debug(EchoTag.speech, '后处理请求忽略：上一轮仍在进行（${manual ? '手动' : '自动'}触发）');
       return;
     }
     _busy = true;
     final watch = Stopwatch()..start();
+    EchoLog.verbose(EchoTag.speech, '后处理进入（${manual ? '手动' : '自动'}触发）');
     var total = 0;
     try {
       if (!manual && !await _allowedToRun()) {
-        echoLog('语音', '仅充电时处理：当前未充电，跳过本轮');
+        EchoLog.info(EchoTag.speech, '仅充电时处理：当前未充电，跳过本轮');
         return;
       }
       final items = await _recordings.pending();
       total = items.length;
       if (total > 0) {
-        echoLog('语音', '后处理开始（${manual ? '手动触发' : '自动触发'}，待处理 $total 段）');
+        EchoLog.info(EchoTag.speech, '后处理开始（${manual ? '手动触发' : '自动触发'}，待处理 $total 段）');
+      } else {
+        EchoLog.verbose(EchoTag.speech, '后处理：没有待处理片段');
       }
       for (var i = 0; i < items.length; i++) {
         final recording = items[i];
         _emit(pending: items.length - i, currentId: recording.id);
         if (recording.rawPath.isEmpty) {
-          echoLog('语音', '跳过第 ${i + 1}/$total 段：原始音频已被保留策略清理');
+          EchoLog.warning(
+            EchoTag.speech,
+            '跳过第 ${i + 1}/$total 段 ${echoShortId(recording.id)}：原始音频已被保留策略清理',
+          );
           continue; // 原始音频已被保留策略清理，无法再处理。
         }
-        echoLog('语音', '开始处理第 ${i + 1}/$total 段 ${echoShortId(recording.id)}');
+        EchoLog.verbose(EchoTag.speech, '开始处理第 ${i + 1}/$total 段 ${echoShortId(recording.id)}');
         await _processOne(recording);
       }
     } finally {
       _busy = false;
       _emit(pending: 0, currentId: null);
       if (total > 0) {
-        echoLog(
-          '语音',
+        EchoLog.info(
+          EchoTag.speech,
           '后处理完成（$total 段，总耗时 ${(watch.elapsedMilliseconds / 1000).toStringAsFixed(1)}s）',
         );
+      } else {
+        EchoLog.verbose(EchoTag.speech, '后处理退出（无片段，耗时 ${watch.elapsedMilliseconds}ms）');
       }
+      EchoLog.verbose(
+        EchoTag.speech,
+        '_run 返回（${manual ? '手动' : '自动'}触发，处理 $total 段，'
+        '耗时 ${watch.elapsedMilliseconds}ms）',
+      );
     }
   }
 
   Future<void> _processOne(Recording recording) async {
+    EchoLog.verbose(
+      EchoTag.speech,
+      '处理片段 ${echoShortId(recording.id)}（时长 ${recording.duration.inSeconds}s，'
+      '状态 ${recording.status.name}，原始音频=${recording.rawPath.isEmpty ? '已清理' : '在'}，'
+      '降噪版=${recording.denoisedPath == null || recording.denoisedPath!.isEmpty ? '无' : '有'}）',
+    );
     var error = recording.error;
     var denoisedPath = recording.denoisedPath;
 
@@ -131,9 +151,14 @@ final class PostProcessor implements PipelineController {
         !_denoisedHealthy(recording)) {
       final output = '$_dataDir/denoised/${recording.id}.wav';
       final denoiseWatch = Stopwatch()..start();
+      EchoLog.verbose(EchoTag.speech, '片段 ${echoShortId(recording.id)}：降噪开始');
       try {
         await _denoiser.denoise(inputPath: recording.rawPath, outputPath: output);
-        echoLog('语音', '降噪完成（耗时 ${(denoiseWatch.elapsedMilliseconds / 1000).toStringAsFixed(1)}s）');
+        EchoLog.debug(
+          EchoTag.speech,
+          '片段 ${echoShortId(recording.id)}：降噪完成'
+          '（耗时 ${(denoiseWatch.elapsedMilliseconds / 1000).toStringAsFixed(1)}s）',
+        );
         denoisedPath = output;
         await _recordings.upsert(
           recording.copyWith(
@@ -146,6 +171,13 @@ final class PostProcessor implements PipelineController {
       } catch (denoiseError, stackTrace) {
         _reportError(denoiseError, stackTrace);
         error = '降噪失败：$denoiseError';
+        EchoLog.error(
+          EchoTag.speech,
+          '片段 ${echoShortId(recording.id)}：降噪失败'
+          '（${denoiseWatch.elapsedMilliseconds}ms），回退原始音频继续',
+          denoiseError,
+          stackTrace,
+        );
       }
     }
 
@@ -166,12 +198,15 @@ final class PostProcessor implements PipelineController {
         ),
       );
       final speakers = utterances.map((u) => u.speaker).whereType<int>().toSet().length;
-      echoLog(
-        '语音',
+      EchoLog.info(
+        EchoTag.speech,
         '片段 ${echoShortId(recording.id)} 处理完成'
-            '（${utterances.length} 句、$speakers 个说话人，'
-            '转写分离耗时 ${(pipelineWatch.elapsedMilliseconds / 1000).toStringAsFixed(1)}s）',
+        '（${utterances.length} 句、$speakers 个说话人，'
+        '转写分离耗时 ${(pipelineWatch.elapsedMilliseconds / 1000).toStringAsFixed(1)}s）',
       );
+      if (error != null) {
+        EchoLog.warning(EchoTag.speech, '片段 ${echoShortId(recording.id)} 完成但带错误：$error');
+      }
     } catch (pipelineError, stackTrace) {
       _reportError(pipelineError, stackTrace);
       error = error == null ? '转写失败：$pipelineError' : '$error；转写失败：$pipelineError';
@@ -182,7 +217,12 @@ final class PostProcessor implements PipelineController {
           denoisedPath: denoisedPath,
         ),
       );
-      echoLog('语音', '片段 ${echoShortId(recording.id)} 处理失败：$error');
+      EchoLog.error(
+        EchoTag.speech,
+        '片段 ${echoShortId(recording.id)} 处理失败（状态 recorded/denoised→failed）',
+        pipelineError,
+        stackTrace,
+      );
     }
   }
 
@@ -195,22 +235,31 @@ final class PostProcessor implements PipelineController {
     }
     final health = checkWavHealth(path);
     if (!health.exists) {
-      echoLog('语音', '降噪文件缺失或损坏，将重新降噪：$path');
+      EchoLog.warning(EchoTag.speech, '降噪文件缺失或损坏，将重新降噪（片段 ${echoShortId(recording.id)}）');
       return false;
     }
     final drift = (health.durationSeconds - recording.duration.inMilliseconds / 1000).abs();
     if (drift > _maxDurationDriftSeconds) {
-      echoLog(
-        '语音',
-        '降噪文件时长异常（文件 ${health.durationSeconds.toStringAsFixed(1)}s，'
-            '片段 ${recording.duration.inSeconds}s），将重新降噪',
+      EchoLog.warning(
+        EchoTag.speech,
+        '降噪文件时长异常（片段 ${echoShortId(recording.id)}：文件 '
+        '${health.durationSeconds.toStringAsFixed(1)}s，片段 ${recording.duration.inSeconds}s），将重新降噪',
       );
       return false;
     }
     if (health.nearSilent) {
-      echoLog('语音', '降噪文件近静音（RMS ${(health.rms ?? 0).toStringAsFixed(6)}），将重新降噪');
+      EchoLog.warning(
+        EchoTag.speech,
+        '降噪文件近静音（片段 ${echoShortId(recording.id)}，'
+        'RMS ${(health.rms ?? 0).toStringAsFixed(6)}），将重新降噪',
+      );
       return false;
     }
+    EchoLog.verbose(
+      EchoTag.speech,
+      '降噪文件健康（片段 ${echoShortId(recording.id)}：'
+      '${health.durationSeconds.toStringAsFixed(1)}s，RMS ${(health.rms ?? 0).toStringAsFixed(4)}）',
+    );
     return true;
   }
 
@@ -228,39 +277,55 @@ final class PostProcessor implements PipelineController {
   /// 还在 → 用新读的快照做收尾 upsert，用户中途改的 triage/title/triageNote
   /// 全部保留（重读与落库之间的毫秒级残余窗口，对单用户桌面端可接受）。
   Future<void> retranscribe(String recordingId) async {
+    final watch = Stopwatch()..start();
+    EchoLog.verbose(EchoTag.speech, 'retranscribe 调用（片段 ${echoShortId(recordingId)}）');
     if (_busy) {
+      EchoLog.warning(EchoTag.speech, 'retranscribe 拒绝：后处理进行中');
       throw StateError('后处理进行中，请稍后再试');
     }
     _busy = true;
     try {
       final recording = await _recordings.byId(recordingId);
       if (recording == null) {
+        EchoLog.warning(EchoTag.speech, 'retranscribe 失败：片段 ${echoShortId(recordingId)} 不存在');
         throw StateError('片段不存在');
       }
       final hasDenoised = recording.denoisedPath != null && recording.denoisedPath!.isNotEmpty;
       if (recording.rawPath.isEmpty && !hasDenoised) {
+        EchoLog.warning(EchoTag.speech, 'retranscribe 失败：片段 ${echoShortId(recordingId)} 音频文件已被清理');
         throw StateError('音频文件已被清理，无法重新转写');
       }
       if (recording.rawPath.isEmpty) {
         // 只剩降噪版可用：无法重做降噪，坏了就直接报给用户（不静默回退）。
         final health = checkWavHealth(recording.denoisedPath!);
         if (!health.exists || health.nearSilent) {
+          EchoLog.warning(
+            EchoTag.speech,
+            'retranscribe 失败：片段 ${echoShortId(recordingId)} 降噪文件损坏且原始音频已清理',
+          );
           throw StateError('降噪文件已损坏且原始音频已被清理，无法重新转写');
         }
       }
       _emit(pending: 1, currentId: recording.id);
-      echoLog('语音', '重新转写片段 ${echoShortId(recording.id)}');
+      EchoLog.info(EchoTag.speech, '重新转写片段 ${echoShortId(recording.id)}');
       try {
         // 降噪版缺失或已损坏时先补一次降噪，失败回退原始版（只记日志，不把片段标失败）。
         var denoisedPath = recording.denoisedPath;
         if (!_denoisedHealthy(recording)) {
           final output = '$_dataDir/denoised/${recording.id}.wav';
           try {
+            EchoLog.verbose(EchoTag.speech, '重新转写：补降噪开始（片段 ${echoShortId(recording.id)}）');
             await _denoiser.denoise(inputPath: recording.rawPath, outputPath: output);
             denoisedPath = output;
+            EchoLog.debug(EchoTag.speech, '重新转写：补降噪完成（片段 ${echoShortId(recording.id)}）');
           } catch (denoiseError, stackTrace) {
             _reportError(denoiseError, stackTrace);
-            echoLog('语音', '重新转写降噪失败，回退原始音频：$denoiseError');
+            EchoLog.error(
+              EchoTag.speech,
+              '重新转写降噪失败（片段 ${echoShortId(recording.id)}），回退原始音频',
+              denoiseError,
+              stackTrace,
+            );
           }
         }
         final diarizePath = (denoisedPath == null || denoisedPath.isEmpty)
@@ -270,7 +335,7 @@ final class PostProcessor implements PipelineController {
         // 落稿前重读：转写期间片段可能已被彻底删除（行与音频都没了）。
         final fresh = await _recordings.byId(recordingId);
         if (fresh == null) {
-          echoLog('语音', '片段 ${echoShortId(recording.id)} 已删除，丢弃重转写结果');
+          EchoLog.warning(EchoTag.speech, '片段 ${echoShortId(recording.id)} 已删除，丢弃重转写结果');
           return;
         }
         await _saveTranscript(recordingId, utterances);
@@ -281,15 +346,20 @@ final class PostProcessor implements PipelineController {
             denoisedPath: denoisedPath,
           ),
         );
-        echoLog('语音', '片段 ${echoShortId(recording.id)} 重新转写完成（${utterances.length} 句）');
+        EchoLog.info(
+          EchoTag.speech,
+          '片段 ${echoShortId(recording.id)} 重新转写完成（${utterances.length} 句，'
+          '耗时 ${(watch.elapsedMilliseconds / 1000).toStringAsFixed(1)}s）',
+        );
       } catch (error, stackTrace) {
         _reportError(error, stackTrace);
-        echoLog('语音', '片段 ${echoShortId(recording.id)} 重新转写失败：$error');
+        EchoLog.error(EchoTag.speech, '片段 ${echoShortId(recording.id)} 重新转写失败', error, stackTrace);
         rethrow;
       }
     } finally {
       _busy = false;
       _emit(pending: 0, currentId: null);
+      EchoLog.verbose(EchoTag.speech, 'retranscribe 退出（耗时 ${watch.elapsedMilliseconds}ms）');
     }
   }
 
@@ -308,8 +378,15 @@ final class PostProcessor implements PipelineController {
     final multiPass = _transcriber is MultiPassTranscriber
         ? _transcriber as MultiPassTranscriber
         : null;
+    final useMultiPass = multiPass != null && transcribePath.isNotEmpty;
+    EchoLog.verbose(
+      EchoTag.speech,
+      '转写开始（${useMultiPass ? '多路合并' : '单路'}，'
+      '原始音频=${transcribePath.isEmpty ? '无' : '在'}，分离音频=${diarizePath.isEmpty ? '无' : '在'}）',
+    );
     final List<Utterance> utterances;
-    if (multiPass != null && transcribePath.isNotEmpty) {
+    final transcribeWatch = Stopwatch()..start();
+    if (useMultiPass) {
       utterances = await multiPass.transcribeMultiPass(
         rawPath: transcribePath,
         denoisedPath: diarizePath,
@@ -319,15 +396,27 @@ final class PostProcessor implements PipelineController {
       // （远程 ASR / 测试假件）时走单路；此时降噪版就是唯一可用的音频。
       final singlePath = transcribePath.isNotEmpty ? transcribePath : diarizePath;
       if (transcribePath.isEmpty) {
-        echoLog('语音', '原始音频已被清理，只能用降噪版单路转写');
+        EchoLog.warning(EchoTag.speech, '原始音频已被清理，只能用降噪版单路转写');
       }
       utterances = await _transcriber.transcribe(singlePath);
     }
+    EchoLog.debug(
+      EchoTag.speech,
+      '转写完成（${utterances.length} 句，耗时 ${transcribeWatch.elapsedMilliseconds}ms）',
+    );
     // 簇 id 重排为连续 1..K：sherpa 快速聚类的 id 非连续（真机实测两人对话
     // 出现 {1,10,11}，历史库最大到 192），直接落库会以「说话人 38」出现在
     // 界面与总结请求里（2026-10-19 第 3 轮走查发现）。
+    final diarizeWatch = Stopwatch()..start();
     final turns = renumberSpeakerTurns(await _diarizer.diarize(diarizePath));
-    return assignSpeakers(utterances, turns);
+    EchoLog.debug(
+      EchoTag.speech,
+      '说话人分离完成（${turns.length} 个轮次，耗时 ${diarizeWatch.elapsedMilliseconds}ms）',
+    );
+    final assigned = assignSpeakers(utterances, turns);
+    final speakers = assigned.map((u) => u.speaker).whereType<int>().toSet().length;
+    EchoLog.verbose(EchoTag.speech, '句子归属完成（${assigned.length} 句、$speakers 个说话人）');
+    return assigned;
   }
 
   /// 归属后的句子整篇覆盖该片段的旧文字稿。
@@ -340,11 +429,22 @@ final class PostProcessor implements PipelineController {
       final existing = await _transcripts.byRecording(recordingId);
       final hasOldText = existing != null && existing.utterances.isNotEmpty;
       if (hasOldText) {
+        EchoLog.warning(
+          EchoTag.speech,
+          '片段 ${echoShortId(recordingId)}：重新识别得到 0 句，保留原稿（${existing.utterances.length} 句）',
+        );
         throw StateError('重新识别得到 0 句，为避免把已有文字稿清空，已保留原稿');
       }
+      EchoLog.debug(EchoTag.speech, '片段 ${echoShortId(recordingId)}：0 句文字稿且无旧稿，按空稿保存');
     }
+    final watch = Stopwatch()..start();
     await _transcripts.save(
       Transcript(recordingId: recordingId, utterances: assigned, savedAt: clock.now()),
+    );
+    EchoLog.verbose(
+      EchoTag.speech,
+      '片段 ${echoShortId(recordingId)} 文字稿已保存（${assigned.length} 句，'
+      '耗时 ${watch.elapsedMilliseconds}ms）',
     );
   }
 
@@ -360,15 +460,19 @@ final class PostProcessor implements PipelineController {
       settings = await loadSettings();
     } catch (error, stackTrace) {
       _reportError(error, stackTrace);
+      EchoLog.error(EchoTag.speech, '读取「仅充电时处理」设置失败，按允许处理继续', error, stackTrace);
       return true;
     }
     if (!settings.processOnlyWhenCharging) {
       return true;
     }
     try {
-      return await powerState.isCharging();
+      final charging = await powerState.isCharging();
+      EchoLog.verbose(EchoTag.speech, '电源状态查询：${charging ? '充电中' : '未充电'}');
+      return charging;
     } catch (error, stackTrace) {
       _reportError(error, stackTrace);
+      EchoLog.error(EchoTag.speech, '查询充电状态失败，按允许处理继续', error, stackTrace);
       return true;
     }
   }

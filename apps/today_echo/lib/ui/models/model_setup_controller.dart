@@ -135,23 +135,31 @@ final class ModelSetupController extends Notifier<ModelSetupState> {
       tier == null ? null : _manager.manifestFor(tier);
 
   Future<void> _check() async {
+    EchoLog.debug('配置', '模型环境检查开始');
     state = state.copyWith(phase: SetupPhase.checking, clearError: true);
     try {
       final report = await _manager.checkEnvironment();
       final selected = state.selected ?? report.installed ?? report.recommended;
+      EchoLog.debug(
+        '配置',
+        '模型环境检查完成：推荐=${report.recommended.name}，'
+            '已装=${report.installed?.name ?? '无'}，选中=${selected.name}',
+      );
       state = state.copyWith(
         phase: report.installed == selected ? SetupPhase.done : SetupPhase.ready,
         report: report,
         selected: selected,
         manifest: _manifestOf(selected),
       );
-    } catch (e) {
+    } catch (e, stackTrace) {
+      EchoLog.error('配置', '模型环境检查失败', e, stackTrace);
       state = state.copyWith(phase: SetupPhase.failed, error: '环境检查失败：$e');
     }
   }
 
   void select(ModelTier tier) {
     if (state.phase == SetupPhase.downloading) return;
+    EchoLog.info('界面', '本机语音模型选择档位：${tier.name}');
     state = state.copyWith(
       selected: tier,
       phase: tier == state.installed ? SetupPhase.done : SetupPhase.ready,
@@ -164,6 +172,7 @@ final class ModelSetupController extends Notifier<ModelSetupState> {
   void start() {
     final tier = state.selected;
     if (tier == null || !state.canStart) return;
+    EchoLog.info('界面', '本机语音模型开始下载：${tier.name}');
     unawaited(_sub?.cancel());
     state = state.copyWith(phase: SetupPhase.downloading, clearError: true);
     _sub = _manager
@@ -171,12 +180,14 @@ final class ModelSetupController extends Notifier<ModelSetupState> {
         .listen(
           (snap) => state = state.copyWith(snapshot: snap),
           onError: (Object e) {
+            EchoLog.error('配置', '本机语音模型下载失败：${tier.name}', e);
             state = e is ModelDownloadPaused
                 ? state.copyWith(phase: SetupPhase.paused)
                 : state.copyWith(phase: SetupPhase.failed, error: e.toString());
           },
           onDone: () async {
             if (state.phase != SetupPhase.downloading) return;
+            EchoLog.info('配置', '本机语音模型下载完成：${tier.name}');
             final installed = await _manager.installedTier();
             final report = state.report;
             final selected = state.selected;
@@ -206,6 +217,7 @@ final class ModelSetupController extends Notifier<ModelSetupState> {
 
   void pause() {
     if (state.phase != SetupPhase.downloading) return;
+    EchoLog.info('界面', '本机语音模型暂停下载');
     _manager.pause();
   }
 }
@@ -306,6 +318,7 @@ final class LiveAsrSetupController extends Notifier<LiveAsrSetupState> {
     if (state.downloadingId != null || (state.installedIds.contains(optionId))) {
       return;
     }
+    EchoLog.info('界面', '实时字幕模型开始下载：$optionId');
     // 手动路径先记一笔：此后重启不再自动补默认（用户主动选的才算数）。
     await _manager.markLiveAsrChoiceTouched();
     if (_disposed) return;
@@ -316,6 +329,7 @@ final class LiveAsrSetupController extends Notifier<LiveAsrSetupState> {
         .listen(
           (snap) => state = state.copyWith(progress: snap),
           onError: (Object e) {
+            EchoLog.error('配置', '实时字幕模型下载失败：$optionId', e);
             state = e is ModelDownloadPaused
                 ? state.copyWith(clearDownloadingId: true, clearProgress: true)
                 : state.copyWith(
@@ -325,6 +339,7 @@ final class LiveAsrSetupController extends Notifier<LiveAsrSetupState> {
                   );
           },
           onDone: () async {
+            EchoLog.info('配置', '实时字幕模型下载完成并选用：$optionId');
             await refresh();
             state = state.copyWith(
               clearDownloadingId: true,
@@ -340,6 +355,7 @@ final class LiveAsrSetupController extends Notifier<LiveAsrSetupState> {
   /// 把已安装的 [optionId] 设为选用；重开监听后生效。
   Future<void> select(String optionId) async {
     if (!state.installedIds.contains(optionId)) return;
+    EchoLog.info('界面', '选用实时字幕模型：$optionId');
     await _manager.markLiveAsrChoiceTouched();
     // 复用 manager 的写入路径：install 幂等跳过已完成文件后只写选用标记。
     await for (final _ in _manager.installLiveAsr(optionId)) {}
@@ -351,6 +367,7 @@ final class LiveAsrSetupController extends Notifier<LiveAsrSetupState> {
   /// 删除已下载的 [optionId]；若它是选用型号，选用一并清除。
   Future<void> remove(String optionId) async {
     if (state.downloadingId != null) return;
+    EchoLog.info('界面', '删除实时字幕模型：$optionId');
     // 用户主动清空选择：记 touched，避免下次启动又被自动补回默认。
     await _manager.markLiveAsrChoiceTouched();
     await _manager.removeLiveAsr(optionId);
@@ -361,6 +378,7 @@ final class LiveAsrSetupController extends Notifier<LiveAsrSetupState> {
   /// 暂停当前下载（已下载部分保留，续传接着下）。
   void pause() {
     if (state.downloadingId == null) return;
+    EchoLog.info('界面', '实时字幕模型暂停下载');
     _manager.pause();
   }
 }

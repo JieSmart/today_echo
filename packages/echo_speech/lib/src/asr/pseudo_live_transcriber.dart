@@ -22,7 +22,8 @@ import 'dart:async';
 import 'dart:isolate';
 import 'dart:typed_data';
 
-import 'package:echo_core/echo_core.dart' show LiveTranscriber, LiveUtterance, ModelTier, echoLog;
+import 'package:echo_core/echo_core.dart'
+    show EchoLog, IsolateLogChannel, LiveTranscriber, LiveUtterance, ModelTier, echoLog;
 import 'package:path/path.dart' as p;
 import 'package:sherpa_onnx/sherpa_onnx.dart' as sherpa;
 
@@ -62,15 +63,19 @@ final class _IsolateSegmentRecognizer implements SegmentRecognizer {
   var _failed = false;
   Isolate? _isolate;
   SendPort? _workerPort;
+  final _logChannel = IsolateLogChannel();
   final _replies = <int, Completer<String>>{};
   var _nextId = 0;
 
   Future<void> _spawn(SpeechModelPaths paths, List<String> glossary, int numThreads) async {
+    final watch = Stopwatch()..start();
+    EchoLog.debug('语音', '伪流式识别 isolate 启动（档位 ${paths.tier.name}，术语 ${glossary.length} 条）');
     final readyPort = ReceivePort();
     final isolate = await Isolate.spawn(
       _workerMain,
       _WorkerSetup(
         ready: readyPort.sendPort,
+        logPort: _logChannel.sendPort,
         paths: paths,
         glossary: glossary,
         numThreads: numThreads,
@@ -84,9 +89,16 @@ final class _IsolateSegmentRecognizer implements SegmentRecognizer {
         final replyPort = ReceivePort()..listen(_onReply);
         _workerPort = port;
         port.send(replyPort.sendPort);
+        echoLog(
+          '语音',
+          '伪流式识别模型就绪（档位 ${paths.tier.name}，'
+              '加载 ${(watch.elapsedMilliseconds / 1000).toStringAsFixed(1)}s）',
+        );
       case _WorkerFailed(:final error):
+        EchoLog.error('语音', '伪流式识别模型加载失败：$error');
         throw StateError('实时字幕识别模型加载失败：$error');
       default:
+        EchoLog.error('语音', '伪流式识别 isolate 未返回就绪消息');
         throw StateError('实时字幕识别 isolate 未能启动');
     }
   }
@@ -122,6 +134,7 @@ final class _IsolateSegmentRecognizer implements SegmentRecognizer {
   void dispose() {
     final workerPort = _workerPort;
     final isolate = _isolate;
+    EchoLog.debug('语音', '伪流式识别 isolate 释放（在途 ${_replies.length} 段）');
     if (workerPort != null) {
       // 常驻 isolate 收到后自行释放模型并退出；在途识别不受影响（其回包到达
       // 时对应的 completer 已被清掉，静默丢弃）。
@@ -134,6 +147,7 @@ final class _IsolateSegmentRecognizer implements SegmentRecognizer {
       if (!completer.isCompleted) completer.completeError(StateError('识别器已释放'));
     }
     _replies.clear();
+    _logChannel.close();
   }
 }
 
@@ -141,12 +155,16 @@ final class _IsolateSegmentRecognizer implements SegmentRecognizer {
 final class _WorkerSetup {
   const _WorkerSetup({
     required this.ready,
+    required this.logPort,
     required this.paths,
     required this.glossary,
     required this.numThreads,
   });
 
   final SendPort ready;
+
+  /// 子 isolate 日志回传端口。
+  final SendPort logPort;
 
   /// 档位模型路径（识别模型按 [SpeechModelPaths.tier] 分派）。
   final SpeechModelPaths paths;
@@ -187,7 +205,15 @@ final class _RecognitionError {
 /// 全档分派（低 = Paraformer、中 = SenseVoice、高/max = Qwen3-ASR），文本走
 /// [postProcessText]（低档补挂独立标点模型、高档与 max 繁转简）。
 void _workerMain(_WorkerSetup setup) {
-  ensureSherpaBindings();
+  EchoLog.configureForwarder((record) => setup.logPort.send(record));
+  final watch = Stopwatch()..start();
+  try {
+    ensureSherpaBindings();
+  } catch (error) {
+    EchoLog.error('语音', '伪流式识别 isolate 原生绑定初始化失败：$error');
+    setup.ready.send(_WorkerFailed(error));
+    return;
+  }
   sherpa.OfflineRecognizer recognizer;
   sherpa.OfflinePunctuation? punctuation;
   try {
@@ -210,9 +236,15 @@ void _workerMain(_WorkerSetup setup) {
       );
     }
   } catch (error) {
+    EchoLog.error('语音', '伪流式识别模型构造失败：$error');
     setup.ready.send(_WorkerFailed(error));
     return;
   }
+  echoLog(
+    '语音',
+    '伪流式识别 worker 就绪（档位 ${setup.paths.tier.name}，'
+        '耗时 ${(watch.elapsedMilliseconds / 1000).toStringAsFixed(1)}s）',
+  );
   final port = ReceivePort();
   setup.ready.send(_WorkerStarted(port.sendPort));
   // 主 isolate 的回包端口（握手）：_WorkerStarted 发出后的第一条消息。
@@ -228,6 +260,7 @@ void _workerMain(_WorkerSetup setup) {
       recognizer.free();
       punctuation?.free();
       port.close();
+      echoLog('语音', '伪流式识别 worker 已释放');
       return;
     }
     final (int id, Float32List samples) = message as (int, Float32List);
@@ -246,6 +279,7 @@ void _workerMain(_WorkerSetup setup) {
         stream.free();
       }
     } catch (error) {
+      EchoLog.error('语音', '伪流式识别单段失败（id=$id）：$error');
       reply?.send(_RecognitionError(id, error));
     }
   });
@@ -265,7 +299,13 @@ final class PseudoLiveTranscriber implements LiveTranscriber {
            _IsolateSegmentRecognizer(paths: paths, glossary: glossary, numThreads: numThreads),
        _segmenter =
            segmenter ??
-           SherpaLiveSegmenter(vadModelPath: paths.vadModel, maxSpeechDuration: maxSpeechDuration);
+           SherpaLiveSegmenter(vadModelPath: paths.vadModel, maxSpeechDuration: maxSpeechDuration) {
+    echoLog(
+      '语音',
+      '伪流式实时字幕启动（档位 ${paths.tier.name}，'
+          '最长段 ${maxSpeechDuration.toStringAsFixed(0)}s）',
+    );
+  }
 
   /// 模型路径（识别模型按 [SpeechModelPaths.tier] 分派，与离线转写同源；
   /// VAD 四档共用）。
@@ -326,10 +366,10 @@ final class PseudoLiveTranscriber implements LiveTranscriber {
         if (clean.isEmpty) return;
         _finalLines = [..._finalLines, LiveUtterance(speaker: 1, text: clean, start: start)];
         _emit();
-      } catch (e) {
+      } catch (e, st) {
         // dispose 或 reset 丢弃旧片段的识别结果属预期，不打日志。
         if (!_disposed && generation == _generation) {
-          echoLog('语音', '实时字幕单段识别失败，丢弃该段：$e');
+          EchoLog.error('语音', '实时字幕单段识别失败，丢弃该段', e, st);
         }
       }
     });
@@ -346,6 +386,7 @@ final class PseudoLiveTranscriber implements LiveTranscriber {
     if (!_linesController.isClosed) {
       _linesController.add(const []);
     }
+    EchoLog.debug('语音', '伪流式实时字幕重置（代数 $_generation）');
   }
 
   @override
@@ -362,6 +403,7 @@ final class PseudoLiveTranscriber implements LiveTranscriber {
     if (!_linesController.isClosed) {
       _linesController.close();
     }
+    echoLog('语音', '伪流式实时字幕已释放（累计 ${_finalLines.length} 条定稿行）');
   }
 
   void _emit() {

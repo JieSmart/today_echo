@@ -7,6 +7,7 @@ library;
 
 import 'dart:typed_data';
 
+import 'package:echo_core/echo_core.dart' show EchoLog, echoLog;
 import 'package:sherpa_onnx/sherpa_onnx.dart' as sherpa;
 
 import '../native_init.dart';
@@ -66,6 +67,11 @@ final class SherpaLiveSegmenter implements LiveSegmenter {
       // 完成的段会被立刻取走，缓冲只需容纳一个语音段。
       bufferSizeInSeconds: maxSpeechDuration * 2,
     );
+    echoLog(
+      '语音',
+      '流式断句器就绪（静音 ${minSilenceDuration}s 断句，'
+          '最长语音段 ${maxSpeechDuration}s）',
+    );
   }
 
   final double threshold;
@@ -93,8 +99,14 @@ final class SherpaLiveSegmenter implements LiveSegmenter {
   }
 
   @override
-  void reset() => _vad.reset();
+  void reset() {
+    _vad.reset();
+    EchoLog.debug('语音', '流式断句器状态已重置');
+  }
 
   @override
-  void dispose() => _vad.free();
+  void dispose() {
+    _vad.free();
+    echoLog('语音', '流式断句器已释放');
+  }
 }

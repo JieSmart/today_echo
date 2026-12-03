@@ -19,6 +19,9 @@ public class EchoPlatformPlugin: NSObject, FlutterPlugin {
   /// 当前持有的休眠断言 id；nil 表示未持有。
   private var assertionID: IOPMAssertionID?
 
+  /// 平台通道：原生事件经它转发给 Dart EchoLog（不再用 NSLog）。
+  private var channel: FlutterMethodChannel?
+
   /// 已调用过 startAccessingSecurityScopedResource 的路径（进程存活期内不
   /// stop，也绝不重复 start——同一 URL 二次 start 会失败）。
   private var accessedScopePaths = Set<String>()
@@ -29,7 +32,13 @@ public class EchoPlatformPlugin: NSObject, FlutterPlugin {
       binaryMessenger: registrar.messenger
     )
     let instance = EchoPlatformPlugin()
+    instance.channel = channel
     registrar.addMethodCallDelegate(instance, channel: channel)
+  }
+
+  /// 平台事件转发给 Dart（等级 0 verbose … 5 critical）。
+  private func log(_ level: Int, _ message: String) {
+    channel?.invokeMethod("log", arguments: ["level": level, "tag": "平台", "message": message])
   }
 
   public func handle(_ call: FlutterMethodCall, result: @escaping FlutterResult) {
@@ -219,7 +228,7 @@ public class EchoPlatformPlugin: NSObject, FlutterPlugin {
         let data = try url.bookmarkData()
         result(data.base64EncodedString())
       } catch {
-        NSLog("[echo_platform] saveSecurityBookmark 失败（非致命）: \(error)")
+        log(3, "saveSecurityBookmark 失败（非致命）: \(error)")
         result(nil)
       }
     }
@@ -249,7 +258,7 @@ public class EchoPlatformPlugin: NSObject, FlutterPlugin {
       relativeTo: nil,
       bookmarkDataIsStale: &isStale
     ) else {
-      NSLog("[echo_platform] resolveSecurityBookmark 解析失败（非致命）")
+      log(3, "resolveSecurityBookmark 解析失败（非致命）")
       result(nil)
       return
     }

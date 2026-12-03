@@ -35,7 +35,14 @@ final class _RecordingStatusCardState extends ConsumerState<RecordingStatusCard>
   Timer? _ticker;
 
   @override
+  void initState() {
+    super.initState();
+    EchoLog.debug('页面', '录音状态卡挂载');
+  }
+
+  @override
   void dispose() {
+    EchoLog.debug('页面', '录音状态卡卸载');
     _ticker?.cancel();
     super.dispose();
   }
@@ -56,10 +63,17 @@ final class _RecordingStatusCardState extends ConsumerState<RecordingStatusCard>
 
   Future<void> _toggle(RecorderController controller, RecorderStatus status) async {
     // 暂停态（磁盘 / 权限 / 模型）点按钮是「继续听」，不是先停再开。
-    if (status.phase == RecorderPhase.stopped || status.phase == RecorderPhase.paused) {
-      await controller.startListening();
-    } else {
-      await controller.stopListening();
+    final starting = status.phase == RecorderPhase.stopped || status.phase == RecorderPhase.paused;
+    EchoLog.info('界面', '状态卡点击${starting ? '开始监听' : '停止监听'}（当前=${status.phase.name}）');
+    try {
+      if (starting) {
+        await controller.startListening();
+      } else {
+        await controller.stopListening();
+      }
+    } catch (error, stackTrace) {
+      EchoLog.error('页面', '状态卡切换监听失败', error, stackTrace);
+      rethrow;
     }
   }
 
@@ -197,7 +211,15 @@ final class _RecordingStatusCardState extends ConsumerState<RecordingStatusCard>
                     foregroundColor: const Color(0xB3FFFFFF),
                     padding: const EdgeInsets.symmetric(horizontal: 8),
                   ),
-                  onPressed: () => unawaited(controller.finishSegment()),
+                  onPressed: () {
+                    EchoLog.info('界面', '状态卡点击「结束本段」');
+                    unawaited(
+                      controller.finishSegment().catchError((Object error, StackTrace stackTrace) {
+                        EchoLog.error('页面', '结束本段失败', error, stackTrace);
+                        Error.throwWithStackTrace(error, stackTrace);
+                      }),
+                    );
+                  },
                   icon: Icon(LucideIcons.square, size: 14, semanticLabel: l10n.finishSegment),
                   label: Text(l10n.finishSegment),
                 ),
@@ -237,7 +259,10 @@ final class _RecordingStatusCardState extends ConsumerState<RecordingStatusCard>
                         : null,
                     onPressed: pipeline.isBusy
                         ? null
-                        : () => ref.read(pipelineControllerProvider).runNow(),
+                        : () {
+                            EchoLog.info('界面', '状态卡点击「立即处理」（待处理 ${pipeline.pending}）');
+                            ref.read(pipelineControllerProvider).runNow();
+                          },
                     child: Text(l10n.processNow),
                   ),
                 ],

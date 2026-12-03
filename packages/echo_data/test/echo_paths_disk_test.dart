@@ -34,6 +34,7 @@ void main() {
       expect(paths.dbFile.path, endsWith('db/echo.sqlite'));
       expect(paths.nativeLogFile.path, endsWith('logs/native.log'));
       expect(paths.appLogFile.path, endsWith('logs/app.log'));
+      expect(paths.serviceLogFile.path, endsWith('logs/app.service.log'));
       expect(paths.reportConfigFile.path, endsWith('config/report.json'));
     });
 

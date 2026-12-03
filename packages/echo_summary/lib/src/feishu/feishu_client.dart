@@ -11,8 +11,12 @@ library;
 import 'dart:convert';
 
 import 'package:dio/dio.dart';
+import 'package:echo_core/echo_core.dart' show EchoLog;
 
 import '../summary_exceptions.dart';
+
+/// 飞书链路的日志标签。
+const _logTag = '飞书';
 
 /// 飞书开放平台 API 客户端。
 class FeishuClient {
@@ -63,8 +67,10 @@ class FeishuClient {
     final validUntil = _tokenValidUntil;
     // 提前 5 分钟刷新，避免边界过期。
     if (cached != null && validUntil != null && now.isBefore(validUntil)) {
+      EchoLog.debug(_logTag, '复用缓存的租户令牌（至 ${validUntil.toIso8601String()}）');
       return cached;
     }
+    final watch = Stopwatch()..start();
     final Response<Map<String, dynamic>> response;
     try {
       response = await _dio.post<Map<String, dynamic>>(
@@ -72,6 +78,7 @@ class FeishuClient {
         data: {'app_id': appId, 'app_secret': appSecret},
       );
     } on DioException catch (error) {
+      EchoLog.error(_logTag, '获取飞书租户令牌失败（${_dioErrorMessage(error)}）', error);
       throw FeishuApiException(
         code: -1,
         message: '获取租户令牌失败：${_dioErrorMessage(error)}，请检查 App ID / App Secret 与网络',
@@ -81,6 +88,7 @@ class FeishuClient {
     final body = response.data ?? const <String, dynamic>{};
     final code = (body['code'] as num?)?.toInt() ?? -1;
     if (code != 0) {
+      EchoLog.error(_logTag, '获取飞书租户令牌失败：业务码 $code');
       throw FeishuApiException(
         code: code,
         message: '获取租户令牌失败：${body['msg'] ?? '未知错误'}，请检查 App ID / App Secret',
@@ -89,21 +97,25 @@ class FeishuClient {
     final token = body['tenant_access_token'] as String?;
     final expireSeconds = (body['expire'] as num?)?.toInt() ?? 0;
     if (token == null || token.isEmpty || expireSeconds <= 300) {
+      EchoLog.error(_logTag, '飞书租户令牌响应格式异常（expire=$expireSeconds）');
       throw FeishuApiException(code: code, message: '租户令牌响应格式异常（expire=$expireSeconds）');
     }
     _cachedToken = token;
     _tokenValidUntil = now.add(Duration(seconds: expireSeconds - 300));
+    EchoLog.debug(_logTag, '飞书租户令牌已获取（有效期 ${expireSeconds}s，${watch.elapsedMilliseconds}ms）');
     return token;
   }
 
   /// 清空令牌缓存（测试用）。
   void clearTokenCache() {
+    EchoLog.debug(_logTag, '清空飞书租户令牌缓存');
     _cachedToken = null;
     _tokenValidUntil = null;
   }
 
   /// 创建一篇云文档，返回 document_id。
   Future<String> createDocument({required String title}) async {
+    final watch = Stopwatch()..start();
     final token = await tenantAccessToken();
     final body = await _postWithAuth(
       path: '/open-apis/docx/v1/documents',
@@ -114,8 +126,14 @@ class FeishuClient {
     final document = body['document'];
     final documentId = document is Map<String, dynamic> ? document['document_id'] as String? : null;
     if (documentId == null || documentId.isEmpty) {
+      EchoLog.error(_logTag, '创建云文档响应缺少 document_id');
       throw FeishuApiException(code: 0, message: '创建云文档响应缺少 document_id');
     }
+    EchoLog.debug(
+      _logTag,
+      '云文档已创建：$documentId（标题 ${title.length} 字，'
+      '${watch.elapsedMilliseconds}ms）',
+    );
     return documentId;
   }
 
@@ -128,6 +146,8 @@ class FeishuClient {
   }) async {
     final token = await tenantAccessToken();
     final results = <Map<String, dynamic>>[];
+    final batchCount = (blocks.length / maxBlocksPerRequest).ceil();
+    EchoLog.debug(_logTag, '写入飞书文档内容：${blocks.length} 块，分 $batchCount 批');
     for (var start = 0; start < blocks.length; start += maxBlocksPerRequest) {
       final batch = blocks.sublist(
         start,
@@ -142,6 +162,7 @@ class FeishuClient {
       );
       results.add(data);
     }
+    EchoLog.debug(_logTag, '飞书文档内容写入完成：${results.length} 批');
     return results;
   }
 
@@ -160,6 +181,7 @@ class FeishuClient {
       data: {'member_type': memberType, 'member_id': memberId, 'perm': perm},
       what: '给接收人添加文档权限',
     );
+    EchoLog.debug(_logTag, '飞书文档权限已添加（$memberType，$perm）');
   }
 
   /// 给接收人发送一条 post 富文本消息：标题 + 概览 + 文档链接。
@@ -189,6 +211,7 @@ class FeishuClient {
       data: {'receive_id': receiveId, 'msg_type': 'post', 'content': jsonEncode(content)},
       what: '发送总结消息',
     );
+    EchoLog.debug(_logTag, '飞书总结消息已发送（接收类型 $receiveIdType）');
   }
 
   /// 统一 POST：带 Bearer 令牌、校验飞书业务错误码、返回 data。
@@ -199,6 +222,7 @@ class FeishuClient {
     required String what,
     Map<String, dynamic>? queryParameters,
   }) async {
+    final watch = Stopwatch()..start();
     final Response<Map<String, dynamic>> response;
     try {
       response = await _dio.post<Map<String, dynamic>>(
@@ -208,13 +232,16 @@ class FeishuClient {
         options: Options(headers: {'Authorization': 'Bearer $token'}),
       );
     } on DioException catch (error) {
+      EchoLog.error(_logTag, '$what失败（${_dioErrorMessage(error)}）', error);
       throw FeishuPublishException(step: what, message: _dioErrorMessage(error), cause: error);
     }
     final body = response.data ?? const <String, dynamic>{};
     final code = (body['code'] as num?)?.toInt() ?? -1;
     if (code != 0) {
+      EchoLog.error(_logTag, '$what失败：飞书错误码 $code');
       throw FeishuPublishException(step: what, message: '${body['msg'] ?? '未知错误'}（飞书错误码 $code）');
     }
+    EchoLog.debug(_logTag, '$what成功（${watch.elapsedMilliseconds}ms）');
     final result = body['data'];
     return result is Map<String, dynamic> ? result : const <String, dynamic>{};
   }

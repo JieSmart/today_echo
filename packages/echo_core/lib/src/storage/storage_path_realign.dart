@@ -13,8 +13,9 @@
 /// 给出人话错误。
 library;
 
+import 'package:echo_logging/echo_logging.dart';
+
 import '../contracts/storage.dart';
-import '../log/echo_log.dart';
 
 /// 数据根下的目录标记：库内路径按「最后一个目录标记 + 其后剩余段」映射到
 /// 当前根的同名相对位置。raw 目录下还有日期子目录，剩余段整体保留。
@@ -73,8 +74,12 @@ final class StoragePathRealigner {
 
   /// 执行对齐，返回改写的路径条数（录音与总结合计）。
   Future<int> run() async {
+    final watch = Stopwatch()..start();
+    EchoLog.verbose(EchoTag.startup, '数据路径对齐开始');
     var fixed = 0;
-    for (final recording in await _recordings.all()) {
+    final recordings = await _recordings.all();
+    var recordingSkips = 0;
+    for (final recording in recordings) {
       final rawPath = realignedDataPath(
         storedPath: recording.rawPath,
         currentRoot: _currentRoot,
@@ -88,12 +93,15 @@ final class StoragePathRealigner {
               targetExists: _fileExists,
             );
       if (rawPath == null && denoisedPath == null) {
+        recordingSkips++;
         continue;
       }
       await _recordings.upsert(recording.copyWith(rawPath: rawPath, denoisedPath: denoisedPath));
       fixed += (rawPath == null ? 0 : 1) + (denoisedPath == null ? 0 : 1);
     }
-    for (final summary in await _summaries.all()) {
+    final summaries = await _summaries.all();
+    var summarySkips = 0;
+    for (final summary in summaries) {
       final localPath = summary.localPath == null
           ? null
           : realignedDataPath(
@@ -102,14 +110,21 @@ final class StoragePathRealigner {
               targetExists: _fileExists,
             );
       if (localPath == null) {
+        summarySkips++;
         continue;
       }
       await _summaries.save(summary.copyWith(localPath: localPath));
       fixed++;
     }
     if (fixed > 0) {
-      echoLog('启动', '数据路径对齐：修正 $fixed 条指向旧数据根的路径');
+      EchoLog.info(EchoTag.startup, '数据路径对齐：修正 $fixed 条指向旧数据根的路径');
     }
+    EchoLog.verbose(
+      EchoTag.startup,
+      '数据路径对齐完成（片段 ${recordings.length} 条、改写/跳过 ${recordings.length - recordingSkips}/$recordingSkips；'
+      '总结 ${summaries.length} 条、改写/跳过 ${summaries.length - summarySkips}/$summarySkips；'
+      '共修正 $fixed 条，耗时 ${watch.elapsedMilliseconds}ms）',
+    );
     return fixed;
   }
 }

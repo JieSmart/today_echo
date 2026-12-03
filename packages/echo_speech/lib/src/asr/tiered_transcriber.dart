@@ -12,11 +12,11 @@
 library;
 
 import 'dart:io';
-import 'dart:isolate';
 import 'dart:typed_data';
 
 import 'package:echo_core/echo_core.dart'
     show
+        EchoLog,
         ModelTier,
         MultiPassTranscriber,
         TranscriptPass,
@@ -24,7 +24,8 @@ import 'package:echo_core/echo_core.dart'
         Utterance,
         charCountOf,
         echoLog,
-        mergeTranscriptPasses;
+        mergeTranscriptPasses,
+        runLoggedIsolate;
 import 'package:path/path.dart' as p;
 import 'package:sherpa_onnx/sherpa_onnx.dart' as sherpa;
 
@@ -73,7 +74,31 @@ final class TieredTranscriber implements Transcriber, MultiPassTranscriber {
     final glossary = List<String>.of(this.glossary);
     final numThreads = this.numThreads;
     final maxSpeech = maxSpeechDuration;
-    return Isolate.run(() => _transcribeSync(wavPath, paths, glossary, numThreads, maxSpeech));
+    final watch = Stopwatch()..start();
+    EchoLog.debug(
+      _logTag,
+      '离线转写开始（档位 ${paths.tier.name}，文件 ${p.basename(wavPath)}，'
+      '术语 ${glossary.length} 条，线程 $numThreads）',
+    );
+    try {
+      final utterances = await runLoggedIsolate(
+        () => _transcribeSync(wavPath, paths, glossary, numThreads, maxSpeech),
+      );
+      EchoLog.debug(
+        _logTag,
+        '离线转写结束：${utterances.length} 句 ${charCountOf(utterances)} 字'
+        '（耗时 ${watch.elapsedMilliseconds}ms）',
+      );
+      return utterances;
+    } catch (error, stackTrace) {
+      EchoLog.error(
+        _logTag,
+        '离线转写失败（档位 ${paths.tier.name}，耗时 ${watch.elapsedMilliseconds}ms）',
+        error,
+        stackTrace,
+      );
+      rethrow;
+    }
   }
 
   @override
@@ -98,11 +123,36 @@ final class TieredTranscriber implements Transcriber, MultiPassTranscriber {
     final glossary = List<String>.of(this.glossary);
     final numThreads = this.numThreads;
     final maxSpeech = maxSpeechDuration;
-    return Isolate.run(
-      () => _transcribeMultiPassSync(rawPath, denoised, paths, glossary, numThreads, maxSpeech),
+    final watch = Stopwatch()..start();
+    EchoLog.debug(
+      _logTag,
+      '多路转写开始（档位 ${paths.tier.name}，文件 ${p.basename(rawPath)}，'
+      '降噪版 ${denoised == null ? '无' : '有'}，术语 ${glossary.length} 条）',
     );
+    try {
+      final utterances = await runLoggedIsolate(
+        () => _transcribeMultiPassSync(rawPath, denoised, paths, glossary, numThreads, maxSpeech),
+      );
+      EchoLog.debug(
+        _logTag,
+        '多路转写结束：${utterances.length} 句 ${charCountOf(utterances)} 字'
+        '（耗时 ${watch.elapsedMilliseconds}ms）',
+      );
+      return utterances;
+    } catch (error, stackTrace) {
+      EchoLog.error(
+        _logTag,
+        '多路转写失败（档位 ${paths.tier.name}，耗时 ${watch.elapsedMilliseconds}ms）',
+        error,
+        stackTrace,
+      );
+      rethrow;
+    }
   }
 }
+
+/// 本文件日志标签：与语音链路共用「语音」。
+const _logTag = '语音';
 
 /// 单路转写（VAD 切分 + 低覆盖回退），保留为 [TieredTranscriber.transcribe] 的实现。
 List<Utterance> _transcribeSync(
@@ -116,8 +166,13 @@ List<Utterance> _transcribeSync(
   final watch = Stopwatch()..start();
   final wave = sherpa.readWave(wavPath);
   if (wave.sampleRate != SileroVoiceDetector.kSampleRate) {
+    // 公开方法外层会统一记 error（含堆栈），这里不再重复。
     throw ArgumentError('只支持 16 kHz WAV，实际 ${wave.sampleRate} Hz：$wavPath');
   }
+  echoLog(
+    _logTag,
+    '转写读取音频：${(wave.samples.length / SileroVoiceDetector.kSampleRate).toStringAsFixed(1)}s',
+  );
   // 降噪后的文件电平被压低 8–13 dB，VAD 与 Qwen3-ASR 都会因此退化；
   // 按典型语音响度拉回工作电平后再切段、识别。
   final samples = normalizeLevel(wave.samples);
@@ -187,7 +242,13 @@ List<Utterance> _transcribeSync(
     recognizer.free();
     punctuation?.free();
   }
-  return buildUtterances(recognized);
+  final utterances = buildUtterances(recognized);
+  echoLog(
+    _logTag,
+    '单路转写完成：${spans.length} 段 → ${utterances.length} 句 '
+    '${charCountOf(utterances)} 字（耗时 ${(watch.elapsedMilliseconds / 1000).toStringAsFixed(1)}s）',
+  );
+  return utterances;
 }
 
 /// 多路转写主入口（isolate 内同步执行）：
@@ -212,11 +273,17 @@ List<Utterance> _transcribeMultiPassSync(
   final watch = Stopwatch()..start();
   final rawWave = sherpa.readWave(rawPath);
   if (rawWave.sampleRate != SileroVoiceDetector.kSampleRate) {
+    // 公开方法外层会统一记 error（含堆栈），这里不再重复。
     throw ArgumentError('只支持 16 kHz WAV，实际 ${rawWave.sampleRate} Hz：$rawPath');
   }
   final rawSamples = normalizeLevel(rawWave.samples);
   final durationSeconds = rawSamples.length / SileroVoiceDetector.kSampleRate;
   final denoisedSamples = denoisedPath == null ? null : _readNormalized(denoisedPath);
+  echoLog(
+    _logTag,
+    '多路转写开始：音频 ${durationSeconds.toStringAsFixed(1)}s，'
+    '${denoisedSamples == null ? '无降噪路' : '含降噪路'}',
+  );
 
   final recognizer = sherpa.OfflineRecognizer(
     sherpa.OfflineRecognizerConfig(model: recognizerModelConfig(paths, glossary, numThreads)),
@@ -280,9 +347,9 @@ List<Utterance> _transcribeMultiPassSync(
         ),
       );
     } else if (denoisedSamples != null) {
-      echoLog('语音', '长录音（${durationSeconds.toStringAsFixed(0)}s）只跑 A/B 两路，省略降噪路');
+      echoLog(_logTag, '长录音（${durationSeconds.toStringAsFixed(0)}s）只跑 A/B 两路，省略降噪路');
     } else {
-      echoLog('语音', '降噪版缺失或损坏，只跑原始音频两路');
+      EchoLog.warning(_logTag, '降噪版缺失或损坏，只跑原始音频两路');
     }
   } finally {
     recognizer.free();
@@ -304,12 +371,12 @@ Float32List? _readNormalized(String wavPath) {
   try {
     final wave = sherpa.readWave(wavPath);
     if (wave.sampleRate != SileroVoiceDetector.kSampleRate) {
-      echoLog('语音', '降噪文件采样率异常（${wave.sampleRate} Hz），跳过降噪路');
+      EchoLog.warning(_logTag, '降噪文件采样率异常（${wave.sampleRate} Hz），跳过降噪路');
       return null;
     }
     return normalizeLevel(wave.samples);
   } catch (error) {
-    echoLog('语音', '降噪文件读取失败，跳过降噪路：$error');
+    EchoLog.warning(_logTag, '降噪文件读取失败，跳过降噪路：$error');
     return null;
   }
 }
@@ -333,10 +400,10 @@ List<SpeechSpan> _spansWithVadFallback(
         '（总时长 ${(samples.length / SileroVoiceDetector.kSampleRate).toStringAsFixed(1)}s）',
   );
   if (quality.needsFallback) {
-    echoLog(
-      '语音',
+    EchoLog.warning(
+      _logTag,
       'VAD 切分质量不足（${quality.spanCount == 0 ? '0 段' : '覆盖率过低'}），'
-          '回退整段分块识别（每块 ${maxSpeechDuration.toStringAsFixed(0)}s）',
+      '回退整段分块识别（每块 ${maxSpeechDuration.toStringAsFixed(0)}s）',
     );
     spans = [
       for (final chunk in chunkWholeAudio(samples, chunkSeconds: maxSpeechDuration))
@@ -390,7 +457,7 @@ String offlineResultText(sherpa.OfflineRecognizer recognizer, sherpa.OfflineStre
   } on FormatException catch (error) {
     final recovered = textFromMalformedResult(error);
     if (recovered == null) rethrow;
-    echoLog('语音', '识别结果解析失败，已从原始输出抢救文本（${recovered.length} 字）');
+    EchoLog.warning(_logTag, '识别结果解析失败，已从原始输出抢救文本（${recovered.length} 字）');
     return recovered;
   }
 }

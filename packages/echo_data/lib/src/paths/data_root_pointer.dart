@@ -12,6 +12,7 @@ library;
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:echo_core/echo_core.dart' show EchoLog;
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 
@@ -72,16 +73,24 @@ final class DataRootPointer {
       text = await file.readAsString();
     } on FileSystemException {
       // 文件不存在（常规）或读不了：视为无自定义。
+      EchoLog.debug('配置', '数据根指针不存在或不可读，使用默认位置');
       return null;
     }
     try {
       final entry = DataRootPointerEntry.fromJson(jsonDecode(text));
-      if (entry == null || !Directory(entry.path).existsSync()) {
+      if (entry == null) {
+        EchoLog.warning('配置', '数据根指针结构无效，使用默认位置');
         return null;
       }
+      if (!Directory(entry.path).existsSync()) {
+        EchoLog.warning('配置', '数据根指针指向的目录已不存在，使用默认位置');
+        return null;
+      }
+      EchoLog.debug('配置', '已采用自定义数据根（目录 ${p.basename(entry.path)}）');
       return entry;
     } on FormatException {
       // JSON 损坏：视为无自定义，绝不让坏文件挡住启动。
+      EchoLog.warning('配置', '数据根指针 JSON 损坏，使用默认位置');
       return null;
     }
   }
@@ -92,10 +101,16 @@ final class DataRootPointer {
   /// 覆盖）。直接 writeAsString 断电 / 崩溃会留下截断的正文件——指针文件
   /// 在 application support 目录，用户不该需要手修它。
   Future<void> write(DataRootPointerEntry entry) async {
-    await file.parent.create(recursive: true);
-    const encoder = JsonEncoder.withIndent('  ');
-    final tmp = File('${file.path}.tmp');
-    await tmp.writeAsString(encoder.convert(entry.toJson()));
-    await tmp.rename(file.path);
+    try {
+      await file.parent.create(recursive: true);
+      const encoder = JsonEncoder.withIndent('  ');
+      final tmp = File('${file.path}.tmp');
+      await tmp.writeAsString(encoder.convert(entry.toJson()));
+      await tmp.rename(file.path);
+      EchoLog.info('配置', '数据根指针已更新（目录 ${p.basename(entry.path)}）');
+    } catch (error, stackTrace) {
+      EchoLog.error('配置', '数据根指针写入失败（${error.runtimeType}）', null, stackTrace);
+      rethrow;
+    }
   }
 }

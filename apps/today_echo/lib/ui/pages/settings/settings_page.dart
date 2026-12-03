@@ -31,6 +31,11 @@ final class SettingsPage extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final settingsAsync = ref.watch(settingsProvider);
+    ref.listen(settingsProvider, (_, next) {
+      if (next.hasError) {
+        EchoLog.error('页面', '设置页读取设置失败', next.error, next.stackTrace);
+      }
+    });
     final l10n = AppLocalizations.of(context)!;
     final scheme = prism.ColorScheme.of(context);
 
@@ -143,14 +148,33 @@ final class _SettingsForm extends ConsumerStatefulWidget {
 }
 
 final class _SettingsFormState extends ConsumerState<_SettingsForm> {
+  @override
+  void initState() {
+    super.initState();
+    EchoLog.debug('页面', '进入「设置」页表单');
+  }
+
+  @override
+  void dispose() {
+    EchoLog.debug('页面', '离开「设置」页表单');
+    super.dispose();
+  }
+
   Future<void> _save(AppSettings Function(AppSettings) update) async {
     final settings = update(widget.settings);
-    await ref.read(settingsRepositoryProvider).save(settings);
+    logSettingsChange(widget.settings, settings);
+    try {
+      await ref.read(settingsRepositoryProvider).save(settings);
+    } catch (error, stackTrace) {
+      EchoLog.error('配置', '设置保存失败', error, stackTrace);
+      rethrow;
+    }
   }
 
   /// 飞书 App Secret：写 llm.json 根字段 feishuAppSecret（与读取侧
   /// DynamicSummaryPublisher 同源；SecretStore 的飞书键已随 v5 迁移废弃）。
   Future<void> _saveFeishuSecret(String value) async {
+    EchoLog.debug('配置', '飞书 App Secret 已更新（长度 ${value.length}，不记明文）');
     final repo = ref.read(llmConfigRepositoryProvider);
     final config = await repo.load();
     await repo.save(config.copyWith(feishuAppSecret: value));
@@ -176,9 +200,12 @@ final class _SettingsFormState extends ConsumerState<_SettingsForm> {
         if (mounted) _showSaved();
       }),
       onSaveFeishuSecret: _saveFeishuSecret,
-      onOpenModels: () =>
-          Navigator.of(context).push(prism.CardPageRoute<void>(builder: (_) => const ModelsPage())),
+      onOpenModels: () {
+        EchoLog.info('界面', '设置页打开「本机语音模型」页');
+        Navigator.of(context).push(prism.CardPageRoute<void>(builder: (_) => const ModelsPage()));
+      },
       onReplayOnboarding: () async {
+        EchoLog.info('界面', '设置页点击「重看引导」');
         final settings = await ref.read(settingsRepositoryProvider).load();
         await ref.read(settingsRepositoryProvider).save(settings.copyWith(onboardingDone: false));
       },

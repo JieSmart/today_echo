@@ -32,29 +32,42 @@ ORDER BY r.started_at_ms DESC, u.idx DESC
 LIMIT ? OFFSET ?''';
 
   @override
-  Future<void> save(Transcript transcript) => _db.transaction(() async {
-    final deleteOld = _db.delete<$UtterancesTable, UtteranceRow>(_db.utterances)
-      ..where((t) => t.recordingId.equals(transcript.recordingId));
-    await deleteOld.go();
-    if (transcript.utterances.isEmpty) {
-      return;
+  Future<void> save(Transcript transcript) async {
+    try {
+      await _db.transaction(() async {
+        final deleteOld = _db.delete<$UtterancesTable, UtteranceRow>(_db.utterances)
+          ..where((t) => t.recordingId.equals(transcript.recordingId));
+        await deleteOld.go();
+        if (transcript.utterances.isEmpty) {
+          return;
+        }
+        await _db.batch((b) {
+          for (final (idx, u) in transcript.utterances.indexed) {
+            b.insert<$UtterancesTable, UtteranceRow>(
+              _db.utterances,
+              UtterancesCompanion.insert(
+                recordingId: transcript.recordingId,
+                idx: idx,
+                startMs: u.start.inMilliseconds,
+                endMs: u.end.inMilliseconds,
+                body: u.text,
+                speaker: Value(u.speaker),
+              ),
+            );
+          }
+        });
+      });
+      EchoLog.debug('数据', '文字稿已保存：片段 ${transcript.recordingId}，${transcript.utterances.length} 句');
+    } catch (error, stackTrace) {
+      EchoLog.error(
+        '数据',
+        '文字稿保存失败：片段 ${transcript.recordingId}，${transcript.utterances.length} 句',
+        error,
+        stackTrace,
+      );
+      rethrow;
     }
-    await _db.batch((b) {
-      for (final (idx, u) in transcript.utterances.indexed) {
-        b.insert<$UtterancesTable, UtteranceRow>(
-          _db.utterances,
-          UtterancesCompanion.insert(
-            recordingId: transcript.recordingId,
-            idx: idx,
-            startMs: u.start.inMilliseconds,
-            endMs: u.end.inMilliseconds,
-            body: u.text,
-            speaker: Value(u.speaker),
-          ),
-        );
-      }
-    });
-  });
+  }
 
   @override
   Future<Transcript?> byRecording(String recordingId) async {
@@ -63,6 +76,7 @@ LIMIT ? OFFSET ?''';
       ..orderBy([(t) => OrderingTerm.asc(t.idx)]);
     final rows = await query.get();
     if (rows.isEmpty) {
+      EchoLog.debug('数据', '文字稿查询：片段 $recordingId 无内容');
       return null;
     }
     // 读取时把说话人簇 id 重排为连续 1..K：旧数据落库时未重排（真机实测
@@ -70,6 +84,7 @@ LIMIT ? OFFSET ?''';
     // 总结请求拿到的都是连续编号（2026-10-19 第 3 轮走查发现）。
     final mapped = rows.map(_mapUtterance).toList();
     final renumbered = renumberUtteranceSpeakers(mapped);
+    EchoLog.debug('数据', '文字稿查询：片段 $recordingId，${renumbered.length} 句');
     return Transcript(recordingId: recordingId, utterances: renumbered);
   }
 
@@ -84,18 +99,35 @@ LIMIT ? OFFSET ?''';
     if (q.isEmpty || limit <= 0 || offset < 0) {
       return const [];
     }
-
+    final watch = Stopwatch()..start();
     final trashFilter = includeTrashed ? '' : ' AND r.trashed_at_ms IS NULL';
     if (supportsTrigram(q)) {
       try {
-        return await _runQuery(q, trashFilter, limit, offset, useFts: true);
+        final hits = await _runQuery(q, trashFilter, limit, offset, useFts: true);
+        EchoLog.debug(
+          '数据',
+          '全文检索（FTS）：${hits.length} 条，查询 ${q.runes.length} 字，'
+              'offset $offset，${watch.elapsedMilliseconds}ms',
+        );
+        return hits;
       } catch (error, stackTrace) {
         // FTS 索引缺失/损坏（旧库迁移失败、索引表被删）时降级 LIKE，
         // 不让「能搜到」这件事依赖索引是否健在。
         echoLogError('数据', 'FTS 查询失败，回退 LIKE 检索', error, stackTrace);
       }
     }
-    return _runQuery(q, trashFilter, limit, offset, useFts: false);
+    try {
+      final hits = await _runQuery(q, trashFilter, limit, offset, useFts: false);
+      EchoLog.debug(
+        '数据',
+        '全文检索（LIKE）：${hits.length} 条，查询 ${q.runes.length} 字，'
+            'offset $offset，${watch.elapsedMilliseconds}ms',
+      );
+      return hits;
+    } catch (error, stackTrace) {
+      EchoLog.error('数据', '全文检索失败（LIKE）', error, stackTrace);
+      rethrow;
+    }
   }
 
   Future<List<TranscriptHit>> _runQuery(

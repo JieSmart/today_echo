@@ -8,7 +8,7 @@ library;
 
 import 'dart:async';
 
-import 'package:flutter/foundation.dart' show debugPrint;
+import 'package:echo_core/echo_core.dart' hide Notifier;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:prism_ui/prism_ui.dart' as prism;
 
@@ -26,6 +26,8 @@ final class GlassModeController extends Notifier<GlassMode> {
 
   /// 设置玻璃档位并落盘（textScale 从另一 notifier 现读，落盘为全量）。
   void set(GlassMode mode) {
+    if (state == mode) return;
+    EchoLog.info('配置', '外观玻璃档位切换为 ${mode.name}');
     state = mode;
     unawaited(_persist());
   }
@@ -34,9 +36,9 @@ final class GlassModeController extends Notifier<GlassMode> {
     try {
       final service = ref.read(uiPrefsServiceProvider);
       await service.save(UiPrefs(glassMode: state, textScale: ref.read(uiTextScaleProvider)));
-    } on Exception catch (e) {
-      // 落盘失败不打断界面：偏好可丢，下次启动回默认；打印留调试可见。
-      debugPrint('ui_prefs 落盘失败（偏好保持内存值，重启回默认）: $e');
+    } on Exception catch (e, stackTrace) {
+      // 落盘失败不打断界面：偏好可丢，下次启动回默认。
+      EchoLog.error('配置', '外观偏好落盘失败（偏好保持内存值）', e, stackTrace);
     }
   }
 }
@@ -50,6 +52,8 @@ final class UiTextScaleController extends Notifier<double?> {
 
   /// 设置文字大小档位并落盘（glassMode 从另一 notifier 现读）。
   void set(double? scale) {
+    if (state == scale) return;
+    EchoLog.info('配置', '文字大小档位切换为 ${scale == null ? '跟随系统' : '${scale}x'}');
     state = scale;
     unawaited(_persist());
   }
@@ -58,9 +62,9 @@ final class UiTextScaleController extends Notifier<double?> {
     try {
       final service = ref.read(uiPrefsServiceProvider);
       await service.save(UiPrefs(glassMode: ref.read(glassModeProvider), textScale: state));
-    } on Exception catch (e) {
-      // 落盘失败不打断界面：偏好可丢，下次启动回默认；打印留调试可见。
-      debugPrint('ui_prefs 落盘失败（偏好保持内存值，重启回默认）: $e');
+    } on Exception catch (e, stackTrace) {
+      // 落盘失败不打断界面：偏好可丢，下次启动回默认。
+      EchoLog.error('配置', '外观偏好落盘失败（偏好保持内存值）', e, stackTrace);
     }
   }
 }

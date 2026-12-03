@@ -22,23 +22,31 @@ class DriftSummaryRepository implements SummaryRepository {
   }
 
   @override
-  Future<void> save(DailySummary summary) => _db
-      .into<$SummariesTable, SummaryRow>(_db.summaries)
-      .insertOnConflictUpdate(
-        SummariesCompanion.insert(
-          day: dayKey(summary.day),
-          markdown: summary.markdown,
-          generatedAtMs: summary.createdAt.millisecondsSinceEpoch,
-          model: summary.model,
-          localPath: Value(summary.localPath),
-          feishuDocUrl: Value(summary.feishuUrl),
-        ),
-      );
+  Future<void> save(DailySummary summary) async {
+    try {
+      await _db
+          .into<$SummariesTable, SummaryRow>(_db.summaries)
+          .insertOnConflictUpdate(
+            SummariesCompanion.insert(
+              day: dayKey(summary.day),
+              markdown: summary.markdown,
+              generatedAtMs: summary.createdAt.millisecondsSinceEpoch,
+              model: summary.model,
+              localPath: Value(summary.localPath),
+              feishuDocUrl: Value(summary.feishuUrl),
+            ),
+          );
+      EchoLog.debug('数据', '每日总结已保存：${dayKey(summary.day)}，正文 ${summary.markdown.length} 字');
+    } catch (error, stackTrace) {
+      EchoLog.error('数据', '每日总结保存失败：${dayKey(summary.day)}', error, stackTrace);
+      rethrow;
+    }
+  }
 
   @override
   Future<List<DailySummary>> all() async {
     final rows = await _db.select<$SummariesTable, SummaryRow>(_db.summaries).get();
-    return [
+    final summaries = [
       for (final row in rows)
         _map(
           row,
@@ -46,6 +54,8 @@ class DriftSummaryRepository implements SummaryRepository {
           DateTime.parse(row.day),
         ),
     ];
+    EchoLog.debug('数据', '每日总结全量查询：${summaries.length} 条');
+    return summaries;
   }
 
   @override
@@ -53,7 +63,8 @@ class DriftSummaryRepository implements SummaryRepository {
     final query = _db.select<$SummariesTable, SummaryRow>(_db.summaries)
       ..where((t) => t.day.equals(dayKey(day)));
     final row = await query.getSingleOrNull();
-    return row == null ? null : _map(row, day);
+    if (row == null) return null;
+    return _map(row, day);
   }
 
   @override

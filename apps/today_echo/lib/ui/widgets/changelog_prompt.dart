@@ -74,12 +74,14 @@ final class _ChangelogPromptHostState extends ConsumerState<ChangelogPromptHost>
       final version = ref.read(appVersionProvider).version;
       final seen = await localState.readChangelogSeenVersion();
       if (!mounted || seen == version) return;
+      EchoLog.debug('启动', '检查版本更新说明：$version');
 
       final release = await ref.read(updateCheckerProvider).releaseForVersion(version);
       if (!mounted) return;
 
       // 该版本没有 release 或 notes 为空：记下已处理，下次启动不再请求。
       if (release == null || release.notes.trim().isEmpty) {
+        EchoLog.debug('启动', '版本 $version 无更新说明，记下已见');
         await localState.writeChangelogSeenVersion(version);
         return;
       }
@@ -87,6 +89,7 @@ final class _ChangelogPromptHostState extends ConsumerState<ChangelogPromptHost>
       // 拉取期间崩溃提示出现了：本次不弹也不写，下次启动再展示。
       if (ref.read(crashPromptActiveProvider)) return;
 
+      EchoLog.info('启动', '展示版本更新说明（$version）');
       await prism.showFloatingDialog<void>(
         context: context,
         dismissible: false,
@@ -96,7 +99,7 @@ final class _ChangelogPromptHostState extends ConsumerState<ChangelogPromptHost>
       await localState.writeChangelogSeenVersion(version);
     } catch (error, stackTrace) {
       // 网络/解析异常不写已见版本：下次启动自动重试。
-      echoLogError('启动', '拉取版本更新说明失败', error, stackTrace);
+      EchoLog.error('启动', '拉取版本更新说明失败', error, stackTrace);
     } finally {
       _checking = false;
     }

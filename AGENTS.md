@@ -38,6 +38,7 @@ pub workspace，单 `pubspec.lock`：`apps/today_echo`（Android + macOS App：�
 - window_manager 开不了第二个窗口（HUD 现走 desktop_multi_window 独立子窗，见 CONTRIBUTING「多窗口备注」）；setAsFrameless 不可逆。
 - desktop_multi_window 子窗：create 返回 ≠ 子 engine 就绪（早期 channel 推送抛 CHANNEL_UNREGISTERED/NO_HANDLER，推送要尽力而为 + 就绪握手补快照）；反复 create/destroy 有句柄泄漏（上游 #484），HUD 用「一次创建 + show/hide 复用」。透明窗口必须清 `FlutterViewController.backgroundColor`（Flutter 3.7.0 起默认黑，只清窗口层会被烤成不透明黑）；别开 `isMovableByWindowBackground`——AppKit 原生拖动会在 pan 达 touch slop 前吞事件，松手 tap 误触「恢复主窗」，拖动走手势 → startDrag 通道 → performDrag。HUD 透明窗采不到壁纸，玻璃只有 tint 质感无真模糊（`LiquidGlassStyle.regular` pane；DESIGN.md §5.2），且玻璃 pane 是 RenderProxyBox——`GestureDetector` 需 `HitTestBehavior.opaque` 才能整窗起手拖动。
 - AnimationController 会随状态反复建/拆的 State 必须用 TickerProviderStateMixin：Single 版一生只发一个 ticker（旧控制器 dispose 后也不重置），第二次建即抛 multiple tickers（HUD 呼吸点）。
+- **日志已全量迁 Talker（2026-12）**：唯一入口 `EchoLog`（`packages/echo_logging`，echo_core re-export），内部 Talker 历史 + observer 写 `<数据根>/logs/app.log`（8MB 轮转）与控制台；Android 服务 isolate 写 `app.service.log` 并转发主 isolate；HUD 只转发。**每个 engine/isolate 的静态 sink 独立，必须显式 configure**；`Isolate.run` 一律用 `runLoggedIsolate`，`Isolate.spawn` 传 `IsolateLogChannel.sendPort`，否则 isolate 内日志静默。macOS `os.Logger`/unified logging/`NSLog`、Android `android.util.Log`、原生 `NativeLog` 文件写入全部退役，原生只经 `NativeLogBridge.write(level, tag, message)` 转发。等级设置存 `config/logging.json`，Flutter/原生/服务 isolate 统一跟随。
 
 ---
 轨道就这一条：本机跑、Prism 液态玻璃、文字不出设备、main 只收验收过的合并。轨道之内，细节你定。

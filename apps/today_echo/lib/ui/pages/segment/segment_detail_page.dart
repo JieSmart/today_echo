@@ -65,14 +65,29 @@ final class _SegmentDetailPageState extends ConsumerState<SegmentDetailPage> {
   @override
   void initState() {
     super.initState();
+    EchoLog.debug('页面', '进入片段详情页（${echoShortId(widget.recordingId)}）');
     _loadRecording();
   }
 
   Future<void> _loadRecording() async {
-    final recording = await ref.read(recordingRepositoryProvider).byId(widget.recordingId);
+    final Recording? recording;
+    try {
+      recording = await ref.read(recordingRepositoryProvider).byId(widget.recordingId);
+    } catch (error, stackTrace) {
+      EchoLog.error('页面', '片段详情加载片段失败（${echoShortId(widget.recordingId)}）', error, stackTrace);
+      rethrow;
+    }
     if (!mounted || recording == null) {
+      if (recording == null) {
+        EchoLog.warning('页面', '片段详情找不到片段（${echoShortId(widget.recordingId)}）');
+      }
       return;
     }
+    EchoLog.debug(
+      '页面',
+      '片段详情已加载（${echoShortId(widget.recordingId)}，状态=${recording.status.name}，'
+          '时长=${recording.duration.inSeconds}s）',
+    );
     setState(() => _recording = recording);
     if (recording.denoisedPath == null) {
       _source = AudioSourceKind.original;
@@ -90,8 +105,10 @@ final class _SegmentDetailPageState extends ConsumerState<SegmentDetailPage> {
     final path = _currentPath;
     final old = _player;
     if (path == null) {
+      EchoLog.warning('页面', '片段详情无可用音频，播放器不建（${echoShortId(widget.recordingId)}）');
       return;
     }
+    EchoLog.debug('页面', '片段详情装载播放器（${echoShortId(widget.recordingId)}，音源=${_source.name}）');
     final player = ref.read(audioPlaybackFactoryProvider)();
     setState(() {
       _player = player;
@@ -130,6 +147,7 @@ final class _SegmentDetailPageState extends ConsumerState<SegmentDetailPage> {
 
   @override
   void dispose() {
+    EchoLog.debug('页面', '离开片段详情页（${echoShortId(widget.recordingId)}）');
     unawaited(_positionSub?.cancel());
     unawaited(_durationSub?.cancel());
     unawaited(_playingSub?.cancel());
@@ -141,12 +159,14 @@ final class _SegmentDetailPageState extends ConsumerState<SegmentDetailPage> {
     if (kind == _source) {
       return;
     }
+    EchoLog.info('界面', '片段详情切换音源：${kind.name}（${echoShortId(widget.recordingId)}）');
     setState(() => _source = kind);
     await _setupPlayer();
   }
 
   Future<void> _cycleSpeed() async {
     final next = speedOptions[(speedOptions.indexOf(_speed) + 1) % speedOptions.length];
+    EchoLog.info('界面', '片段详情切换倍速：$next×（${echoShortId(widget.recordingId)}）');
     setState(() => _speed = next);
     await _player?.setSpeed(next);
   }
@@ -156,6 +176,7 @@ final class _SegmentDetailPageState extends ConsumerState<SegmentDetailPage> {
     if (player == null) {
       return;
     }
+    EchoLog.debug('界面', '片段详情${_playing ? '暂停' : '播放'}（${echoShortId(widget.recordingId)}）');
     if (_playing) {
       await player.pause();
     } else {
@@ -174,6 +195,16 @@ final class _SegmentDetailPageState extends ConsumerState<SegmentDetailPage> {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
     final transcriptAsync = ref.watch(transcriptProvider(widget.recordingId));
+    ref.listen(transcriptProvider(widget.recordingId), (_, next) {
+      if (next.hasError) {
+        EchoLog.error(
+          '页面',
+          '片段详情读取文字稿失败（${echoShortId(widget.recordingId)}）',
+          next.error,
+          next.stackTrace,
+        );
+      }
+    });
 
     return prism.PrismScaffold(
       bar: _bar(context, title: l10n.segmentDetail),
@@ -259,7 +290,10 @@ final class _SegmentDetailPageState extends ConsumerState<SegmentDetailPage> {
       builder: (_) => prism.AppBar(
         leading: prism.IconButton(
           tooltip: l10n.back,
-          onPressed: () => Navigator.of(context).maybePop(),
+          onPressed: () {
+            EchoLog.debug('界面', '片段详情点击返回');
+            Navigator.of(context).maybePop();
+          },
           icon: const icons.GlyphIcon(icons.Glyphs.chevronBack),
         ),
         title: Text(title),

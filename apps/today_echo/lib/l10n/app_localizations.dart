@@ -717,6 +717,138 @@ abstract class AppLocalizations {
   /// **'隐私'**
   String get sectionPrivacy;
 
+  /// No description provided for @sectionLogging.
+  ///
+  /// In zh, this message translates to:
+  /// **'日志'**
+  String get sectionLogging;
+
+  /// No description provided for @loggingDesc.
+  ///
+  /// In zh, this message translates to:
+  /// **'日志只存本机。等级越低记录越多；出现问题时临时调到「详细」再复现。'**
+  String get loggingDesc;
+
+  /// No description provided for @logLevelTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'日志等级'**
+  String get logLevelTitle;
+
+  /// No description provided for @logLevelDesc.
+  ///
+  /// In zh, this message translates to:
+  /// **'详细/调试会记录函数进出与耗时，平时用信息即可'**
+  String get logLevelDesc;
+
+  /// No description provided for @logLevelVerbose.
+  ///
+  /// In zh, this message translates to:
+  /// **'详细'**
+  String get logLevelVerbose;
+
+  /// No description provided for @logLevelDebug.
+  ///
+  /// In zh, this message translates to:
+  /// **'调试'**
+  String get logLevelDebug;
+
+  /// No description provided for @logLevelInfo.
+  ///
+  /// In zh, this message translates to:
+  /// **'信息'**
+  String get logLevelInfo;
+
+  /// No description provided for @logLevelWarning.
+  ///
+  /// In zh, this message translates to:
+  /// **'警告'**
+  String get logLevelWarning;
+
+  /// No description provided for @logLevelError.
+  ///
+  /// In zh, this message translates to:
+  /// **'错误'**
+  String get logLevelError;
+
+  /// No description provided for @logLevelOff.
+  ///
+  /// In zh, this message translates to:
+  /// **'关闭'**
+  String get logLevelOff;
+
+  /// No description provided for @logConsoleTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'打印到控制台'**
+  String get logConsoleTitle;
+
+  /// No description provided for @logConsoleDesc.
+  ///
+  /// In zh, this message translates to:
+  /// **'从终端启动 macOS 版时可直接看到日志；release 默认关闭'**
+  String get logConsoleDesc;
+
+  /// No description provided for @logAiExplainTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'崩溃后用我的 AI 解释原因'**
+  String get logAiExplainTitle;
+
+  /// No description provided for @logAiExplainDesc.
+  ///
+  /// In zh, this message translates to:
+  /// **'下次启动发现崩溃时，把脱敏后的错误与最近日志发给你配置的大模型，生成一段大白话说明'**
+  String get logAiExplainDesc;
+
+  /// No description provided for @logRecentTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'最近日志'**
+  String get logRecentTitle;
+
+  /// No description provided for @logRecentDesc.
+  ///
+  /// In zh, this message translates to:
+  /// **'查看本进程最近 1000 条日志，可复制'**
+  String get logRecentDesc;
+
+  /// No description provided for @logRecentCountUnit.
+  ///
+  /// In zh, this message translates to:
+  /// **'条'**
+  String get logRecentCountUnit;
+
+  /// No description provided for @logOpenDirTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'打开日志文件夹'**
+  String get logOpenDirTitle;
+
+  /// No description provided for @logViewerTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'最近日志'**
+  String get logViewerTitle;
+
+  /// No description provided for @logViewerEmpty.
+  ///
+  /// In zh, this message translates to:
+  /// **'还没有日志'**
+  String get logViewerEmpty;
+
+  /// No description provided for @logCopyAll.
+  ///
+  /// In zh, this message translates to:
+  /// **'复制全部'**
+  String get logCopyAll;
+
+  /// No description provided for @logPathCopied.
+  ///
+  /// In zh, this message translates to:
+  /// **'日志路径已复制'**
+  String get logPathCopied;
+
   /// No description provided for @inputDevice.
   ///
   /// In zh, this message translates to:
@@ -2834,6 +2966,24 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'（没有堆栈信息）'**
   String get crashDialogNoStack;
+
+  /// No description provided for @crashAiTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'AI 推测的原因'**
+  String get crashAiTitle;
+
+  /// No description provided for @crashAiLoading.
+  ///
+  /// In zh, this message translates to:
+  /// **'正在用你的 AI 分析原因…'**
+  String get crashAiLoading;
+
+  /// No description provided for @crashAiPrivacy.
+  ///
+  /// In zh, this message translates to:
+  /// **'这段解释由你配置的大模型生成，仅作参考；发送的是脱敏后的错误与最近日志。'**
+  String get crashAiPrivacy;
 
   /// No description provided for @crashDialogDismiss.
   ///

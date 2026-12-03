@@ -34,6 +34,7 @@ import '../../providers/ui_prefs_provider.dart';
 import '../../widgets/privacy_flow.dart';
 import 'about_section.dart';
 import 'llm_providers_section.dart';
+import 'log_section.dart';
 import 'settings_widgets.dart';
 import 'storage_path_row.dart';
 
@@ -50,6 +51,7 @@ enum SettingsGroupId {
   appearance,
   language,
   privacy,
+  logging,
   about,
 }
 
@@ -78,7 +80,11 @@ const settingsCategories = [
     SettingsGroupId.llm,
     SettingsGroupId.feishu,
   ]),
-  SettingsCategory(SettingsCategoryId.data, [SettingsGroupId.storage, SettingsGroupId.privacy]),
+  SettingsCategory(SettingsCategoryId.data, [
+    SettingsGroupId.storage,
+    SettingsGroupId.privacy,
+    SettingsGroupId.logging,
+  ]),
   SettingsCategory(SettingsCategoryId.appearance, [
     SettingsGroupId.appearance,
     SettingsGroupId.language,
@@ -145,6 +151,8 @@ Widget buildSettingsSection(
       return _languageSection(settings, onSave, showSectionTitle);
     case SettingsGroupId.privacy:
       return _privacySection(context, onReplayOnboarding, showSectionTitle);
+    case SettingsGroupId.logging:
+      return buildLoggingSection(context, showSectionTitle: showSectionTitle);
     case SettingsGroupId.about:
       return buildAboutSection(context, showSectionTitle: showSectionTitle);
   }
@@ -231,12 +239,13 @@ final class _MicDeviceRowState extends ConsumerState<_MicDeviceRow> {
     try {
       final devices = await ref.read(inputDeviceListerProvider)();
       if (!mounted) return;
+      EchoLog.debug('配置', '麦克风设备枚举完成：${devices.length} 个');
       setState(() {
         _devices = devices;
         _loading = false;
       });
     } catch (error, stackTrace) {
-      echoLogError('设置', '读取麦克风列表失败', error, stackTrace);
+      EchoLog.error('配置', '读取麦克风列表失败', error, stackTrace);
       if (!mounted) return;
       setState(() {
         _loading = false;
@@ -246,6 +255,14 @@ final class _MicDeviceRowState extends ConsumerState<_MicDeviceRow> {
   }
 
   void _select(InputDevice? device) {
+    EchoLog.info(
+      '界面',
+      '设置页切换麦克风：${device == null
+          ? '系统默认'
+          : device.label.isEmpty
+          ? '未命名设备'
+          : device.label}',
+    );
     unawaited(
       widget.onSave(
         (s) => s.copyWith(inputDeviceId: device?.id ?? '', inputDeviceLabel: device?.label ?? ''),
@@ -733,7 +750,10 @@ Widget _storageSection(
               isLast: true,
               key: const Key('ignore-battery-optimization'),
               title: l10n.ignoreBatteryOptimization,
-              onTap: () => requestIgnoreBatteryOptimization(),
+              onTap: () {
+                EchoLog.info('界面', '设置页请求忽略电池优化');
+                requestIgnoreBatteryOptimization();
+              },
               trailing: Icon(
                 LucideIcons.chevronRight,
                 size: 16,
@@ -1002,9 +1022,11 @@ final class GlossarySection extends StatelessWidget {
     final normalized = term.toLowerCase();
     final duplicate = settings.glossary.any((t) => t.trim().toLowerCase() == normalized);
     if (duplicate) {
+      EchoLog.debug('配置', '术语重复，未新增（${term.length} 字）');
       bannerHost?.show(l10n.glossaryDuplicate, level: prism.BannerLevel.warning);
       return;
     }
+    EchoLog.info('配置', '新增术语（${term.length} 字）');
     await onAdd(term);
   }
 
@@ -1068,7 +1090,10 @@ final class GlossarySection extends StatelessWidget {
                         prism.Chip(
                           key: Key('glossary-term-$term'),
                           label: term,
-                          onDeleted: () => onDelete(term),
+                          onDeleted: () {
+                            EchoLog.info('界面', '设置页删除术语（${term.length} 字）');
+                            onDelete(term);
+                          },
                         ),
                     ],
                   ),
@@ -1077,4 +1102,60 @@ final class GlossarySection extends StatelessWidget {
       ],
     );
   }
+}
+
+/// 设置保存审计：一条 debug，列出变化的字段名与新旧摘要。
+///
+/// 隐私口径：术语只记条数、URL 只留 origin、飞书标识只露末 4 位；密钥
+/// 类（LLM API key / 飞书 App Secret）不在 [AppSettings] 内，走各自的
+/// 保存点单独打码记录。
+void logSettingsChange(AppSettings before, AppSettings after) {
+  final changes = <String>[];
+  void add(String label, Object? oldValue, Object? newValue) {
+    if (oldValue == newValue) return;
+    changes.add('$label=$oldValue→$newValue');
+  }
+
+  add('无人声结束分钟', before.silenceTimeoutMinutes, after.silenceTimeoutMinutes);
+  add('术语条数', before.glossary.length, after.glossary.length);
+  add('远程ASR', before.asrRemoteEnabled, after.asrRemoteEnabled);
+  if (before.asrBaseUrl != after.asrBaseUrl) {
+    changes.add('ASR地址=${echoLogOrigin(before.asrBaseUrl)}→${echoLogOrigin(after.asrBaseUrl)}');
+  }
+  add('实时字幕源', before.liveAsrSource, after.liveAsrSource);
+  add('飞书推送', before.feishuEnabled, after.feishuEnabled);
+  if (before.feishuAppId != after.feishuAppId) {
+    changes.add('飞书AppId=${_maskedTail(before.feishuAppId)}→${_maskedTail(after.feishuAppId)}');
+  }
+  if (before.feishuReceiveId != after.feishuReceiveId) {
+    changes.add(
+      '飞书接收ID=${_maskedTail(before.feishuReceiveId)}→${_maskedTail(after.feishuReceiveId)}',
+    );
+  }
+  add('飞书接收类型', before.feishuReceiveIdType, after.feishuReceiveIdType);
+  add('原始音频保留天', before.rawRetentionDays, after.rawRetentionDays);
+  add('降噪音频保留天', before.denoisedRetentionDays, after.denoisedRetentionDays);
+  add('最近删除保留天', before.trashRetentionDays, after.trashRetentionDays);
+  add('磁盘阈值MB', before.minFreeSpaceMb, after.minFreeSpaceMb);
+  add('仅充电处理', before.processOnlyWhenCharging, after.processOnlyWhenCharging);
+  add('无录音提醒', before.streakReminderEnabled, after.streakReminderEnabled);
+  add('开机自启', before.launchAtStartup, after.launchAtStartup);
+  add('跟随系统语言', before.followSystemLocale, after.followSystemLocale);
+  add('语言', before.languageTag, after.languageTag);
+  add('主题变体', before.themeVariant, after.themeVariant);
+  add('引导已完成', before.onboardingDone, after.onboardingDone);
+  if (before.inputDeviceId != after.inputDeviceId) {
+    final from = before.inputDeviceLabel.isEmpty ? '系统默认' : before.inputDeviceLabel;
+    final to = after.inputDeviceLabel.isEmpty ? '系统默认' : after.inputDeviceLabel;
+    changes.add('麦克风=$from→$to');
+  }
+
+  EchoLog.debug('配置', changes.isEmpty ? '设置保存（字段无变化）' : '设置保存：${changes.join('；')}');
+}
+
+String _maskedTail(String value) {
+  final trimmed = value.trim();
+  if (trimmed.isEmpty) return '空';
+  if (trimmed.length <= 4) return '***';
+  return '***${trimmed.substring(trimmed.length - 4)}';
 }

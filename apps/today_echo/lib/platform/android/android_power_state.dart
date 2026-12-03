@@ -21,15 +21,22 @@ final class BatteryPowerState implements PowerState {
   @override
   Future<bool> isCharging() async {
     final state = await _battery.batteryState;
-    return isChargingState(state);
+    final charging = isChargingState(state);
+    EchoLog.verbose(EchoTag.platform, '查询充电状态：$charging（${state.name}）');
+    return charging;
   }
 
   @override
   Stream<bool> watchCharging() async* {
+    EchoLog.info(EchoTag.platform, '开始监听充电状态变化');
     // battery_plus 的事件流不重放当前值，先补一次当前状态。
-    yield await isCharging();
+    final initial = await isCharging();
+    EchoLog.debug(EchoTag.platform, '充电状态初始值：$initial');
+    yield initial;
     await for (final state in _battery.onBatteryStateChanged) {
-      yield isChargingState(state);
+      final charging = isChargingState(state);
+      EchoLog.debug(EchoTag.platform, '充电状态变化：${state.name} → $charging');
+      yield charging;
     }
   }
 }
@@ -39,7 +46,10 @@ final class AlwaysChargingPowerState implements PowerState {
   const AlwaysChargingPowerState();
 
   @override
-  Future<bool> isCharging() async => true;
+  Future<bool> isCharging() async {
+    EchoLog.verbose(EchoTag.platform, '桌面平台按始终充电处理');
+    return true;
+  }
 
   @override
   Stream<bool> watchCharging() => const Stream<bool>.empty();

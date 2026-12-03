@@ -42,6 +42,11 @@ final class TodayEchoApp extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final settingsAsync = ref.watch(settingsProvider);
+    ref.listen(settingsProvider, (_, next) {
+      if (next.hasError) {
+        EchoLog.error('页面', 'App 根读取设置失败', next.error, next.stackTrace);
+      }
+    });
     // 外观偏好（TECH §2.6）：玻璃档位 / 文字大小；装配层已 override 服务。
     final glassMode = ref.watch(glassModeProvider);
     final textScale = ref.watch(uiTextScaleProvider);

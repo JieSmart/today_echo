@@ -14,10 +14,9 @@
 library;
 
 import 'dart:io';
-import 'dart:isolate';
 import 'dart:typed_data';
 
-import 'package:echo_core/echo_core.dart' show Denoiser, echoLog;
+import 'package:echo_core/echo_core.dart' show Denoiser, EchoLog, echoLog, runLoggedIsolate;
 import 'package:sherpa_onnx/sherpa_onnx.dart' as sherpa;
 
 import '../model_manifest.dart';
@@ -63,13 +62,24 @@ Float32List denoiseSamplesSync(
     final chunks = splitChunks(samples.length, (chunkSeconds * 16000).round());
     final outputs = <Float32List>[];
     var outputLength = 0;
-    for (final chunk in chunks) {
-      final denoised = denoiser.run(
-        samples: samples.sublist(chunk.startSample, chunk.endSample),
-        sampleRate: targetRate,
-      );
-      outputs.add(denoised.samples);
-      outputLength += denoised.samples.length;
+    for (var i = 0; i < chunks.length; i++) {
+      final chunk = chunks[i];
+      try {
+        final denoised = denoiser.run(
+          samples: samples.sublist(chunk.startSample, chunk.endSample),
+          sampleRate: targetRate,
+        );
+        outputs.add(denoised.samples);
+        outputLength += denoised.samples.length;
+      } catch (error, stackTrace) {
+        EchoLog.error(
+          '语音',
+          '降噪失败（${denoiserKind.name}，第 ${i + 1}/${chunks.length} 块）',
+          error,
+          stackTrace,
+        );
+        rethrow;
+      }
     }
     final combined = Float32List(outputLength);
     var offset = 0;
@@ -77,7 +87,11 @@ Float32List denoiseSamplesSync(
       combined.setAll(offset, part);
       offset += part.length;
     }
-    echoLog('语音', '降噪完成（耗时 ${(watch.elapsedMilliseconds / 1000).toStringAsFixed(1)}s）');
+    echoLog(
+      '语音',
+      '降噪完成（${chunks.length} 块 → ${(outputLength / targetRate).toStringAsFixed(1)}s，'
+          '耗时 ${(watch.elapsedMilliseconds / 1000).toStringAsFixed(1)}s）',
+    );
     return combined;
   } finally {
     denoiser.free();
@@ -98,8 +112,13 @@ final class SherpaDenoiser implements Denoiser {
   final int numThreads;
 
   @override
-  Future<void> denoise({required String inputPath, required String outputPath}) {
-    return Isolate.run(() => _denoiseSync(inputPath, outputPath));
+  Future<void> denoise({required String inputPath, required String outputPath}) async {
+    EchoLog.debug(
+      '语音',
+      '降噪任务开始（输入 ${inputPath.split('/').last} → 输出 ${outputPath.split('/').last}）',
+    );
+    await runLoggedIsolate(() => _denoiseSync(inputPath, outputPath));
+    EchoLog.debug('语音', '降噪任务完成（输出 ${outputPath.split('/').last}）');
   }
 
   void _denoiseSync(String inputPath, String outputPath) {
@@ -107,6 +126,7 @@ final class SherpaDenoiser implements Denoiser {
     final wave = sherpa.readWave(inputPath);
     const targetRate = 16000;
     if (wave.sampleRate != targetRate) {
+      EchoLog.error('语音', '降噪输入采样率不符：${wave.sampleRate} Hz（需要 16 kHz）');
       throw ArgumentError('降噪模型只支持 $targetRate Hz 输入，实际 ${wave.sampleRate} Hz：$inputPath');
     }
     final combined = denoiseSamplesSync(
@@ -119,6 +139,7 @@ final class SherpaDenoiser implements Denoiser {
     File(outputPath).parent.createSync(recursive: true);
     final ok = sherpa.writeWave(filename: outputPath, samples: combined, sampleRate: targetRate);
     if (!ok) {
+      EchoLog.error('语音', '写降噪 WAV 失败（${(combined.length / targetRate).toStringAsFixed(1)}s）');
       throw StateError('写降噪 WAV 失败：$outputPath');
     }
   }

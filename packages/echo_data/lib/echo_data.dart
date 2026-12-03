@@ -8,7 +8,6 @@ export 'src/crash/report_config_repository.dart';
 export 'src/db/echo_database.dart';
 export 'src/db/search.dart';
 export 'src/disk/df_disk_space.dart';
-export 'src/log/rotating_file_log_sink.dart';
 export 'src/paths/data_root_pointer.dart';
 export 'src/paths/echo_paths.dart';
 export 'src/repositories/config_store.dart';

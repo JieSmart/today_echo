@@ -46,14 +46,20 @@ final class _AboutSection extends ConsumerWidget {
       desc = l10n.aboutUpToDate;
       trailing = prism.OutlinedButton(
         key: const Key('about-check-update'),
-        onPressed: () => controller.check(),
+        onPressed: () {
+          EchoLog.info('界面', '关于页点击「检查更新」');
+          controller.check();
+        },
         child: Text(l10n.aboutCheckUpdate),
       );
     } else if (state is UpdateAvailable) {
       desc = l10n.aboutUpdateAvailable(state.result.latest?.version ?? '');
       trailing = prism.OutlinedButton(
         key: const Key('about-download'),
-        onPressed: () => controller.download(),
+        onPressed: () {
+          EchoLog.info('界面', '关于页点击「下载并安装」');
+          controller.download();
+        },
         child: Text(l10n.aboutDownloadInstall),
       );
     } else if (state is UpdateDownloading) {
@@ -63,7 +69,10 @@ final class _AboutSection extends ConsumerWidget {
           : l10n.aboutDownloadingPercent((progress * 100).floor());
       trailing = prism.TextButton(
         key: const Key('about-cancel-download'),
-        onPressed: controller.cancelDownload,
+        onPressed: () {
+          EchoLog.info('界面', '关于页取消下载更新');
+          controller.cancelDownload();
+        },
         child: Text(l10n.aboutCancel),
       );
     } else if (state is UpdateReady) {
@@ -78,6 +87,7 @@ final class _AboutSection extends ConsumerWidget {
       trailing = prism.OutlinedButton(
         key: const Key('about-retry'),
         onPressed: () {
+          EchoLog.info('界面', '关于页重试检查更新');
           controller.reset();
           controller.check();
         },
@@ -86,7 +96,10 @@ final class _AboutSection extends ConsumerWidget {
     } else {
       trailing = prism.OutlinedButton(
         key: const Key('about-check-update'),
-        onPressed: () => controller.check(),
+        onPressed: () {
+          EchoLog.info('界面', '关于页点击「检查更新」');
+          controller.check();
+        },
         child: Text(l10n.aboutCheckUpdate),
       );
     }
@@ -105,10 +118,11 @@ final class _AboutSection extends ConsumerWidget {
           title: l10n.aboutGithub,
           trailing: Text('github.com/${AppIdentity.githubRepository}', style: captionStyle),
           onTap: () async {
+            EchoLog.info('界面', '关于页打开 GitHub 主页');
             try {
               await ref.read(externalUrlOpenerProvider).open(AppIdentity.githubUrl);
             } catch (error, stackTrace) {
-              echoLogError('后台错误', '打开 GitHub 主页失败', error, stackTrace);
+              EchoLog.error('后台错误', '打开 GitHub 主页失败', error, stackTrace);
             }
           },
         ),
@@ -119,8 +133,10 @@ final class _AboutSection extends ConsumerWidget {
 
   /// 安装前先确认「未知来源」权限（Android）；macOS 直接打开 dmg。
   Future<void> _install(BuildContext context, WidgetRef ref, AppLocalizations l10n) async {
+    EchoLog.info('界面', '关于页点击「安装更新」');
     final installer = ref.read(updateInstallerProvider);
     if (!await installer.canInstall()) {
+      EchoLog.warning('界面', '未获安装权限，跳转系统设置');
       await installer.openInstallPermissionSettings();
       if (context.mounted) {
         prism.BannerHost.maybeOf(context)?.show(l10n.aboutAllowUnknownSources);

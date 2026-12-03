@@ -19,7 +19,8 @@ import 'dart:io';
 import 'dart:isolate';
 import 'dart:typed_data';
 
-import 'package:echo_core/echo_core.dart' show Transcriber, Utterance, echoLog;
+import 'package:echo_core/echo_core.dart'
+    show EchoLog, Transcriber, Utterance, echoLog, runLoggedIsolate;
 import 'package:sherpa_onnx/sherpa_onnx.dart' as sherpa;
 
 import '../native_init.dart';
@@ -61,27 +62,34 @@ final class ChunkedRemoteTranscriber implements Transcriber {
 
   @override
   Future<List<Utterance>> transcribe(String wavPath) async {
+    final watch = Stopwatch()..start();
     if (!File(wavPath).existsSync()) {
       throw StateError('音频文件不存在，无法转写：$wavPath（可能已被清理或数据目录已变更）');
     }
+    EchoLog.debug('语音', '远程分块转写开始（文件 ${wavPath.split('/').last}）');
     final tempDir = await Directory.systemTemp.createTemp('echo_remote_asr_');
     try {
       final List<PreparedChunk> chunks;
       try {
         chunks = await _prepare(wavPath, tempDir.path);
       } catch (prepError) {
-        echoLog('语音', '远程分段准备失败，整片直传：$prepError');
+        EchoLog.warning('语音', '远程分段准备失败，整片直传：$prepError');
         return await remote.transcribe(wavPath);
       }
       if (chunks.isEmpty) {
         // 整段无语音：不发任何请求，空文字稿是合法结果。
+        EchoLog.debug('语音', '远程分块转写：整段无语音，返回空文字稿');
         return const [];
       }
       echoLog('语音', '远程转写分 ${chunks.length} 段上传');
       final spans = <RecognizedSpan>[];
-      for (final chunk in chunks) {
+      for (var i = 0; i < chunks.length; i++) {
+        final chunk = chunks[i];
         final parts = await remote.transcribe(chunk.path);
         final text = parts.isEmpty ? '' : parts.single.text;
+        if (text.isEmpty) {
+          EchoLog.warning('语音', '远程转写第 ${i + 1}/${chunks.length} 段返回空文本，保留时间边界');
+        }
         spans.add(
           RecognizedSpan(
             startSample: chunk.startSample,
@@ -90,12 +98,19 @@ final class ChunkedRemoteTranscriber implements Transcriber {
           ),
         );
       }
-      return buildUtterances(spans);
+      final utterances = buildUtterances(spans);
+      echoLog(
+        '语音',
+        '远程分块转写完成：${chunks.length} 段 → ${utterances.length} 句'
+            '（耗时 ${(watch.elapsedMilliseconds / 1000).toStringAsFixed(1)}s）',
+      );
+      return utterances;
     } finally {
       try {
         await tempDir.delete(recursive: true);
-      } catch (_) {
+      } catch (error) {
         // 清理失败不掩盖业务异常；残留目录在系统临时区，无害。
+        EchoLog.warning('语音', '远程转写临时目录清理失败（已忽略）：$error');
       }
     }
   }
@@ -103,7 +118,7 @@ final class ChunkedRemoteTranscriber implements Transcriber {
   Future<List<PreparedChunk>> _defaultPrepare(String wavPath, String tempDirPath) {
     final vadModelPath = this.vadModelPath;
     final maxSpeechDuration = this.maxSpeechDuration;
-    return Isolate.run(
+    return runLoggedIsolate(
       () => prepareRemoteChunksSync(wavPath, tempDirPath, vadModelPath, maxSpeechDuration),
     );
   }
@@ -120,8 +135,10 @@ List<PreparedChunk> prepareRemoteChunksSync(
   double maxSpeechDuration,
 ) {
   ensureSherpaBindings();
+  final watch = Stopwatch()..start();
   final wave = sherpa.readWave(wavPath);
   if (wave.sampleRate != SileroVoiceDetector.kSampleRate) {
+    EchoLog.error('语音', '远程分段准备：采样率不符（${wave.sampleRate} Hz）');
     throw ArgumentError('只支持 16 kHz WAV，实际 ${wave.sampleRate} Hz：$wavPath');
   }
   // 与本地转写同一处理：降噪文件电平被压低 8–13 dB，VAD 与远程 ASR 都会
@@ -142,6 +159,12 @@ List<PreparedChunk> prepareRemoteChunksSync(
       path: path,
     ));
   }
+  echoLog(
+    '语音',
+    '远程分段准备完成：${chunks.length} 段（音频 '
+        '${(samples.length / SileroVoiceDetector.kSampleRate).toStringAsFixed(1)}s，'
+        '耗时 ${(watch.elapsedMilliseconds / 1000).toStringAsFixed(1)}s）',
+  );
   return chunks;
 }
 

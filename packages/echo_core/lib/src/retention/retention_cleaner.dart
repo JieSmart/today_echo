@@ -14,6 +14,7 @@
 library;
 
 import 'package:clock/clock.dart';
+import 'package:echo_logging/echo_logging.dart';
 
 import '../contracts/storage.dart';
 import '../models/app_settings.dart';
@@ -107,6 +108,11 @@ final class RetentionCleaner {
 
   /// 执行一次清理（使用 [AppSettings] 中的保留天数），返回删除统计。
   Future<RetentionReport> clean({required AppSettings settings}) async {
+    final watch = Stopwatch()..start();
+    EchoLog.verbose(
+      EchoTag.retention,
+      '保留清理开始（原始保留 ${settings.rawRetentionDays} 天、降噪保留 ${settings.denoisedRetentionDays} 天）',
+    );
     final all = await _recordings.all();
     final plan = planRetention(
       recordings: all,
@@ -114,6 +120,7 @@ final class RetentionCleaner {
       rawRetentionDays: settings.rawRetentionDays,
       denoisedRetentionDays: settings.denoisedRetentionDays,
     );
+    EchoLog.debug(EchoTag.retention, '保留计划：扫描 ${all.length} 段，命中 ${plan.entries.length} 段需处理');
     var deletedRaw = 0;
     var deletedDenoised = 0;
     final failed = <String>[];
@@ -147,6 +154,15 @@ final class RetentionCleaner {
         );
       }
     }
+    if (failed.isNotEmpty) {
+      EchoLog.warning(EchoTag.retention, '保留清理有 ${failed.length} 个文件删除失败，路径保持原值待下次重试');
+    }
+    EchoLog.info(
+      EchoTag.retention,
+      '保留清理完成（删除原始 $deletedRaw 个、降噪 $deletedDenoised 个，'
+      '失败 ${failed.length} 个，耗时 ${watch.elapsedMilliseconds}ms）',
+    );
+    EchoLog.verbose(EchoTag.retention, 'clean 返回（${watch.elapsedMilliseconds}ms）');
     return RetentionReport(
       deletedRawFiles: deletedRaw,
       deletedDenoisedFiles: deletedDenoised,
@@ -159,6 +175,7 @@ final class RetentionCleaner {
       await _fileDeleter.delete(path);
       return true;
     } catch (error, stackTrace) {
+      EchoLog.error(EchoTag.retention, '删除过期音频失败（${_fileName(path)}）', error, stackTrace);
       _reportError(error, stackTrace);
       return false;
     }
@@ -170,4 +187,10 @@ final class RetentionCleaner {
       handler(error, stackTrace);
     }
   }
+}
+
+/// 路径的文件名部分（日志不落完整本地路径）。
+String _fileName(String path) {
+  final index = path.lastIndexOf(RegExp(r'[/\\]'));
+  return index < 0 ? path : path.substring(index + 1);
 }

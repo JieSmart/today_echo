@@ -19,8 +19,11 @@ final class AppLocalState {
   /// 读取「是否在监听」标记；缺失或损坏时返回 false。
   Future<bool> readListeningFlag() async {
     try {
-      return await _store.read(ConfigKeys.listening) == 'true';
-    } catch (_) {
+      final value = await _store.read(ConfigKeys.listening) == 'true';
+      EchoLog.verbose(EchoTag.config, '读取上次监听标记：$value');
+      return value;
+    } catch (error) {
+      EchoLog.warning(EchoTag.config, '读取上次监听标记失败，按未监听处理（${error.runtimeType}）');
       return false;
     }
   }
@@ -29,16 +32,21 @@ final class AppLocalState {
   Future<void> writeListeningFlag(bool value) async {
     try {
       await _store.write(ConfigKeys.listening, value.toString());
-    } catch (_) {
+      EchoLog.verbose(EchoTag.config, '写入上次监听标记：$value');
+    } catch (error) {
       // 状态写失败不影响主流程。
+      EchoLog.warning(EchoTag.config, '写入上次监听标记失败（${error.runtimeType}）');
     }
   }
 
   /// 首次启动的默认设置是否已落库。
   Future<bool> readFirstLaunchDone() async {
     try {
-      return await _store.read(ConfigKeys.firstLaunchDone) == 'true';
-    } catch (_) {
+      final value = await _store.read(ConfigKeys.firstLaunchDone) == 'true';
+      EchoLog.verbose(EchoTag.config, '读取首启完成标记：$value');
+      return value;
+    } catch (error) {
+      EchoLog.warning(EchoTag.config, '读取首启完成标记失败，按未完成处理（${error.runtimeType}）');
       return false;
     }
   }
@@ -47,16 +55,21 @@ final class AppLocalState {
   Future<void> writeFirstLaunchDone(bool value) async {
     try {
       await _store.write(ConfigKeys.firstLaunchDone, value.toString());
-    } catch (_) {
+      EchoLog.verbose(EchoTag.config, '写入首启完成标记：$value');
+    } catch (error) {
       // 标记写失败只影响下次是否重复应用默认值，不阻断启动。
+      EchoLog.warning(EchoTag.config, '写入首启完成标记失败（${error.runtimeType}）');
     }
   }
 
   /// 上次已展示更新说明的版本；没有记录或读取失败时返回 null。
   Future<String?> readChangelogSeenVersion() async {
     try {
-      return await _store.read(ConfigKeys.changelogSeenVersion);
-    } catch (_) {
+      final version = await _store.read(ConfigKeys.changelogSeenVersion);
+      EchoLog.verbose(EchoTag.config, '读取已看过更新说明的版本：${version ?? '无记录'}');
+      return version;
+    } catch (error) {
+      EchoLog.warning(EchoTag.config, '读取已看过更新说明的版本失败（${error.runtimeType}）');
       return null;
     }
   }
@@ -65,8 +78,10 @@ final class AppLocalState {
   Future<void> writeChangelogSeenVersion(String version) async {
     try {
       await _store.write(ConfigKeys.changelogSeenVersion, version);
-    } catch (_) {
+      EchoLog.verbose(EchoTag.config, '记录已看过更新说明的版本：$version');
+    } catch (error) {
       // 记录失败只影响下次是否重复展示，不阻断启动。
+      EchoLog.warning(EchoTag.config, '记录已看过更新说明的版本失败（${error.runtimeType}）');
     }
   }
 }

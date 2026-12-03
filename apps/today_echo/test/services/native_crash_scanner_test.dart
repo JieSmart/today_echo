@@ -88,7 +88,7 @@ void main() {
   });
 
   test('原生崩溃报告带 native.log 尾部现场，且按注入读取', () async {
-    await paths.nativeLogFile.writeAsString(
+    await paths.appLogFile.writeAsString(
       [
         '2026-12-01 09:59:59.000 [pid 4242 tid 0x1] [09:59:59.000][启动] 数据目录就绪',
         '2026-12-01 09:59:59.100 [pid 4242 tid 0x1] [09:59:59.100][录音] 开始监听',
@@ -103,7 +103,7 @@ void main() {
       store: store,
       appVersion: 'v',
       appBuild: '1',
-      readRecentLogs: () => LogTailReader.readTail(paths.nativeLogFile, maxLines: 200),
+      readRecentLogs: () => LogTailReader.readTail(paths.appLogFile, maxLines: 200),
     ).scan();
 
     expect(store.saved.single.recentLogs, hasLength(2));

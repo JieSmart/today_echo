@@ -38,7 +38,25 @@ final class _OnboardingPageState extends ConsumerState<OnboardingPage> {
   bool _notificationsGranted = false;
   String? _error;
 
+  @override
+  void initState() {
+    super.initState();
+    EchoLog.debug('页面', '进入「首次引导」页');
+  }
+
+  @override
+  void dispose() {
+    EchoLog.debug('页面', '离开「首次引导」页');
+    super.dispose();
+  }
+
+  void _goStep(int step) {
+    EchoLog.info('界面', '引导页切换到第 ${step + 1} 步');
+    setState(() => _step = step);
+  }
+
   Future<void> _finish() async {
+    EchoLog.info('界面', '引导页点击「开始使用」，完成引导');
     final repo = ref.read(settingsRepositoryProvider);
     final settings = await repo.load();
     await repo.save(settings.copyWith(onboardingDone: true));
@@ -46,8 +64,8 @@ final class _OnboardingPageState extends ConsumerState<OnboardingPage> {
     // 否则录制没有字幕。补默认失败不阻断引导与监听，只记日志。
     try {
       await ref.read(modelManagerProvider).ensureLiveAsrDefault();
-    } catch (error, stackTrace) {
-      echoLog('语音', '引导完成时补默认实时字幕失败（忽略）：$error\n$stackTrace');
+    } catch (error) {
+      EchoLog.warning('语音', '引导完成时补默认实时字幕失败（忽略）：$error');
     }
     // 产品承诺「全天自动听」：引导完成即开始监听，不要求用户再找按钮。
     // 授权已在这一步之前拿到；失败（如系统拒绝）会由状态卡显示原因。
@@ -62,14 +80,20 @@ final class _OnboardingPageState extends ConsumerState<OnboardingPage> {
     final steps = [l10n.onboardingStepPrivacy, l10n.onboardingStepAuth, l10n.onboardingStepModel];
 
     final Widget body = switch (_step) {
-      0 => _PrivacyStep(onNext: () => setState(() => _step = 1)),
+      0 => _PrivacyStep(onNext: () => _goStep(1)),
       1 => _PermissionsStep(
         micGranted: _micGranted,
         notificationsGranted: _notificationsGranted,
-        onMicGranted: (granted) => setState(() => _micGranted = granted),
-        onNotificationsGranted: (granted) => setState(() => _notificationsGranted = granted),
-        onNext: () => setState(() => _step = 2),
-        onBack: () => setState(() => _step = 0),
+        onMicGranted: (granted) {
+          EchoLog.info('界面', '引导页麦克风授权：${granted ? '已允许' : '被拒绝'}');
+          setState(() => _micGranted = granted);
+        },
+        onNotificationsGranted: (granted) {
+          EchoLog.info('界面', '引导页通知授权：${granted ? '已允许' : '被拒绝'}');
+          setState(() => _notificationsGranted = granted);
+        },
+        onNext: () => _goStep(2),
+        onBack: () => _goStep(0),
         onError: (message) => setState(() => _error = message),
         error: _error,
       ),
@@ -82,7 +106,7 @@ final class _OnboardingPageState extends ConsumerState<OnboardingPage> {
           const SizedBox(height: 24),
           ModelSetupPanel(
             leading: prism.TextButton(
-              onPressed: () => setState(() => _step = 1),
+              onPressed: () => _goStep(1),
               child: Text(l10n.onboardingBack),
             ),
             footer: setup.installed != null
@@ -369,6 +393,7 @@ final class _PermissionsStep extends ConsumerWidget {
 
   Future<void> _request(WidgetRef ref, bool mic, {bool alsoNotifications = false}) async {
     final gateway = ref.read(permissionGatewayProvider);
+    EchoLog.info('界面', '引导页请求${mic ? '麦克风' : '通知'}权限');
     try {
       if (mic) {
         final granted = await gateway.requestMicrophone();
@@ -389,7 +414,8 @@ final class _PermissionsStep extends ConsumerWidget {
       if (alsoNotifications && !notificationsGranted) {
         onNotificationsGranted(await gateway.requestNotifications());
       }
-    } catch (error) {
+    } catch (error, stackTrace) {
+      EchoLog.error('页面', '引导页申请权限失败', error, stackTrace);
       onError('无法申请麦克风权限：$error。请到系统设置里手动允许。');
     }
   }

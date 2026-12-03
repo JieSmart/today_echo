@@ -6,11 +6,11 @@
 /// 已知人数用 numClusters，否则用聚类阈值。
 library;
 
-import 'dart:isolate';
 import 'dart:math' as math;
 import 'dart:typed_data';
 
-import 'package:echo_core/echo_core.dart' show Diarizer, SpeakerTurn, echoLog;
+import 'package:echo_core/echo_core.dart'
+    show Diarizer, EchoLog, SpeakerTurn, echoLog, runLoggedIsolate;
 import 'package:sherpa_onnx/sherpa_onnx.dart' as sherpa;
 
 import '../asr/level_normalizer.dart';
@@ -94,21 +94,39 @@ final class SherpaDiarizer implements Diarizer {
     // 上层会误以为「这段只有一个人」，而不是去修模型。
     ensureReadableWav(wavPath);
     ensureModelArtifacts(paths.diarizationModelFiles, label: '说话人分离模型');
-    return await Isolate.run(
-      () => _diarizeSync(
-        wavPath,
-        numSpeakers,
-        reverifyMinSegmentSeconds,
-        reverifyMargin,
-        reverifyThreshold,
-        reverifyMaxRounds,
-        enableVadFallback,
-        fallbackVadThreshold,
-        fallbackVadMinSilence,
-        fallbackVadMinSpeech,
-        fallbackClusterThreshold,
-      ),
+    final watch = Stopwatch()..start();
+    EchoLog.debug(
+      '语音',
+      '说话人分离开始（文件 ${wavPath.split('/').last}，已知人数 ${numSpeakers ?? '未知'}，'
+          '回退 ${enableVadFallback ? '开' : '关'}）',
     );
+    try {
+      final turns = await runLoggedIsolate(
+        () => _diarizeSync(
+          wavPath,
+          numSpeakers,
+          reverifyMinSegmentSeconds,
+          reverifyMargin,
+          reverifyThreshold,
+          reverifyMaxRounds,
+          enableVadFallback,
+          fallbackVadThreshold,
+          fallbackVadMinSilence,
+          fallbackVadMinSpeech,
+          fallbackClusterThreshold,
+        ),
+      );
+      EchoLog.debug(
+        '语音',
+        '说话人分离结束：${turns.length} 段，'
+            '${turns.map((t) => t.speaker).toSet().length} 个说话人'
+            '（耗时 ${watch.elapsedMilliseconds}ms）',
+      );
+      return turns;
+    } catch (error, stackTrace) {
+      EchoLog.error('语音', '说话人分离失败（耗时 ${watch.elapsedMilliseconds}ms）', error, stackTrace);
+      rethrow;
+    }
   }
 
   List<SpeakerTurn> _diarizeSync(
@@ -125,7 +143,13 @@ final class SherpaDiarizer implements Diarizer {
     double fallbackClusterThreshold,
   ) {
     ensureSherpaBindings();
+    final watch = Stopwatch()..start();
     final wave = sherpa.readWave(wavPath);
+    echoLog(
+      '语音',
+      '说话人分离开始：音频 ${(wave.samples.length / SileroVoiceDetector.kSampleRate).toStringAsFixed(1)}s，'
+          '${wave.sampleRate} Hz，已知人数 ${numSpeakers ?? '未知'}',
+    );
     final diarizer = sherpa.OfflineSpeakerDiarization(
       sherpa.OfflineSpeakerDiarizationConfig(
         segmentation: sherpa.OfflineSpeakerSegmentationModelConfig(
@@ -150,6 +174,7 @@ final class SherpaDiarizer implements Diarizer {
     );
     try {
       if (wave.sampleRate != diarizer.sampleRate) {
+        // 公开方法外层会统一记 error（含堆栈），这里不再重复。
         throw ArgumentError(
           '分离模型要求 ${diarizer.sampleRate} Hz，文件是 ${wave.sampleRate} Hz：'
           '$wavPath',
@@ -161,6 +186,7 @@ final class SherpaDiarizer implements Diarizer {
       // pyannote 在密集对话（换人停顿 <0.3s）只切 1 段、整段漏检时切 0 段，
       // 聚类无向量可分：走灵敏 VAD 重切 + 声纹贪心聚类的回退（已知单人除外）。
       if (segments.length < 2 && numSpeakers != 1 && enableVadFallback) {
+        EchoLog.warning('语音', 'pyannote 只切出 ${segments.length} 段（不足 2 段），改走灵敏 VAD + 声纹聚类回退');
         // 降噪先行：换人停顿里的背景噪声（实测 RMS 150-200）会被 silero 判成
         // 语音，把相邻两句熔成一段；GTCRN 降噪后停顿 RMS 降到个位数，默认
         // 参数即可切对。降噪样本直接喂 VAD，不过 normalizeLevel——它只放大
@@ -176,7 +202,7 @@ final class SherpaDiarizer implements Diarizer {
             numThreads: numThreads,
           );
         } catch (e) {
-          echoLog('语音', '回退前降噪失败（$e），用归一化原始采样走 VAD 兜底参数');
+          EchoLog.warning('语音', '回退前降噪失败（$e），用归一化原始采样走 VAD 兜底参数');
           vadInput = samples;
         }
         return _vadFallback(vadInput, samples, segments, numSpeakers);
@@ -205,7 +231,8 @@ final class SherpaDiarizer implements Diarizer {
       echoLog(
         '语音',
         '说话人分离完成：${merged.map((t) => t.speaker).toSet().length} 个说话人'
-            '（${merged.length} 段发言，原始 ${segments.length} 段）',
+            '（${merged.length} 段发言，原始 ${segments.length} 段，'
+            '耗时 ${(watch.elapsedMilliseconds / 1000).toStringAsFixed(1)}s）',
       );
       return merged;
     } finally {
@@ -359,15 +386,24 @@ final class SherpaDiarizer implements Diarizer {
     }
     if (!verified.any((s) => s.embedding.isNotEmpty)) {
       // 一段嵌入都没提取成功（模型缺失等）：全部保持原判。
+      EchoLog.warning('语音', '声纹复校验未提取到任何嵌入，全部保持原判（${segments.length} 段）');
       return [for (final s in segments) s.speaker];
     }
-    return reverifySpeakers(
+    final extracted = verified.where((s) => s.embedding.isNotEmpty).length;
+    final result = reverifySpeakers(
       verified,
       margin: reverifyMargin,
       threshold: reverifyThreshold,
       maxRounds: reverifyMaxRounds,
       minSegmentSeconds: reverifyMinSegmentSeconds,
-    ).speakers;
+    );
+    EchoLog.debug(
+      '语音',
+      '声纹复校验：$extracted/${segments.length} 段有嵌入，'
+          '${result.changedPerRound.length} 轮改判 '
+          '${result.changedPerRound.fold<int>(0, (sum, n) => sum + n)} 段',
+    );
+    return result.speakers;
   }
 
   /// 对一段采样提取 L2 归一化声纹嵌入；空段、未就绪或零嵌入返回 null。

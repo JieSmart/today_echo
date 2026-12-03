@@ -55,7 +55,14 @@ final class _SearchPageState extends ConsumerState<SearchPage> {
   final TextEditingController _fieldController = TextEditingController();
 
   @override
+  void initState() {
+    super.initState();
+    EchoLog.debug('页面', '进入「搜索」页');
+  }
+
+  @override
   void dispose() {
+    EchoLog.debug('页面', '离开「搜索」页');
     _debounce?.cancel();
     _fieldController.dispose();
     super.dispose();
@@ -65,13 +72,17 @@ final class _SearchPageState extends ConsumerState<SearchPage> {
     _debounce?.cancel();
     _debounce = Timer(searchDebounce, () {
       if (mounted) {
-        setState(() => _query = value.trim());
+        final query = value.trim();
+        // 不打印查询词正文，只记长度与是否为空。
+        EchoLog.debug('界面', '搜索页应用查询（${query.isEmpty ? '空' : '${query.length} 字'}）');
+        setState(() => _query = query);
       }
     });
   }
 
   /// 建议 chip 点击：直接填入并立即检索（不走防抖）。
   void _applySuggestion(String term) {
+    EchoLog.info('界面', '搜索页点击建议词（${term.length} 字）');
     _debounce?.cancel();
     _fieldController.text = term;
     setState(() => _query = term);
@@ -159,7 +170,10 @@ final class _SearchPageState extends ConsumerState<SearchPage> {
                     value: _includeTrashed,
                     // semanticLabel 必填（UI.md §4.4，读屏）。
                     semanticLabel: l10n.searchIncludeTrashed,
-                    onChanged: (value) => setState(() => _includeTrashed = value),
+                    onChanged: (value) {
+                      EchoLog.info('界面', '搜索页「包含最近删除」${value ? '开启' : '关闭'}');
+                      setState(() => _includeTrashed = value);
+                    },
                   ),
                 ),
               ),
@@ -215,6 +229,7 @@ final class _SearchResultsState extends ConsumerState<_SearchResults> {
   /// 查询条件变化：清空已加载页，从第一页重拉。
   void _reload() {
     final seq = ++_requestSeq;
+    EchoLog.debug('界面', '搜索页重拉第 1 页（包含最近删除=${widget.includeTrashed}，查询${widget.query.length} 字）');
     setState(() {
       _entries.clear();
       _hasMore = true;
@@ -225,6 +240,7 @@ final class _SearchResultsState extends ConsumerState<_SearchResults> {
   }
 
   void _loadMore() {
+    EchoLog.debug('界面', '搜索页加载更多（offset=${_entries.length}）');
     setState(() => _loading = true);
     _fetchPage(_requestSeq);
   }
@@ -245,7 +261,12 @@ final class _SearchResultsState extends ConsumerState<_SearchResults> {
         entries.add(SearchEntry(hit: hit, recording: await recordingRepo.byId(hit.recordingId)));
       }
       if (!mounted || seq != _requestSeq) {
+        EchoLog.debug('界面', '搜索页丢弃过期响应（seq=$seq/$_requestSeq）');
         return;
+      }
+      EchoLog.debug('界面', '搜索页第 ${_entries.length ~/ searchPageSize + 1} 页返回 ${hits.length} 命中');
+      if (hits.isEmpty) {
+        EchoLog.debug('界面', '搜索页无命中（空态展示）');
       }
       setState(() {
         _entries.addAll(entries);
@@ -253,10 +274,11 @@ final class _SearchResultsState extends ConsumerState<_SearchResults> {
         _loading = false;
         _error = null;
       });
-    } catch (error) {
+    } catch (error, stackTrace) {
       if (!mounted || seq != _requestSeq) {
         return;
       }
+      EchoLog.error('页面', '搜索页检索失败（offset=${_entries.length}）', error, stackTrace);
       // 已有内容时保留列表，底部的「加载更多」仍可重试。
       setState(() {
         _loading = false;
@@ -468,6 +490,10 @@ final class _ClipHitCardState extends ConsumerState<_ClipHitCard> {
   /// 进片段详情定位：`?t=` 参数已随 URL 路由退役，改为构造参数直传
   /// （TECH §2.2.3；clip_card / 本页已有 positionMs 值）。
   void _openSegment(BuildContext context, int? positionMs) {
+    EchoLog.info(
+      '界面',
+      '搜索页打开片段详情（${echoShortId(widget.clip.recording.id)}，${positionMs == null ? '不定位' : '定位 ${positionMs}ms'}）',
+    );
     Navigator.of(context).push(
       prism.CardPageRoute<void>(
         builder: (_) => SegmentDetailPage(
@@ -580,7 +606,10 @@ final class _ClipHitCardState extends ConsumerState<_ClipHitCard> {
               Padding(
                 padding: const EdgeInsets.fromLTRB(8, 2, 8, 4),
                 child: prism.TextButton(
-                  onPressed: () => setState(() => _expanded = !_expanded),
+                  onPressed: () {
+                    EchoLog.debug('界面', '搜索页${_expanded ? '收起' : '展开'}全部命中句');
+                    setState(() => _expanded = !_expanded);
+                  },
                   child: Text(
                     _expanded ? l10n.searchCollapseHits : l10n.searchExpandHits(hits.length),
                     style: prism.AppTextStyle.caption2.of(context).copyWith(color: accent),

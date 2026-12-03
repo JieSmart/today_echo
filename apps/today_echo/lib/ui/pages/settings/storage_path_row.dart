@@ -12,6 +12,7 @@
 library;
 
 import 'dart:async';
+import 'dart:io' show Platform;
 
 import 'package:echo_core/echo_core.dart';
 import 'package:file_selector/file_selector.dart';
@@ -43,14 +44,17 @@ final class _StoragePathRowState extends ConsumerState<StoragePathRow> {
     if (_busy) {
       return;
     }
+    EchoLog.info('界面', '设置页点击「更改存储位置」');
     setState(() => _busy = true);
     final service = ref.read(storageLocationServiceProvider);
     final l10n = AppLocalizations.of(context)!;
     try {
       final selected = await getDirectoryPath();
       if (!mounted || selected == null) {
+        EchoLog.debug('界面', '存储位置选择取消');
         return;
       }
+      EchoLog.debug('界面', '存储位置已选中（目录末级=${_lastSegment(selected)}）');
       // 迁移前预检：七项检查全过才进确认对话框（检查细节落日志）。
       final report = await service.preflight(selected);
       if (!mounted) {
@@ -58,7 +62,7 @@ final class _StoragePathRowState extends ConsumerState<StoragePathRow> {
       }
       if (!report.allPassed) {
         final failure = report.firstFailure!;
-        echoLog('数据', '存储位置预检未通过：$failure');
+        EchoLog.warning('数据', '存储位置预检未通过：$failure');
         _showBanner(context, switch (failure.failure!) {
           PreflightFailureKind.pathRelation => l10n.storageTargetInvalid,
           PreflightFailureKind.targetNotEmpty => l10n.storageTargetNotEmpty,
@@ -69,10 +73,11 @@ final class _StoragePathRowState extends ConsumerState<StoragePathRow> {
         });
         return;
       }
+      EchoLog.info('数据', '存储位置预检通过（目录末级=${_lastSegment(selected)}）');
       await _confirm(service, selected);
     } catch (error, stackTrace) {
       // 选目录插件异常 / 写指针失败等：兜底提示，不让异常悬空。
-      echoLogError('后台错误', '更改存储位置失败', error, stackTrace);
+      EchoLog.error('后台错误', '更改存储位置失败', error, stackTrace);
       if (mounted) {
         _showBanner(context, l10n.storageChangeFailed);
       }
@@ -81,6 +86,12 @@ final class _StoragePathRowState extends ConsumerState<StoragePathRow> {
         setState(() => _busy = false);
       }
     }
+  }
+
+  /// 日志只露目录末级，不打印完整本地路径。
+  static String _lastSegment(String path) {
+    final parts = path.split(Platform.pathSeparator).where((p) => p.isNotEmpty).toList();
+    return parts.isEmpty ? '（根）' : parts.last;
   }
 
   Future<void> _confirm(StorageLocationService service, String target) async {
@@ -117,12 +128,14 @@ final class _StoragePathRowState extends ConsumerState<StoragePathRow> {
       return;
     }
     if (choice == _StorageChoice.switchOnly) {
+      EchoLog.info('数据', '存储位置选择「仅切换不迁移」');
       await service.switchOnly(targetPath: target);
       if (mounted) {
         await _showDoneDialog();
       }
       return;
     }
+    EchoLog.info('数据', '存储位置选择「迁移并切换」');
     await _migrateWithProgress(service, target);
   }
 
@@ -139,7 +152,10 @@ final class _StoragePathRowState extends ConsumerState<StoragePathRow> {
     final phase = ValueNotifier<MigrationPhase?>(null);
     final migrating = service.migrate(
       targetPath: target,
-      onPhase: (value) => phase.value = value,
+      onPhase: (value) {
+        EchoLog.debug('数据', '存储迁移阶段：${value.name}');
+        phase.value = value;
+      },
       onProgress: (copied, total) {
         progress.value = total == 0 ? 1 : copied / total;
       },
@@ -165,8 +181,10 @@ final class _StoragePathRowState extends ConsumerState<StoragePathRow> {
       return;
     }
     if (error == null) {
+      EchoLog.info('数据', '存储位置迁移完成');
       await _showDoneDialog();
     } else {
+      EchoLog.error('数据', '存储位置迁移失败', error);
       final reason = switch (error) {
         // 预检 / 快照等失败自带中文原因，直接给用户看。
         final StorageMigrationException e => e.reason,

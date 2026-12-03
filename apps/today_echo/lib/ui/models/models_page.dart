@@ -4,6 +4,7 @@
 /// （返回键 = Prism Glyph），限宽居中，跟随系统亮暗（无整页换肤）。
 library;
 
+import 'package:echo_core/echo_core.dart';
 import 'package:flutter/widgets.dart';
 import 'package:prism_ui/icons/icons.dart' as icons;
 import 'package:prism_ui/prism_ui.dart' as prism;
@@ -12,8 +13,25 @@ import '../../l10n/app_localizations.dart';
 import '../widgets/page_layout.dart';
 import 'model_setup_panel.dart';
 
-final class ModelsPage extends StatelessWidget {
+final class ModelsPage extends StatefulWidget {
   const ModelsPage({super.key});
+
+  @override
+  State<ModelsPage> createState() => _ModelsPageState();
+}
+
+final class _ModelsPageState extends State<ModelsPage> {
+  @override
+  void initState() {
+    super.initState();
+    EchoLog.debug('页面', '进入「本机语音模型」页');
+  }
+
+  @override
+  void dispose() {
+    EchoLog.debug('页面', '离开「本机语音模型」页');
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -27,7 +45,10 @@ final class ModelsPage extends StatelessWidget {
         builder: (_) => prism.AppBar(
           leading: prism.IconButton(
             tooltip: l10n.back,
-            onPressed: () => Navigator.of(context).maybePop(),
+            onPressed: () {
+              EchoLog.debug('界面', '本机语音模型页点击返回');
+              Navigator.of(context).maybePop();
+            },
             icon: const icons.GlyphIcon(icons.Glyphs.chevronBack),
           ),
           title: Text(l10n.modelsTitle),

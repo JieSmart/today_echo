@@ -20,11 +20,13 @@ Map<String, Object?> encodeRecorderStatus(RecorderStatus status) => <String, Obj
 /// 缺字段或非法枚举值时按 stopped 处理（宁可重置也不崩溃）。
 RecorderStatus decodeRecorderStatus(Object? data) {
   if (data is! Map) {
+    EchoLog.warning(EchoTag.recorder, '录音状态跨 isolate 数据不是 Map，按 stopped 处理');
     return RecorderStatus.stopped;
   }
   final phaseName = data['phase'];
   final phase = RecorderPhase.values.where((p) => p.name == phaseName).firstOrNull;
   if (phase == null) {
+    EchoLog.warning(EchoTag.recorder, '录音状态相位非法（$phaseName），按 stopped 处理');
     return RecorderStatus.stopped;
   }
   final recordingId = data['recordingId'];

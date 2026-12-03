@@ -45,3 +45,10 @@ abstract interface class ConnectionTester {
     required String modelId,
   });
 }
+
+/// 最小文本补全能力：发 system + user，拿回正文。
+///
+/// 总结生成器与崩溃 AI 归因共用同一套协议/重试/错误映射。
+abstract interface class LlmTextCompleter {
+  Future<String> complete({required String system, required String user, int? maxTokens});
+}

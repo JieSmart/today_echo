@@ -22,7 +22,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 
-import 'package:echo_core/echo_core.dart' show LiveTranscriber, LiveUtterance, echoLog;
+import 'package:echo_core/echo_core.dart' show EchoLog, LiveTranscriber, LiveUtterance, echoLog;
 import 'package:path/path.dart' as p;
 import 'package:sherpa_onnx/sherpa_onnx.dart' as sherpa;
 
@@ -133,7 +133,7 @@ final class SherpaLiveTranscriber implements LiveTranscriber {
       ),
     );
     _stream = _recognizer.createStream();
-    echoLog('语音', '实时字幕引擎初始化成功');
+    echoLog('语音', '实时字幕引擎初始化成功（采样率 $sampleRate）');
   }
 
   /// 模型要求的采样率（与录音链路一致）。
@@ -203,6 +203,7 @@ final class SherpaLiveTranscriber implements LiveTranscriber {
     if (!_linesController.isClosed) {
       _linesController.add(const []);
     }
+    EchoLog.debug('语音', '实时字幕重置（新片段开始）');
   }
 
   @override
@@ -216,6 +217,7 @@ final class SherpaLiveTranscriber implements LiveTranscriber {
     if (!_linesController.isClosed) {
       _linesController.close();
     }
+    echoLog('语音', '实时字幕引擎已释放（累计 ${_finalLines.length} 条定稿行）');
   }
 
   /// 当前句的 partial 行（text 为 [_partial]）。

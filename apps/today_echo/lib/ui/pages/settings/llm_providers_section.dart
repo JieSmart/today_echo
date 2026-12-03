@@ -103,10 +103,21 @@ final class LlmProvidersSectionState extends ConsumerState<LlmProvidersSection> 
     if (mounted) {
       setState(() => _openProviderId = id);
     }
-    echoLog('配置', '添加大模型供应商（$id）');
+    EchoLog.info('配置', '添加大模型供应商（$id）');
   }
 
   Future<void> _updateProvider(LlmConfigFile file, LlmProviderConfig provider) async {
+    final previous = file.providerById(provider.id);
+    final enabledChange = previous != null && previous.enabled != provider.enabled
+        ? '，启用 ${previous.enabled}→${provider.enabled}'
+        : '';
+    EchoLog.debug(
+      '配置',
+      '保存大模型供应商（${provider.id}，协议=${provider.protocol.name}，'
+          '启用=${provider.enabled}，模型=${provider.models.length} 个，'
+          '地址=${echoLogOrigin(provider.baseUrl)}，'
+          '密钥=${provider.apiKey.isEmpty ? '空' : '已填'}）$enabledChange',
+    );
     final providers = [
       for (final p in file.providers)
         if (p.id == provider.id) provider else p,
@@ -163,7 +174,7 @@ final class LlmProvidersSectionState extends ConsumerState<LlmProvidersSection> 
     if (mounted) {
       setState(() => _openProviderId = null);
     }
-    echoLog('配置', '删除大模型供应商（${provider.id}）');
+    EchoLog.info('配置', '删除大模型供应商（${provider.id}）');
   }
 
   Future<void> _assign({
@@ -172,6 +183,10 @@ final class LlmProvidersSectionState extends ConsumerState<LlmProvidersSection> 
     required String providerId,
     required String modelId,
   }) async {
+    EchoLog.debug(
+      '配置',
+      '指派${summary ? '总结' : '判定'}模型：供应商=$providerId 模型=${modelId.isEmpty ? '未指派' : modelId}',
+    );
     final assignments = summary
         ? file.assignments.copyWith(summaryProviderId: providerId, summaryModelId: modelId)
         : file.assignments.copyWith(judgeProviderId: providerId, judgeModelId: modelId);
@@ -197,7 +212,10 @@ final class LlmProvidersSectionState extends ConsumerState<LlmProvidersSection> 
             provider: openProvider,
             clientActions: _clientActions,
             showTitle: widget.showTitle,
-            onBack: () => setState(() => _openProviderId = null),
+            onBack: () {
+              EchoLog.debug('界面', '大模型供应商详情返回列表');
+              setState(() => _openProviderId = null);
+            },
             onUpdate: (p) => _updateProvider(file, p),
             onDelete: () => _deleteProvider(file, openProvider),
           );
@@ -207,7 +225,10 @@ final class LlmProvidersSectionState extends ConsumerState<LlmProvidersSection> 
           clientActions: _clientActions,
           showTitle: widget.showTitle,
           onAdd: () => _addProvider(file),
-          onOpen: (id) => setState(() => _openProviderId = id),
+          onOpen: (id) {
+            EchoLog.info('界面', '打开大模型供应商详情（$id）');
+            setState(() => _openProviderId = id);
+          },
           onToggle: (provider, enabled) =>
               _updateProvider(file, provider.copyWith(enabled: enabled)),
           onAssign: ({required summary, required providerId, required modelId}) =>
@@ -670,6 +691,7 @@ final class _ProviderDetailState extends ConsumerState<_ProviderDetail> {
       _testResult = null;
       _fetchResult = null;
     });
+    EchoLog.info('界面', '大模型供应商测试连接（${widget.provider.id}）');
     try {
       await widget.clientActions.tester.testConnection(
         baseUrl: widget.provider.baseUrl.trim(),
@@ -693,7 +715,7 @@ final class _ProviderDetailState extends ConsumerState<_ProviderDetail> {
           _testResult = error.message;
         });
       }
-      echoLogError('配置', '连接测试失败（${widget.provider.id}）', error, StackTrace.current);
+      EchoLog.error('配置', '连接测试失败（${widget.provider.id}）', error, StackTrace.current);
     }
   }
 
@@ -732,7 +754,7 @@ final class _ProviderDetailState extends ConsumerState<_ProviderDetail> {
           _fetchResult = l10n.llmFetchOk(fetched.length);
         });
       }
-      echoLog('配置', '拉取模型列表成功（${widget.provider.id}，${fetched.length} 个）');
+      EchoLog.info('配置', '拉取模型列表成功（${widget.provider.id}，${fetched.length} 个）');
     } on LlmConnectionException catch (error) {
       if (mounted) {
         setState(() {
@@ -741,7 +763,7 @@ final class _ProviderDetailState extends ConsumerState<_ProviderDetail> {
           _fetchResult = error.message;
         });
       }
-      echoLogError('配置', '拉取模型列表失败（${widget.provider.id}）', error, StackTrace.current);
+      EchoLog.error('配置', '拉取模型列表失败（${widget.provider.id}）', error, StackTrace.current);
     }
   }
 
@@ -759,6 +781,7 @@ final class _ProviderDetailState extends ConsumerState<_ProviderDetail> {
     if (widget.provider.models.any((m) => m.id == id)) {
       return; // 同 id 已存在：不重复添加。
     }
+    EchoLog.info('配置', '手动添加模型（${widget.provider.id} / ${id.length} 字 id）');
     await _update(
       widget.provider.copyWith(
         models: [
@@ -781,6 +804,7 @@ final class _ProviderDetailState extends ConsumerState<_ProviderDetail> {
     if (displayName == null) {
       return;
     }
+    EchoLog.info('配置', '编辑模型显示名（${widget.provider.id} / ${model.id}）');
     await _update(
       widget.provider.copyWith(
         models: [
@@ -795,6 +819,7 @@ final class _ProviderDetailState extends ConsumerState<_ProviderDetail> {
   /// 变悬空，判定与总结会悄悄失败（与删供应商清指派同一语义）。指派按
   /// 「供应商 id + 模型 id」成对匹配，其他供应商的同名模型不受影响。
   Future<void> _deleteModel(LlmModelEntry model) async {
+    EchoLog.info('配置', '删除模型（${widget.provider.id} / ${model.id}）');
     final file = await ref.read(llmConfigRepositoryProvider).load();
     var assignments = file.assignments;
     if (assignments.summaryProviderId == widget.provider.id &&

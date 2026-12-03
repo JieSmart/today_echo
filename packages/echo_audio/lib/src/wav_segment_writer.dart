@@ -112,6 +112,8 @@ int findDataChunkOffset(Uint8List bytes) {
 Future<void> repairWav(String path) async {
   const probeBytes = 64 * 1024;
   final File file = File(path);
+  final watch = Stopwatch()..start();
+  EchoLog.info(EchoTag.recorder, '修复 WAV 文件头开始（${_fileName(path)}）');
   // append 是 Dart 里唯一「可读可写且不截断」的打开模式。
   final RandomAccessFile raf = await file.open(mode: FileMode.append);
   var closed = false;
@@ -127,6 +129,10 @@ Future<void> repairWav(String path) async {
       dataOffset = findDataChunkOffset(probe);
     } on FormatException {
       // 罕见：头部块特别大，data 块不在前 64 KB 内。退回整文件扫描。
+      EchoLog.warning(
+        EchoTag.recorder,
+        'WAV 头前 64KB 内未找到 data 块（${_fileName(path)}），回退整文件扫描（$length 字节）',
+      );
       await raf.close();
       closed = true;
       final Uint8List all = await file.readAsBytes();
@@ -136,6 +142,11 @@ Future<void> repairWav(String path) async {
       view.setUint32(offset - 4, size, Endian.little);
       view.setUint32(4, all.length - 8, Endian.little);
       await file.writeAsBytes(all, flush: true);
+      EchoLog.info(
+        EchoTag.recorder,
+        'WAV 文件头修复完成（${_fileName(path)}，data $size 字节，整文件扫描，'
+        '耗时 ${watch.elapsedMilliseconds}ms）',
+      );
       return;
     }
     final int dataSize = (length - dataOffset) & ~0x1; // 按 2 字节对齐
@@ -144,6 +155,14 @@ Future<void> repairWav(String path) async {
     await raf.setPosition(dataOffset - 4);
     await raf.writeFrom(_uint32(dataSize)); // data 块大小
     await raf.flush();
+    EchoLog.info(
+      EchoTag.recorder,
+      'WAV 文件头修复完成（${_fileName(path)}，data $dataSize 字节，'
+      '耗时 ${watch.elapsedMilliseconds}ms）',
+    );
+  } catch (error, stackTrace) {
+    EchoLog.error(EchoTag.recorder, 'WAV 文件头修复失败（${_fileName(path)}）', error, stackTrace);
+    rethrow;
   } finally {
     if (!closed) {
       await raf.close();
@@ -184,6 +203,7 @@ final class WavSegmentWriter implements SegmentWriter {
   @override
   Future<String> open(String recordingId) async {
     if (_writer != null) {
+      EchoLog.warning(EchoTag.recorder, 'WavSegmentWriter open 拒绝：文件仍未关闭（片段 $recordingId）');
       throw StateError('WavSegmentWriter 已打开文件：$_path，须先 closeAndTruncate');
     }
     final DateTime date = _now();
@@ -192,19 +212,30 @@ final class WavSegmentWriter implements SegmentWriter {
         '${date.month.toString().padLeft(2, '0')}-'
         '${date.day.toString().padLeft(2, '0')}';
     final Directory dir = Directory('$rootDir/raw/$dateDir');
-    await dir.create(recursive: true);
-    final String path = '${dir.path}/$recordingId.wav';
-    final RandomAccessFile file = File(path).openSync(mode: FileMode.write);
-    _writer = _writerFactory(file);
-    _path = path;
-    _writtenSamples = 0;
-    return path;
+    final watch = Stopwatch()..start();
+    try {
+      await dir.create(recursive: true);
+      final String path = '${dir.path}/$recordingId.wav';
+      final RandomAccessFile file = File(path).openSync(mode: FileMode.write);
+      _writer = _writerFactory(file);
+      _path = path;
+      _writtenSamples = 0;
+      EchoLog.info(
+        EchoTag.recorder,
+        '录音文件已打开（片段 $recordingId，日期 $dateDir，耗时 ${watch.elapsedMilliseconds}ms）',
+      );
+      return path;
+    } catch (error, stackTrace) {
+      EchoLog.error(EchoTag.recorder, '打开录音文件失败（片段 $recordingId，日期 $dateDir）', error, stackTrace);
+      rethrow;
+    }
   }
 
   @override
   Future<void> write(Float32List samples) async {
     final WavWriter? writer = _writer;
     if (writer == null) {
+      EchoLog.error(EchoTag.recorder, 'WavSegmentWriter 写入失败：文件未打开（本次 ${samples.length} 采样）');
       throw StateError('WavSegmentWriter 未打开文件，须先 open');
     }
     if (samples.isEmpty) {
@@ -216,8 +247,10 @@ final class WavSegmentWriter implements SegmentWriter {
 
   @override
   Future<void> closeAndTruncate(int keepSamples) async {
+    EchoLog.verbose(EchoTag.recorder, '关闭录音文件（keepSamples=$keepSamples，已写 $_writtenSamples 采样）');
     final WavWriter? writer = _writer;
     if (writer == null) {
+      EchoLog.error(EchoTag.recorder, 'WavSegmentWriter 关闭失败：文件未打开');
       throw StateError('WavSegmentWriter 未打开文件，须先 open');
     }
     int keep = keepSamples;
@@ -226,20 +259,29 @@ final class WavSegmentWriter implements SegmentWriter {
     } else if (keep > _writtenSamples) {
       keep = _writtenSamples;
     }
+    final watch = Stopwatch()..start();
     _writer = null;
     writer.close(); // 回写完整头并关闭文件。
     if (keep < _writtenSamples) {
       await _rewriteTruncated(keep);
     }
+    EchoLog.info(
+      EchoTag.recorder,
+      '录音文件已关闭（${_fileName(_path ?? '')}，写入 $_writtenSamples 采样、保留 $keep 采样，'
+      '耗时 ${watch.elapsedMilliseconds}ms）',
+    );
   }
 
   /// 用「新头 + 前 [keep] 帧数据」重写文件：流式复制到临时文件后原子替换，
   /// 中途失败时原文件仍在，不会出现不可读的半成品。
   Future<void> _rewriteTruncated(int keep) async {
     final String path = _path!;
+    final watch = Stopwatch()..start();
+    EchoLog.verbose(EchoTag.recorder, '尾部截断重写开始（${_fileName(path)}：$_writtenSamples→$keep 采样）');
     final RandomAccessFile src = File(path).openSync();
     final String tmpPath = '$path.tmp';
     final RandomAccessFile dst = File(tmpPath).openSync(mode: FileMode.write);
+    var copiedBytes = 0;
     try {
       final ByteData header = writeWavHeader(
         _echoWavFormat(),
@@ -258,11 +300,26 @@ final class WavSegmentWriter implements SegmentWriter {
         }
         dst.writeFromSync(chunk);
         remaining -= chunk.length;
+        copiedBytes += chunk.length;
       }
+    } catch (error, stackTrace) {
+      EchoLog.error(EchoTag.recorder, '尾部截断重写失败（${_fileName(path)}）', error, stackTrace);
+      rethrow;
     } finally {
       src.closeSync();
       dst.closeSync();
     }
     File(tmpPath).renameSync(path);
+    EchoLog.debug(
+      EchoTag.recorder,
+      '尾部截断重写完成（${_fileName(path)}，复制 $copiedBytes 字节，'
+      '耗时 ${watch.elapsedMilliseconds}ms）',
+    );
   }
+}
+
+/// 路径的文件名部分（日志不落完整本地路径）。
+String _fileName(String path) {
+  final int index = path.lastIndexOf(RegExp(r'[/\\]'));
+  return index < 0 ? path : path.substring(index + 1);
 }

@@ -7,6 +7,8 @@ library;
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:echo_core/echo_core.dart' show EchoLog;
+
 import '../paths/echo_paths.dart';
 
 /// 崩溃上报配置。
@@ -34,9 +36,19 @@ final class ReportConfigRepository {
   Future<CrashReportConfig> load() async {
     try {
       final decoded = jsonDecode(await _paths.reportConfigFile.readAsString());
-      if (decoded is! Map) return const CrashReportConfig();
-      return CrashReportConfig.fromJson(Map<String, Object?>.from(decoded));
-    } catch (_) {
+      if (decoded is! Map) {
+        EchoLog.warning('配置', '崩溃上报配置不是 JSON 对象，使用空配置');
+        return const CrashReportConfig();
+      }
+      final config = CrashReportConfig.fromJson(Map<String, Object?>.from(decoded));
+      EchoLog.debug('配置', '崩溃上报配置已加载（GitHub token ${config.hasGithubToken ? '已配置' : '未配置'}）');
+      return config;
+    } catch (error) {
+      if (_paths.reportConfigFile.existsSync()) {
+        EchoLog.warning('配置', '崩溃上报配置读取失败，使用空配置（${error.runtimeType}）');
+      } else {
+        EchoLog.debug('配置', '崩溃上报配置不存在，使用空配置');
+      }
       return const CrashReportConfig();
     }
   }
@@ -44,12 +56,18 @@ final class ReportConfigRepository {
   /// 原子写；主要给设置/测试与文档里的手动配置示例用（UI 暂不暴露 token）。
   Future<void> save(CrashReportConfig config) async {
     final file = _paths.reportConfigFile;
-    await file.parent.create(recursive: true);
-    final tmp = File('${file.path}.tmp');
-    await tmp.writeAsString(
-      const JsonEncoder.withIndent('  ').convert(config.toJson()),
-      flush: true,
-    );
-    await tmp.rename(file.path);
+    try {
+      await file.parent.create(recursive: true);
+      final tmp = File('${file.path}.tmp');
+      await tmp.writeAsString(
+        const JsonEncoder.withIndent('  ').convert(config.toJson()),
+        flush: true,
+      );
+      await tmp.rename(file.path);
+      EchoLog.debug('配置', '崩溃上报配置已保存（GitHub token ${config.hasGithubToken ? '已配置' : '未配置'}）');
+    } catch (error, stackTrace) {
+      EchoLog.error('配置', '崩溃上报配置保存失败（${error.runtimeType}）', null, stackTrace);
+      rethrow;
+    }
   }
 }

@@ -1,7 +1,7 @@
 import 'dart:io';
 
-import 'package:echo_data/echo_data.dart';
-import 'package:flutter_test/flutter_test.dart';
+import 'package:echo_logging/echo_logging.dart';
+import 'package:test/test.dart';
 
 void main() {
   late Directory temp;
@@ -23,9 +23,7 @@ void main() {
     expect(file.existsSync(), isTrue);
     expect(File('${file.path}.1').existsSync(), isTrue);
     expect(file.lengthSync(), lessThanOrEqualTo(60));
-    // 轮转后的当前文件接续写新行。
     expect(file.readAsStringSync(), contains('line-19-0123456789'));
-    // 只保留一份旧文件，不生成 .2。
     expect(File('${file.path}.2').existsSync(), isFalse);
   });
 

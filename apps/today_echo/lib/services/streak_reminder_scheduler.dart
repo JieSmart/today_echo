@@ -53,8 +53,10 @@ final class StreakReminderScheduler {
   /// 启动调度：今天 21:30 已过则先补查一次，再排定下一次定时器。
   Future<void> start() async {
     if (_running) {
+      EchoLog.verbose(EchoTag.retention, '当晚无录音提醒已在运行，忽略重复启动');
       return;
     }
+    EchoLog.info(EchoTag.retention, '启动当晚无录音提醒（每天 21:30 检查）');
     _running = true;
     await _catchUp();
     if (!_running) {
@@ -65,6 +67,9 @@ final class StreakReminderScheduler {
 
   /// 停止调度。
   void stop() {
+    if (_running) {
+      EchoLog.info(EchoTag.retention, '停止当晚无录音提醒');
+    }
     _timer?.cancel();
     _timer = null;
     _running = false;
@@ -81,8 +86,10 @@ final class StreakReminderScheduler {
       streakReminderMinute,
     );
     if (todayRun.isAfter(now)) {
+      EchoLog.debug(EchoTag.retention, '今天 21:30 未到，不补查，只排定时器');
       return;
     }
+    EchoLog.debug(EchoTag.retention, '今天 21:30 已过，补查一次当晚录音情况');
     await _check();
   }
 
@@ -90,6 +97,11 @@ final class StreakReminderScheduler {
     _timer?.cancel();
     final now = clock.now();
     final next = nextStreakCheckAfter(now, streakReminderHour, streakReminderMinute);
+    EchoLog.debug(
+      EchoTag.retention,
+      '当晚无录音提醒下次检查：${next.hour.toString().padLeft(2, '0')}:'
+      '${next.minute.toString().padLeft(2, '0')}',
+    );
     _timer = Timer(next.difference(now), () async {
       await _check();
       if (_running) {
@@ -100,6 +112,7 @@ final class StreakReminderScheduler {
 
   /// 到点检查：今天没有录音且设置开着 → 温和提醒一次。
   Future<void> _check() async {
+    final watch = Stopwatch()..start();
     try {
       final now = clock.now();
       final settings = await loadSettings();
@@ -110,13 +123,20 @@ final class StreakReminderScheduler {
         now: now,
         reminderEnabled: settings.streakReminderEnabled,
       )) {
+        EchoLog.debug(
+          EchoTag.retention,
+          '当晚无录音提醒跳过（开关=${settings.streakReminderEnabled ? '开' : '关'}、'
+          '今天已有录音=${days.contains(today) ? '是' : '否'}）',
+        );
         return;
       }
       // 今天没有录音：提醒文案里的 N 是从昨天往前数的值（今天还不算断）。
       final streak = await computeRecordingStreak(recordings, today);
-      echoLog('留存', '当晚无录音提醒：连续 $streak 天（设置开着，今天 0 段）');
+      EchoLog.info(EchoTag.retention, '当晚无录音提醒：连续 $streak 天（设置开着，今天 0 段）');
       await notifier.show(title: reminderTitle, body: reminderBody(streak));
+      EchoLog.debug(EchoTag.retention, '当晚无录音提醒已发送（${watch.elapsedMilliseconds}ms）');
     } catch (error, stackTrace) {
+      EchoLog.error(EchoTag.retention, '当晚无录音提醒检查失败', error, stackTrace);
       onError?.call(error, stackTrace);
     }
   }

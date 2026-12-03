@@ -109,6 +109,7 @@ final class _LiveHudState extends ConsumerState<LiveHud> with TickerProviderStat
   @override
   void initState() {
     super.initState();
+    EchoLog.info(EchoTag.hud, 'HUD 界面挂载');
     // 用户手动滚动：滚到距底部 kHudStickBottomPx 以内视为贴底（恢复
     // 自动跟随），离开则暂停跟随。
     _scroll.addListener(() {
@@ -123,6 +124,7 @@ final class _LiveHudState extends ConsumerState<LiveHud> with TickerProviderStat
 
   @override
   void dispose() {
+    EchoLog.info(EchoTag.hud, 'HUD 界面卸载');
     _scroll.dispose();
     _ticker?.cancel();
     _breath?.dispose();
@@ -131,6 +133,7 @@ final class _LiveHudState extends ConsumerState<LiveHud> with TickerProviderStat
 
   void _togglePinned() {
     setState(() => _pinned = !_pinned);
+    EchoLog.info(EchoTag.hud, 'HUD 用户${_pinned ? '置顶' : '取消置顶'}');
     widget.onPinnedChanged?.call(_pinned);
   }
 
@@ -146,6 +149,7 @@ final class _LiveHudState extends ConsumerState<LiveHud> with TickerProviderStat
     _lastPhase = status.phase;
     if (started && !_pinned) {
       _pinned = true;
+      EchoLog.info(EchoTag.hud, '开始新一轮监听，置顶自动恢复');
       widget.onPinnedChanged?.call(true);
     }
   }
@@ -455,8 +459,18 @@ final class _LiveHudState extends ConsumerState<LiveHud> with TickerProviderStat
                                 padding: const EdgeInsets.symmetric(horizontal: 8),
                                 foregroundColor: scheme.onSurfaceVariant,
                               ),
-                              onPressed: () =>
-                                  unawaited(ref.read(recorderControllerProvider).finishSegment()),
+                              onPressed: () {
+                                EchoLog.info(EchoTag.hud, 'HUD 点击「结束本段」');
+                                unawaited(
+                                  ref.read(recorderControllerProvider).finishSegment().catchError((
+                                    Object error,
+                                    StackTrace stackTrace,
+                                  ) {
+                                    EchoLog.error(EchoTag.hud, 'HUD 结束本段失败', error, stackTrace);
+                                    Error.throwWithStackTrace(error, stackTrace);
+                                  }),
+                                );
+                              },
                               icon: Icon(
                                 LucideIcons.square,
                                 size: 14,
@@ -470,7 +484,10 @@ final class _LiveHudState extends ConsumerState<LiveHud> with TickerProviderStat
                     prism.TextButton.icon(
                       key: const Key('hud-restore'),
                       style: prism.ButtonStyle.from(foregroundColor: scheme.onSurfaceVariant),
-                      onPressed: widget.onRestoreMain,
+                      onPressed: () {
+                        EchoLog.info(EchoTag.hud, 'HUD 点击「打开主窗口」');
+                        widget.onRestoreMain();
+                      },
                       icon: Icon(
                         LucideIcons.panelLeftOpen,
                         size: 14,

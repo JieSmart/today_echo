@@ -96,7 +96,14 @@ final class _SummaryPageState extends ConsumerState<SummaryPage> {
       scoped.day == day.day;
 
   @override
+  void initState() {
+    super.initState();
+    EchoLog.debug('页面', '进入「总结」页');
+  }
+
+  @override
   void dispose() {
+    EchoLog.debug('页面', '离开「总结」页');
     _cancelStepTimers();
     super.dispose();
   }
@@ -109,7 +116,7 @@ final class _SummaryPageState extends ConsumerState<SummaryPage> {
   }
 
   Future<void> _generate(DateTime day) async {
-    echoLog('总结', '用户点击「立即生成」（${formatDayLabel(day)}）');
+    EchoLog.info('总结', '用户点击「立即生成」（${formatDayLabel(day)}）');
     setState(() {
       _generatingDay = day;
       _generateError = null;
@@ -128,7 +135,9 @@ final class _SummaryPageState extends ConsumerState<SummaryPage> {
     });
     try {
       await ref.read(summaryControllerProvider).generateNow(day);
-    } catch (error) {
+      EchoLog.info('总结', '日总结生成结束（${formatDayLabel(day)}）');
+    } catch (error, stackTrace) {
+      EchoLog.error('总结', '日总结生成失败（${formatDayLabel(day)}）', error, stackTrace);
       if (mounted) {
         setState(() {
           _generateError = error.toString();
@@ -148,13 +157,16 @@ final class _SummaryPageState extends ConsumerState<SummaryPage> {
 
   /// 生成本周回响（同样只在用户点击时发生）。
   Future<void> _generateWeek(DateTime weekStart) async {
+    EchoLog.info('总结', '用户点击生成本周回响（${formatDayLabel(weekStart)} 起）');
     setState(() {
       _generatingWeek = true;
       _weekGenerateError = null;
     });
     try {
       await ref.read(weeklySummaryGenerateProvider)(weekStart);
-    } catch (error) {
+      EchoLog.info('总结', '本周回响生成结束（${formatDayLabel(weekStart)} 起）');
+    } catch (error, stackTrace) {
+      EchoLog.error('总结', '本周回响生成失败（${formatDayLabel(weekStart)} 起）', error, stackTrace);
       if (mounted) {
         setState(() => _weekGenerateError = error.toString());
       }
@@ -174,6 +186,18 @@ final class _SummaryPageState extends ConsumerState<SummaryPage> {
     final scheme = prism.ColorScheme.of(context);
     // 历史日期也允许补生成：当天忘了点，第二天就永远没有总结是产品缺陷。
     final isToday = _isToday(day);
+
+    // 总结 / 片段流的异步失败各记一条。
+    ref.listen(summaryOfDayProvider(day), (_, next) {
+      if (next.hasError) {
+        EchoLog.error('页面', '总结页读取日总结失败（${formatDayLabel(day)}）', next.error, next.stackTrace);
+      }
+    });
+    ref.listen(recordingsOfDayProvider(day), (_, next) {
+      if (next.hasError) {
+        EchoLog.error('页面', '总结页读取当天片段失败（${formatDayLabel(day)}）', next.error, next.stackTrace);
+      }
+    });
 
     // 参与清单：当天的 confirmed 片段（其余状态不参与总结）。
     final confirmedClips = clipsAsync.maybeWhen(
@@ -212,7 +236,10 @@ final class _SummaryPageState extends ConsumerState<SummaryPage> {
               prism.SegmentedControl<bool>(
                 segments: [(false, l10n.sumDailyView), (true, l10n.sumWeeklyView)],
                 value: _weekMode,
-                onChanged: (week) => setState(() => _weekMode = week),
+                onChanged: (week) {
+                  EchoLog.info('界面', '总结页切换到${week ? '本周回响' : '日总结'}视图');
+                  setState(() => _weekMode = week);
+                },
               ),
               const SizedBox(height: 12),
               if (_weekMode)
@@ -278,6 +305,16 @@ final class _WeeklyBody extends ConsumerWidget {
     final l10n = context.l10n;
     final scheme = prism.ColorScheme.of(context);
     final weeklyAsync = ref.watch(weeklySummaryOfProvider(weekStart));
+    ref.listen(weeklySummaryOfProvider(weekStart), (_, next) {
+      if (next.hasError) {
+        EchoLog.error(
+          '页面',
+          '总结页读取周总结失败（${formatDayLabel(weekStart)} 起）',
+          next.error,
+          next.stackTrace,
+        );
+      }
+    });
     final days = List.generate(7, (i) => weekStart.add(Duration(days: i)));
 
     return Column(
@@ -431,7 +468,10 @@ final class _LlmKeyHint extends ConsumerWidget {
             const SizedBox(height: 8),
             prism.OutlinedButton(
               key: const Key('go-llm-settings'),
-              onPressed: () => openSettingsEntry(context, section: SettingsGroupId.llm),
+              onPressed: () {
+                EchoLog.info('界面', '总结页点击「去配置大模型」');
+                openSettingsEntry(context, section: SettingsGroupId.llm);
+              },
               child: Text(l10n.llmGoConfigure),
             ),
           ],
@@ -532,10 +572,12 @@ final class _PendingNeedsDecision extends StatelessWidget {
             const SizedBox(height: 16),
             prism.OutlinedButton(
               key: const Key('go-sort-from-summary'),
-              onPressed: () =>
-                  ProviderScope.containerOf(context)
-                      .read(currentTabIndexProvider.notifier)
-                      .set(BranchIndex.sort),
+              onPressed: () {
+                EchoLog.info('界面', '总结页点击「去归置」');
+                ProviderScope.containerOf(context)
+                    .read(currentTabIndexProvider.notifier)
+                    .set(BranchIndex.sort);
+              },
               child: Text(l10n.tabSort),
             ),
           ],
@@ -578,10 +620,12 @@ final class _EmptyBody extends StatelessWidget {
             const SizedBox(height: 16),
             prism.OutlinedButton(
               key: const Key('back-to-today'),
-              onPressed: () =>
-                  ProviderScope.containerOf(context)
-                      .read(currentTabIndexProvider.notifier)
-                      .set(BranchIndex.today),
+              onPressed: () {
+                EchoLog.info('界面', '总结页点击「回今天」');
+                ProviderScope.containerOf(context)
+                    .read(currentTabIndexProvider.notifier)
+                    .set(BranchIndex.today);
+              },
               child: Text(l10n.sumBackToToday),
             ),
           ],
@@ -965,6 +1009,7 @@ final class _DoneBody extends ConsumerWidget {
   /// 重新生成会覆盖当前总结：先确认，避免手滑丢上一版。
   Future<void> _confirmRegenerate(BuildContext context) async {
     final l10n = context.l10n;
+    EchoLog.info('界面', '总结页请求重新生成（需确认覆盖）');
     final ok = await prism.showFloatingDialog<bool>(
       context: context,
       child: prism.AlertDialog(
@@ -984,6 +1029,7 @@ final class _DoneBody extends ConsumerWidget {
       ),
     );
     if (ok == true && context.mounted) {
+      EchoLog.info('界面', '总结页确认重新生成');
       onGenerate();
     }
   }
@@ -992,6 +1038,7 @@ final class _DoneBody extends ConsumerWidget {
   /// 提示（info 中性级，UI.md §2.2a）。
   void _showFeishuLink(BuildContext context, String url) {
     final l10n = context.l10n;
+    EchoLog.info('界面', '总结页打开飞书链接弹窗');
     prism.showFloatingDialog<void>(
       context: context,
       child: prism.AlertDialog(
@@ -999,6 +1046,7 @@ final class _DoneBody extends ConsumerWidget {
         actions: [
           prism.TextButton(
             onPressed: () async {
+              EchoLog.info('界面', '总结页复制飞书链接');
               await Clipboard.setData(ClipboardData(text: url));
               if (context.mounted) {
                 prism.BannerHost.maybeOf(context)?.show(l10n.copied, level: prism.BannerLevel.info);

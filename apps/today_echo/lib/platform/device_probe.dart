@@ -25,15 +25,21 @@ final class PlatformDeviceProbe implements DeviceProbe {
     try {
       if (Platform.isMacOS) {
         final m = await _info.macOsInfo;
-        return 'macOS ${m.majorVersion}.${m.minorVersion} · ${await _macChip() ?? m.model}';
+        final label = 'macOS ${m.majorVersion}.${m.minorVersion} · ${await _macChip() ?? m.model}';
+        EchoLog.verbose(EchoTag.platform, '设备信息：$label');
+        return label;
       }
       if (Platform.isAndroid) {
         final a = await _info.androidInfo;
-        return 'Android ${a.version.release} · ${a.manufacturer} ${a.model}';
+        final label = 'Android ${a.version.release} · ${a.manufacturer} ${a.model}';
+        EchoLog.verbose(EchoTag.platform, '设备信息：$label');
+        return label;
       }
-    } catch (_) {
+    } catch (error) {
       // 读不到时退回到 dart:io 的系统名。
+      EchoLog.debug(EchoTag.platform, '读取设备信息失败，回落系统版本（${error.runtimeType}）');
     }
+    EchoLog.verbose(EchoTag.platform, '设备信息：${Platform.operatingSystemVersion}');
     return Platform.operatingSystemVersion;
   }
 
@@ -43,7 +49,8 @@ final class PlatformDeviceProbe implements DeviceProbe {
       final r = await Process.run('sysctl', ['-n', 'machdep.cpu.brand_string']);
       final out = (r.stdout as String).trim();
       return r.exitCode == 0 && out.isNotEmpty ? out : null;
-    } catch (_) {
+    } catch (error) {
+      EchoLog.verbose(EchoTag.platform, '读取 macOS 芯片信息失败（${error.runtimeType}）');
       return null;
     }
   }
@@ -51,19 +58,55 @@ final class PlatformDeviceProbe implements DeviceProbe {
   @override
   Future<int?> totalMemoryBytes() async {
     try {
-      if (Platform.isMacOS) return (await _info.macOsInfo).memorySize;
-      if (Platform.isAndroid) return (await _info.androidInfo).physicalRamSize * 1024 * 1024;
-    } catch (_) {
+      if (Platform.isMacOS) {
+        final bytes = (await _info.macOsInfo).memorySize;
+        EchoLog.verbose(EchoTag.platform, '物理内存：$bytes 字节');
+        return bytes;
+      }
+      if (Platform.isAndroid) {
+        final bytes = (await _info.androidInfo).physicalRamSize * 1024 * 1024;
+        EchoLog.verbose(EchoTag.platform, '物理内存：$bytes 字节');
+        return bytes;
+      }
+    } catch (error) {
+      EchoLog.debug(EchoTag.platform, '读取物理内存失败（${error.runtimeType}）');
       return null;
     }
     return null;
   }
 
+  /// macOS 当前可用内存（free + inactive + speculative 页）。
+  ///
+  /// max 档转写前用它做内存闸门：可用内存低于阈值时降档，避免被系统
+  /// SIGKILL。Android 暂无同等口径，返回 null（不触发降级）。
+  Future<int?> availableMemoryBytes() async {
+    if (!Platform.isMacOS) return null;
+    try {
+      final result = await Process.run('vm_stat', const []);
+      if (result.exitCode != 0) return null;
+      final text = result.stdout.toString();
+      final pageSize = RegExp(r'page size of (\d+) bytes').firstMatch(text);
+      final page = int.tryParse(pageSize?.group(1) ?? '');
+      if (page == null) return null;
+      var pages = 0;
+      for (final key in ['Pages free', 'Pages inactive', 'Pages speculative']) {
+        final match = RegExp('$key:\\s+(\\d+)\\.').firstMatch(text);
+        pages += int.tryParse(match?.group(1) ?? '') ?? 0;
+      }
+      return pages * page;
+    } catch (_) {
+      return null;
+    }
+  }
+
   @override
   Future<int?> freeDiskBytes(String path) async {
     try {
-      return await _diskSpace.freeBytes(path);
-    } catch (_) {
+      final bytes = await _diskSpace.freeBytes(path);
+      EchoLog.verbose(EchoTag.platform, '模型卷剩余空间：$bytes 字节');
+      return bytes;
+    } catch (error) {
+      EchoLog.debug(EchoTag.platform, '读取模型卷剩余空间失败（${error.runtimeType}）');
       return null;
     }
   }

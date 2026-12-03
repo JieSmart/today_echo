@@ -1,25 +1,22 @@
-/// `echoLog` 的文件 sink：数据根 `logs/app.log`，2MB 轮转保留 1 份旧文件。
+/// `EchoLog` 的文件 sink：同步追加 + 轮转，保留 1 份旧档。
 ///
-/// 写入走同步追加（日志量是「一行一事」级，不是高频流），保证崩溃发生的
-/// 瞬间最后几行已经在磁盘上——异步缓冲会让崩溃报告恰好丢掉现场。
-/// 任何 IO 异常都吞掉：日志失败不能反过来打断业务。
+/// 由 Dart 直接写数据根下的日志文件；不再经过任何原生落盘通道。单文件默认
+/// 8MB，超过后当前文件改名为 `.1`（覆盖旧档），新文件从空开始。写失败
+///（磁盘满 / 权限 / 文件被占用）静默放弃本行，绝不影响业务。
 library;
 
 import 'dart:convert';
 import 'dart:io';
 
-/// 默认单文件上限：2MB。
-const int defaultLogMaxBytes = 2 * 1024 * 1024;
+const int defaultLogMaxBytes = 8 * 1024 * 1024;
 
 final class RotatingFileLogSink {
   RotatingFileLogSink(this.file, {this.maxBytes = defaultLogMaxBytes});
 
   final File file;
-
-  /// 超过该字节数就轮转；默认 2MB。
   final int maxBytes;
 
-  /// 追加一行（调用方在 [EchoLogSink] 里拿到的完整行）。
+  /// 追加一行（调用方传入已格式化的完整日志文本）。
   void write(String line) {
     final payload = '$line\n';
     try {
@@ -41,8 +38,6 @@ final class RotatingFileLogSink {
 }
 
 /// 从日志文件尾部读最近 [maxLines] 行（崩溃报告只带现场，不搬全量日志）。
-///
-/// 读整个文件即可：单文件上限 2MB，且在崩溃路径上代码越短越可靠。
 final class LogTailReader {
   const LogTailReader._();
 

@@ -22,11 +22,18 @@ final class MethodChannelDiskSpace implements DiskSpace {
 
   @override
   Future<int> freeBytes(String path) async {
-    final result = await _channel.invokeMethod<int>(freeDiskSpaceMethod, path);
-    if (result == null) {
-      throw PlatformException(code: 'null_result', message: '原生层未返回磁盘剩余空间');
+    final watch = Stopwatch()..start();
+    try {
+      final result = await _channel.invokeMethod<int>(freeDiskSpaceMethod, path);
+      if (result == null) {
+        throw PlatformException(code: 'null_result', message: '原生层未返回磁盘剩余空间');
+      }
+      EchoLog.debug(EchoTag.platform, 'Android 磁盘剩余 $result 字节（${watch.elapsedMilliseconds}ms）');
+      return result;
+    } catch (error, stackTrace) {
+      EchoLog.error(EchoTag.platform, '查询 Android 磁盘剩余空间失败', error, stackTrace);
+      rethrow;
     }
-    return result;
   }
 }
 
@@ -36,6 +43,7 @@ final class FailingDiskSpace implements DiskSpace {
 
   @override
   Future<int> freeBytes(String path) async {
+    EchoLog.warning(EchoTag.platform, '当前环境无法查询磁盘空间（占位实现）');
     throw UnsupportedError('当前环境无法查询磁盘空间');
   }
 }

@@ -32,12 +32,12 @@ class MainFlutterWindow: NSWindow {
   private var nativeLogChannel: FlutterMethodChannel?
 
   override func becomeKey() {
-    NativeLog.write("[native] main window becomeKey")
+    NativeLogBridge.write(1, "原生", "main window becomeKey")
     super.becomeKey()
   }
 
   override func resignKey() {
-    NativeLog.write("[native] main window resignKey")
+    NativeLogBridge.write(1, "原生", "main window resignKey")
     super.resignKey()
   }
 
@@ -46,7 +46,7 @@ class MainFlutterWindow: NSWindow {
     self.contentViewController = flutterViewController
 
     installNativeLogChannel(for: flutterViewController)
-    NativeLog.write("[native] MainFlutterWindow awakeFromNib")
+    NativeLogBridge.write(2, "原生", "MainFlutterWindow awakeFromNib")
 
     // NSWindow.minSize 是「窗口 frame」尺寸，包含标题栏 chrome 高度，
     // 而我们约束的是「内容」最小尺寸，所以要把标题栏高度加回去。
@@ -55,6 +55,9 @@ class MainFlutterWindow: NSWindow {
     self.minSize = NSSize(
       width: Self.minContentSize.width,
       height: Self.minContentSize.height + chromeHeight)
+    NativeLogBridge.write(
+      1, "原生",
+      "main window minSize=\(Int(self.minSize.width))x\(Int(self.minSize.height)) chrome=\(Int(chromeHeight))")
 
     // 设置 frameAutosaveName 时，若 UserDefaults 里已有保存过的 frame，
     // AppKit 会自动恢复它。据此判断是否「首次启动」：
@@ -62,15 +65,18 @@ class MainFlutterWindow: NSWindow {
     self.setFrameAutosaveName(Self.frameAutosaveName)
     let frameKey = "NSWindow Frame \(Self.frameAutosaveName)"
     if let savedFrame = UserDefaults.standard.string(forKey: frameKey) {
+      NativeLogBridge.write(1, "原生", "main window restoring saved frame")
       // 一次性迁移：旧默认 1024×700（±4pt 容差，外框口径换算见方法注释）
       // → 新默认 1536×1050。用户自己调整过尺寸的 frame（不在容差内）原样
       // 保留，只迁旧默认；命中后对当前窗口立即生效（无需重启）。
       Self.migrateLegacyFrame(savedFrame, forKey: frameKey, of: self)
     } else {
+      NativeLogBridge.write(1, "原生", "main window using default content size")
       self.setContentSize(Self.defaultContentSize)
     }
 
     RegisterGeneratedPlugins(registry: flutterViewController)
+    NativeLogBridge.write(1, "原生", "main engine plugins registered")
 
     // ------------------------------------------------------------------
     // HUD 独立小窗（desktop_multi_window）。
@@ -93,9 +99,13 @@ class MainFlutterWindow: NSWindow {
     // 本 app 只会创建一种子窗（HUD），故不按参数分流、一律按 HUD 配置。
     // ------------------------------------------------------------------
     FlutterMultiWindowPlugin.setOnWindowCreatedCallback { controller in
+      NativeLogBridge.write(1, "原生", "HUD window create callback")
       RegisterGeneratedPlugins(registry: controller)
-      guard let window = controller.view.window else { return }
-      NativeLog.write("[native] HUD window created")
+      guard let window = controller.view.window else {
+        NativeLogBridge.write(3, "原生", "HUD window create failed: controller has no NSWindow")
+        return
+      }
+      NativeLogBridge.write(1, "原生", "HUD window created")
       // 子窗的显示/隐藏由 Dart 侧 show/hide 驱动；AppKit 没有公开的
       // order-on/off 通知，用遮挡状态变化旁听可见性（show 后 .visible
       // 置位，hide/orderOut 后清位），只记日志、不改变窗口行为。
@@ -103,7 +113,7 @@ class MainFlutterWindow: NSWindow {
         forName: NSWindow.didChangeOcclusionStateNotification, object: window, queue: .main
       ) { _ in
         let visible = window.occlusionState.contains(.visible)
-        NativeLog.write("[native] HUD window \(visible ? "shown" : "hidden")")
+        NativeLogBridge.write(1, "原生", "HUD window \(visible ? "shown" : "hidden")")
       }
       window.styleMask = .borderless
       window.isOpaque = false
@@ -160,33 +170,43 @@ class MainFlutterWindow: NSWindow {
       // 主线程（platform channel handler 跑在主线程），NSApp.currentEvent
       // 即进行中的鼠标事件——performWindowDrag 与 window_manager 的
       // startDragging 同款手法（模态跟踪循环只能在主线程跑）。
+      NativeLogBridge.write(
+        1, "原生", "HUD window configured (borderless/transparent/floating/glass 270x270)")
       let channel = FlutterMethodChannel(
         name: "today_echo/hud_window",
         binaryMessenger: controller.engine.binaryMessenger)
       channel.setMethodCallHandler { [weak window] call, result in
         switch call.method {
         case "startDrag":
+          NativeLogBridge.write(1, "原生", "hud channel startDrag")
           if let event = NSApp.currentEvent {
             window?.performDrag(with: event)
+          } else {
+            NativeLogBridge.write(3, "原生", "hud startDrag skipped: no current event")
           }
           result(nil)
         case "setAlwaysOnTop":
           // HUD 右上角 pin 开关（DESIGN §4.10 HUD）：true = 浮在普通窗
           // 之上（floating，默认）/ false = 普通层，其余窗口配置不动。
-          window?.level = (call.arguments as? Bool ?? true) ? .floating : .normal
+          let pinned = call.arguments as? Bool ?? true
+          window?.level = pinned ? .floating : .normal
+          NativeLogBridge.write(1, "原生", "hud setAlwaysOnTop=\(pinned)")
           result(nil)
         default:
+          NativeLogBridge.write(3, "原生", "hud channel unimplemented: \(call.method)")
           result(FlutterMethodNotImplemented)
         }
       }
     }
 
+    NativeLogBridge.write(1, "原生", "MainFlutterWindow setup complete")
     super.awakeFromNib()
   }
 
-  /// 主引擎的日志 / 运行标记通道。
+  /// 主引擎的日志桥 / 运行标记通道。
   ///
-  /// - `write`：Dart `echoLog` 的额外通道，写入 macOS unified logging；
+  /// - `attach`：Dart 就绪，原生把启动早期缓冲的日志刷给 Dart；
+  /// - `setLogLevel`：下发等级（0 verbose … 5 critical）；
   /// - `setRunMarker` / `clearRunMarker`：记录异常退出 marker 路径，供
   ///   `applicationWillTerminate` 与 `atexit` 正常退出时删除；
   /// - `setCrashDirectory`：把 C 信号处理器的落盘目录对齐到 Dart
@@ -198,33 +218,35 @@ class MainFlutterWindow: NSWindow {
     channel.setMethodCallHandler { call, result in
       let arguments = call.arguments as? [String: Any]
       switch call.method {
-      case "write":
-        if let line = arguments?["line"] as? String {
-          NativeLog.write(line)
-        }
+      case "attach":
+        NativeLogBridge.setMinLevel(arguments?["level"] as? Int ?? 2)
+        NativeLogBridge.attach(channel)
         result(nil)
-      case "setLogFile":
-        if let path = arguments?["path"] as? String, !path.isEmpty {
-          NativeLog.setLogFile(path)
-          NativeLog.write("[native] native log file registered at \(path)")
-        }
+      case "setLogLevel":
+        let level = arguments?["level"] as? Int ?? 2
+        NativeLogBridge.setMinLevel(level)
+        NativeLogBridge.write(1, "原生", "native_log level=\(level)")
         result(nil)
       case "setRunMarker":
         if let path = arguments?["path"] as? String, !path.isEmpty {
           RunMarkerBridge.setPath(path)
-          NativeLog.write("[native] run marker registered at \(path)")
+          NativeLogBridge.write(
+            1, "原生", "run marker registered: \((path as NSString).lastPathComponent)")
         }
         result(nil)
       case "clearRunMarker":
+        NativeLogBridge.write(1, "原生", "clearRunMarker requested")
         RunMarkerBridge.clear()
         result(nil)
       case "setCrashDirectory":
         if let path = arguments?["path"] as? String, !path.isEmpty {
           echo_set_native_crash_dir(path)
-          NativeLog.write("[native] crash directory updated to \(path)")
+          NativeLogBridge.write(
+            1, "原生", "crash directory updated: \((path as NSString).lastPathComponent)")
         }
         result(nil)
       default:
+        NativeLogBridge.write(3, "原生", "native_log unimplemented: \(call.method)")
         result(FlutterMethodNotImplemented)
       }
     }
@@ -263,6 +285,7 @@ class MainFlutterWindow: NSWindow {
     guard matchesLegacy else {
       return
     }
+    NativeLogBridge.write(1, "原生", "main window legacy frame migration scheduled")
     // 不手动写 UserDefaults：awakeFromNib 时 setFrameAutosaveName 的恢复
     // 尚未完成、autosave 通道未激活，手动写入会被 AppKit 随后的恢复/回写
     // 覆盖（真机实证：写 1536 1082 后 1 秒内被旧值 1024 732 覆盖）。改为

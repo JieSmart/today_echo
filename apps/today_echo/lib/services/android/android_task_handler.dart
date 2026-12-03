@@ -16,6 +16,7 @@
 library;
 
 import 'dart:async';
+import 'dart:io';
 
 import 'package:echo_core/echo_core.dart';
 import 'package:flutter/foundation.dart' show visibleForTesting;
@@ -49,6 +50,7 @@ final class EchoRecorderTaskConfig {
     required this.inputDeviceLabel,
     required this.silenceTimeoutMinutes,
     required this.minFreeBytes,
+    required this.logLevel,
   });
 
   /// 从命令 map 解析（字段与 [AndroidRecorderConfig.buildCommand] 对齐）。
@@ -67,6 +69,7 @@ final class EchoRecorderTaskConfig {
       inputDeviceLabel: (data['inputDeviceLabel'] as String?)?.trim() ?? '',
       silenceTimeoutMinutes: data['silenceTimeoutMinutes'] as int,
       minFreeBytes: data['minFreeBytes'] as int,
+      logLevel: EchoLogLevel.fromName(data['logLevel'] as String?),
     );
   }
 
@@ -82,6 +85,7 @@ final class EchoRecorderTaskConfig {
   final String inputDeviceLabel;
   final int silenceTimeoutMinutes;
   final int minFreeBytes;
+  final EchoLogLevel logLevel;
 }
 
 /// 服务 isolate 内引擎装配的可注入签名（测试用 fake 捕获配置）。
@@ -116,6 +120,9 @@ final class EchoRecorderTaskHandler extends TaskHandler {
   Timer? _retryTimer;
   int _retryStrikes = 0;
 
+  /// 上一次转发的相位（日志用状态迁移观测，不参与逻辑）。
+  RecorderPhase? _lastSentPhase;
+
   /// 引擎配置（startListening / reinit 命令携带）。
   EchoRecorderTaskConfig? _config;
 
@@ -138,6 +145,7 @@ final class EchoRecorderTaskHandler extends TaskHandler {
   Future<void> onStart(DateTime timestamp, TaskStarter starter) async {
     // 通知主 isolate：命令通道已就绪。
     _sendToMain(const {'evt': 'ready'});
+    EchoLog.info('启动', 'Android 服务 isolate onStart');
   }
 
   @override
@@ -146,42 +154,67 @@ final class EchoRecorderTaskHandler extends TaskHandler {
   @override
   void onReceiveData(Object data) {
     if (data is! Map) {
+      EchoLog.warning(EchoTag.recorder, 'Android 服务收到非 Map 命令，忽略（${data.runtimeType}）');
       return;
     }
+    EchoLog.verbose(EchoTag.recorder, 'Android 服务收到命令：${data['cmd'] ?? '未知'}');
     switch (data['cmd']) {
       case 'startListening':
         _config = EchoRecorderTaskConfig.fromCommand(data);
+        _configureLogging(_config!);
+        EchoLog.info(
+          EchoTag.recorder,
+          'Android 服务开始监听（实时字幕来源 ${_config!.liveAsrSource}、'
+          '静音超时 ${_config!.silenceTimeoutMinutes}min）',
+        );
         _listenRequested = true;
         _resetRetry();
         _ensureEngine();
       case 'reinit':
         _config = EchoRecorderTaskConfig.fromCommand(data);
+        _configureLogging(_config!);
+        EchoLog.info(EchoTag.recorder, 'Android 服务按新配置重建引擎');
         _resetRetry();
         if (_listenRequested) {
           _restartEngine();
+        } else {
+          EchoLog.debug(EchoTag.recorder, '未在监听，Android 服务只更新配置');
         }
       case 'stopListening':
         // 用户主动停止：取消所有在途重建，服务不再自愈。
+        EchoLog.info(EchoTag.recorder, 'Android 服务收到停止监听命令');
         _listenRequested = false;
         _resetRetry();
         _teardownEngine();
       case 'finishSegment':
         // 手动收尾当前片段；未在录音时引擎侧是空操作，监听继续。
+        EchoLog.verbose(EchoTag.recorder, 'Android 服务请求结束当前片段');
         _engine?.recorder.finishSegment();
+      case 'setLogLevel':
+        EchoLog.setLevel(EchoLogLevel.fromName(data['level'] as String?));
+        EchoLog.info(EchoTag.config, 'Android 服务日志等级切换为 ${EchoLog.level.name}');
       case 'retryListening':
         // 暂停（装配失败 / 麦克风被回收）后重试：重建引擎再启动。
+        EchoLog.info(EchoTag.recorder, 'Android 服务收到重试监听命令，重建引擎');
         _listenRequested = true;
         _resetRetry();
         _restartEngine();
+      default:
+        EchoLog.warning(EchoTag.recorder, 'Android 服务收到未知命令：${data['cmd']}');
     }
   }
 
   @override
   Future<void> onDestroy(DateTime timestamp, bool isTimeout) async {
+    EchoLog.info(
+      EchoTag.startup,
+      'Android 服务 isolate onDestroy（timeout=$isTimeout、监听请求=$_listenRequested）',
+    );
     _resetRetry();
     await _teardownEngine();
     if (_listenRequested) {
       // 被系统终止时告知主 isolate（用户要求停止的不算）。
+      EchoLog.warning(EchoTag.recorder, 'Android 前台服务被系统终止，通知主 isolate 进入暂停');
       _sendToMain(
         encodeRecorderStatus(
           const RecorderStatus(phase: RecorderPhase.paused, pauseReason: '前台服务被系统终止'),
@@ -190,17 +223,41 @@ final class EchoRecorderTaskHandler extends TaskHandler {
     }
   }
 
+  /// 配置服务 isolate 的 EchoLog：写自己的 app.service.log，并把记录转发给
+  /// 主 isolate 的 Talker（历史/最近日志查看器）。
+  void _configureLogging(EchoRecorderTaskConfig config) {
+    final file = File('${config.dataRoot}/logs/app.service.log');
+    EchoLog.configure(
+      level: config.logLevel,
+      console: false,
+      file: file,
+      forwarder: (record) => _sendToMain({'evt': 'log', ...record}),
+    );
+    EchoLog.info(
+      EchoTag.startup,
+      '服务 isolate 日志接入：等级 ${config.logLevel.name}，写入 logs/app.service.log',
+    );
+  }
+
   /// 装配并启动引擎（已运行、缺配置或用户已停止时为空操作）。
   Future<void> _ensureEngine() async {
     final config = _config;
     if (!_listenRequested || _engine != null || config == null) {
+      EchoLog.verbose(
+        EchoTag.recorder,
+        '跳过装配服务引擎（监听请求=$_listenRequested、引擎=${_engine != null ? '有' : '无'}、'
+        '配置=${config == null ? '无' : '有'}）',
+      );
       return;
     }
+    EchoLog.debug(EchoTag.recorder, 'Android 服务装配录音引擎');
     try {
       final engine = _engineBuilder(config, (error, stackTrace) {
+        EchoLog.error(EchoTag.recorder, '服务引擎内部错误', error, stackTrace);
         _sendToMain({'evt': 'engineError', 'message': '$error'});
       });
       _subscription = engine.recorder.status.listen((status) {
+        _logStatusTransition(status);
         _sendToMain(encodeRecorderStatus(status));
         _updateNotification(status);
         _onEngineStatus(status);
@@ -220,13 +277,16 @@ final class EchoRecorderTaskHandler extends TaskHandler {
       });
       _engine = engine;
       await engine.recorder.startListening();
+      EchoLog.info(EchoTag.recorder, 'Android 服务录音引擎已启动（实时字幕=${engine.live == null ? '关' : '开'}）');
       if (!_listenRequested) {
         // 启动期间用户已 stop：别把刚装配好的引擎挂回去。
+        EchoLog.debug(EchoTag.recorder, '启动期间用户已停止，收掉刚装配的引擎');
         await _teardownEngine();
       }
-    } catch (error) {
+    } catch (error, stackTrace) {
       // 服务 isolate 装配失败（模型缺失 / VAD 加载失败）不能让用户看到
       // 「正在监听」却没在录：清理半成品并回传暂停原因。
+      EchoLog.error(EchoTag.recorder, 'Android 服务录音引擎启动失败', error, stackTrace);
       _sendToMain({'evt': 'engineError', 'message': '$error'});
       await _teardownEngine();
       if (!_listenRequested) {
@@ -240,13 +300,30 @@ final class EchoRecorderTaskHandler extends TaskHandler {
     }
   }
 
+  void _logStatusTransition(RecorderStatus status) {
+    final previous = _lastSentPhase;
+    _lastSentPhase = status.phase;
+    if (previous == status.phase) {
+      return;
+    }
+    final id = status.currentRecordingId;
+    EchoLog.debug(
+      EchoTag.recorder,
+      '服务录音状态 ${previous?.name ?? '初始'}→${status.phase.name}'
+      '（原因 ${status.pauseReason ?? '无'}${id == null ? '' : '、片段 ${echoShortId(id)}'}）',
+    );
+  }
+
   /// 停止当前引擎（收尾片段、释放 VAD）。
   Future<void> _teardownEngine() async {
     final engine = _engine;
     if (engine == null) {
+      EchoLog.verbose(EchoTag.recorder, 'Android 服务引擎收尾为空操作（无引擎）');
       return;
     }
+    EchoLog.debug(EchoTag.recorder, 'Android 服务收尾录音引擎');
     _engine = null;
+    _lastSentPhase = null;
     final subscription = _subscription;
     _subscription = null;
     await subscription?.cancel();
@@ -263,8 +340,10 @@ final class EchoRecorderTaskHandler extends TaskHandler {
 
   /// 设置变化后的重建：收尾当前片段，用新配置重启。
   Future<void> _restartEngine() async {
+    EchoLog.info(EchoTag.recorder, 'Android 服务重建录音引擎（监听请求=$_listenRequested）');
     await _teardownEngine();
     if (!_listenRequested) {
+      EchoLog.debug(EchoTag.recorder, '重建期间监听请求已取消，不再启动引擎');
       return;
     }
     await _ensureEngine();
@@ -301,9 +380,14 @@ final class EchoRecorderTaskHandler extends TaskHandler {
         ? const Duration(seconds: 1)
         : delays[_retryStrikes < delays.length ? _retryStrikes : delays.length - 1];
     _retryStrikes++;
+    EchoLog.warning(
+      EchoTag.recorder,
+      'Android 服务音频中断，${delay.inSeconds} 秒后重建引擎（第 $_retryStrikes 次）',
+    );
     _retryTimer = Timer(delay, () {
       _retryTimer = null;
       if (!_listenRequested) {
+        EchoLog.debug(EchoTag.recorder, '退避到点时监听请求已取消，不再重建');
         return;
       }
       unawaited(_restartEngine());
@@ -311,6 +395,9 @@ final class EchoRecorderTaskHandler extends TaskHandler {
   }
 
   void _resetRetry() {
+    if (_retryStrikes > 0 || _retryTimer != null) {
+      EchoLog.verbose(EchoTag.recorder, '重置 Android 服务重试退避（此前 $_retryStrikes 次）');
+    }
     _retryTimer?.cancel();
     _retryTimer = null;
     _retryStrikes = 0;
@@ -337,6 +424,11 @@ final class EchoRecorderTaskHandler extends TaskHandler {
             id: config.inputDeviceId,
             label: config.inputDeviceLabel.isEmpty ? config.inputDeviceId : config.inputDeviceLabel,
           );
+    EchoLog.verbose(
+      EchoTag.recorder,
+      'Android 服务装配引擎参数：实时字幕型号 ${config.liveAsrOptionId ?? '未选'}、'
+      '档位 ${config.liveAsrTier ?? '未装'}、术语 ${config.liveAsrGlossary.length} 条',
+    );
     return buildRecordingEngine(
       dataRoot: config.dataRoot,
       vadModelPath: config.vadModelPath,

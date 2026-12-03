@@ -59,6 +59,9 @@ final class RemoteTranscriber implements Transcriber {
     if (!file.existsSync()) {
       throw RemoteAsrException('音频文件不存在：$wavPath');
     }
+    final watch = Stopwatch()..start();
+    final fileName = file.uri.pathSegments.last;
+    EchoLog.debug('语音', '远程 ASR 上传开始（文件 $fileName，${file.lengthSync()} 字节）');
 
     final form = FormData();
     form.files.add(
@@ -87,11 +90,13 @@ final class RemoteTranscriber implements Transcriber {
         ),
       );
     } on DioException catch (e) {
+      EchoLog.error('语音', '远程 ASR 请求失败（${e.type.name}）', e);
       throw RemoteAsrException('远程 ASR 请求失败：${e.message}');
     }
 
     final status = response.statusCode;
     if (status != 200) {
+      EchoLog.error('语音', '远程 ASR 返回异常状态：HTTP $status');
       throw RemoteAsrException(
         '远程 ASR 返回 ${status ?? '无状态码'}：${_errorText(response.data)}',
         statusCode: status,
@@ -101,19 +106,27 @@ final class RemoteTranscriber implements Transcriber {
     final Map<String, Object?> body;
     try {
       body = jsonDecode(response.data ?? '') as Map<String, Object?>;
-    } catch (_) {
+    } catch (error) {
+      EchoLog.error('语音', '远程 ASR 返回体不是约定的 JSON', error);
       throw RemoteAsrException('远程 ASR 返回体不是约定的 JSON：${_preview(response.data)}');
     }
     final text = body['text'];
     if (text is! String) {
+      EchoLog.error('语音', '远程 ASR 返回缺少 text 字段');
       throw RemoteAsrException('远程 ASR 返回缺少 text 字段：${_preview(response.data)}');
     }
     if (text.trim().isEmpty) {
       // 整段无语音：空文字稿是合法结果，不出空文本的句子。
+      EchoLog.debug('语音', '远程 ASR 返回空文本（${watch.elapsedMilliseconds}ms）');
       return const [];
     }
 
     final duration = _wavDuration(wavPath) ?? _durationFromMs(body['duration_ms']) ?? Duration.zero;
+    EchoLog.debug(
+      '语音',
+      '远程 ASR 完成：${text.length} 字，音频 ${duration.inSeconds}s，'
+          '耗时 ${watch.elapsedMilliseconds}ms',
+    );
     return [Utterance(start: Duration.zero, end: duration, text: text)];
   }
 

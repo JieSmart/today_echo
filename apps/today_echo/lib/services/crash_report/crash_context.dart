@@ -4,6 +4,8 @@
 /// 少量事件点写入，避免为了埋点污染主流程。
 library;
 
+import 'package:echo_core/echo_core.dart';
+
 final class CrashContext {
   CrashContext._();
 
@@ -14,17 +16,24 @@ final class CrashContext {
 
   void recordAction(String action) {
     final trimmed = action.trim();
-    if (trimmed.isNotEmpty) lastAction = trimmed;
+    if (trimmed.isNotEmpty) {
+      lastAction = trimmed;
+      EchoLog.verbose(EchoTag.diagnostics, '崩溃现场线索：操作「$trimmed」');
+    }
   }
 
   void recordPage(String page) {
     final trimmed = page.trim();
-    if (trimmed.isNotEmpty) recentPage = trimmed;
+    if (trimmed.isNotEmpty) {
+      recentPage = trimmed;
+      EchoLog.verbose(EchoTag.diagnostics, '崩溃现场线索：页面「$trimmed」');
+    }
   }
 
   /// 测试收尾复位（生产只在进程启动时存在一份）。
   void reset() {
     lastAction = null;
     recentPage = null;
+    EchoLog.verbose(EchoTag.diagnostics, '崩溃现场线索已复位');
   }
 }

@@ -15,6 +15,7 @@ library;
 
 import 'dart:math';
 
+import 'package:echo_core/echo_core.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
@@ -68,12 +69,28 @@ final class SettingsDialogPanel extends ConsumerStatefulWidget {
 final class _SettingsDialogPanelState extends ConsumerState<SettingsDialogPanel> {
   late SettingsGroupId _selected = widget.initialSection ?? SettingsGroupId.recording;
 
+  @override
+  void initState() {
+    super.initState();
+    EchoLog.debug('页面', '打开设置弹窗（分组=${_selected.name}）');
+  }
+
+  @override
+  void dispose() {
+    EchoLog.debug('页面', '关闭设置弹窗');
+    super.dispose();
+  }
+
   /// 关弹窗（环 3 起单 Navigator，Navigator.of(context) 即弹窗所在栈）。
-  void _close() => Navigator.of(context).pop();
+  void _close() {
+    EchoLog.debug('界面', '设置弹窗点击「取消」');
+    Navigator.of(context).pop();
+  }
 
   /// 「本机语音模型」：先关弹窗再 push ModelsPage（避免弹窗压住子页）。
   /// navigator 先取后用（pop 之后 context 不可用；顺序保持：先 pop 再 push）。
   void _openModels() {
+    EchoLog.info('界面', '设置弹窗打开「本机语音模型」页');
     final navigator = Navigator.of(context);
     navigator.pop();
     navigator.push(prism.CardPageRoute<void>(builder: (_) => const ModelsPage()));
@@ -82,6 +99,11 @@ final class _SettingsDialogPanelState extends ConsumerState<SettingsDialogPanel>
   @override
   Widget build(BuildContext context) {
     final settingsAsync = ref.watch(settingsProvider);
+    ref.listen(settingsProvider, (_, next) {
+      if (next.hasError) {
+        EchoLog.error('页面', '设置弹窗读取设置失败', next.error, next.stackTrace);
+      }
+    });
     final l10n = AppLocalizations.of(context)!;
     final scheme = prism.ColorScheme.of(context);
 
@@ -151,7 +173,12 @@ final class _SettingsDialogPanelState extends ConsumerState<SettingsDialogPanel>
                                 icon: item.icon,
                                 label: item.label,
                                 selected: item.group == _selected,
-                                onTap: () => setState(() => _selected = item.group),
+                                onTap: () {
+                                  if (item.group != _selected) {
+                                    EchoLog.info('界面', '设置弹窗切换分组：${item.group.name}');
+                                  }
+                                  setState(() => _selected = item.group);
+                                },
                               ),
                           ],
                         ],
@@ -186,9 +213,16 @@ final class _SettingsDialogPanelState extends ConsumerState<SettingsDialogPanel>
                     showSectionTitle: false,
                     onSave: (update) async {
                       final next = update(settings);
-                      await ref.read(settingsRepositoryProvider).save(next);
+                      logSettingsChange(settings, next);
+                      try {
+                        await ref.read(settingsRepositoryProvider).save(next);
+                      } catch (error, stackTrace) {
+                        EchoLog.error('配置', '设置弹窗保存失败', error, stackTrace);
+                        rethrow;
+                      }
                     },
                     onSaveFeishuSecret: (value) async {
+                      EchoLog.debug('配置', '飞书 App Secret 已更新（长度 ${value.length}，不记明文）');
                       // 飞书 App Secret 写 llm.json 根字段（读取侧
                       // DynamicSummaryPublisher 只认它，SecretStore 已废弃）。
                       final repo = ref.read(llmConfigRepositoryProvider);
@@ -197,6 +231,7 @@ final class _SettingsDialogPanelState extends ConsumerState<SettingsDialogPanel>
                     },
                     onOpenModels: _openModels,
                     onReplayOnboarding: () async {
+                      EchoLog.info('界面', '设置弹窗点击「重看引导」');
                       final current = await ref.read(settingsRepositoryProvider).load();
                       await ref
                           .read(settingsRepositoryProvider)
@@ -224,6 +259,7 @@ final class _SettingsDialogPanelState extends ConsumerState<SettingsDialogPanel>
     _SectionItem(SettingsGroupId.appearance, LucideIcons.palette, l10n.sectionAppearance),
     _SectionItem(SettingsGroupId.language, LucideIcons.globe, l10n.sectionLanguage),
     _SectionItem(SettingsGroupId.privacy, LucideIcons.lock, l10n.sectionPrivacy),
+    _SectionItem(SettingsGroupId.logging, LucideIcons.scrollText, l10n.sectionLogging),
     _SectionItem(SettingsGroupId.about, LucideIcons.info, l10n.sectionAbout),
   ];
 }

@@ -19,24 +19,34 @@ final class DriftConfigStore implements ConfigStore {
 
   @override
   Future<String?> read(String key) async {
-    final query = _db.select<$AppConfigEntriesTable, AppConfigRow>(_db.appConfigEntries)
-      ..where((t) => t.key.equals(key));
-    final row = await query.getSingleOrNull();
-    return row?.value;
+    try {
+      final query = _db.select<$AppConfigEntriesTable, AppConfigRow>(_db.appConfigEntries)
+        ..where((t) => t.key.equals(key));
+      final row = await query.getSingleOrNull();
+      return row?.value;
+    } catch (error, stackTrace) {
+      EchoLog.error('配置', '读取配置失败：$key', error, stackTrace);
+      rethrow;
+    }
   }
 
   @override
   Future<void> write(String key, String? value) async {
     echoLog('配置', value == null ? '删除配置 $key' : '写入配置 $key = ${_valueForLog(key, value)}');
-    if (value == null) {
-      final query = _db.delete<$AppConfigEntriesTable, AppConfigRow>(_db.appConfigEntries)
-        ..where((t) => t.key.equals(key));
-      await query.go();
-      return;
+    try {
+      if (value == null) {
+        final query = _db.delete<$AppConfigEntriesTable, AppConfigRow>(_db.appConfigEntries)
+          ..where((t) => t.key.equals(key));
+        await query.go();
+        return;
+      }
+      await _db
+          .into<$AppConfigEntriesTable, AppConfigRow>(_db.appConfigEntries)
+          .insertOnConflictUpdate(AppConfigEntriesCompanion.insert(key: key, value: value));
+    } catch (error, stackTrace) {
+      EchoLog.error('配置', '写入配置失败：$key', error, stackTrace);
+      rethrow;
     }
-    await _db
-        .into<$AppConfigEntriesTable, AppConfigRow>(_db.appConfigEntries)
-        .insertOnConflictUpdate(AppConfigEntriesCompanion.insert(key: key, value: value));
   }
 
   /// 配置值的日志形：密钥键打码为 `***（长度 N）`，普通键打简短值。

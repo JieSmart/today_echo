@@ -5,6 +5,7 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:dio/dio.dart';
+import 'package:echo_core/echo_core.dart' show EchoLog, echoLogOrigin;
 
 /// 可注入的下载器。
 abstract interface class ModelDownloader {
@@ -49,6 +50,12 @@ final class DioModelDownloader implements ModelDownloader {
     unawaited(() async {
       final file = File(savePath);
       final existing = file.existsSync() ? file.lengthSync() : 0;
+      final watch = Stopwatch()..start();
+      EchoLog.debug(
+        '语音',
+        '模型下载开始：${echoLogOrigin(url)} → ${savePath.split('/').last}'
+            '${existing > 0 ? '（续传 $existing 字节）' : ''}',
+      );
       IOSink? sink;
       try {
         final response = await _dio.get<ResponseBody>(
@@ -62,6 +69,7 @@ final class DioModelDownloader implements ModelDownloader {
         );
         if (response.statusCode == 416) {
           // 服务端认为 Range 越界：本地文件已完整。
+          EchoLog.debug('语音', '模型下载：服务端判定已完整（$existing 字节）');
           controller.add(existing);
           return;
         }
@@ -75,13 +83,21 @@ final class DioModelDownloader implements ModelDownloader {
           controller.add(received);
         }
         await sink.flush();
+        EchoLog.debug(
+          '语音',
+          '模型下载完成：${savePath.split('/').last}，$received 字节'
+              '${resume ? '（续传）' : ''}，耗时 ${watch.elapsedMilliseconds}ms',
+        );
       } on DioException catch (e, st) {
         if (CancelToken.isCancel(e)) {
+          EchoLog.warning('语音', '模型下载已取消（${savePath.split('/').last}）');
           controller.addError(const DownloadCancelled(), st);
         } else {
+          EchoLog.error('语音', '模型下载失败（${savePath.split('/').last}，${e.type.name}）', e, st);
           controller.addError(e, st);
         }
       } catch (e, st) {
+        EchoLog.error('语音', '模型下载失败（${savePath.split('/').last}）', e, st);
         controller.addError(e, st);
       } finally {
         await sink?.close();
@@ -108,7 +124,11 @@ final class DioModelDownloader implements ModelDownloader {
           headers: {HttpHeaders.rangeHeader: 'bytes=0-0'},
         ),
       );
+      EchoLog.debug('语音', '下载源探测成功：${echoLogOrigin(url)}（${watch.elapsedMilliseconds}ms）');
       return watch.elapsed;
+    } catch (error) {
+      EchoLog.warning('语音', '下载源探测失败：${echoLogOrigin(url)}（${error.runtimeType}）');
+      rethrow;
     } finally {
       timer.cancel();
       if (!token.isCancelled) token.cancel();
@@ -116,5 +136,8 @@ final class DioModelDownloader implements ModelDownloader {
   }
 
   @override
-  void cancel() => _token?.cancel();
+  void cancel() {
+    EchoLog.debug('语音', '模型下载取消请求');
+    _token?.cancel();
+  }
 }

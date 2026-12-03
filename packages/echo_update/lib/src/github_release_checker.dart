@@ -28,7 +28,9 @@ final class GitHubReleaseChecker implements UpdateChecker {
            ),
        _releasesUri =
            releasesUri ??
-           Uri.https('api.github.com', '/repos/JieSmart/today_echo/releases', {'per_page': '20'});
+           Uri.https('api.github.com', '/repos/JieSmart/today_echo/releases', {'per_page': '20'}) {
+    EchoLog.debug('更新', 'GitHub 版本检查器就绪：${_releasesUri.host}${_releasesUri.path}');
+  }
 
   final Dio _dio;
   final Uri _releasesUri;
@@ -43,8 +45,15 @@ final class GitHubReleaseChecker implements UpdateChecker {
     required UpdatePlatform platform,
     String? androidAbi,
   }) async {
+    final watch = Stopwatch()..start();
+    EchoLog.debug(
+      '更新',
+      '检查更新开始：当前 $currentVersion，平台 ${platform.name}'
+          '${androidAbi == null ? '' : '，ABI $androidAbi'}',
+    );
     final current = _parseVersion(currentVersion);
     if (current == null) {
+      EchoLog.error('更新', '无法解析当前版本号：$currentVersion');
       throw UpdateException('无法解析当前版本号：$currentVersion');
     }
 
@@ -56,14 +65,19 @@ final class GitHubReleaseChecker implements UpdateChecker {
       );
       releases = _parseReleases(response);
     } on DioException catch (e) {
+      EchoLog.error('更新', '检查更新请求失败（${e.type.name}）', e);
       throw _mapDioException(e);
     }
+    EchoLog.debug('更新', 'GitHub 返回 ${releases.length} 个 release');
 
     ReleaseInfo? best;
     Version? bestVersion;
     for (final release in releases) {
       final version = _parseVersion(release.version);
-      if (version == null) continue;
+      if (version == null) {
+        EchoLog.debug('更新', '跳过无法解析的版本 tag：${release.tagName}');
+        continue;
+      }
       // 稳定版用户只收稳定版；预发布用户（如 0.4.0-alpha.x）可以收到
       // 预发布更新，否则 alpha 用户永远等不到下一个 alpha。
       if (!current.isPreRelease && version.isPreRelease) continue;
@@ -74,13 +88,21 @@ final class GitHubReleaseChecker implements UpdateChecker {
     }
 
     if (best == null || bestVersion == null || bestVersion <= current) {
+      EchoLog.debug('更新', '已是最新版本（$currentVersion，耗时 ${watch.elapsedMilliseconds}ms）');
       return UpdateCheckResult.upToDate(currentVersion: currentVersion);
     }
 
     final asset = _pickAsset(best, platform, androidAbi);
     if (asset == null) {
+      EchoLog.error('更新', '新版本 ${best.tagName} 未提供当前平台（${platform.name}）的安装包');
       throw UpdateException('新版本 ${best.tagName} 未提供当前平台的安装包', statusCode: null);
     }
+    EchoLog.info(
+      '更新',
+      '发现新版本 ${best.tagName}（当前 $currentVersion，'
+          '安装包 ${asset.name} ${(asset.size / 1e6).toStringAsFixed(1)} MB，'
+          '耗时 ${watch.elapsedMilliseconds}ms）',
+    );
     return UpdateCheckResult.available(currentVersion: currentVersion, latest: best, asset: asset);
   }
 
@@ -88,6 +110,7 @@ final class GitHubReleaseChecker implements UpdateChecker {
   Future<ReleaseInfo?> releaseForVersion(String version) async {
     final trimmed = version.trim();
     final tag = trimmed.startsWith('v') ? trimmed : 'v$trimmed';
+    EchoLog.debug('更新', '查询指定版本的 release：$tag');
     final Response<Object?> response;
     try {
       response = await _dio.getUri<Object?>(
@@ -95,19 +118,33 @@ final class GitHubReleaseChecker implements UpdateChecker {
         options: _requestOptions(_stripV(trimmed)),
       );
     } on DioException catch (e) {
+      EchoLog.error('更新', '查询 release $tag 请求失败（${e.type.name}）', e);
       throw _mapDioException(e);
     }
 
     final status = response.statusCode ?? 0;
     // 该版本还没发布（或 tag 不存在）：不是错误，返回 null 让调用方决定。
-    if (status == 404) return null;
-    if (status != 200) throw _httpError(response);
+    if (status == 404) {
+      EchoLog.debug('更新', 'release $tag 尚未发布（404）');
+      return null;
+    }
+    if (status != 200) {
+      final error = _httpError(response);
+      EchoLog.error('更新', '查询 release $tag 失败：${error.message}');
+      throw error;
+    }
 
     final data = response.data;
     if (data is! Map) {
+      EchoLog.error('更新', 'release $tag 返回不是 release 对象');
       throw const UpdateException('GitHub 返回了无法识别的响应（不是 release 对象）');
     }
-    return _parseRelease(data);
+    final release = _parseRelease(data);
+    EchoLog.debug(
+      '更新',
+      'release $tag：${release == null ? '无 tag' : '${release.assets.length} 个资产'}',
+    );
+    return release;
   }
 
   Options _requestOptions(String version) => Options(
@@ -136,19 +173,38 @@ final class GitHubReleaseChecker implements UpdateChecker {
 
   List<ReleaseInfo> _parseReleases(Response<Object?> response) {
     final status = response.statusCode ?? 0;
-    if (status != 200) throw _httpError(response);
+    if (status != 200) {
+      final error = _httpError(response);
+      EchoLog.error('更新', 'GitHub release 列表请求失败：${error.message}');
+      throw error;
+    }
 
     final data = response.data;
     if (data is! List) {
+      EchoLog.error('更新', 'GitHub release 列表响应不是数组');
       throw const UpdateException('GitHub 返回了无法识别的响应（不是 release 列表）');
     }
 
     final releases = <ReleaseInfo>[];
+    var skipped = 0;
     for (final item in data) {
-      if (item is! Map) continue;
-      if (item['draft'] == true) continue;
+      if (item is! Map) {
+        skipped++;
+        continue;
+      }
+      if (item['draft'] == true) {
+        skipped++;
+        continue;
+      }
       final release = _parseRelease(item);
-      if (release != null) releases.add(release);
+      if (release != null) {
+        releases.add(release);
+      } else {
+        skipped++;
+      }
+    }
+    if (skipped > 0) {
+      EchoLog.debug('更新', 'release 列表跳过 $skipped 条（草稿 / 缺 tag / 非对象）');
     }
     return releases;
   }
