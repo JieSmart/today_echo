@@ -70,10 +70,13 @@ class EchoPaths {
   /// `NativeCrashScanner` 导入成 [CrashReport] 后删除原文件。
   Directory get nativeCrashes => Directory(p.join(crashes.path, 'native'));
 
-  /// 应用日志目录（`logs/app.log`，2MB 轮转保留 1 份旧文件）。
+  /// 应用日志目录（原生 `native.log`，4MB 轮转保留 1 份旧文件）。
   Directory get logs => Directory(p.join(root.path, 'logs'));
 
-  /// 应用日志文件（`echoLog` 的可选文件 sink 指向这里）。
+  /// 原生层统一日志（Flutter 行 + Swift 生命周期；崩溃报告从这里读）。
+  File get nativeLogFile => File(p.join(logs.path, 'native.log'));
+
+  /// 旧版 Dart 文件日志（`app.log`）；仅保留兼容读取，不再生成新文件。
   File get appLogFile => File(p.join(logs.path, 'app.log'));
 
   /// 运行标记文件（`{pid, startedAt, version, build}`）。

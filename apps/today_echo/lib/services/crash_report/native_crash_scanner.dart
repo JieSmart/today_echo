@@ -31,8 +31,11 @@ final class NativeCrashScanner {
     String? platform,
     this.context,
     DateTime Function()? now,
+    Future<List<String>> Function()? readRecentLogs,
   }) : platform = platform ?? _platformLabel(),
-       _now = now ?? DateTime.now;
+       _now = now ?? DateTime.now,
+       _readRecentLogs =
+           readRecentLogs ?? (() => LogTailReader.readTail(paths.nativeLogFile, maxLines: 200));
 
   final EchoPaths paths;
   final CrashReportStore store;
@@ -46,6 +49,9 @@ final class NativeCrashScanner {
   final CrashContext? context;
 
   final DateTime Function() _now;
+
+  /// 崩溃现场日志（默认从 `logs/native.log` 取尾部 200 行）。
+  final Future<List<String>> Function() _readRecentLogs;
 
   /// 扫描并导入全部可解析的原生崩溃；返回成功导入的条数。
   ///
@@ -130,6 +136,14 @@ final class NativeCrashScanner {
       if (executable.isNotEmpty) 'executable: $executable',
     ].join('\n');
 
+    List<String> recentLogs = const [];
+    try {
+      recentLogs = await _readRecentLogs();
+    } catch (error, stackTrace) {
+      // 日志读取失败不能挡住崩溃导入：报告主体（信号/回溯）仍然要留下。
+      echoLogError('后台错误', '读取原生崩溃现场日志失败：${_baseName(file.path)}', error, stackTrace);
+    }
+
     return CrashReport(
       id: _idOf(file),
       occurredAt: occurredAt,
@@ -140,6 +154,7 @@ final class NativeCrashScanner {
       errorType: CrashReport.nativeCrashErrorType,
       message: message,
       stack: [if (header.isNotEmpty) header, if (stack.isNotEmpty) stack].join('\n\n'),
+      recentLogs: recentLogs,
       lastAction: context?.lastAction ?? '',
       recentPage: context?.recentPage ?? '',
     ).sanitized();

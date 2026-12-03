@@ -195,18 +195,15 @@ final class AppBootstrap {
     final pointerEntry = await dataRootPointer.read();
     final paths = await _resolveDataRoot(pointerEntry);
     await paths.ensure();
-    // 原生层日志并行落一份到数据根，崩溃诊断包才能带上崩溃前现场。
-    await NativeLogSink.setLogFile('${paths.logs.path}/native.log');
+    // 全部 Flutter 行交给原生层：原生 `NativeLog` 统一落 `logs/native.log`
+    // 并写 unified logging，崩溃诊断包才能带上崩溃前现场。
+    await NativeLogSink.setLogFile(paths.nativeLogFile.path);
     // 原生信号处理器的落盘目录对齐到 Dart 数据根（默认根两者本来就一致，
     // 自定义数据根时也必须一致，否则 NativeCrashScanner 扫不到）。
     await NativeLogSink.setCrashDirectory(paths.nativeCrashes.path);
-    // 日志文件 sink 尽早接上：后续启动日志与崩溃现场都落在数据根。
-    // 文件日志保持原样，macOS unified logging 只是并行的额外通道。
-    final fileSink = RotatingFileLogSink(paths.appLogFile).write;
-    setEchoLogSink((line) {
-      fileSink(line);
-      NativeLogSink.write(line);
-    });
+    // 只装原生 sink：Dart 不再直接写 app.log / stdout，后续启动日志与
+    // 崩溃现场都由原生层落到数据根并入 unified logging。
+    setEchoLogSink(NativeLogSink.write);
     echoLog('启动', '数据目录就绪：${paths.root.path}');
     // 版本与通知初始化放在常驻服务之前：它们失败时装配直接抛给启动兜底页，
     // 不会出现「后台已起、首帧却没出来」的半启动状态。
@@ -733,7 +730,7 @@ final class AppBootstrap {
       store: crashReportStore,
       appVersion: pkgInfo.version,
       appBuild: pkgInfo.buildNumber,
-      readRecentLogs: () => LogTailReader.readTail(paths.appLogFile, maxLines: 200),
+      readRecentLogs: () => LogTailReader.readTail(paths.nativeLogFile, maxLines: 200),
       context: CrashContext.instance,
     );
     final nativeCrashScanner = NativeCrashScanner(
@@ -742,6 +739,7 @@ final class AppBootstrap {
       appVersion: pkgInfo.version,
       appBuild: pkgInfo.buildNumber,
       context: CrashContext.instance,
+      readRecentLogs: () => LogTailReader.readTail(paths.nativeLogFile, maxLines: 200),
     );
 
     // ------------------------------------------------------------------

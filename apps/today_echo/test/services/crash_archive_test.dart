@@ -15,8 +15,10 @@ void main() {
     await paths.ensure();
     await paths.logs.create(recursive: true);
     await paths.appLogFile.writeAsString('line1 api_key=redactme\nline2 Bearer abc.def\n');
-    await File('${paths.logs.path}/native.log')
-        .writeAsString('2026-12-01 10:09:59.000 [native] SIGSEGV captured api_key=redactme\n');
+    await paths.nativeLogFile.writeAsString(
+      '2026-12-01 10:09:59.000 [pid 42 tid 0x1] [10:09:59.000][启动] 数据目录就绪\n'
+      '2026-12-01 10:09:59.100 [pid 42 tid 0x1] [native] SIGSEGV captured api_key=redactme\n',
+    );
     await paths.reportConfigFile.parent.create(recursive: true);
     await paths.reportConfigFile.writeAsString(jsonEncode({'githubToken': 'mnk_supersecret'}));
     await paths.nativeCrashes.create(recursive: true);
@@ -64,6 +66,7 @@ void main() {
     expect(textOf('report.json'), isNot(contains('redactme')));
     expect(textOf('logs/app.log'), isNot(contains('redactme')));
     expect(textOf('logs/app.log'), isNot(contains('redactme2')));
+    expect(textOf('logs/native.log'), contains('[启动] 数据目录就绪'));
     expect(textOf('logs/native.log'), contains('SIGSEGV'));
     expect(textOf('logs/native.log'), isNot(contains('redactme')));
     expect(textOf('config/report.json'), isNot(contains('mnk_supersecret')));

@@ -32,6 +32,7 @@ void main() {
         expect(dir.existsSync(), isTrue, reason: '${dir.path} 未创建');
       }
       expect(paths.dbFile.path, endsWith('db/echo.sqlite'));
+      expect(paths.nativeLogFile.path, endsWith('logs/native.log'));
       expect(paths.appLogFile.path, endsWith('logs/app.log'));
       expect(paths.reportConfigFile.path, endsWith('config/report.json'));
     });

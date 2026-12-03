@@ -1,8 +1,9 @@
-/// Dart 日志的 macOS 原生通道：把 `echoLog` 的每一行额外写进 unified
-/// logging（`log show --predicate 'subsystem == "cn.jiedev.todayEcho"'`）。
+/// Dart 日志的 macOS 原生出口：把 `echoLog` 的每一行交给原生 `NativeLog`，
+/// 由它统一落 `logs/native.log` 并写 unified logging
+/// （`log show --predicate 'subsystem == "cn.jiedev.todayEcho"'`）。
 ///
-/// 只是额外通道：文件 sink 仍原样写 `logs/app.log`，本通道任何失败
-/// （非 macOS、通道未注册、主引擎未就绪）都静默吞掉，不影响业务。
+/// 本通道任何失败（非 macOS、通道未注册、主引擎未就绪）都静默吞掉，
+/// 不影响业务。
 library;
 
 import 'dart:async';
@@ -13,20 +14,42 @@ import 'package:flutter/services.dart';
 final class NativeLogSink {
   static const channel = MethodChannel('today_echo/native_log');
 
-  /// 写一行到 macOS unified logging；非 macOS 直接跳过。
+  /// 通道在窗口/引擎就绪前不可用：先把启动早期日志排队，等
+  /// `setLogFile` 成功后再按顺序补发，避免第一行「应用启动」丢掉。
+  static final List<String> _pending = <String>[];
+  static bool _ready = false;
+  static const int _maxPending = 500;
+
+  /// 写一行到原生日志；macOS 走 unified logging，Android 走 logcat + 文件。
   static void write(String line) {
-    if (!Platform.isMacOS) return;
+    if (!Platform.isMacOS && !Platform.isAndroid) return;
+    if (!_ready) {
+      if (_pending.length < _maxPending) _pending.add(line);
+      return;
+    }
+    _send(line);
+  }
+
+  static void _send(String line) {
     unawaited(channel.invokeMethod<void>('write', {'line': line}).catchError((_) {}));
   }
 
-  /// 注册原生层日志文件（`<dataRoot>/logs/native.log`）。原生 `NativeLog`
-  /// 之后会把每条日志追加写入该文件，崩溃诊断包直接读取。
+  /// 注册原生层日志文件（`<dataRoot>/logs/native.log`）。原生层
+  /// 之后会把每条 Flutter / 原生日志追加写入该文件，崩溃诊断包直接读取。
   static Future<void> setLogFile(String path) async {
-    if (!Platform.isMacOS) return;
+    if (!Platform.isMacOS && !Platform.isAndroid) return;
     try {
       await channel.invokeMethod<void>('setLogFile', {'path': path});
+      _ready = true;
+      if (_pending.isNotEmpty) {
+        final queued = List<String>.of(_pending);
+        _pending.clear();
+        for (final line in queued) {
+          _send(line);
+        }
+      }
     } catch (_) {
-      // 通道不可用（测试 / 非 mac 宿主）：原生日志仍只走 unified logging。
+      // 通道不可用（测试 / 非桌面宿主）：原生日志仍只走系统日志。
     }
   }
 
