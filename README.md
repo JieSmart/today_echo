@@ -41,7 +41,7 @@ dart analyze           # 零告警为准
 - **测试**：纯 Dart 包（echo_core、echo_summary 等）用 `dart test`；依赖 Flutter 的（apps/today_echo、echo_acceptance）必须 `flutter test`。
 - **l10n**：只改 `apps/today_echo/lib/l10n/*.arb`（中英两份），`app_localizations*.dart` 是 `flutter gen-l10n` 的生成物，不手改。
 - **macOS windowing 轨道**（HUD 独立小窗）：需要 main channel SDK + 本地 nativeapi 补丁，根 `pubspec.yaml` 里已把对应 `dependency_overrides` 整段注释保留，做法见 `docs/CONTRIBUTING.md`「多窗口备注」；stable SDK 下 hosted nativeapi 可正常解析，无需补丁。
-- **日志**：Dart 不再写控制台或 `logs/app.log`；`echoLog` 的每一行都交给 macOS 原生层，统一落 `<数据根>/logs/native.log`（4MB 轮转）并写入 unified logging。查看：`log show --last 5m --predicate 'subsystem == "cn.jiedev.todayEcho"'`。旧安装的 `app.log` 只保留兼容读取，不再生成。
+- **日志**：Dart 不再写控制台或 `logs/app.log`；`echoLog` 先交给 Talker 收集（历史/错误分级），Talker 的 observer 再把每一行原样交给 macOS 原生层，统一落 `<数据根>/logs/native.log`（4MB 轮转）并写入 unified logging。查看：`log show --last 5m --predicate 'subsystem == "cn.jiedev.todayEcho"'`。旧安装的 `app.log` 只保留兼容读取，不再生成。Talker 不接任何后端，不发起网络请求。
 - **崩溃收集只在本地**：不做任何云端上报。macOS 原生信号处理器写 `<数据根>/crashes/native/native-*.json`，下一轮启动导入为崩溃报告；Dart/Flutter 异常写现有崩溃库。`native.log` 和崩溃 zip 都在本机。
 
 ## 文档
