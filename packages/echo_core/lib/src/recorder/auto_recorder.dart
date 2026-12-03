@@ -2,7 +2,7 @@
 ///
 /// 职责：
 /// - 按 VAD 的 frameSize 切帧；连续人声达到触发防抖（默认 0.5 秒）才开始录音，过滤短促声音；
-/// - 触发时把此前一段预录音频（默认 5 秒）写入文件开头；
+/// - 触发时把此前一段原始预录音频（默认 5 秒，不做增益）写入文件开头；
 /// - 连续静音超过阈值（默认 3 分钟）结束片段，并裁掉尾部多余静音，只保留最后一次人声后
 ///   tailKeep（默认 10 秒，与静音超时取较小值）；
 /// - 单段超过 maxSegment（默认 60 分钟）时无缝切到新文件：不再需要触发防抖，也不丢样本；
@@ -11,8 +11,9 @@
 /// - 输入流结束（如 WAV 读完）/ 出错时收尾当前片段并进入 paused
 ///   （[kAudioInterruptedPausePrefix]）；用户主动停止才发 stopped，供上层
 ///   看门狗按退避自愈重建；两者仍以 [RecorderStopReason] 区分作观测；
-/// - 唯一的增益所有者：用 raw 做 VAD / 能量判定，`conditioned = clamp(raw * gain)`
-///   同时供给预录、写盘与实时字幕（[AdaptiveLevelNormalizer]）；VAD 永不喂放大帧；
+/// - 唯一的增益所有者：用 raw 做 VAD / 能量判定（[AdaptiveLevelNormalizer] 的
+///   能量回退只参与触发，监听阶段不采用放大后的采样）；预录始终保存 raw，只有
+///   进入 recording 后的帧才写 `conditioned = clamp(raw * gain)`；VAD 永不喂放大帧；
 /// - 启动代次：stop 会作废仍在进行的 start，避免延迟完成的启动把麦克风
 ///   重新打开；重复 start 幂等；
 /// - 写盘异常时结束本段并把片段标记为 failed，不崩溃。
@@ -386,17 +387,19 @@ final class AutoRecorder implements RecorderController {
     }
     // Silero 永远看原始帧；是否放大由同一个归一化器基于 raw 决定。
     final vadSpeech = _vad.isSpeech(frame);
+    // 监听 / 预录阶段只借归一化器的人声回退与底噪估计参与触发判定，绝不采用
+    // 它放大后的采样：预录与 levels 都保持 raw。进入 recording 后（_startSegment
+    // 已复位增益）才在下面的写盘分支使用 conditioned.samples。
     final conditioned = config.autoGain
         ? _gainNormalizer.process(frame, vadSpeech: vadSpeech)
-        : LevelFrame(samples: frame, isSpeech: vadSpeech, gain: 1.0);
-    final speech = conditioned.isSpeech;
-    final output = conditioned.samples;
+        : null;
+    final speech = conditioned?.isSpeech ?? vadSpeech;
     final frameEndAbs = _totalAbs + _frameSize;
     _totalAbs = frameEndAbs;
     _trackLevel(frame);
 
     if (!_recording) {
-      _bufferPreRoll(output);
+      _bufferPreRoll(frame);
       if (speech) {
         _lastSpeechEndAbs = frameEndAbs;
         _consecutiveSpeechSamples += _frameSize;
@@ -412,6 +415,7 @@ final class AutoRecorder implements RecorderController {
     if (speech) {
       _lastSpeechEndAbs = frameEndAbs;
     }
+    final output = conditioned?.samples ?? frame;
     final written = await _write(output);
     if (!written) {
       return; // 写盘失败已在 _write 内收尾。
@@ -471,6 +475,9 @@ final class AutoRecorder implements RecorderController {
       Duration(microseconds: preRollSamples * Duration.microsecondsPerSecond ~/ config.sampleRate),
     );
     _vad.reset();
+    // 监听阶段归一化器一直在维护底噪 / 能量回退，可能积累增益；开段时复位
+    // 增益与语音估计（保留底噪），让预录之后的第一次写盘从 1 倍开始。
+    _gainNormalizer.resetSegment();
     liveTranscriber?.reset();
     _setStatus(_recordingStatus);
     echoLog(

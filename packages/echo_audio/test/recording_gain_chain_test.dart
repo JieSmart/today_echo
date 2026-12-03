@@ -64,8 +64,12 @@ final class _EmitSource implements AudioFrameSource {
 }
 
 final class _MemoryRecordings implements RecordingRepository {
+  final saved = <Recording>[];
+
   @override
-  Future<void> upsert(Recording recording) async {}
+  Future<void> upsert(Recording recording) async {
+    saved.add(recording);
+  }
 
   @override
   Future<Recording?> byId(String id) async => null;
@@ -171,6 +175,61 @@ void main() {
     final speechRms = _rms(samples.skip(samples.length - 8000));
     expect(speechRms, greaterThan(0.04), reason: '-30dB 语音落盘后应可听（实际 RMS $speechRms）');
     expect(speechRms, lessThan(0.2), reason: '增益不应把语音推到削波');
+  });
+
+  test('监听阶段预录保持 raw，触发录音后的帧才启用增益', () async {
+    final tempDir = await Directory.systemTemp.createTemp('echo_gain_listen');
+    addTearDown(() => tempDir.delete(recursive: true));
+
+    final source = _EmitSource();
+    final recordings = _MemoryRecordings();
+    final recorder = AutoRecorder(
+      source: source,
+      vad: _PeakVad(0.002),
+      writer: WavSegmentWriter(tempDir.path),
+      recordings: recordings,
+      diskSpace: _Disk(),
+      dataDir: tempDir.path,
+    );
+
+    await recorder.startListening();
+    // 1 秒底噪（峰值约 0.0007，VAD 不判人声），进入预录。
+    source.emit(_sine(16000, 16));
+    // 恰好 0.5 秒（16 帧）的轻声人声触发防抖，RMS≈0.02：这些帧属于预录。
+    source.emit(_sine(8000, 655));
+    // 触发后的 0.5 秒同电平人声：进入 recording，应被自适应增益放大。
+    source.emit(_sine(8000, 655));
+    await Future<void>.delayed(const Duration(milliseconds: 300));
+    await recorder.stopListening();
+    expect(recorder.current.phase, RecorderPhase.stopped);
+
+    final files = tempDir
+        .listSync(recursive: true)
+        .whereType<File>()
+        .where((file) => file.path.endsWith('.wav'))
+        .toList();
+    expect(files, hasLength(1), reason: '片段应正常落盘');
+    final (samples, rate) = await _readBack(files.single.path);
+    expect(rate, 16000);
+    expect(samples.length, greaterThan(16000), reason: '录音时长应非零');
+    expect(recordings.saved, hasLength(1), reason: '片段应正常落库');
+    expect(recordings.saved.single.duration, greaterThan(Duration.zero));
+
+    // 触发点在 16000（人声起点）之后第 16 帧结束处：16000 + 8064 = 24064。
+    const preRollSpeechStart = 16000;
+    const preRollSpeechEnd = 24064;
+    expect(samples.length, greaterThan(preRollSpeechEnd), reason: '触发后应有录制帧写入');
+    // 预录里的轻声人声保持原始 RMS≈0.02（旧行为会在这里就放大到 0.05+）。
+    final preRollRms = _rms(samples.sublist(preRollSpeechStart + 1000, preRollSpeechEnd));
+    expect(preRollRms, closeTo(0.02, 0.004), reason: '监听阶段预录应保持原始轻声电平、不被放大（实际 RMS $preRollRms）');
+    // 触发后写入的帧经过自适应增益，应显著高于预录电平。
+    final recordedRms = _rms(samples.skip(preRollSpeechEnd));
+    expect(recordedRms, greaterThan(0.04), reason: '进入 recording 后增益应生效（实际 RMS $recordedRms）');
+    expect(
+      recordedRms,
+      greaterThan(preRollRms * 1.8),
+      reason: '录制段应明显高于监听预录段（预录 $preRollRms，录制 $recordedRms）',
+    );
   });
 
   test('段边界后正常说话不继承旧增益、不削顶', () async {
