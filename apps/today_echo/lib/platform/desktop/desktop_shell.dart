@@ -223,6 +223,7 @@ final class HideOnCloseWindowKeeper with WindowListener {
 
   @override
   void onWindowClose() async {
+    echoLog('窗口', '关闭窗口：隐藏并驻留菜单栏');
     await windowManager.hide();
     setDockIconVisible(false);
     onMinimized?.call();

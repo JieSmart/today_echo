@@ -687,6 +687,7 @@ final class AppBootstrap {
           }
         },
         onQuit: () async {
+          echoLog('启动', '用户从托盘菜单退出');
           await recorder.stopListening();
           // 正常退出：先删异常退出 marker，再走 exit(0)。
           await runMarker?.clear();
