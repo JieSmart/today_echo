@@ -1,0 +1,128 @@
+<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><title>README</title><style>
+body{max-width:980px;margin:40px auto;padding:0 24px;font:16px/1.75 -apple-system,BlinkMacSystemFont,"PingFang SC","Hiragino Sans GB",sans-serif;color:#1d1d1f;background:#fbfbfd}
+h1{font-size:28px;border-bottom:2px solid #111;padding-bottom:12px}h2{font-size:22px;margin-top:36px;border-left:5px solid #111;padding-left:12px}h3{font-size:17px;margin-top:24px}
+table{border-collapse:collapse;width:100%;margin:16px 0;font-size:14px}th,td{border:1px solid #d2d2d7;padding:8px 10px;text-align:left;vertical-align:top}th{background:#f5f5f7}
+code{background:#f0f0f2;padding:2px 5px;border-radius:4px;font-size:13px}pre{background:#f5f5f7;padding:16px;overflow:auto;border-radius:8px}blockquote{border-left:4px solid #d2d2d7;margin:16px 0;padding:4px 16px;color:#6e6e73}
+a{color:#0b57d0}
+</style></head><body><h1>今日回响 · 三家修复方案对照（2026-12-02）</h1>
+<h2>这次交付了什么</h2>
+<p>同一份 12 条缺陷清单，分别交给 DSH、Claude 出方案；ZCode 也跑了，但线路在模型请求阶段 502，没产出方案（见 <code>zcode-blocked.md</code>）。</p>
+<ul>
+<li>DSH 方案：<code>dsh-plan.md</code>（250 行）</li>
+<li>Claude 方案：<code>claude-plan.md</code>（198 行）</li>
+<li>ZCode：未产出，阻塞证据在 <code>zcode-blocked.md</code></li>
+</ul>
+<h2>先说重要发现：清单里有 5 条已经修了</h2>
+<p>DSH 和 Claude 都先核对了当前 <code>main</code> / <code>65feac8</code>，独立得出同一个结论：<code>0819e0d</code>（修复录音电平、托盘相位、异停自愈与启动竞态）已经修掉：</p>
+<table>
+<thead>
+<tr>
+<th>条目</th>
+<th>状态</th>
+<th>证据</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>A3 启动中停止又开麦</td>
+<td>已修</td>
+<td><code>auto_recorder.dart</code> 的启动代次 + 在途 Future；桌面控制器同代次</td>
+</tr>
+<tr>
+<td>A4 托盘相位反</td>
+<td>已修</td>
+<td><code>TrayController</code> 构造/init 读 <code>recorder.current</code>；bootstrap 等恢复落定再建托盘</td>
+</tr>
+<tr>
+<td>B1 归档 WAV 不放大</td>
+<td>已修</td>
+<td>写盘前 <code>SpeechGainNormalizer</code>；<code>recording_gain_chain_test.dart</code> 已回归</td>
+</tr>
+<tr>
+<td>B5 远程字幕不归一化</td>
+<td>端到端已覆盖，缺契约测试</td>
+<td>AutoRecorder 推给 Remote 的已是放大帧；两位都建议<strong>不要再加一层 normalizer</strong></td>
+</tr>
+<tr>
+<td>A2 的桌面部分</td>
+<td>已修</td>
+<td>桌面看门狗已按 <code>stopReason</code> 重建</td>
+</tr>
+</tbody>
+</table>
+<p>所以这份清单不能直接全派给实现；否则会把已修的逻辑再写一遍。</p>
+<h2>真正仍成立的部分</h2>
+<p>两位方案都收敛到 <strong>8 个点</strong>：</p>
+<ol>
+<li><strong>A1</strong>：<code>_onSourceError</code> 不释放 source；<code>MicFrameSource.stop()</code> 没有 try/finally，错误/停止失败后锁死。</li>
+<li><strong>A2 残留</strong>：bootstrap 会把停止写成“不恢复监听”；Android 代理收到 stopped 就停前台服务，没有服务侧自愈。</li>
+<li><strong>B2</strong>：VAD 用原始帧判断，远场 -30/-40 dB 整段不录。</li>
+<li><strong>B3</strong>：实时字幕的 <code>StreamingLevelNormalizer</code> 把轻声当底噪，永远不放大。</li>
+<li><strong>B4</strong>：空调/风扇稳态声被当说话，越放越大。</li>
+<li><strong>B6</strong>：normalizer 跨片段不复位，下一段开头削顶。</li>
+<li><strong>C1</strong>：远程字幕重连后 <code>_shownCommitted</code> 被改小，已显示文字重复。</li>
+<li><strong>C2</strong>：引导只装识别档，没选实时字幕，<code>liveAsrOptionId</code> 为 null，字幕默认关闭。</li>
+</ol>
+<h2>两家共识</h2>
+<ul>
+<li><strong>A 组先修 A1</strong>：不先释放 source，A2 的 Android 重试就是带病重试。A1/A2 同一分支、相邻提交。</li>
+<li><strong>B 组必须一次设计，不能逐 issue 打补丁</strong>：VAD 判断吃 raw；AutoRecorder 是唯一增益所有者；落盘、本地字幕、远程字幕用同一份 conditioned 帧；下游不再自带 normalizer。</li>
+<li><strong>B5 不要再加增益</strong>：Remote 拿到的已经是放大帧，再加会二次放大。</li>
+<li><strong>C1 改成 <code>_shownCommitted</code> 只增不减</strong>，补“变短再变长”和“分叉变短”用例。</li>
+<li><strong>C2 默认 <code>offline-pseudo</code></strong>：零下载、复用已装识别档、段末出字；用一次性配置键迁移，用户手动删除后不再自动补回。</li>
+</ul>
+<h2>两家差异</h2>
+<table>
+<thead>
+<tr>
+<th>点</th>
+<th>DSH</th>
+<th>Claude</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>A2 状态语义</td>
+<td>新增 <code>kAudioInterruptedPausePrefix</code>，非用户 source done/error 统一发 paused；Android 服务内重建</td>
+<td>同样走 paused，但强调把 <code>RecorderStopReason</code> 纳入 <code>RecorderStatus</code> 契约与跨 isolate 编解码，并补 Android 代理代次</td>
+</tr>
+<tr>
+<td>增益架构</td>
+<td>新建 <code>AdaptiveLevelNormalizer</code>，VAD raw + SNR 候选；增益上限 24 dB、稳态 60 帧熔断</td>
+<td><code>SpeechLevelTracker</code> 做底噪/调制检测；删除 <code>live_level_normalizer.dart</code> 及转写器内层归一化；B1 的 <code>SpeechGainNormalizer</code> 保留为写盘入口</td>
+</tr>
+<tr>
+<td>段边界</td>
+<td>片段关闭后 reset 增益但保留底噪；段内快速释放</td>
+<td><code>_closeSegment</code> reset，<code>_rollOver</code> 不复位以保持 60 分钟连续段；新会话才全量复位</td>
+</tr>
+<tr>
+<td>C2 迁移</td>
+<td>一次性 <code>liveAsrChoiceTouched</code>，只在没选过时补 pseudo</td>
+<td>一次性 <code>liveAsrDefaultApplied</code>，条件为 <code>onboardingDone &amp;&amp; installedTier != null &amp;&amp; liveAsrSelected == null</code></td>
+</tr>
+<tr>
+<td>测试预估</td>
+<td>约 40–48 条</td>
+<td>约 30 条</td>
+</tr>
+</tbody>
+</table>
+<h2>ZCode 为什么没有方案</h2>
+<p>不是 brief 太长，也不是仓库太大。连「只回复 OK」都在约 178 秒后失败：</p>
+<pre><code class="language-text">ZCode Start Plan has no endpoint configured (502: you can retry your request)
+</code></pre>
+<p>模型固定 <code>self/group/glm-5.3-flash</code>，provider 是 magpie <code>127.0.0.1:3425</code>。连续 3 次同错误；按约定没有擅自换模型。需要先补 ZCode 的 Start Plan endpoint，或明确同意换模型，才能重跑。</p>
+<h2>建议下一步</h2>
+<ol>
+<li>先按 DSH/Claude 共识修 <strong>A1 + A2 残留</strong>，这是“以为在录、其实没录”的根。</li>
+<li>再做 <strong>B 组专项</strong>，按 Claude 的“一个 tracker + AutoRecorder 唯一增益”或 DSH 的 <code>AdaptiveLevelNormalizer</code> 二选一；不要两份混着上。</li>
+<li><strong>C1/C2</strong> 各自独立小提交。</li>
+<li>ZCode 线路修好后，用同一份 brief 重跑，只补它这一票。</li>
+</ol>
+<h2>文件</h2>
+<ul>
+<li><code>dsh-plan.md</code>：DSH 原始方案，含逐条文件行号、测试与验收命令。</li>
+<li><code>claude-plan.md</code>：Claude 原始方案，含 A/B 状态机与 B 组信号链设计。</li>
+<li><code>zcode-blocked.md</code>：ZCode 失败证据与建议。</li>
+</ul></body></html>

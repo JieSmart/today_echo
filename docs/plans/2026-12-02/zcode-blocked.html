@@ -1,0 +1,37 @@
+<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><title>zcode-blocked</title><style>
+body{max-width:980px;margin:40px auto;padding:0 24px;font:16px/1.75 -apple-system,BlinkMacSystemFont,"PingFang SC","Hiragino Sans GB",sans-serif;color:#1d1d1f;background:#fbfbfd}
+h1{font-size:28px;border-bottom:2px solid #111;padding-bottom:12px}h2{font-size:22px;margin-top:36px;border-left:5px solid #111;padding-left:12px}h3{font-size:17px;margin-top:24px}
+table{border-collapse:collapse;width:100%;margin:16px 0;font-size:14px}th,td{border:1px solid #d2d2d7;padding:8px 10px;text-align:left;vertical-align:top}th{background:#f5f5f7}
+code{background:#f0f0f2;padding:2px 5px;border-radius:4px;font-size:13px}pre{background:#f5f5f7;padding:16px;overflow:auto;border-radius:8px}blockquote{border-left:4px solid #d2d2d7;margin:16px 0;padding:4px 16px;color:#6e6e73}
+a{color:#0b57d0}
+</style></head><body><h1>ZCode 方案：本次未产出（线路阻塞）</h1>
+<h2>结论</h2>
+<p>ZCode 这次没有拿到方案，不是任务本身失败，而是它的模型线路在请求阶段就返回了 502：</p>
+<pre><code class="language-text">ZCode Start Plan has no endpoint configured (502: you can retry your request)
+</code></pre>
+<p>尝试了 3 次，包括：</p>
+<ol>
+<li><code>--mode guarded</code>：约 178 秒后退出，同上。</li>
+<li><code>--mode yolo</code> + 完整 brief：约 178 秒后退出，同上。</li>
+<li><code>--mode yolo</code> + 极短 prompt「只回复 OK」：约 178 秒后退出，同上。</li>
+</ol>
+<p>短 prompt 也失败，说明不是 brief 太长、不是仓库太大，也不是任务太复杂；是 ZCode/magpie 的 <code>self/group/glm-5.3-flash</code> 在当前配置下没有可用的 Start Plan endpoint。</p>
+<h2>现场</h2>
+<ul>
+<li><code>zcodectl run --json --mode yolo --cwd /tmp/today_echo_plan_zcode --timeout 1200 "$(cat BRIEF_ZCODE.md)"</code></li>
+<li>返回：<code>ok=false</code>, <code>code=run_failed</code>, <code>exit_code=1</code></li>
+<li>日志：<code>~/.zcode/cli/log/zcode-2026-12-02.jsonl</code></li>
+<li>模型：<code>self/group/glm-5.3-flash</code></li>
+<li>Provider：<code>magpie</code>（<code>http://127.0.0.1:3425</code>）</li>
+<li>原始错误：<code>ProviderBusinessError: ZCode Start Plan has no endpoint configured (502)</code></li>
+</ul>
+<h2>为什么没有换模型</h2>
+<p>按照约定，ZCode 固定用 <code>self/group/glm-5.3-flash</code>，模型报错先重试，不擅自换模型。这次连续 3 次同错误，已经不是“偶发失败”，换模型需要主控/用户明确同意。</p>
+<h2>建议</h2>
+<ul>
+<li>先把 ZCode 的 Start Plan endpoint 补上，或确认 <code>self/group/glm-5.3-flash</code> 是否支持 ZCode 的 plan 能力；</li>
+<li>修好后用同一份 <code>BRIEF_ZCODE.md</code> 重跑，不需要改任务描述；</li>
+<li>在修好前，先采用 DSH 与 Claude 的两份方案，不把 ZCode 的空结果当成“没有意见”。</li>
+</ul>
+<h2>本次没有修改</h2>
+<p>只读运行，工作区在 <code>/tmp/today_echo_plan_zcode</code>；除复制 <code>docs/bug-inventory-2026-12-02.md</code> 作为只读参考外，没有改动源码。</p></body></html>

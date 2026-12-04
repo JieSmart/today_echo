@@ -1,0 +1,245 @@
+<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><title>今日回响 Bug 汇总 2026-12-02</title><style>
+body{max-width:900px;margin:40px auto;padding:0 24px;font:16px/1.75 -apple-system,BlinkMacSystemFont,"PingFang SC","Hiragino Sans GB",sans-serif;color:#1d1d1f;background:#fbfbfd}
+h1{font-size:30px;border-bottom:2px solid #111;padding-bottom:12px}
+h2{font-size:22px;margin-top:40px;border-left:5px solid #111;padding-left:12px}
+h3{font-size:18px;margin-top:28px}
+table{border-collapse:collapse;width:100%;margin:16px 0;font-size:14px}
+th,td{border:1px solid #d2d2d7;padding:8px 10px;text-align:left;vertical-align:top}
+th{background:#f5f5f7}
+code{background:#f0f0f2;padding:2px 5px;border-radius:4px;font-size:13px}
+blockquote{border-left:4px solid #d2d2d7;margin:16px 0;padding:4px 16px;color:#6e6e73}
+ul,ol{padding-left:24px}
+</style></head><body><h1>今日回响 · Bug 汇总（截至 2026-12-02 09:50）</h1>
+<h2>先说结论</h2>
+<ul>
+<li><strong>GitHub 上还有 17 条未关的 bug</strong>，其中 <strong>1 条 P0、13 条 P1、3 条 P2</strong>；另有 1 条已关闭（重复）。</li>
+<li><strong>Gitea 老仓库还有 3 条未关</strong>：2 条识别/播放体验问题，1 条功能请求。</li>
+<li><strong>真机 UI 验收新发现 1 条</strong>：引导下载完识别模型后，实时字幕默认仍是关闭的。</li>
+<li><strong>本机崩溃上报目录目前没有新的崩溃样本</strong>，所以这一渠道这次是空的。</li>
+<li>问题最集中的不是 UI，而是 <strong>“远场/小声音”和“麦克风被系统打断后录音停掉、起不来”</strong>，这两组占了大多数。</li>
+</ul>
+<h2>渠道覆盖</h2>
+<table>
+<thead>
+<tr>
+<th>渠道</th>
+<th style="text-align: right;">数量</th>
+<th>说明</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>GitHub Issues</td>
+<td style="text-align: right;">18（17 open / 1 closed）</td>
+<td>主渠道，标签 <code>bug</code> + <code>nightly-audit</code></td>
+</tr>
+<tr>
+<td>Gitea Issues</td>
+<td style="text-align: right;">3 open</td>
+<td>旧仓库，2026-11-27，未迁移关闭</td>
+</tr>
+<tr>
+<td>夜间审计</td>
+<td style="text-align: right;">18</td>
+<td>2026-11-30 至 12-02，GitHub 上的 issue 就是它生成的</td>
+</tr>
+<tr>
+<td>真机 UI 点击验收</td>
+<td style="text-align: right;">1 条新发现</td>
+<td>见 <code>docs/ui-click-test-2026-12-02.md</code></td>
+</tr>
+<tr>
+<td>本地崩溃上报</td>
+<td style="text-align: right;">0 条</td>
+<td><code>~/Library/Application Support/cn.jiedev.todayEcho/TodayEcho/crashes</code> 无文件</td>
+</tr>
+<tr>
+<td>测试补齐中修掉</td>
+<td style="text-align: right;">5 条</td>
+<td>已进 main，明细见文末</td>
+</tr>
+</tbody>
+</table>
+<h2>一、最优先：录音会静默停掉 / 起不来</h2>
+<p>这一组是用户最容易“以为在录，其实没录”的问题。</p>
+<h3>1. 录音文件本身不放大，远场回放像没录上</h3>
+<ul>
+<li><strong>用户会遇到</strong>：离麦一两米说话，转写可能能出字，但回放声音极小，像没录上。</li>
+<li><strong>技术定位</strong>：<code>AutoRecorder</code> 把原始帧直接写 WAV；归一化只发生在转写链路，落盘链路没有增益。</li>
+<li><strong>来源/状态</strong>：GitHub #7（P0，open）；#13（P1，open，重复）；#2（closed，重复）。</li>
+<li><strong>建议</strong>：落盘前应用同一套增益并写入元数据，或提供回放增益。先修 #7，#13 合并处理。</li>
+</ul>
+<h3>2. 麦克风报错/停止失败后，录音锁死，只能重启</h3>
+<ul>
+<li><strong>用户会遇到</strong>：来电、拔耳机、切麦、设备被占用后回到“已停止”；再点开始提示“正在采集”或“音频源启动失败”。</li>
+<li><strong>技术定位</strong>：<code>_onSourceError</code> 没有 <code>stop()</code>/退订；<code>MicFrameSource.stop()</code> 没有 <code>try/finally</code>，<code>_running</code> 卡在 true。</li>
+<li><strong>来源/状态</strong>：GitHub #17、#18（均 P1，open）。</li>
+<li><strong>建议</strong>：错误收尾必须释放音源；停止失败也要在 <code>finally</code> 复位状态。两条一起修。</li>
+</ul>
+<h3>3. 系统打断麦克风后不自动恢复</h3>
+<ul>
+<li><strong>用户会遇到</strong>：接电话、拔耳机、系统收回麦克风后，界面停在“已停止”，当天后续都不再录；重启也不恢复监听。</li>
+<li><strong>技术定位</strong>：source done/error 被当成用户主动停止 <code>stopped</code>；桌面看门狗不处理 stopped；Android 代理收到 stopped 还会停前台服务。</li>
+<li><strong>来源/状态</strong>：GitHub #9（桌面）、#14（Android），均 P1，open。</li>
+<li><strong>建议</strong>：把“非用户发起的 source done/error”改成可重试的 <code>paused</code>（带原因），让两端看门狗接手；用户主动停止仍用 <code>stopped</code>。</li>
+</ul>
+<h3>4. 点开始后马上点停止，麦克风还会自己打开</h3>
+<ul>
+<li><strong>用户会遇到</strong>：启动慢（权限弹窗/蓝牙切换）时点停止，界面显示停了，过一会麦克风又开。</li>
+<li><strong>技术定位</strong>：<code>startListening()</code> 在 <code>await source.start()</code> 返回后才置 <code>_active</code>；<code>stopListening()</code> 在 <code>!_active</code> 时直接 return，没有取消标记/代际。</li>
+<li><strong>来源/状态</strong>：GitHub #12（P1，open）。</li>
+<li><strong>建议</strong>：加启动代际/取消标记；stop 后启动完成时发现已停止就关掉刚打开的源。</li>
+</ul>
+<h3>5. 开机自动恢复监听后，托盘菜单状态反了</h3>
+<ul>
+<li><strong>用户会遇到</strong>：菜单写“开始监听”，点下去实际是停止，越点越乱。</li>
+<li><strong>技术定位</strong>：<code>TrayController.init()</code> 只按 <code>stopped</code> 画图标/菜单，不读 <code>recorder.current</code>；启动恢复的 listening 可能早于订阅。</li>
+<li><strong>来源/状态</strong>：GitHub #8（P1，open）。</li>
+<li><strong>建议</strong>：<code>init()</code> 用 <code>recorder.current.phase</code> 做基线，补“先 listening 再 init”测试。</li>
+</ul>
+<h2>二、远场 / 小声音：判断和放大顺序不对</h2>
+<p>这一组是同一个根因的多种表现，建议作为一个专项一起修。</p>
+<h3>6. 声音太小，系统直接当成没说话</h3>
+<ul>
+<li><strong>用户会遇到</strong>：离麦远、外接显示器麦、会议场景，界面一直“监听”，整段话不生成片段。</li>
+<li><strong>技术定位</strong>：VAD 用原始 <code>frame</code> 判断，增益在判断之后；<code>-30 dB</code> 只有满幅约 0.23%，低于门槛。</li>
+<li><strong>来源/状态</strong>：GitHub #15（P1，open）；#3、#10 是同一现象的不同实测。</li>
+<li><strong>建议</strong>：VAD 前做保底增益/噪声底跟踪，判断和落盘用同一份放大后的信号。</li>
+</ul>
+<h3>7. 实时字幕把远场轻声当底噪，永远不放大</h3>
+<ul>
+<li><strong>用户会遇到</strong>：正常距离有字幕，退到一两米说半天一个字不出；但录音文件里有声音。</li>
+<li><strong>技术定位</strong>：<code>StreamingLevelNormalizer</code> 把“不到当前底噪两倍”的帧当底噪更新；轻声语音自己把底噪抬高，永远达不到放大条件；<code>-40 dB</code> 还低于 <code>_minSpeechRms=0.002</code>。</li>
+<li><strong>来源/状态</strong>：GitHub #16（P1，open）；#10 是同类实测。</li>
+<li><strong>建议</strong>：底噪估计要能向下/向上自适应，或给远场轻声单独的低电平语音判定；补 <code>-30/-40 dB</code> 用例。</li>
+</ul>
+<h3>8. 空调/风扇的稳态噪声被当成说话，还越放越大</h3>
+<ul>
+<li><strong>用户会遇到</strong>：嘈杂办公室/车载环境，字幕切出空段、出现莫名其妙的内容。</li>
+<li><strong>技术定位</strong>：<code>_noiseRms</code> 只向下更新，持续高于 <code>_speechFloor</code> 的稳态声被累计成语音，8 帧后抬增益；实测 0.006 RMS 被放大 13.2 倍。</li>
+<li><strong>来源/状态</strong>：GitHub #11（P1，open）。</li>
+<li><strong>建议</strong>：稳态噪声检测（谱平坦度/过零率/能量方差）或限制持续增益；不要只靠 RMS 门限。</li>
+</ul>
+<h3>9. 远程实时字幕不归一化，远场直接漏字</h3>
+<ul>
+<li><strong>用户会遇到</strong>：用远程字幕时，声音小就原样上传，服务端识别漏字；同一段录后转写反而正常。</li>
+<li><strong>技术定位</strong>：<code>RemoteLiveTranscriber._appendPcm</code> 直接把 float ×32767，没有 <code>StreamingLevelNormalizer</code>；本机/分块链路都有。</li>
+<li><strong>来源/状态</strong>：GitHub #4（P1，open）。</li>
+<li><strong>建议</strong>：推流前接同一个 normalizer，reset 时一起复位；用 <code>push</code> 内归一化后的采样驱动本地 VAD，保持时间戳一致。</li>
+</ul>
+<h3>10. 上一段的放大倍数带到下一段</h3>
+<ul>
+<li><strong>用户会遇到</strong>：上一段很轻、下一段正常说话，开头几个字被削爆或听错。</li>
+<li><strong>技术定位</strong>：<code>StreamingLevelNormalizer</code> 没有 reset；<code>SherpaLiveTranscriber.reset</code>/<code>SherpaLiveSegmenter.reset</code> 都没复位 <code>_gain/_noiseRms/_speechRms</code>。</li>
+<li><strong>来源/状态</strong>：GitHub #5（P2，open）。</li>
+<li><strong>建议</strong>：加 <code>reset()</code>，两个 reset 调用；补“安静片段→正常片段”单测。</li>
+</ul>
+<h2>三、字幕与识别</h2>
+<h3>11. 远程字幕重连后可能重复已显示的字</h3>
+<ul>
+<li><strong>用户会遇到</strong>：断线重连后，前面已经显示过的一句又补一遍。</li>
+<li><strong>技术定位</strong>：<code>_mergeCommitted</code> 无论长度都把 <code>_shownCommitted</code> 改小；服务端重算后 committed 变短，下一轮变长时从短基准续接，重复追加。</li>
+<li><strong>来源/状态</strong>：GitHub #6（P2，open）。</li>
+<li><strong>建议</strong>：基准只增不减，或按最长公共前缀续接；补“committed 变短再变长”用例。</li>
+</ul>
+<h3>12. 识别结果丢字 / 识别不准（Gitea 老渠道）</h3>
+<ul>
+<li><strong>用户会遇到</strong>：一句话只识别出几个字；结束录制后的重新识别不准，甚至没有文字稿。</li>
+<li><strong>来源/状态</strong>：Gitea #3（open，2026-11-27）、Gitea #1（open，同日）。</li>
+<li><strong>建议</strong>：先确认是否已被 GitHub #15/#16/#4 的远场/归一化问题覆盖；如果复现仍在，补一条带音频样本的 GitHub issue，避免老渠道丢上下文。</li>
+</ul>
+<h3>13. 引导下载完模型，实时字幕默认仍是关闭</h3>
+<ul>
+<li><strong>用户会遇到</strong>：按引导下载了 277 MB 的 SenseVoice，录音时仍提示“实时字幕未启用：模型未安装”。</li>
+<li><strong>技术定位</strong>：277 MB 只是识别档位；实时字幕是独立的 <code>kLiveAsrOptions</code>，默认 <code>liveAsrOptionId=null</code>，<code>resolveLiveTranscriber()</code> 直接返回 null。模型页有单独小节，但引导没让用户选。</li>
+<li><strong>来源/状态</strong>：真机 UI 验收 2026-12-02 新发现（尚未开 issue）。</li>
+<li><strong>建议</strong>：引导完成时默认选 <code>offline-pseudo</code>（免下载、段末出字），或在引导加一步“实时字幕”选择。</li>
+</ul>
+<h2>四、体验 / 功能请求（Gitea）</h2>
+<h3>14. 播放进度条难用</h3>
+<ul>
+<li><strong>用户会遇到</strong>：结束录制后重新识别结果不准；播放进度没有明确展示和拖拽提示。</li>
+<li><strong>来源/状态</strong>：Gitea #1（open，2026-11-27）。</li>
+<li><strong>建议</strong>：先拆成“识别准确率”与“播放器交互”两条；播放器这条补设计稿/交互验收。</li>
+</ul>
+<h3>15. 点说话人跳到对应位置</h3>
+<ul>
+<li><strong>用户会遇到</strong>：列表里点下方说话人，希望能跳到音频对应时间点；现在不能操作。</li>
+<li><strong>来源/状态</strong>：Gitea #2（open，功能请求，不是 bug）。</li>
+<li><strong>建议</strong>：归到体验需求，不和 bug 混排。</li>
+</ul>
+<h2>五、测试覆盖</h2>
+<h3>16. 数据层覆盖率只有 42%</h3>
+<ul>
+<li><strong>用户会遇到</strong>：数据库读写、迁移、检索坏掉时，测试发现不了，只能等用的时候出问题。</li>
+<li><strong>来源/状态</strong>：GitHub #1（P2，open，nightly audit 2026-11-30）。</li>
+<li><strong>建议</strong>：优先补“存一条/读回来/升级旧库/搜索”四条关键路径；不要只追总覆盖率数字。</li>
+</ul>
+<h2>重复关系（避免重复修）</h2>
+<table>
+<thead>
+<tr>
+<th>主题</th>
+<th>主 issue</th>
+<th>重复/相关</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>回放音量不放大</td>
+<td>#7（P0）</td>
+<td>#13、#2（closed）</td>
+</tr>
+<tr>
+<td>远场听不到</td>
+<td>#15</td>
+<td>#3、#10、#16</td>
+</tr>
+<tr>
+<td>麦克风中断不恢复</td>
+<td>#9（桌面）</td>
+<td>#14（Android）、#17、#18、#12</td>
+</tr>
+<tr>
+<td>实时字幕远场失效</td>
+<td>#16</td>
+<td>#10、#4</td>
+</tr>
+<tr>
+<td>字幕重复</td>
+<td>#6</td>
+<td>—</td>
+</tr>
+<tr>
+<td>引导无实时字幕</td>
+<td>UI 新发现</td>
+<td>与 #4/#16 不是同一层</td>
+</tr>
+</tbody>
+</table>
+<h2>已在测试补齐中修掉（不在这 17 条里）</h2>
+<p>这些是上一轮补测试时发现并已进 main 的真实缺陷，列出来避免重复排查：</p>
+<ol>
+<li>旧库升级没有补建 FTS，3 字以上搜索报 <code>no such table</code>。</li>
+<li>设置 JSON 损坏会导致启动失败，现在回落默认设置。</li>
+<li>下载被截断的安装包会进 <code>UpdateReady</code>，现在校验实际大小后才允许安装。</li>
+<li>原生崩溃文件名尾部多一个 <code>-</code>。</li>
+<li>麦克风列表晚到不刷新，设置页看不到新设备。</li>
+</ol>
+<h2>建议的修复顺序</h2>
+<ol>
+<li><strong>P0 + 录音锁死组</strong>：#7、#17、#18、#9、#14、#12。先保证“不会以为在录其实没录、出错后能再开”。</li>
+<li><strong>远场/增益专项</strong>：#15、#16、#3、#10、#4、#11、#5。这是一组，建议一次设计、分步提交。</li>
+<li><strong>字幕正确性</strong>：#6、Gitea #3。</li>
+<li><strong>体验/覆盖率</strong>：#8、Gitea #1/#2、#1。</li>
+</ol>
+<h2>附：issue 清单</h2>
+<ul>
+<li>GitHub open：1, 3–18（共 17 条）</li>
+<li>GitHub closed：2</li>
+<li>Gitea open：1, 2, 3</li>
+<li>真机 UI 新发现：实时字幕默认未选（待开 issue）</li>
+</ul>
+<blockquote>
+<p>说明：本文只汇总已拉到的事实；没有把“猜测”写成“已确认”。Gitea 老渠道的 #1/#3 需要再复现一次，确认是否已被 GitHub 远场问题覆盖。</p>
+</blockquote></body></html>

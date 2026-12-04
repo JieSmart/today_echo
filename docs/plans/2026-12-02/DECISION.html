@@ -1,0 +1,30 @@
+<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><title>方案选型结论</title><style>body{max-width:900px;margin:40px auto;padding:0 24px;font:16px/1.75 -apple-system,BlinkMacSystemFont,"PingFang SC",sans-serif;color:#1d1d1f;background:#fbfbfd}h1{font-size:28px;border-bottom:2px solid #111;padding-bottom:12px}h2{font-size:21px;margin-top:32px;border-left:5px solid #111;padding-left:12px}code{background:#f0f0f2;padding:2px 5px;border-radius:4px}ul,ol{padding-left:24px}a{color:#0b57d0}</style></head><body><h1>方案选型结论（2026-12-02）</h1>
+<h2>选谁</h2>
+<p><strong>主方案用 DSH，Claude 只取两个补充点，ZCode 这轮不参与选型（线路 502，没有产出）。</strong></p>
+<h2>为什么选 DSH</h2>
+<ol>
+<li><strong>先核对再设计</strong>：DSH 和 Claude 都发现 5 条已在 <code>0819e0d</code> 修掉，但 DSH 把“已修/部分修/仍成立”写成表，逐条给文件行号，后续不容易把已修逻辑再写一遍。</li>
+<li><strong>B 组设计更稳</strong>：DSH 坚持 VAD 永远吃 raw，另用 SNR/非稳态做候选判断；Claude 的 <code>SpeechDetectGain</code> 把放大后的帧送进 VAD，虽然实现简单，但和 B4「稳态噪声被放大」存在冲突风险，容易把噪声重新推成语音。</li>
+<li><strong>A 组状态机更完整</strong>：DSH 明确 <code>stopped</code> 只代表用户意图，设备中断统一走 <code>paused</code>；桌面/Android 看门狗职责、bootstrap 写标记的边界都写清了。</li>
+<li><strong>交付物更整齐</strong>：DSH 251 行结构完整；Claude 文档有重复的 §5–§7，还有一行破损文本 <code>eError)</code>，作为施工图不够干净。</li>
+</ol>
+<h2>Claude 值得吸收的两点</h2>
+<ul>
+<li><strong>A1 的实现细节</strong>：<code>_onSourceDone</code> / <code>_onSourceError</code> 都先 <code>await _detachSource()</code>，以及 <code>MicFrameSource.stop()</code> 的 <code>try/finally</code> 复位，写得比 DSH 更贴代码。</li>
+<li><strong>A2 的契约风险</strong>：Claude 明确指出 <code>RecorderStatus.stopReason</code> 是公开契约变更，并提醒 Android 代理要补 <code>_generation</code>；这两点应写进 DSH 方案的实施注意项。</li>
+</ul>
+<h2>两份方案共同的坑</h2>
+<ul>
+<li>两份都把「-40 dB 相对衰减」和「-40 dBFS」混着说，数字不能直接当阈值用。B2/B3/B4 的阈值必须用真实远场语音、空调/风扇录音重新标定；合成 sine 只能验证逻辑。</li>
+<li>B5 不要给 Remote 再加 normalizer：AutoRecorder 推下去的已经是放大帧，再加会二次放大。两份在这点上一致。</li>
+</ul>
+<h2>推荐施工顺序</h2>
+<ol>
+<li><strong>A1</strong>（释放 source + stop 幂等）→ <strong>A2 残留</strong>（paused 语义、bootstrap 标记、Android 服务内自愈）。</li>
+<li><strong>B 专项</strong>：先在 <code>echo_core</code> 落统一归一化器，再接 AutoRecorder，最后删转写器内层归一化；中间不要单独上线。</li>
+<li><strong>C1</strong>：<code>_shownCommitted</code> 只增不减。</li>
+<li><strong>C2</strong>：引导完成默认 <code>offline-pseudo</code>，用一次性标记迁移，用户手动删除后不再补。</li>
+<li>ZCode 等 Start Plan endpoint 修好后再补一票；修好前不阻塞。</li>
+</ol>
+<h2>结论</h2>
+<p>DSH 做主方案，Claude 补 A1/A2 细节，ZCode 暂缺。下一步按这个合并版派实现，先做 A1/A2，不要一上来铺 B 组。</p></body></html>

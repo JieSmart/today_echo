@@ -1,0 +1,17 @@
+# 展示稿 section 清单
+# 文件：prototype/design-system.html
+# 每个 id 对应 <section id="…" data-screen="…">；页面默认展示全部 section，亮暗可切。
+position
+tokens
+type
+states
+buttons
+forms
+badges
+cards
+overlays
+progress
+empty
+layout
+hud
+rules
