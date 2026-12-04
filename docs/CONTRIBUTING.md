@@ -4,6 +4,7 @@
 
 | 目录 | 职责 | 依赖 |
 |---|---|---|
+| `packages/echo_logging` | 日志中心（纯 Dart）：Talker 封装（`EchoLog` 六级 + `trace/traceSync`、`EchoTag` 标签、2000 条历史）、8MB 轮转文件 sink 与控制台、跨 isolate/engine 转发（`runLoggedIsolate` / `IsolateLogChannel`）、日志尾部读取（崩溃报告用） | 仅 talker |
 | `packages/echo_core` | 领域模型、模块契约（`lib/src/contracts`，含实时字幕端口 `LiveTranscriber`、周总结仓储 `WeeklySummaryRepository`）、平台无关业务逻辑：录音状态机、后处理流水线、总结调度（日总结 `DailySummaryService` + 并列的周总结 `WeeklySummaryService`）、连续记录天数纯函数（`recorder/streak.dart`） | 纯 Dart |
 | `packages/echo_audio` | 麦克风采集（record）、WAV 文件输入源、WAV 写盘（wav_io） | echo_core |
 | `packages/echo_speech` | sherpa-onnx：Silero VAD、四档转写（低 Paraformer small / 中 SenseVoice / 高 Qwen3-ASR 0.6B / max Qwen3-ASR 1.7B，高与 max 支持术语表热词与繁转简；转写与声纹前做电平归一化，见下方「语音链路备注」）、实时字幕（本机档按目录型号装配——zipformer / paraformer 流式型号走 `SherpaLiveTranscriber`、伪流式 `offline-pseudo` 走 `PseudoLiveTranscriber` 复用当前档离线识别模型，远程流式档 `RemoteLiveTranscriber`；装配分派见下方「实时字幕备注」）、远程 ASR 转写（`RemoteTranscriber`，multipart 上传 WAV 到 `{baseUrl}/v1/asr`，失败由上层回退本机模型；`ChunkedRemoteTranscriber` 按本机 VAD 语音段切段逐段上传，按段起点还原句级时间戳）、说话人分离（pyannote-3.0 / max 档 reverb-diarization-v2 分段 + CAMPPlus/ERes2NetV2 声纹 + 声纹质心复校验与相邻段合并，见「语音链路备注」）、降噪（GTCRN，max 档 DPDFNet8，按档位选型）、模型清单与下载（GitHub / hf-mirror / ModelScope，可续传；档位下载清单 `manifestFor` 按磁盘现状标注，与 `install` 首快照共用构造，Demo 仿实现同口径） | echo_core |
@@ -12,7 +13,7 @@
 | `packages/echo_update` | 版本检查与安装包下载（纯 Dart）：GitHub Releases API（匿名请求、User-Agent 带版本、403 限流映射为可读错误）、SemVer 比较（pub_semver；稳定版只收稳定版、预发布可收预发布）、按平台/ABI 匹配资产（`-android-arm64.apk` / `-android-universal.apk` / `-macos.dmg`）；流式下载器（进度、取消、HTTP Range 续传、302 跟随） | echo_core |
 | `packages/echo_platform` | 原生插件：macOS 阻止系统空闲休眠（IOPMAssertion）、开机自启（SMAppService）、安全作用域 bookmark 创建/解析（`saveSecurityBookmark` / `resolveSecurityBookmark`，macOS 沙盒下用户自选目录的持久访问权，见「数据存储位置备注」） | echo_core |
 | `packages/echo_acceptance` | 端到端验收测试：真实组件（VAD/降噪/转写/分离/drift/总结生成器）拼成流水线，以 WAV 文件喂入自动验证产品需求 | echo_audio、echo_core、echo_data、echo_speech、echo_summary |
-| `apps/today_echo` | Android + macOS App：界面、后台录音服务、依赖装配（实时字幕行在 Android 侧经 isolate 协议转发，见下方备注） | 以上全部 |
+| `apps/today_echo` | Android + macOS App：界面（`shadcn_ui 0.61.2`；`material_ui` 只作底座与 `ThemeMode`）、后台录音服务、依赖装配（实时字幕行在 Android 侧经 isolate 协议转发，见下方备注） | 以上全部 |
 
 模块之间只通过 `echo_core` 的契约通信，不互相依赖实现。
 
@@ -25,9 +26,9 @@
 `flags.configMigrated=true`，不再触碰旧载体）。新增配置一律用 `ConfigKeys` 常量，
 不再引入新的小文件或系统安全存储依赖（两个例外：数据根指针 `data-root.json`——
 它是装配期引导信息而非应用配置，必须放在数据根之外才能在被换掉后仍可读，
-见下方「数据存储位置备注」；以及 UI 外观偏好 `config/ui_prefs.json`——玻璃档位
-与文字大小由 UI 层 `UiPrefsService` 读写，原子写、缺失/损坏回落默认，语义与
-`ConfigStore` 无重叠，见 DESIGN.md §4.10）。设置表单（`AppSettings`）含远程转写字段：
+见下方「数据存储位置备注」；以及 UI 外观偏好 `config/ui_prefs.json`——只存「文字大小」（`textScale`），
+由 UI 层 `UiPrefsService` 读写，原子写、缺失/损坏回落默认；旧版 `glass` 键
+忽略读取、下次写入自然丢弃，语义与 `ConfigStore` 无重叠，见 DESIGN.md §5.10）。设置表单（`AppSettings`）含远程转写字段：
 `asrRemoteEnabled`（默认关）、`asrBaseUrl`（默认空，由用户自行填入）与
 `liveAsrSource`（录制中实时字幕的识别来源 `local` / `remote`，默认 `local`，
 未知值按 `local` 口径处理）；设置表单另有
@@ -70,7 +71,7 @@ API Key、远程 ASR key、飞书 App Secret 三类密钥连同供应商域配�
   当月），一次确定后不再随数据变化；循环直到链最早日不顶到已取最早月的 1 号，
   或取满 **24 个月**防呆上限。改动这段注意别把 `recordedDaysOfMonth` 换成拉全表。
   UI 侧 `streakDaysProvider` 是按 `DateTime(today)` 的 `FutureProvider.autoDispose.family`，
-  N=0 由 `_StreakLine` 自行收敛为 `SizedBox.shrink()`（DESIGN.md §4.2.3）。
+  N=0 由 `_StreakLine` 自行收敛为 `SizedBox.shrink()`（DESIGN.md §5.5）。
 - **当晚无录音提醒调度**（`apps/today_echo/lib/services/streak_reminder_scheduler.dart`）：
   时间经 `package:clock` 的 `clock.now()` 取（fake_async 可驱动），每日本地 21:30
   （`streakReminderHour/Minute`）；链式 `Timer` 重排用 `nextStreakCheckAfter`（与
@@ -116,20 +117,23 @@ API Key、远程 ASR key、飞书 App Secret 三类密钥连同供应商域配�
 - 每个 Dart 文件顶部用 `///` + `library;` 写明本文件职责。
 - 优先使用成熟开源库，不重复造轮子。
 - 每个公开类都要有测试；音频相关逻辑用 WAV 文件或合成采样做确定性测试。
-- 根目录执行：`flutter pub get`、`dart analyze`（零告警）、`dart format .`、各包跑测试。**测试运行器按包分（2026-11 复核）**：纯 Dart 包 `dart test`——只有 **echo_core、echo_summary 与 echo_update** 三个（pubspec 无 flutter 依赖、测试只 import `package:test`）；其余包一律 `flutter test`——echo_data / echo_audio / echo_speech / echo_platform / echo_acceptance / apps/today_echo（这些包的测试 import `package:flutter_test`，`dart test` 编译失败：`dart:ui` 不可用）。**运行目录也固定（2026-11-24，Prism 迁移轮实测）**：flutter 系包测试必须在**包目录内**运行——workspace 根跑 `flutter test` 会构建空资产束，prism_ui 的 shader 资产（`ink_sparkle.frag`）缺失会让按钮按压系用例误红（today_page_test 从根跑红、从 `apps/today_echo` 跑全绿）；纯 Dart 包 `dart test` 不受影响。
+- 根目录执行：`flutter pub get`、`dart analyze`（零告警）、`dart format .`、各包跑测试。**测试运行器按包分（2026-11 复核）**：纯 Dart 包 `dart test`——只有 **echo_core、echo_summary 与 echo_update** 三个（pubspec 无 flutter 依赖、测试只 import `package:test`）；其余包一律 `flutter test`——echo_data / echo_audio / echo_speech / echo_platform / echo_acceptance / apps/today_echo（这些包的测试 import `package:flutter_test`，`dart test` 编译失败：`dart:ui` 不可用）。**运行目录也固定（2026-11-24 实测）**：flutter 系包测试必须在**包目录内**运行——workspace 根跑 `flutter test` 会构建空资产束，依赖包资产/字体的用例会误红（today_page_test 从根跑红、从 `apps/today_echo` 跑全绿）；纯 Dart 包 `dart test` 不受影响。
 - **新功能开发与问题修复一律在 git worktree 里进行**（详见根目录 `AGENTS.md` 的标准流程）：`git worktree add ../today_echo_wt_<主题> -b feat|fix|restyle/<主题>`；主仓 main 只做验收合并与 WIP 清理。子 agent 完成后在 worktree 分支 commit，不自行合并回 main，由主 agent 统一验收（merge → 全量验证）；合并后删除 worktree 与已合并分支。只改自己负责的目录；需要改 `echo_core` 契约时在汇报里说明，由主分支统一合并。例外：纯文档改动、单行级 trivial 修正可直接在 main 上做。
 - 根 `pubspec.lock` 由主分支合并时重新生成，合并冲突时以 `flutter pub get` 结果为准。
-- 本机工具链（2026-11-24 复核）：**Flutter 必须 ≥3.50.0**（Prism 迁移轮：prism_ui 锁 ref 6c47901 引用 `ScrollCacheExtent`，3.47.9 实测编不过——`flutter test` 全部用例在 loading 阶段编译失败；vfox 装有 `3.50.0-arm64`，切换后 483 用例全绿）。stable `Flutter` 在 PATH（version-fox 管理）即可完成全部本地开发与 macOS 构建——仓库已不依赖 windowing 实验特性（见「多窗口备注」）；`Xcode.app` 与 CocoaPods 已安装。nativeapi 补丁已 vendor 进仓库 `third_party/nativeapi`（见「CI 与发版」），不再依赖 `~/development/patches/nativeapi` 本机目录。`pub get` / `analyze` / `test` / `build macos` 均可本机直接执行。
+- 本机工具链（2026-12-03 复核）：**Flutter 必须 ≥3.47.0**（shadcn_ui 0.61.2 的 SDK 下限；gpt_markdown 1.4.1 要求 ≥3.44，取两者较高值；本机实测 Flutter 3.50.1 / Dart 3.14）。stable `Flutter` 在 PATH（version-fox 管理）即可完成全部本地开发与 macOS 构建——仓库已不依赖 windowing 实验特性（见「多窗口备注」）；`Xcode.app` 与 CocoaPods 已安装。nativeapi 补丁已 vendor 进仓库 `third_party/nativeapi`（见「CI 与发版」），不再依赖 `~/development/patches/nativeapi` 本机目录。`pub get` / `analyze` / `test` / `build macos` 均可本机直接执行。
 - 不提交模型文件、录音文件和生成目录。
 - 项目文档在 `docs/`：PRODUCT.md（产品事实）、DESIGN.md（视觉设计）、CONTRIBUTING.md（本文件，开发约定）；面向 AI agent 的流程铁律与陷阱清单在根目录 `AGENTS.md`，常用子 agent 定义在 `.zcode/agents/`。
 
-### UI 测试与视觉纪律（Prism 迁移后，2026-11-24）
+### UI 测试与视觉纪律（shadcn 中性，2026-12-03）
 
-- **页面测试一律走 `test/helpers.dart` 的 `pumpPage` 壳**：包装 `prism.PrismApp`（theme=EchoPrismTheme.light、darkTheme=dark、delegates 全套含 `AppUiLocalizations`、builder 内 `AppViewScope` 840 断点、min/maxTextScale 0.85/1.6 与 app.dart 对齐）。**不要用裸 MaterialApp 包页面**——Prism 树下的组件（尤其按钮）在 Material 壳里断言/时序行为与生产不符；pumpPage 壳同时规避 prism 按钮 disabled 翻转的框架级断言脆弱点（BACKLOG 环 5 P3）。
-- **textScaler 测试口径**：PrismApp 的 `_TextScale` 在 textScale==null 时读 `platformDispatcher.textScaleFactor`（**不读继承的 MediaQuery**，且会重新注入 `TextScaler.linear` 覆盖外层）——外层包 MediaQuery textScaler 是假绿，用例必须设 `tester.platformDispatcher.textScaleFactorTestValue = 2.0`（addTearDown 复位）；系统 2.0 输入 → 实际渲染 1.6（钳制）。应用级「文字大小」档位 × 系统 2.0 的最坏组合单独覆盖。
-- **明暗各跑一遍**：gpt_markdown 显式配色（M5）、玻璃弹层等明暗相关用例用 `themeMode: prism.ThemeMode.dark` 各跑一次。
-- **语义色纪律**（DESIGN.md §2.3）：青瓷/青灰/dangerInk 一律页面显式传色（TonalChip 显式 color/foregroundColor、危险按钮 style 传 dangerInk）；Banner 成功/处理中只用 `BannerLevel.info`；**断言里不许出现库默认绿/橙**（`BannerLevel.success/warning`、`AlertDialog(destructive: true)` 禁用）；页面取色不出现裸 `Color(0x…)`（自绘件深/亮档、透明底、文件级命名常量例外）。
-- **finders**：Material 特有 finder（`find.byType(Switch)` 等）已随清零失效，改 `find.byType(prism.Switch)` 或 Key；「无 Material Dialog」回归断言 `find.byType(Dialog) findsNothing` 保留在弹窗测试里。
+- **UI 依赖与边界**：`shadcn_ui ^0.61.2` 是页面控件唯一来源；`material_ui ^1.11.1` 只作底座（lock 实际 1.12.0），App 代码只在 3 个根壳（`lib/ui/app.dart`、`lib/run_app.dart`、`lib/ui/hud/hud_shad_app.dart`）与测试壳取 `ThemeMode`，页面不 import Material 控件；`gpt_markdown ^1.4.1` 渲染总结；`lucide_icons_flutter ^3.1.25` 单轨图标。历史：旧 UI 体系已移除，不得引回。
+- **页面测试一律走 `test/helpers.dart` 的 `pumpPage` 壳**：包装 `ShadApp`（theme=`EchoShadTheme.light()`、darkTheme=`EchoShadTheme.dark()`、delegates 只有 `AppLocalizations.delegate`（ShadApp 自动追加 Global* 委托）、builder 内 `EchoTextScale` + `AppViewScope` 840 断点）；`themeMode` 收 `material_ui.ThemeMode`。**不要用裸 MaterialApp 包页面**——生产是 `ShadApp` 树，Material 壳下的断言/时序行为与生产不符。
+- **textScaler 测试口径**：`EchoTextScale` 在 textScale==null 时读 `platformDispatcher.textScaleFactor`（**不读继承的 MediaQuery**，并用 `MediaQuery.copyWith(textScaler: TextScaler.linear(factor))` 覆盖外层）——外层包 MediaQuery textScaler 是假绿，用例必须设 `tester.platformDispatcher.textScaleFactorTestValue = 2.0`（addTearDown 复位）；系统 2.0 输入 → 实际渲染 1.6（钳制）。应用级「文字大小」档位 × 系统 2.0 的最坏组合单独覆盖。
+- **明暗各跑一遍**：gpt_markdown 显式接线、对话框 / 菜单 / dock 等明暗相关用例用 `themeMode: ThemeMode.dark` 各跑一次。
+- **视觉纪律**（DESIGN.md §2.4 / §8）：无蓝；唯一彩色是 destructive 红（删除与错误）；旧状态色、绿、橙退役；状态靠形状 / 层级 / 文字，不靠颜色单独区分；**断言里不许出现库默认绿 / 橙 / 蓝**；页面取色不出现裸 `Color(0x…)`（只走 `EchoTokens` / 组件主题）；所有会变的数字 mono + tabular；HUD 唯一玻璃是原生 `NSVisualEffectView`。
+- **gpt_markdown 接线**：必须走 `lib/ui/widgets/echo_markdown.dart` 的 `EchoMarkdown`（`GptMarkdownTheme` 接标题/代码/链接/引用/表格/checkbox/alert，正文基准样式另经 `GptMarkdown(style:)` 传入）；1.4.1 的 `GptMarkdownThemeData` 没有正文槽位，只包主题会落回 Material 默认紫/蓝。
+- **finders**：Material 特有 finder（`find.byType(Switch)` 等）不可用，改 `find.byType(EchoSwitch)` / `find.byType(ShadButton)` 或 Key；「无 Material Dialog」回归断言 `find.byType(Dialog) findsNothing` 保留在弹窗测试里。
+- **应用图标生成**：`apps/today_echo/tool/gen_icons.py`（cwd `apps/today_echo`，需 Pillow）生成 macOS `AppIcon.appiconset` 与 Android `mipmap-*`；底 `#1C1B18` + 纸白声纹 `#F1EEE8`，4 倍超采样。改图标设计重跑脚本生成全套，不手改单张 PNG。
 
 ### 数据存储位置（macOS）备注 —— `feat/storage-path`
 
@@ -222,7 +226,7 @@ API Key、远程 ASR key、飞书 App Secret 三类密钥连同供应商域配�
 - 链路：`AutoRecorder`（echo_core）持有 `LiveTranscriber`（契约在 `contracts/audio.dart`），只喂**已成功写盘**的帧（含预录，字幕与落盘内容一致），行流转发到 `RecorderController.liveTranscript`；新片段开始 reset、片段结束补发空表清屏。来源按 `AppSettings.liveAsrSource` 二选一，remote 档是 `RemoteLiveTranscriber`（见下一条）；local 档（默认）按 `ConfigKeys.liveAsrModel` 选用的实时字幕型号分派——**实时字幕的装配点是 `buildRecordingEngine`（`apps/today_echo/lib/services/recording_engine.dart`），不是 tiered_speech.dart**（后者只管后处理离线转写 / 降噪 / 分离的档位动态解析）。
 - 端点规则（`feat/live-caption-upgrade`，2026-11-17）：`SherpaLiveTranscriber` 的端点三值在 `live_transcriber.dart` 顶部提取为 `kEndpointRule1SilenceSeconds` / `kEndpointRule2SilenceSeconds` / `kEndpointRule3UtteranceSeconds` 并**显式钉住**（sherpa-onnx 侧默认全 0.0，只开 `enableEndpoint` 会「出字但永不切分」——看起来像成功；`live_transcriber_test` 断言非 0）。rule1 保持 2.4s（无语音容忍，sherpa 标准）；rule2 / rule3 取**同传档 0.8s / 8s**（由听写档 1.2 / 20 改，实时字幕更快出字；正式转写不受影响——录后整段转写兜底）。改值必须同步测试。
 - 逐字口径：只有真流式型号（zipformer / paraformer）有逐字上屏的 partial 行（每次文本变化经 `lines` 发出）；伪流式（`offline-pseudo`）只有定稿行、说完一句出一句。HUD 与「今天」页时间线的 partial 行用亮色 + 打字光标（`BlinkingCaret`，`ui/widgets/blinking_caret.dart`，两处共用；「减少动态效果」时静止常亮，测试 pumpAndSettle 依赖它），已定稿行用次级色。
-- HUD 滚动（`feat/live-caption-upgrade`，2026-11-17）：HUD 字幕区为滚动多行（`live_hud.dart`；窗口 300×380，`MainFlutterWindow.swift` 的 `hudContentSize` 已加高）——贴底自动滚到最新行，用户上滚离开底部 `kHudStickBottomPx`（24px）后暂停跟随、回底恢复；`_scroll` listener 维护 stick 状态，内容签名（行数 + 末尾行文本 + partial 标记）变化时 post-frame `jumpTo(maxScrollExtent)`。
+- HUD 滚动（`feat/live-caption-upgrade`，2026-11-17）：HUD 字幕区为滚动多行（`live_hud.dart`；窗口 270×270，`MainFlutterWindow.swift` 的 `hudContentSize`）——贴底自动滚到最新行，用户上滚离开底部 `kHudStickBottomPx`（24px）后暂停跟随、回底恢复；`_scroll` listener 维护 stick 状态，内容签名（行数 + 末尾行文本 + partial 标记）变化时 post-frame `jumpTo(maxScrollExtent)`。
 - 装配分派与伪流式（`feat/max-tier`）：分派抽成可测的 `resolveLiveTranscriber`（同文件）——伪流式选项（`offline-pseudo`，`LiveAsrEngine.pseudo`）构造 `PseudoLiveTranscriber`，透传已装档位的 `SpeechModelPaths` 与术语表（档位未装降级纯录制）；常规型号维持 `SherpaLiveTranscriber.forOption`（文件齐全才装配）；未知 id、文件不齐、构造失败一律返回 null 纯录制，不阻塞录音。`PseudoLiveTranscriber` 与 `SherpaLiveTranscriber` 实现同一 `LiveTranscriber` 契约、可互换：push 缓冲**已由 AutoRecorder 条件化**的采样并经 Silero VAD 断句（`LiveSegmenter`，超长段强制切，此处不再二次归一化），语音段结束后送**常驻**识别 isolate 的 OfflineRecognizer（只构造一次、跨段不解绑——Qwen3 模型加载数秒，不能每段重载），识别配置与离线转写共用 `recognizerModelConfig` 全档分派、文本后处理同 `postProcessText`（低档补标点、高 / max 繁转简）；lines 契约为「当前片段全部行」，伪流式只有定稿行（说完一句出一句）、partial 恒空；单段识别失败只记日志丢段，reset 后旧片段的在途结果按代数丢弃。术语表透传给识别 isolate，在 Qwen3 系模型上作热词。
 - 远程流式档（`RemoteLiveTranscriber`，`feat/ws-live-asr`）：接收已条件化的 float PCM（不再归一化），转 16-bit LE PCM、攒约 160ms 一包，经 WebSocket 推到由 `asrBaseUrl` 推导的 `wss(s)://主机/v1/asr/ws?lang=…`（https→wss、http→ws、无 scheme 按 https；llm.json 根字段 `asrApiKey` 非空时带 Bearer 头，服务端鉴权由部署方决定）。服务端是 Qwen3-ASR 伪流式（每轮把当前窗口整段重编码，LocalAgreement-2 连续两轮一致才出稿）：帧为 `{"type":"partial"|"final","committed":"…","pending":"…"}`——committed 只增不改、按句末标点切 final 行，pending 每次整段替换、作末尾一条 partial 行。断线按退避重连（1s 起、15s 封顶），重连成功把整个会话缓冲（上限 64MB、超限丢最旧）从头重发让服务端按新波形重算，显示侧按已确认字数去重续接。契约要求 `push` 永不抛错：连接失败只让实时字幕空缺，绝不影响录音。`reset`（新片段）先同步把当前文本定稿为 final 行，再异步收口：旧连接发 `flush`、限时 3s 等 `final`、补上的尾部字并入 final 行重发一次、最后发空表并关闭——一条连接一条波形，片段边界即连接边界。稳定出字晚 1~2 秒属服务端正常行为；remote 档不检查本地实时字幕模型，`asrBaseUrl` 为空时回落本机档。
 - 模型清单：实时字幕模型不随档位内置（`kTierFiles` 不含 liveAsr 文件），目录 `kLiveAsrOptions` 四项、用户在模型页自选，选用标记存 `ConfigKeys.liveAsrModel`——可下载型号 `zipformer-xlarge`（约 771 MB）/ `zipformer-large`（约 160 MB）/ `paraformer`（约 237 MB）的文件路径互不重叠、可在盘上共存（`liveAsrFilesPresent` 按清单字节数粗判），外加免下载的伪流式 `offline-pseudo`：文件清单为空，installed / present 恒真，`liveAsrDirFor` 对它显式抛错防误用（无独立模型目录，调用方直接用档位 `SpeechModelPaths`）；对伪流式 install 只写选用标记、不触发下载，remove 只清选用。删除的型号若是选用中的，选用标记连带清掉（`_clearLiveAsrSelection` 比对后清除）。
@@ -262,13 +266,18 @@ HUD 独立小窗使用 `desktop_multi_window`（MixinNetwork，hosted 0.3.1）�
   一次配齐 HUD 样式。
 - **HUD 窗口样式（原生回调，一次到位）**：`styleMask = .borderless`（去系统边框）、
   `isOpaque = false` + `backgroundColor = .clear`（窗口透明）、
-  **`controller.backgroundColor = .clear`（关键！）**、`hasShadow = false`（HUD 不用玻璃、
-  自绘描边块无投影，DESIGN.md §4.10/§5.2）、`level = .floating`（置顶）、`collectionBehavior = canJoinAllSpaces +
-  fullScreenAuxiliary`（全屏应用之上可见）、`setContentSize` 300×250、默认摆主屏
-  右上角。**透明窗口的根因**：Flutter 3.7.0 起 `FlutterViewController.backgroundColor`
-  默认黑色，只清窗口层压不住（scene 透明像素被烤成不透明黑）——
-  `macos_window_utils` 同款处理；窗口层三件套（isOpaque/backgroundColor/层背景色）
-  均需为 clear。真机已验证：截图 alpha 检查四角全透（`screencapture -l` 的 PNG
+  **`controller.backgroundColor = .clear`（关键！）**、`hasShadow = false`、
+  `level = .floating`（置顶）、`collectionBehavior = canJoinAllSpaces +
+  fullScreenAuxiliary`（全屏应用之上可见）、`setContentSize` **270×270**、默认摆主屏
+  右上角。**唯一玻璃是原生层**：窗口 `appearance = darkAqua`，Flutter view 下垫
+  `NSVisualEffectView`（`blendingMode = .behindWindow`、`material = .hudWindow`、
+  `state = .active`、圆角 16、`masksToBounds`）；Flutter 只画内容层
+  `background` 74% + `inkBorder` 1px + 圆角 16（与原生玻璃一致，避免四角露条），
+  永远暗色、文字固定 1.0（DESIGN.md §5.11）。**透明窗口的根因**：Flutter 3.7.0 起
+  `FlutterViewController.backgroundColor` 默认黑色，只清窗口层压不住（scene 透明像素
+  被烤成不透明黑）——`macos_window_utils` 同款处理；窗口层三件套
+  （isOpaque/backgroundColor/层背景色）均需为 clear（`controller.view.layer` 亦显式
+  清一次）。真机已验证：截图 alpha 检查四角全透（`screencapture -l` 的 PNG
   alpha 与真实窗口一致，方法可靠）。
 - **整窗拖动**：LiveHud pan 起手 → 窗口私有通道 `today_echo/hud_window`
   `startDrag` → Swift 在主线程取 `NSApp.currentEvent` 执行 `performDrag`（window_manager
@@ -312,8 +321,8 @@ HUD 独立小窗使用 `desktop_multi_window`（MixinNetwork，hosted 0.3.1）�
 - **入口分流**：`main.dart` 里 `WindowController.fromCurrentEngine()` 读窗口参数，
   `hud:<变体名>` = HUD 子窗（`runHudSubApp`），空参数 = 主窗；Android 用
   `Platform.isMacOS` 门控（desktop_multi_window 无 Android 实现）。注：主色调变体
-  已随 2026-11-23 拍板 3 退役，参数恒为 `hud:lamp`，HUD 端固定暗色 Prism、不再消费
-  变体流；通道与协议保留（不动窗口机制），去留评估见 BACKLOG（环 12 P3）。
+  已随 2026-11-23 拍板 3 退役，参数恒为 `hud:lamp`，HUD 端固定暗色 `HudShadApp`、
+  不再消费变体流；通道与协议保留（不动窗口机制），去留评估见 BACKLOG（环 12 P3）。
 
 ### CI 与发版（Gitea Actions）
 
