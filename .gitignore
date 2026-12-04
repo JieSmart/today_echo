@@ -32,3 +32,13 @@ apps/today_echo/dist/
 .models/
 docs/product/**/.progress-server.json
 docs/product/**/.progress-server.log
+
+# product-loop 走查截图与运行时事件不入库（对照 prism-ui-migration 先例：只收 md/json/原型 html）
+docs/product/**/walkthrough/
+docs/product/**/.agent-events.jsonl
+
+# 旧 keystore 备份绝不入库（*.jks 已拦，.jks.old 补一条）
+today_echo.jks.old
+
+# vendor 子包的独立 lock 不入库（workspace 只认根 pubspec.lock）
+third_party/**/pubspec.lock
